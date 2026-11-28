@@ -815,6 +815,8 @@ with every screen on whole pixels.
   took keyboard focus to highlight its place in the drawing, which made the page 89 tab stops long
   for text that is not a control. The rows are now plain text (13 tab stops); pointing at a row
   still highlights the drawing.
+- pxsig's own CI: the plain adapter's screens (`Dashboard screens (plain)`) now fail the run as the
+  reference screens do, against their first committed baselines, instead of reporting only.
 
 ### Fixed
 
