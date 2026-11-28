@@ -1,7 +1,7 @@
 {
-  "pxsig": "0.7.6",
-  "measuredAt": "2026-11-16T03:41:55.635Z",
-  "node": "v22.23.4",
+  "pxsig": "0.7.7",
+  "measuredAt": "2026-11-28T03:37:24.720Z",
+  "node": "v22.23.5",
   "runs": 5,
   "note": "Times in ms, per OS (os.platform()). linux: the nightly run's bench-results. darwin: run.mjs --out on the maintainer's Mac. Refreshed at each release (docs/releasing.md).",
   "times": {
@@ -13,22 +13,22 @@
       "data": 104
     },
     "linux": {
-      "affected": 129,
-      "list": 67,
-      "doctor": 278,
-      "plan": 393,
-      "data": 129
+      "affected": 199,
+      "list": 108,
+      "doctor": 535,
+      "plan": 668,
+      "data": 202
     }
   },
   "release": {
     "pxsig": "0.7.6",
     "os": "linux",
     "times": {
-      "affected": 124,
-      "list": 63,
-      "doctor": 245,
-      "plan": 389,
-      "data": 127
+      "affected": 200,
+      "list": 110,
+      "doctor": 418,
+      "plan": 667,
+      "data": 211
     }
   }
 }
