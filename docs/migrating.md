@@ -3,8 +3,9 @@
 ## Upgrading to 0.7
 
 0.7.7: masks are recorded and reviewed like any other change, the gate fails colour changes in
-flat areas and cells, and captures draw text in grayscale and raster every tile in full. Each
-change has its `To update:` line in `CHANGELOG.md` under 0.7.7; by who acts:
+flat areas and cells, captures draw text in grayscale and raster every tile in full, and
+`pxsig doctor` finds baselines whose record and image come from different renders. Each change
+has its `To update:` line in `CHANGELOG.md` under 0.7.7; by who acts:
 
 **Baselines: one re-approval, in one pull request.**
 
@@ -20,6 +21,10 @@ change has its `To update:` line in `CHANGELOG.md` under 0.7.7; by who acts:
   example `{ "deltaE": 5, "minArea": 128 }`); `pxsig doctor` reports it off or past its limits.
 - Entries whose story mask reaches the capture's bottom-right corner change size once (trim keeps
   masks): approve them.
+- Run `pxsig doctor`. For the baselines it lists under `baseline-pair-mismatch` (a record and an
+  image from different renders, left by an earlier `pxsig migrate`), run
+  `pxsig approve repair-records` for the eligible ones, or use Repair baseline records in the
+  dashboard, and review the rest. It is an error: `pxsig doctor` exits 2 until they are fixed.
 
 **Stories and components.**
 
@@ -31,6 +36,13 @@ change has its `To update:` line in `CHANGELOG.md` under 0.7.7; by who acts:
   mask the value, not the component, or give the story fixed data (`pxsig help volatile`).
 - A `data-volatile` element's box must hold all of its content: drop a fixed `width`, or allow
   for its `letter-spacing`, shadow or transform.
+
+**Storybook.**
+
+- Upgrade pxsig and `@pxsig/storybook-addon` together, to 0.7.7 or later: the addon starts
+  `pxsig snapshot` through pxsig's `pxsig/spawn`. With an older pxsig a `storybook build` has no
+  snapshot and prints one line saying so; nothing to do when the deployed Storybook does not use
+  the snapshot.
 
 **Scripts and CI.**
 
@@ -47,6 +59,13 @@ change has its `To update:` line in `CHANGELOG.md` under 0.7.7; by who acts:
 - UI contract 1.7.0: check the top bar against "Top bar", name More with `moreLabel`, add a
   `topBar` object to conformance.json, set `"contract": "1.7.0"`, rebuild and fix any `top-bar`
   finding. An adapter written for 1.6.0 keeps building.
+- UI contracts 1.9.0 to 1.11.0, each optional: an adapter written for an earlier one keeps
+  building. 1.9.0 gives every chart an accessible name and a text summary (`Chart` `label` and
+  `summary`); 1.10.0 adds a `StatGroup` item's `affordance` (`filter` | `link`), for a stat card
+  that draws its own corner arrow; 1.11.0 moves pxsig's own looks to props (`Dialog` `layout` and
+  `flush`, `DialogTitle` `mono`, `DialogDescription` `micro`, `Toolbar` `bar`, `CardDescription`
+  `mono`). Implement the ones wanted, set `"contract"` in conformance.json and rebuild
+  ([contract changes](ui/contract-changes.md)).
 
 **Custom dashboards** (a project's `dashboard.ui`, or a build served with `PXSIG_DASHBOARD_DIR`).
 
@@ -54,8 +73,14 @@ change has its `To update:` line in `CHANGELOG.md` under 0.7.7; by who acts:
   `PXSIG_DASHBOARD_DIR` build). A dashboard is served only by the pxsig version that built it:
   `pxsig serve` serves the prebuilt dashboard in place of a build from another version, or one that
   records no version, and prints the command; `pxsig doctor` reports it (`dashboard-stale`).
+- `pxsig dashboard build` writes its build to `classic/` and records the source it came from
+  (`commit`, `dirty`, `changes`): run it once more after upgrading. A tool that reads the build's
+  `assets/app.js` reads `classic/assets/app.js` instead.
 
-**Nothing to do** for the rest, listed under "Upgrading from 0.7.6" in `CHANGELOG.md`. Among them,
+**Nothing to do** for the rest, listed under "Upgrading from 0.7.6" in `CHANGELOG.md`: a font
+swap now counts as an environment mismatch (baselines record fonts on their next approval), the
+bundled dashboard takes hydrotik's scoped base styles in place of a reset of its own, and the
+plain adapter has its own baselines in pxsig's repository. Among them,
 `@babel/core` and `babel-plugin-react-compiler` are no longer optional peers of pxsig: the React
 Compiler analysis resolves both from the project as before, and a project that wants it installs
 both (`npm install -D babel-plugin-react-compiler @babel/core`).

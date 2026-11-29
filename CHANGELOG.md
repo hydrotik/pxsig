@@ -5,7 +5,7 @@ semantic versioning.
 
 ## Unreleased
 
-## 0.7.7 - 2026-11-17
+## 0.7.7 - 2026-11-28
 
 The masks and gate release. A mask is treated as an exclusion to review, not a convenience: every
 baseline records its masks, `data-volatile` marks only the leaf that shows a varying value and
@@ -21,6 +21,15 @@ the top bar and a name for More, and `pxsig dashboard check` now fails an adapte
 region rule, with alignment measured from each screenshot and `pxsig dashboard parity` for source
 parity. pxsig's own screens hold parity and alignment at zero on the hydrotik design system.
 
+It also brings baseline integrity: `pxsig doctor` finds records and images from different renders
+and `pxsig approve repair-records` (and the dashboard's Repair) fixes the eligible ones, a dashboard
+build names its source and is served only by the pxsig that built it, and a font swap counts as an
+environment mismatch. The dashboard renders far less, every chart has an
+accessible name and a text summary (UI contract 1.9.0), pxsig's own looks become adapter props and
+one declared theme layer (1.10.0, 1.11.0), and it takes hydrotik's scoped base styles instead of a
+reset of its own. The plain adapter now has its own committed baselines and a gating screens job,
+with every screen on whole pixels.
+
 ### Upgrading from 0.7.6
 
 - **`approve plan` treats a masks change as its own class.** Review each masks change, then re-plan with `--allow-masks <ids>`.
@@ -35,7 +44,16 @@ parity. pxsig's own screens hold parity and alignment at zero on the hydrotik de
 - **A `data-volatile` element's box must hold all of its content.** Where an entry fails this way, change the element's CSS so its box holds its content (drop a fixed `width`, or allow for the `letter-spacing`, shadow or transform), then check the entry again. No baselines change.
 - **UI contract 1.7.0: the top bar's responsive rules, and a name for More.** An adapter written for 1.6.0 keeps building, but check its top bar against "Top bar" in docs/ui/build-adapter.md: `TopNav` must put `className` on the bar's root (with the brand, the `NavList` and the `NavEnd` side by side in it); each link and the More trigger one line at its natural width (`white-space: nowrap`, `flex-shrink: 0`); links measured again on resize, font load and a label or count change; the list `flex: 1 1 0`, never narrower than More and the kept link, clipping; the More menu not cut by that clipping; `NavEnd` after the list, never wrapping. Name the More trigger (and its menu) with `moreLabel`, add a `topBar` object to conformance.json (one key per rule: `root`, `oneLine`, `measure`, `list`, `more`, `keyboard`, `moreLabel`, `end`, each `true` or a note), set `"contract": "1.7.0"`, rebuild, and run `pxsig dashboard check`: fix any `top-bar` finding it lists.
 - **Elements marked `data-volatile` are masked, and masks are recorded and reviewed.** On the component that shows a varying value, set `data-volatile` (with a reason, if you like) on the element that shows it, e.g. `<time data-volatile="relative time">`. Adopting it (or `capture.ignore`) gives one "masks changed" entry per affected entry: review and approve them once, in the pull request that adds the attribute. Fixed story data (a fixed clock, fixed ids) stays the better answer where it is possible, since a fixed value is still compared.
-- **Nothing to do:** `pxsig dashboard check` measures alignment from each screenshot; `@babel/core` and `babel-plugin-react-compiler` are no longer optional peers of pxsig; UI contract 1.6.0: a badge may show its tone as its design system draws it; A bare `/report/` with several projects opens on the first project; The single-entry `compare` weighs masks as `check` does; `drift` means the render differs from the baseline image; The Storybook addon and the platform packages are ES modules; A detail-only change opens on its detail tiles; Approvals of a masks change say so; A mask paints only the masked element; Text is left out of the text record only where a mask is painted; Every baseline records its masks; A masks change is any change; A blocked entry says what to do, and takes no decision; A refused request leaves the dashboard usable; The engine's result cache names the engine build.
+- **The Storybook addon starts `pxsig snapshot` through pxsig, and needs pxsig 0.7.7 for it.** Upgrade pxsig and `@pxsig/storybook-addon` together, to 0.7.7 or later; nothing to do when the deployed Storybook does not use the snapshot.
+- **`pxsig doctor` reports baselines whose record and image come from different renders.** Run `pxsig doctor`; for the entries it lists, run `pxsig approve repair-records` for the eligible ones and review the rest.
+- **UI contract 1.9.0: every dashboard chart has an accessible name and a text summary.** An adapter written for 1.8.0 or earlier keeps building, with its charts unnamed. To adopt 1.9.0, give the chart's one tab stop (on recharts 3, the SVG of its keyboard layer, which recharts names from `aria-label` and `aria-describedby` passed to the chart) the name `label` and the description `summary` as text with the `hidden` attribute (tied by `aria-describedby`), with nothing else in it focusable or unnamed; a chart that is not interactive is no tab stop. Set `"contract": "1.9.0"` in conformance.json and rebuild ([build-adapter.md, "Chart"](docs/ui/build-adapter.md#chart)).
+- **A dashboard build names the source it came from.** Run `pxsig dashboard build` once more for a custom dashboard (a project's `dashboard.ui`, or a `PXSIG_DASHBOARD_DIR` build) to record the new fields; nothing to do otherwise.
+- **The dashboard build is in `classic/`.** Run `pxsig dashboard build` again after upgrading; a build from an earlier pxsig is not served (as before, on any version change). A tool that reads the build's `assets/app.js` reads `classic/assets/app.js` instead.
+- **A dashboard build is served only by the pxsig version that built it.** After upgrading pxsig, run `pxsig dashboard build` again (only for a custom dashboard build or a PXSIG_DASHBOARD_DIR build).
+- **UI contract 1.11.0: pxsig's own looks are props, not dashboard classes.** A third-party adapter written for 1.10.0 or earlier keeps building, but draws its design system's defaults for these (the inspector as a centred dialog, the titles in the dialog's own type); to keep pxsig's look, implement `Dialog` `layout` and `flush`, `DialogTitle` `mono`, `DialogDescription` `micro`, `Toolbar` `bar` and `CardDescription` `mono`, then set `"contract": "1.11.0"` in its `conformance.json`.
+- **A font swap is an environment mismatch.** Nothing to change; baselines record fonts on their next approval, and until then they compare as unknown and nothing is said.
+- **pxsig's dashboard: stat cards show their tone as an edge again, as well as the value.** Nothing required. An adapter that colours only a stat card's value still passes; an edge in the item's tone is now allowed.
+- **Nothing to do:** `pxsig dashboard check` measures alignment from each screenshot; `@babel/core` and `babel-plugin-react-compiler` are no longer optional peers of pxsig; UI contract 1.6.0: a badge may show its tone as its design system draws it; A bare `/report/` with several projects opens on the first project; The single-entry `compare` weighs masks as `check` does; `drift` means the render differs from the baseline image; The Storybook addon and the platform packages are ES modules; A detail-only change opens on its detail tiles; Approvals of a masks change say so; A mask paints only the masked element; Text is left out of the text record only where a mask is painted; Every baseline records its masks; A masks change is any change; A blocked entry says what to do, and takes no decision; A refused request leaves the dashboard usable; The engine's result cache names the engine build; `pxsig migrate` packs a record with its image only when they are one render; `pxsig check --since <ref>` and `--changed` compare with the ref when the pxsig server holds the store; `pxsig dashboard check` takes a screen again when one of its page's requests ran out of socket buffers; The dashboard's coverage block counts integrity and setup findings, by severity; A render whose Storybook page did not come up names the requests that failed; Choosing a section in the dashboard's top bar moves focus to the section's heading; `pxsig serve` and the `dashboard check` server send text gzipped; Taking over a stale store lock prints one line on stderr.
 
 ### Breaking changes
 
@@ -371,6 +389,190 @@ parity. pxsig's own screens hold parity and alignment at zero on the hydrotik de
   (or `capture.ignore`) gives one "masks changed" entry per affected entry: review and approve them
   once, in the pull request that adds the attribute. Fixed story data (a fixed clock, fixed ids)
   stays the better answer where it is possible, since a fixed value is still compared.
+- **The Storybook addon starts `pxsig snapshot` through pxsig, and needs pxsig 0.7.7 for it.** The
+  addon no longer imports Node's process module: on `storybook build` it loads the workspace
+  pxsig's new `pxsig/spawn` export and starts `node … pxsig.mjs snapshot` through it (the same list
+  of programs as pxsig's own starts, never a shell, the same 2 minute timeout). With a pxsig older
+  than 0.7.7 the build has no snapshot and prints one line,
+  `pxsig: no snapshot in this build (the snapshot needs pxsig 0.7.7 or later; this workspace has
+  pxsig <version>)`; it starts nothing. SECURITY.md and `docs/platforms.md` say so, and the test
+  that holds every start to `spawn.mjs` covers the addon with no exception, and both packages'
+  published self-tests (`test/installed/`), which now start node through `pxsig/spawn` too (the
+  addon's skips that one check when pxsig is not installed beside it).
+  To update: upgrade pxsig and `@pxsig/storybook-addon` together, to 0.7.7 or later; nothing to do
+  when the deployed Storybook does not use the snapshot.
+- **`pxsig doctor` reports baselines whose record and image come from different renders.** A
+  `.psig` holds a record (what the gate reads) and an image (what the inspector shows). `pxsig
+  migrate` packed each old record with the old store's image without checking that they were one
+  render, so a check could fail an entry while the inspector showed nothing, or pass one whose
+  image shows something else. The new setup error `baseline-pair-mismatch` names every such entry
+  (`ids`, and `pairs` with each record's and image's sha256; `pxsig doctor` prints the table) and
+  the fix. It is an error, so `pxsig doctor` exits 2 while any remain; `integrity.severity` cannot
+  lower it. The dashboard's coverage banner shows it. The check reads each image once through the
+  engine's new `pxsig pairs` (0.15 s for a 2,754-baseline store).
+  To update: run `pxsig doctor`; for the entries it lists, run `pxsig approve repair-records` for
+  the eligible ones and review the rest.
+- **`pxsig migrate` packs a record with its image only when they are one render.** On a mismatch
+  the record is packed alone and its id is listed under "Image left out" (`pairMismatch` in
+  `--json`, and in the summary); an engine that cannot check refuses the migration.
+  To update: nothing to do for a store already migrated (`pxsig doctor` reports its pairs); a new
+  migration lists the records it packed without their image.
+- **UI contract 1.9.0: every dashboard chart has an accessible name and a text summary.** `Chart`
+  takes two new optional props: `label`, the chart's accessible name (its card's title), and
+  `summary`, its data in one line of text from the same data as the chart. A line chart gives each
+  series' range ("Changed entries per run, 14 runs: 3 to 12.", the value alone when it is flat), a
+  bar chart each bar's value ("Time per compare: CLI process 3 ms, Server request 120 ms."), and a
+  chart with no numbers says so ("Engine time per run: no data."). The dashboard passes both to
+  every chart (Overview, Runs, Diagnostics), with the words in its copy. In the hydrotik adapter
+  (the bundled dashboard) each chart stays one tab stop whose arrow keys move the tooltip, and
+  that tab stop is now named by `label` and described by the summary, text with the `hidden` attribute (read once, as the description), so no
+  screen moves; it was an unnamed `role="application"`. The fallback table, which the plain
+  adapter and examples/custom-ui use, is named by `label` and described by `summary`.
+  To update: an adapter written for 1.8.0 or earlier keeps building, with its charts unnamed. To adopt 1.9.0,
+  give the chart's one tab stop (on recharts 3, the SVG of its keyboard layer, which recharts
+  names from `aria-label` and `aria-describedby` passed to the chart) the name `label` and the
+  description `summary` as text with the `hidden` attribute (tied by `aria-describedby`), with nothing else in it focusable or unnamed; a
+  chart that is not interactive is no tab stop. Set `"contract": "1.9.0"` in conformance.json and
+  rebuild ([build-adapter.md, "Chart"](docs/ui/build-adapter.md#chart)).
+- **`pxsig check --since <ref>` and `--changed` compare with the ref when the pxsig server holds
+  the store.** The check was handed to the server with only the entries it selected, so the React
+  Compiler analysis never ran against the ref: no `[check] react:` lines, no `react` in
+  `check.json`, no `react` counts on the history line and an empty `--react-sarif` file. The ref
+  (or the files) now goes with the check (`POST /__pxsig/check {since}` or `{changed}`), and the
+  server writes `affected`, `react` and the history counts as the check without a server does;
+  `pxsig check --since` (quick) and `pxsig_check` read the server's `react` back. The server checks
+  a request's ref as the CLI checks `--since` (a commit here, never starting with `-`, no spaces or
+  control characters) and its files as paths inside the workspace, and answers 400 with nothing
+  queued otherwise. Checks queued with different refs (or files) run one batch per ref, each
+  compared with its own. A full re-check in the server without a ref now clears `affected` and `react`,
+  as a full check without `--since` writes none.
+  To update: nothing to do; the server and the CLI must be the same version, as before.
+- **A dashboard build names the source it came from.** The stamp a build writes (`BUILD.json` for
+  the reference build, `pxsig-build.json` for `pxsig dashboard build`) records `commit`, the full
+  sha of pxsig's own git checkout, `dirty`, whether that checkout had uncommitted changes under
+  the paths that feed the build, and `changes`, a sha256 of those changes. A build from an
+  installed pxsig, or outside a git checkout, records all three as null: it is the release its
+  `pxsig` version names. No path, user name or host is recorded. `pxsig-build.json` also records
+  the adapter's name (`adapterName`), and its `adapter` is now the adapter's file relative to the
+  project root (a built-in adapter by name), never an absolute path; `pxsig dashboard check` reads
+  either form.
+  Run from a git checkout of pxsig, `pxsig serve` passes over a `PXSIG_DASHBOARD_DIR` or
+  `dashboard.ui` build when the paths that feed the build differ between its commit and the
+  checkout's, or its uncommitted changes (by fingerprint) are not the checkout's, with the same
+  note as for a build from another version, and says so for a prebuilt dashboard that is out of
+  date that way (`pnpm build:dashboard`), which it still serves. `pxsig doctor` reports both as
+  `dashboard-stale` ([integrity.md](docs/integrity.md#setup-problems)). A commit that changes
+  none of those paths leaves a build current. A build with no commit is compared by version only,
+  as before.
+  To update: run `pxsig dashboard build` once more for a custom dashboard (a project's `dashboard.ui`, or a `PXSIG_DASHBOARD_DIR` build) to record the new fields; nothing to do otherwise.
+- **The dashboard build is in `classic/`.** The prebuilt dashboard in the package and the output of
+  `pxsig dashboard build` are one classic script in `classic/` (`classic/index.html`,
+  `classic/assets/app.js`), which `pxsig serve` serves and `pxsig report` copies into a static
+  report; the folder's top holds only the record (`BUILD.json`, or the `pxsig-build.json` stamp).
+  The stamp lists the build's files, and `pxsig serve` serves the prebuilt dashboard, with a note
+  naming the command, while a listed file is missing. Adapters are unchanged: no contract change.
+  To update: run `pxsig dashboard build` again after upgrading; a build from an earlier pxsig is
+  not served (as before, on any version change). A tool that reads the build's `assets/app.js`
+  reads `classic/assets/app.js` instead.
+- **`pxsig dashboard check` takes a screen again when one of its page's requests ran out of socket
+  buffers.** The dashboard asks for its data, whether it can approve and its live connection once,
+  after the page loads; on Windows, with several screens loading at once, one of those requests
+  could fail with `net::ERR_NO_BUFFER_SPACE`, and the page then never showed that state (the top
+  bar's `Can approve`), so the screen failed with `landmark missing`. Such a screen is now taken
+  again once, after 500 ms, as a failed page load already was, and gets `"retried":
+  "ERR_NO_BUFFER_SPACE"` in `report.json` and a line under "Retried" in `summary.md`. A screen that
+  still fails names the requests that failed in its reason, e.g. `landmark missing: text "Can
+  approve" (request failed: /__pxsig/status net::ERR_CONNECTION_REFUSED)`; any other error is not
+  retried.
+  To update: nothing to do; `retried` keeps its one value, and a reason may now end with the
+  failed requests.
+- **The dashboard's coverage block counts integrity and setup findings, by severity.** Its
+  headline read "No errors. 50 components with warnings." while listing setup findings: it counted
+  components with changed entries, which are the review queue's. It now counts entries with
+  integrity findings and setup findings, errors then warnings ("No errors · 2 warnings",
+  "1 error · 1 warning · Never checked: 1"), never changed, new or accessibility entries. The block
+  shows for an error, a setup warning or a safe repair to run, and no longer for info findings
+  alone (such as older approval-log lines) or for changed entries alone.
+  To update: nothing to do; the review queues in the top bar still count the changed entries.
+- **A dashboard build is served only by the pxsig version that built it.** `pxsig serve` already
+  passed over a project's `dashboard.ui` build from another version; it now does the same for a
+  build in `PXSIG_DASHBOARD_DIR` (by its `pxsig-build.json` stamp, or the `BUILD.json` of a
+  reference build) and for a build that records no version. It serves the prebuilt dashboard and
+  prints one line with the command that rebuilds it. `pxsig doctor` reports such a build as the
+  setup problem `dashboard-stale`, with the same command. The reference build's `BUILD.json`
+  records the pxsig version (`pxsig`).
+  To update: after upgrading pxsig, run `pxsig dashboard build` again (only for a custom dashboard build or a PXSIG_DASHBOARD_DIR build).
+- **UI contract 1.11.0: pxsig's own looks are props, not dashboard classes.** The dashboard no
+  longer restyles design-system components with its own classes; it asks for the look by prop, and
+  the adapter draws it with its design system's variant: `Dialog` `layout="full"` (the full-screen
+  inspector) and `flush` (no padding or gap: the inspector, the review summary, the gate report),
+  `DialogTitle` `mono` (an id as the title: mono, one line, cut), `DialogDescription` `micro` (one
+  line of micro caps), `Toolbar` `bar` (the inspector's toolbar band, items centred) and
+  `CardDescription` `mono` (a scenario's change). The reference adapter maps them onto hydrotik's
+  opt-in variants, and its top-bar count that asks for action onto hydrotik's subtle attention
+  count; the plain adapter and `examples/custom-ui` draw them in their own stylesheet. pxsig's own
+  dashboard looks the same as before
+  ([contract changes](docs/ui/contract-changes.md#1110)).
+  To update: a third-party adapter written for 1.10.0 or earlier keeps building, but draws its
+  design system's defaults for these (the inspector as a centred dialog, the titles in the
+  dialog's own type); to keep pxsig's look, implement `Dialog` `layout` and `flush`, `DialogTitle`
+  `mono`, `DialogDescription` `micro`, `Toolbar` `bar` and `CardDescription` `mono`, then set
+  `"contract": "1.11.0"` in its `conformance.json`.
+- **A font swap is an environment mismatch.** A Chromium render now records the faces its text was
+  drawn in (`<id>.fonts.json`; a baseline keeps them in its `.psig` header as `fonts`). A face is
+  named only when the page's own CSS lists it or it is a web font; any other face, the operating
+  system's fallback, is kept as a digest and shown as "a system fallback font". When a render drew
+  a face its baseline's did not, or not one it did, the row is a `mismatch` with `fonts.used` in
+  `envDiff` and the faces in `envFontsUsed`: the `env` line, `summary.md`, `pxsig doctor`, the
+  dashboard's coverage banner, `pxsig entry` (an Environment line) and MCP `pxsig_entry`
+  (`envFontsUsed`, `envLine`) name them, e.g. `fonts.used: +Arial, −a system fallback font`. The
+  row's text is not compared (`textDiff.state` `env-differs`), so a swap is never labelled a copy
+  change, and `--strict-env` fails the run after rendering (exit 2). Before, such a render read as
+  a pixel change in the same environment. One exception: when the text record shows a copy change
+  and the only difference is system fallbacks added (new text in a character the page's fonts
+  lack), the row stays a copy change, the `env` line notes `+ a system fallback font for new text`,
+  and `--strict-env` does not fail it; a face removed, or a named face added, is still a swap.
+  Firefox and WebKit renders record no fonts. `env.ignore:
+  ["fonts.used"]` leaves the comparison out.
+  To update: nothing to change; baselines record fonts on their next approval, and until then they
+  compare as unknown and nothing is said.
+- **A render whose Storybook page did not come up names the requests that failed.** A row's error
+  such as `storybook-error: the Storybook preview did not start` now ends with the requests the
+  page could not load, e.g. `(request failed: /assets/iframe-….js net::ERR_NO_BUFFER_SPACE)`, so a
+  module that never loaded is told apart from a preview that was only slow. Nothing else about the
+  render or its verdict changes.
+  To update: nothing to do; a reader matching the error text should match its start.
+- **Choosing a section in the dashboard's top bar moves focus to the section's heading.** A click
+  or Enter on a section link, in the bar or its More menu, focuses the section's (visually hidden)
+  heading, so a screen reader announces the section and Tab continues in its content. Loading the
+  page, a deep link and Back / Forward leave focus where it is.
+  To update: nothing to do; keyboard and screen-reader users land in the section they chose.
+- **`pxsig serve` and the `dashboard check` server send text gzipped.** The dashboard's script
+  (3.1 MB, 650 KB gzipped), its styles and page, and the JSON answers are now sent with
+  `Content-Encoding: gzip` when the request's `Accept-Encoding` allows it, with
+  `Vary: Accept-Encoding`. A project's store files (`/p/<project>/…`: renders, diffs, baseline
+  headers, rejection packets) are sent as before, so the inspector's file sizes stay the files'
+  own; so are bodies under 1 KiB, images, fonts and the event stream (`/__pxsig/events`). A file is compressed once per change (kept by path and
+  modification time, 32 MiB at most); answers built per request are never kept. Lighthouse's
+  desktop run on the dashboard went from a performance score of 0.69–0.82 (LCP 2.9–3.0 s, the
+  uncompressed script at its simulated 10 Mbps) to 0.98–0.99. The bundle itself is unchanged and
+  still unminified.
+  To update: nothing to do; browsers and `fetch` decode gzip themselves. A client that sends
+  `Accept-Encoding: gzip` and reads the raw bytes must now decode them.
+- **pxsig's dashboard: stat cards show their tone as an edge again, as well as the value.** In the
+  bundled dashboard (the hydrotik reference adapter), a stat card in `success`, `warning` or
+  `danger` has its design system's 2px accent edge on its start side again, as in 0.7.6, and its
+  value keeps the tone's colour, as in 0.7.7. `info` and untoned cards have no edge, as before. UI
+  contract 1.8.0 allows it: region rule R4 lets a `StatGroup` item draw a start edge in its tone's
+  own colour, its value in the same colour, the label, background and other borders neutral. `pxsig
+  dashboard check` passes such an edge and still fails one in another tone's colour, one beside a
+  neutral value, or a wash ([build-adapter.md, "Region rules"](docs/ui/build-adapter.md#region-rules)).
+  To update: nothing required. An adapter that colours only a stat card's value still passes; an
+  edge in the item's tone is now allowed.
+- **Taking over a stale store lock prints one line on stderr**: "the store lock was stale (…): taken
+  over", naming the pid that held it. It used to happen silently. Standard output is unchanged.
+  To update: nothing to do; a script that treats any stderr output as a failure should match on the
+  exit code instead.
 
 ### Added
 
@@ -477,6 +679,34 @@ parity. pxsig's own screens hold parity and alignment at zero on the hydrotik de
   record masks; a Masks table lists each `capture.ignore` / `capture.addIgnore` selector with the
   layer that set it (workspace defaults or project config), as `pxsig config` does. `--json` and
   `pxsig_doctor` carry it as `masks`. Information only: the exit is unchanged.
+- **`pxsig/spawn`.** `spawnSync`, pxsig's guarded program start, as a public export with
+  TypeScript types (`docs/package.md`). It starts only the programs pxsig starts, never through a
+  shell, and throws for anything else.
+- **`pxsig approve repair-records`, and Repair baseline records in the dashboard.** For a baseline
+  whose record and image differ, writes the record again from the image already in the baseline,
+  only when its latest render is that image pixel for pixel, the render passes the current record
+  under every rule except the colour rule, and only `pxsig migrate` ever approved it. It lists the
+  eligible entries with why each qualifies and the others with every condition each fails; `--yes`
+  (a person at a terminal, from a list printed in the last 24 hours) or the dashboard's confirm
+  (the dashboard link; each entry's image is shown first) writes them. It approves no change: the
+  image, masks, thresholds and config stay as they are, the entry stays unreviewed (also after
+  `pxsig approve undo` of the repair), and the safe
+  repairs never run it. Each write is snapshotted (`pxsig approve undo <batch>`) and logged with
+  the new kind `record-repair`, with the file's and the record's sha256 before and after;
+  `pxsig approve verify` fails such a line whose record does not match its image
+  ([docs/cli.md](docs/cli.md#record-repairs)). The engine gains `pxsig pairs` and
+  `pxsig rerecord`.
+- **The dashboard shows which build it is.** On hover of "pxsig" in the top bar, after the
+  versions, and as the last line of Help: the short commit, "modified" and the changes' short
+  fingerprint for a build with uncommitted changes, so two modified builds of one commit differ (or "release build" with no commit), the design system's commit, the
+  adapter and the build time in UTC; the pxsig version it was built for when it is not the
+  server's. `GET /__pxsig/data` carries the same fields as `build`
+  ([server.md](docs/server.md)), with no path.
+- **The server sends the dashboard's repair plan.** `GET /__pxsig/data` and the `integrity` event
+  carry `repair: { entries, steps: [{ action, count }] }`: the steps the dashboard's safe repair
+  would run (not blocked, not a person's), recomputed from each ledger.
+  `GET /__pxsig/data` also carries `storeHeld`: whether this server holds the store lock (a
+  boolean, nothing about the process that holds it).
 
 ### Changed
 
@@ -528,6 +758,62 @@ parity. pxsig's own screens hold parity and alignment at zero on the hydrotik de
 - **pxsig's own screens hold source parity and alignment at zero.** The screens workflow fails on
   any alignment finding and any source-parity difference on pxsig's own screens, with no
   exceptions: the design system the reference adapter draws with sits on whole pixels too.
+- **The dashboard draws the design system's components as the design system draws them.** The
+  reference adapter maps the UI contract's props onto hydrotik's and no longer re-styles them:
+  `info` badges use the design system's default (primary) badge and `neutral` badges its secondary
+  one; the side panel is hydrotik's `auto` mode (pushed in beside the records, overlaid below the
+  layout's `lg` step, 64rem, where it was 60rem), with focus moved into it on open; an alert is a
+  non-live region named by its label, whose title is not a heading, its title drawn in the text
+  colour as the design system draws it; stat cards draw their own corner arrow, keep their accent
+  edge for `success`, `warning` and `danger`, and their widths land on whole pixels. Hover fades
+  take the design system's 100ms (`motion.fast`, 120ms before). The top bar's count that asks for
+  action keeps its look (a neutral wash with digits in the primary colour) until the design
+  system's subtle count is pinned. The design system is pinned at a newer commit.
+- **UI contract 1.10.0:** a `StatGroup` item takes `affordance` (`filter` | `link`), for a design
+  system whose stat card draws its own corner arrow; the dashboard passes it beside `icon`. An
+  adapter written for 1.9.0 or earlier keeps drawing `icon`
+  ([contract changes](docs/ui/contract-changes.md#1100)).
+- **`pnpm ui:check` holds the reference adapter to prop mapping:** no styles of its own, no
+  stylesheet but the design system's, and inline styles for layout glue only. The four
+  stylesheets it still needs are listed with what each waits on.
+- **`pnpm ui:check` holds every dashboard style to layout glue on design-system elements:** a
+  contract component's class or inline style, a global selector on a design-system hook and a
+  focus rule other than the shared focus lines are found wherever they are in the dashboard. The
+  ones that exist today are listed in `ui-tools/ds-reach-pending.json`, each with what it waits
+  on; the list only shrinks.
+- **The dashboard renders far less.** Opening, moving in and closing the inspector no longer
+  re-render the section behind it; the inspector's parts skip the renders that do not change them;
+  the Review list follows its search through a deferred value and keeps the cards still listed.
+  On a 48-entry demo project with the reference adapter, the next entry (J) renders 2,454 -> 540
+  components, opening the inspector 2,023 -> 613 and closing it 949 -> 2. Every dashboard
+  component now compiles with the React Compiler, with no bail-out. Screens do not change.
+- **The dashboard takes hydrotik's own base styles for its components.** The reference adapter
+  used a reset of its own for the design system's elements; it now calls the design system's scoped
+  base stylesheet (`applyBaseStyles` on its `ds-` classes, without the heading rule, so the
+  dashboard's titles keep their type). Inline code in an empty-state message is drawn at the body
+  size (16px). The dashboard's own images and text areas inside a component no longer take the
+  reset: story-card thumbnails are 1px taller, the inspector's signature images 2px larger, and the
+  report text area's lines tighter.
+- **`pnpm ui:check` holds pxsig's own looks to one declared theme layer.** The few rules that
+  still change a design-system element, or that are exceptions on the dashboard's own markup (the
+  story card's focus halo), live in `src/styles/theme-layer.css.ts`, each declared in
+  `src/styles/theme-layer.json` with what it changes, why, its decision and the screens that show
+  it. The check fails an export without its entry or an entry without its export, and an entry
+  whose properties differ from the rule's. A focused story card is now visible in forced-colors
+  mode.
+- **The decision window's title is set by React 19's `<title>`** instead of an effect that wrote
+  `document.title`. The title reads the same ("pxsig: recording a decision").
+- **The Help page's reference rows are no longer tab stops.** Each row of a section with a drawing
+  took keyboard focus to highlight its place in the drawing, which made the page 89 tab stops long
+  for text that is not a control. The rows are now plain text (13 tab stops); pointing at a row
+  still highlights the drawing.
+- pxsig's own CI: the plain adapter's screens (`Dashboard screens (plain)`) now fail the run as the
+  reference screens do, against their first committed baselines, instead of reporting only.
+- **The scale benchmark times a packed build of the commit, as users install it** (for
+  maintainers). `scripts/bench/run.mjs` packs pxsig the way a release does, installs it with the
+  engine as its platform package in a temporary folder, and times that against the last release;
+  the git checkout paid for git calls an installed pxsig never makes, about 80 ms in `doctor`.
+  `--checkout` times `packages/pxsig` in place, for profiling (docs/benchmark.md).
 
 ### Fixed
 
@@ -598,6 +884,132 @@ parity. pxsig's own screens hold parity and alignment at zero on the hydrotik de
   narrowed again. The design-system pin moves to hydrotik's fix, which also closes a section menu
   that moves into More while open. The plain adapter and `examples/custom-ui` already closed it.
   The top-bar flow test now checks this on every adapter.
+- **The Storybook panel fetches the status once per burst of server events.** The server sends
+  hello, data, review and integrity together; each one refetched `/__pxsig/status` and cleared and
+  refilled the sidebar statuses (5 fetches and 5 status-store writes when the panel connected; now
+  1 and 1). An answer that changes nothing no longer re-renders the panel or touches the sidebar.
+- **Check story and Check all say when a check did not start.** A server error or no answer used to
+  leave the panel unchanged; the panel now shows a line such as "Check not started: the pxsig server
+  answered 500."
+- **The panel's status line and "Checking…" are live regions,** so a screen reader reads them when
+  they change. The panel draws its own background, so its text keeps its contrast in any host, and
+  "Open dashboard" opens the dashboard with `noopener`.
+- **`pxsig doctor` and every other command start as fast as in 0.7.6 again.** 0.7.7 read each
+  baseline up to four times in `doctor` (for the image check, the unreviewed-baseline hash, the
+  text count and the mask count); it is now read once. Every command also loaded the capture
+  pipeline, the gate report and pngjs at start-up; they now load when a command uses them. Output
+  is unchanged.
+- **`pxsig dashboard check` sweeps the top bar's scenarios side by side.** The top-bar sweep (four
+  scenarios over 15 widths each) ran one scenario after another and took about 60 s of a check of
+  the 156 screens. Each scenario now sweeps on its own page at the same time; the findings and their
+  order are the same. The plain example adapter's strict check went from about 115 s to about 58 s.
+- **The dashboard no longer logs 404 errors on load.** Its page declares an empty icon, so the
+  browser no longer asks the server for a `/favicon.ico` it does not have. `pxsig dashboard
+  check`'s sample server now answers the sample entry's diff page as the engine writes one, so the
+  inspector's Files section shows its size instead of `missing`.
+- **`pxsig dashboard check` shows real signature images.** Its sample server served the sample
+  diff for the inspector's baseline and current signatures and cell heatmap, drawn square from a
+  wide image. The check now has the engine make them from the sample images once, as a check
+  writes them (square), in a temporary folder; without the engine the diff stands in as before.
+  The check's inspector screens show the new thumbnails.
+- **An old Diagnostics link entered on an open dashboard opens its part.** Changing the address
+  from `#react` to `#react-renders` on an open page left React on the Compiler: only a load read
+  the part from the link. Every link of a section folded into Diagnostics (`#react`,
+  `#react-renders`, `#scenarios`, `#calibration`, `#performance`) now opens the part it names on a
+  load and on a change alike; `#scenarios`, `#calibration` and `#performance` used to open
+  Diagnostics on its first part.
+- **The dashboard's own list controls show a 1px focus outline.** Scenario items and the
+  inspector's region buttons drew a half-strength halo as their only focus indicator, 2.7:1
+  against the surface in the dark theme and 2.3:1 in the light one, below the 3:1 of WCAG 1.4.11.
+  They now draw a 1px outline in the focus colour, which forced-colors mode also paints. The
+  reference dashboard's focus colour is the design system's own (`focusColor`, between the border
+  colour and the focus ring), as on its components: 3.8:1 dark and 3.3:1 light on a card.
+- **The inspector's image stage and its swipe handle show their keyboard focus over the images.**
+  The stage's focus ring was an inset shadow the images covered, so focusing it showed nothing, and
+  the swipe handle had the browser's default ring. Both now draw two 1px lines above the images, on
+  keyboard focus only: one in the text colour and one in the page background inside it. An image can
+  hold any colour, and no single line, the focus colour included, keeps 3:1 against all of them; of a
+  dark and a light line, one does (at least 3.97:1 in the dark theme and 4.2:1 in the light one,
+  over every colour).
+- **"Run safe repairs" shows only when the repair would do something.** It showed for any setup
+  finding, none of which a safe repair fixes, and a click answered "No issues can be repaired
+  automatically." It now shows only when the server's plan has a step, as "Run safe repairs · N
+  entries", including for a missing render or a legacy baseline, which never offered it. A register
+  step blocked without a running Storybook, and the repairs a person runs at a terminal (a torn
+  approval log, pruning orphans), never show it.
+  On a read-only page (opened without the dashboard link), the button is hidden and the block
+  names the step instead, as the inspector does for approving: the folder, the
+  `pxsig serve --link` command to copy, and the link's timing.
+  On a server that does not hold the store lock (another pxsig process holds it, and the repair
+  would be refused), the button is hidden and the block says so: "Read only: the store is held by
+  another pxsig process. Repairs run there."
+- **"View components" shows only when entries have findings** (or wait for a first approval); for
+  setup findings alone, Coverage had nothing to show about them.
+- **Setup findings show a title instead of their code**, for `store-conflict`, `line-endings`,
+  `log-torn`, `verify-unlogged`, `reports-not-ignored`, `approvals-identity`,
+  `log-legacy-personal`, `path-portability`, `dashboard-stale` and `version-required`.
+- **Progress captions sit on whole pixels in the dashboard.** The design-system Progress caption row
+  had a ratio line height, so a row with a label and a value was 15.125px and a list of them drifted
+  off the pixel grid. It is now a 1rem line: 17px with a value, 16px with a label alone. Captions sit
+  about a pixel lower.
+- **The React tables give the entry and the file the room.** Every column of Diagnostics › React's
+  Renders per Entry and React Compiler tables had the same width (226 and 194 CSS px at 1440), so
+  a design system's entry ids (`components-chart--area-chart-stacked@light`) and file paths were
+  cut off while the number columns stood half empty. The counts, outcomes, rule, line and top
+  component now get a width that fits them, and Renders' Entry column (772 px at 1440) and the
+  Compiler's File column (588 px) take the rest, as the Overview's tables do. The File column
+  keeps at least about 14 characters (the table scrolls when the room is narrower, as with the
+  side panel open at 900 px), cuts a long path at its end, and shows the full path on hover and
+  in the side panel.
+- **The dashboard's own transitions stop under reduced motion.** With `prefers-reduced-motion:
+  reduce`, `--pxsig-motion-fast` is now 0s, so the story card's hover icon and the Help page's
+  drawing change at once instead of fading over 120ms. The adapter's components keep their own
+  handling.
+- **The inspector's Files links keep their external-link icon when the panel is narrow.** A file's
+  label too long for the side panel was clipped together with its icon, so the icon was cut off or
+  hidden and read off its label's capitals (`dashboard check --strict` reported it with wider
+  system fonts, as on macOS). Now only the label is cut short, with an ellipsis and its full text
+  as a tooltip.
+- **The plain build's top bar, tables, heatmap legend and dialogs sit on whole pixels.** The section
+  links (22px lines) and More (18px, a flex item) centre on whole pixels in the bar, and so does the
+  More menu under it; the fallback table's header row is a whole pixel tall (separate borders, an
+  18px line); the fallback heatmap's legend has a 16px line, so its swatches centre on whole pixels
+  and on the capitals; a modal dialog is centred on a whole pixel, not by the browser's auto margins.
+  The hydrotik build is unchanged.
+- **The plain adapter's badges are 18px tall.** They took the inherited normal line height, 17px
+  with their borders, so in the top bar (28px) the modes, the connection and "Can approve" or "Read
+  only" sat on half pixels, and a badge beside an 18px icon was 0.5px off. A badge now has a 1rem
+  line height of its own. The hydrotik build is unchanged.
+- **`pxsig serve` answers a revalidation with 304.** The dashboard's files (its 3 MB script among
+  them) are served `no-cache` with a Last-Modified date, but a request that sent the date back was
+  answered with the whole file again, so the Storybook panel downloaded the script on every story
+  switch. Files now carry a weak ETag, and a request whose If-None-Match or If-Modified-Since
+  matches gets 304 with no body and the same headers.
+- **A store lock left by a killed process is taken over on Windows too.** A pxsig process stopped
+  outright (Task Manager, a closed terminal, `kill -9`) leaves its store lock behind. The next
+  command judged it by its process id, and Windows gives a freed id to another process within
+  seconds, so `approve undo`, a full check or the server could report the store as held by a
+  process that had nothing to do with pxsig. A lock now records a random token, and its holder keeps
+  `<store>/reports/.lock-<token>` open for as long as it holds the lock; a lock counts as held only
+  while that file is held open, on every OS, with no other program started and no port opened. The
+  next command takes a stale lock over and prints "the store lock was stale (…): taken over", naming
+  the pid. Locks written by an older pxsig are judged as before.
+- **Two commands taking over the same stale store lock at once could both hold the store.** Each
+  removed the stale lock and created its own, and the second could remove the first one's new lock.
+  A stale lock is now replaced through a claim only one taker can make; the others report the store
+  as held.
+- **`pxsig doctor` and `check` no longer decode every baseline on each run.** The baseline pair check
+  (`baseline-pair-mismatch`) asked the engine to decode every baseline on every run; it now keeps
+  each answer in the store's `cache/` folder under the sha256 of the whole `.psig` file, so the
+  engine reads only baselines whose bytes changed. A changed record or image is a new key and is
+  read again; a cache that is not well formed, or from another pxsig or engine build, is ignored.
+  Run from a git checkout of pxsig, the dashboard source check also makes two fewer git calls.
+- **`pxsig dashboard check` captures a screen whose last action is a click without a hover.** The
+  pointer stayed on the clicked target, and whatever ended up under it (the target itself, or a
+  control behind the dialog it opened) showed its hover in some captures and not others: the
+  inspector report dialog's header button differed between two runs of the same build. After a
+  click as the last action the pointer now goes to the corner and the page settles before the
+  capture, as it already did after a scroll.
 
 ### Security
 
@@ -652,6 +1064,17 @@ parity. pxsig's own screens hold parity and alignment at zero on the hydrotik de
   `NavList` and `NavEnd` must do; the `TopNav`, `NavList`, `NavLink` and `NavEnd` sections say the
   same. `NavEnd`'s section no longer says the dashboard hides its children with container queries
   on its `className`. docs/ui/features.md lists the top bar's wide, narrow and compact states.
+- **The plain adapter is checked in pxsig on every change.** [Building a UI adapter](docs/ui/build-adapter.md#verify)
+  says that the plain adapter, the shape an adapter starts from, is rendered on every change in
+  both themes, strict and twice. For now the check is advisory: it reports plain's findings
+  without failing, until they are fixed and its first baselines are approved.
+- **The spec says what changes a format's version.** `docs/spec.md` gains "Versioning": each
+  format's version (the spec v1 record, the `.psig` container, the manifest), what is additive at
+  the same version (a new optional key or `.psig` section, which readers ignore or skip), what needs
+  a new version, and that exit codes and verdict states are closed lists whose change is a breaking
+  change. A test pins the versions and both lists to the code and the spec. What the engine and
+  the CLI pass each other is an internal protocol of one release, held together by the version
+  check (`engine-old`) and the CLI's refusal of rows without the color rule, not a public format.
 
 ## 0.7.6 - 2026-11-10
 
