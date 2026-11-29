@@ -1,7 +1,9 @@
 // dashboard-check/capture.mjs: a click, then a scroll that brings other content under the pointer.
 // The browser re-hovers that content on a timer of its own, so the capture showed the hover only
 // sometimes (inspector--header-6's region row); the pointer now leaves for the corner, so it never
-// shows. A real Chromium; skipped without one.
+// shows. A click as the last action leaves the pointer on its target the same way, so it goes to
+// the corner then too (inspector.report's header button behind its dialog). A real Chromium;
+// skipped without one.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -69,5 +71,38 @@ test(
     for (let y = 100; y < 500; y++)
       for (let x = 100; x < 400; x++) if (at(x, y).join() === '255,0,0') red++;
     assert.equal(red, 0, 'no row is hovered');
+  }
+);
+
+// A button that turns red on hover, with nothing on top of it: the click as the last action.
+const last = `<!doctype html><style>
+  body{margin:0;background:#fff} button{position:absolute;left:100px;top:100px;width:200px;height:40px;border:0;background:#fff}
+  button:hover{background:#f00} h2{position:absolute;left:100px;top:200px;margin:0}
+</style><button>Open</button><h2>Done</h2>`;
+
+test(
+  'a click as the last action: its target does not show as hovered',
+  { skip: skipUnless(pw, "Playwright's Chromium is not installed") },
+  async (t) => {
+    const browser = await /** @type {NonNullable<typeof pw>} */ (pw).chromium.launch();
+    t.after(() => browser.close());
+    const shot = join(tempDir('screen-hover-last', t), 'shot.png');
+    const r = await capture(browser, {
+      url: `data:text/html,${encodeURIComponent(last)}`,
+      screen: /** @type {any} */ ({
+        actions: [{ click: { role: 'button', name: 'Open', exact: true } }],
+        wait: { role: 'heading', name: 'Done', exact: true },
+      }),
+      shot,
+      axe: '',
+    });
+    assert.equal(r.rendered, true, r.reason ?? '');
+    const img = PNG.sync.read(readFileSync(shot));
+    const i = (104 * img.width + 104) * 4; // inside the button, clear of its label
+    assert.deepEqual(
+      [...img.data.subarray(i, i + 3)],
+      [255, 255, 255],
+      'the button is not hovered'
+    );
   }
 );
