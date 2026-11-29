@@ -26,10 +26,11 @@
  * no example project, no network.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDashboardBuild } from '../packages/pxsig/src/dashboard-check.mjs';
 import { scenarioServer } from '../packages/pxsig/src/dashboard-check/server.mjs';
 import { sampleSignatures } from '../packages/pxsig/src/dashboard-check/signatures.mjs';
 import { FIRST_CHANGE, LABEL, showcaseData } from './lib/showcase-data.mjs';
@@ -45,8 +46,7 @@ if (outAt >= 0 && !argv[outAt + 1]) usage();
 for (const a of argv) if (a.startsWith('--') && !['--serve', '--out', '--raw'].includes(a)) usage();
 const out = resolve(outAt >= 0 ? argv[outAt + 1] : join(repo, 'docs', 'product-shots'));
 const dist = join(repo, 'packages', 'pxsig', 'dist', 'dashboard');
-if (!existsSync(join(dist, 'index.html')))
-  throw new Error('build the dashboard first: pnpm build:dashboard');
+if (!isDashboardBuild(dist)) throw new Error('build the dashboard first: pnpm build:dashboard');
 // pxsig's own Playwright and pngjs (its dependencies), required from its package.
 const fromPxsig = createRequire(join(repo, 'packages', 'pxsig', 'package.json'));
 const { chromium } = /** @type {import('./types-release.js').ShotsPlaywright} */ (

@@ -9,7 +9,7 @@ import { pageHeaders } from '../lib/guard.mjs';
 import { machinePath } from '../lib/machine.mjs';
 import { readHeader, readImage } from '../lib/psig.mjs';
 // A live binding: report.mjs `useDashboard` sets it to the folder serve.mjs chose.
-import { dashboardDir } from '../report.mjs';
+import { dashboardDir, dashboardPageDir } from '../report.mjs';
 import { inside, json, sendFile, TYPES } from './http.mjs';
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 /** @import { ServeContext } from '../types/serve.js' */
@@ -82,15 +82,18 @@ function sameOrigin(req, res) {
 }
 
 /**
- * /report/… : the dashboard's files; its index.html without the data a static build inlined.
+ * /report/… : the dashboard page's files (classic/); its index.html without the data a static build
+ * inlined.
  * @param {ServeContext} srv
  * @param {IncomingMessage} req
  * @param {ServerResponse} res
  * @param {string} path the decoded path, `/report` or under `/report/`
  */
 export function reportFile(srv, req, res, path) {
-  let file = resolve(dashboardDir, `.${path.slice('/report'.length) || '/'}`);
-  if (!inside(dashboardDir, file)) return json(res, 403, { error: 'outside root' });
+  // The build's page folder: its classic build (classic/), else the folder itself.
+  const root = dashboardPageDir();
+  let file = resolve(root, `.${path.slice('/report'.length) || '/'}`);
+  if (!inside(root, file)) return json(res, 403, { error: 'outside root' });
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
   if (!existsSync(file))
     return json(res, 404, {
@@ -98,7 +101,7 @@ export function reportFile(srv, req, res, path) {
         ? 'not found'
         : `the dashboard is not built (${machinePath(dashboardDir, { root: srv.ws.root })})`,
     });
-  if (file === join(dashboardDir, 'index.html')) {
+  if (file === join(root, 'index.html')) {
     // Served pages fetch live data: drop whatever a static build inlined.
     const html = readFileSync(file, 'utf8').replace(
       /<script id="pxsig-data">[\s\S]*?<\/script>/,

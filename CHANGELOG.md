@@ -24,7 +24,7 @@ parity. pxsig's own screens hold parity and alignment at zero on the hydrotik de
 It also brings baseline integrity: `pxsig doctor` finds records and images from different renders
 and `pxsig approve repair-records` (and the dashboard's Repair) fixes the eligible ones, a dashboard
 build names its source and is served only by the pxsig that built it, and a font swap counts as an
-environment mismatch. The dashboard renders far less and loads less code first, every chart has an
+environment mismatch. The dashboard renders far less, every chart has an
 accessible name and a text summary (UI contract 1.9.0), pxsig's own looks become adapter props and
 one declared theme layer (1.10.0, 1.11.0), and it takes hydrotik's scoped base styles instead of a
 reset of its own. The plain adapter now has its own committed baselines and a gating screens job,
@@ -48,7 +48,7 @@ with every screen on whole pixels.
 - **`pxsig doctor` reports baselines whose record and image come from different renders.** Run `pxsig doctor`; for the entries it lists, run `pxsig approve repair-records` for the eligible ones and review the rest.
 - **UI contract 1.9.0: every dashboard chart has an accessible name and a text summary.** An adapter written for 1.8.0 or earlier keeps building, with its charts unnamed. To adopt 1.9.0, give the chart's one tab stop (on recharts 3, the SVG of its keyboard layer, which recharts names from `aria-label` and `aria-describedby` passed to the chart) the name `label` and the description `summary` as text with the `hidden` attribute (tied by `aria-describedby`), with nothing else in it focusable or unnamed; a chart that is not interactive is no tab stop. Set `"contract": "1.9.0"` in conformance.json and rebuild ([build-adapter.md, "Chart"](docs/ui/build-adapter.md#chart)).
 - **A dashboard build names the source it came from.** Run `pxsig dashboard build` once more for a custom dashboard (a project's `dashboard.ui`, or a `PXSIG_DASHBOARD_DIR` build) to record the new fields; nothing to do otherwise.
-- **`pxsig dashboard build` writes two builds.** Run `pxsig dashboard build` again after upgrading; a build from an earlier pxsig is not served (as before, on any version change). A tool that reads the build's `assets/app.js` as the whole dashboard reads `classic/assets/app.js` instead.
+- **The dashboard build is in `classic/`.** Run `pxsig dashboard build` again after upgrading; a build from an earlier pxsig is not served (as before, on any version change). A tool that reads the build's `assets/app.js` reads `classic/assets/app.js` instead.
 - **A dashboard build is served only by the pxsig version that built it.** After upgrading pxsig, run `pxsig dashboard build` again (only for a custom dashboard build or a PXSIG_DASHBOARD_DIR build).
 - **UI contract 1.11.0: pxsig's own looks are props, not dashboard classes.** A third-party adapter written for 1.10.0 or earlier keeps building, but draws its design system's defaults for these (the inspector as a centred dialog, the titles in the dialog's own type); to keep pxsig's look, implement `Dialog` `layout` and `flush`, `DialogTitle` `mono`, `DialogDescription` `micro`, `Toolbar` `bar` and `CardDescription` `mono`, then set `"contract": "1.11.0"` in its `conformance.json`.
 - **A font swap is an environment mismatch.** Nothing to change; baselines record fonts on their next approval, and until then they compare as unknown and nothing is said.
@@ -465,15 +465,15 @@ with every screen on whole pixels.
   none of those paths leaves a build current. A build with no commit is compared by version only,
   as before.
   To update: run `pxsig dashboard build` once more for a custom dashboard (a project's `dashboard.ui`, or a `PXSIG_DASHBOARD_DIR` build) to record the new fields; nothing to do otherwise.
-- **`pxsig dashboard build` writes two builds.** The output folder holds the served dashboard as
-  ES-module chunks (`index.html`, `assets/app.js`, `assets/common-*.js` and a chunk per part loaded
-  on first use) and, in `classic/`, one classic script that `pxsig report` copies into a static
-  report. Its `pxsig-build.json` lists the build's files, and `pxsig serve` serves the prebuilt
-  dashboard, with a note naming the command, while a listed file is missing. Adapters are
-  unchanged: no contract change.
+- **The dashboard build is in `classic/`.** The prebuilt dashboard in the package and the output of
+  `pxsig dashboard build` are one classic script in `classic/` (`classic/index.html`,
+  `classic/assets/app.js`), which `pxsig serve` serves and `pxsig report` copies into a static
+  report; the folder's top holds only the record (`BUILD.json`, or the `pxsig-build.json` stamp).
+  The stamp lists the build's files, and `pxsig serve` serves the prebuilt dashboard, with a note
+  naming the command, while a listed file is missing. Adapters are unchanged: no contract change.
   To update: run `pxsig dashboard build` again after upgrading; a build from an earlier pxsig is
-  not served (as before, on any version change). A tool that reads the build's
-  `assets/app.js` as the whole dashboard reads `classic/assets/app.js` instead.
+  not served (as before, on any version change). A tool that reads the build's `assets/app.js`
+  reads `classic/assets/app.js` instead.
 - **`pxsig dashboard check` takes a screen again when one of its page's requests ran out of socket
   buffers.** The dashboard asks for its data, whether it can approve and its live connection once,
   after the page loads; on Windows, with several screens loading at once, one of those requests
@@ -794,14 +794,6 @@ with every screen on whole pixels.
   size (16px). The dashboard's own images and text areas inside a component no longer take the
   reset: story-card thumbnails are 1px taller, the inspector's signature images 2px larger, and the
   report text area's lines tighter.
-- **The served dashboard loads less code first.** `pxsig serve` now serves the dashboard as
-  ES-module chunks: the page with Overview, the shell and the charts first, and the inspector with
-  the diff viewer and the Review, Accessibility, Runs and Help sections each in a chunk of its own,
-  fetched before it is needed: the ones the address opens on before the first render, the others
-  once the page is idle. There is no loading state: the section on screen stays until the next one
-  is in. `pxsig report` still writes one classic script, so a static report opens from
-  disk as before. Every chunk ships unminified; the npm SBOM names the file each bundled package is
-  in (`pxsig:bundled-in`).
 - **`pnpm ui:check` holds pxsig's own looks to one declared theme layer.** The few rules that
   still change a design-system element, or that are exceptions on the dashboard's own markup (the
   story card's focus halo), live in `src/styles/theme-layer.css.ts`, each declared in
@@ -1001,6 +993,12 @@ with every screen on whole pixels.
   removed the stale lock and created its own, and the second could remove the first one's new lock.
   A stale lock is now replaced through a claim only one taker can make; the others report the store
   as held.
+- **`pxsig doctor` and `check` no longer decode every baseline on each run.** The baseline pair check
+  (`baseline-pair-mismatch`) asked the engine to decode every baseline on every run; it now keeps
+  each answer in the store's `cache/` folder under the sha256 of the whole `.psig` file, so the
+  engine reads only baselines whose bytes changed. A changed record or image is a new key and is
+  read again; a cache that is not well formed, or from another pxsig or engine build, is ignored.
+  Run from a git checkout of pxsig, the dashboard source check also makes two fewer git calls.
 
 ### Security
 

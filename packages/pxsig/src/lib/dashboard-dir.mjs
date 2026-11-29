@@ -4,8 +4,8 @@
  *   1. PXSIG_DASHBOARD_DIR, when set and its build is from this pxsig version.
  *   2. A project's own build, when its pxsig.config.json names a UI adapter (`dashboard.ui`) and
  *      `pxsig dashboard build` has written <project>/node_modules/.cache/pxsig/dashboard with this
- *      pxsig version, after the adapter's last edit, and every file its stamp lists (the module
- *      chunks, the classic build in classic/) is still there.
+ *      pxsig version, after the adapter's last edit, and every file its stamp lists (the classic
+ *      build in classic/) is still there.
  *   3. Otherwise the prebuilt dashboard. When (1) or (2) was asked for but is missing or out of
  *      date, a note says so with the exact command. A build is for one pxsig version only: one
  *      from another version, or one that records none, is out of date. Serve never builds by
@@ -26,8 +26,17 @@ import { readJson } from './files.mjs';
  * @param {string} dir
  */
 export const buildDirFor = (dir) => join(dir, 'node_modules', '.cache', 'pxsig', 'dashboard');
-/** What a build records beside its index.html. */
+/** What a build records at its top, beside the classic build. */
 export const STAMP = 'pxsig-build.json';
+
+/**
+ * The folder of a build's page: its classic build (`classic/`: one classic script, which `pxsig
+ * serve` serves and a static report copies, as it also runs from disk), else the folder itself (a
+ * dashboard put together by hand).
+ * @param {string} dir
+ */
+export const pageDir = (dir) =>
+  existsSync(join(dir, 'classic', 'index.html')) ? join(dir, 'classic') : dir;
 
 const BUILTIN = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -173,7 +182,9 @@ function pick({
   if (env.PXSIG_DASHBOARD_DIR) {
     const dir = resolve(env.PXSIG_DASHBOARD_DIR);
     // A folder with no build is served as named: the server's answer says it is not built.
-    const off = existsSync(join(dir, 'index.html')) ? staleReason(dir, version, checkout) : null;
+    const off = existsSync(join(pageDir(dir), 'index.html'))
+      ? staleReason(dir, version, checkout)
+      : null;
     if (off)
       return {
         dir: prebuilt,
@@ -206,7 +217,7 @@ function pick({
   const out = buildDirFor(p.dir);
   const command = `run \`pxsig dashboard build\` in ${rel(p.dir)}`;
   const where = `dashboard.ui (${ui}) in ${rel(p.configPath)}`;
-  if (!existsSync(join(out, 'index.html')))
+  if (!existsSync(join(pageDir(out), 'index.html')))
     return {
       dir: prebuilt,
       source: 'prebuilt',
@@ -224,7 +235,7 @@ function pick({
     /** @type {{ builtAt?: number, pxsig?: string, contract?: string, files?: string[] } | null} */ (
       readJson(join(out, STAMP), null)
     );
-  const builtAt = stamp?.builtAt ?? statSync(join(out, 'index.html')).mtimeMs;
+  const builtAt = stamp?.builtAt ?? statSync(join(pageDir(out), 'index.html')).mtimeMs;
   if (stamp?.contract && contract && stamp.contract.split('.')[0] !== contract.split('.')[0])
     return {
       dir: prebuilt,

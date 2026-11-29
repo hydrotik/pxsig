@@ -7,7 +7,8 @@
  * at least: `integrity.severity` cannot lower it, and a lower value is named in the reason, as
  * `gate-color-off` does. An engine that cannot check the pairs is a warning under the same code.
  */
-import { mismatched, pairsOf } from '../pairs.mjs';
+import { cachedPairsOf } from '../pairs-cache.mjs';
+import { mismatched } from '../pairs.mjs';
 /** @import { LedgerSetup } from '../../types/t3.js' */
 /** @import { IntegrityContext } from './context.mjs' */
 
@@ -22,7 +23,8 @@ export const PAIR_FIX =
  * @returns {LedgerSetup[]}
  */
 export function pairProblems(ctx) {
-  const got = pairsOf(ctx.rustBin, ctx.manifestPath, ctx.repoRoot);
+  // Each answer is kept by its file's sha256 (lib/pairs-cache.mjs): the engine reads new bytes only.
+  const got = cachedPairsOf(ctx.rustBin, ctx.manifestPath, ctx.repoRoot, ctx.project?.store?.cache);
   if (!got.rows)
     // No engine at all (a test without the Rust build, a fresh clone) checks nothing else either.
     return got.error === 'the pxsig engine is not built'

@@ -78,6 +78,19 @@ export const FEEDS = [
  * @param {string} top  the checkout's root
  */
 function fingerprint(git, top) {
+  // One read-only status first (no index refresh): a clean checkout, the usual case, needs no more.
+  if (
+    !git(
+      '--no-optional-locks',
+      'status',
+      '--porcelain',
+      '-z',
+      '--untracked-files=all',
+      '--',
+      ...FEEDS
+    )
+  )
+    return null;
   const diff = git('diff', 'HEAD', '--binary', '--no-ext-diff', '--no-color', '--', ...FEEDS);
   const untracked = git('ls-files', '--others', '--exclude-standard', '-z', '--', ...FEEDS)
     .split('\0')
@@ -112,11 +125,13 @@ export function pxsigSource(pkg = PKG) {
     return r.stdout.trim();
   };
   try {
-    const top = git(pkg, 'rev-parse', '--show-toplevel');
+    // The checkout's root and its commit, from one git call.
+    const [top = '', commit = ''] = git(pkg, 'rev-parse', '--show-toplevel', 'HEAD').split('\n');
     const own = join(top, 'packages', 'pxsig');
     // The OS's own real path: on Windows git names the long path, a temp folder may be an 8.3 one.
-    if (!existsSync(own) || realpathSync.native(own) !== realpathSync.native(pkg)) return null;
-    const commit = git(top, 'rev-parse', 'HEAD');
+    if (!top || !existsSync(own) || realpathSync.native(own) !== realpathSync.native(pkg))
+      return null;
+    if (!/^[0-9a-f]{40,64}$/.test(commit)) return null;
     const changes = fingerprint((...a) => git(top, ...a), top);
     return {
       commit,

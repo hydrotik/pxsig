@@ -19,9 +19,9 @@
  * Vite aliases `@ui-adapter` to the module. An adapter folder may carry a `vite.mjs` whose default
  * export returns build settings (aliases, folders to allow, class prefixes) for its design system.
  *
- * A build is made twice (postbuild.mjs `buildBoth`): `format: 'es'`, the served dashboard as
- * ES-module chunks, the parts in src/lazy.ts in chunks of their own; and `format: 'iife'`, one
- * classic script in the build's classic/ folder, which a static report copies (it runs from disk).
+ * A build is one classic script (`format: 'iife'`, postbuild.mjs `buildClassic`) in the build's
+ * classic/ folder: `pxsig serve` serves it, and a static report copies it (it runs from disk).
+ * `format: 'es'` (ES-module chunks, the parts in src/lazy.ts in chunks of their own) is not shipped.
  *
  * @typedef {{ adapter?: string, cwd?: string }} AdapterOptions
  * @typedef {{ name: string, file: string, dir: string, from: string }} ResolvedAdapter
@@ -171,10 +171,10 @@ export function classIdentifiers(prefixes, root) {
  *                                   can audit), true when PXSIG_DASHBOARD_MINIFY=1
  * @param {string} [o.viteVersion]   the `version` the caller's vite exports; from 8 (Rolldown) an IIFE
  *                                   is one chunk already, so `inlineDynamicImports` is left out
- * @param {'es' | 'iife'} [o.format] `es` (default): the served dashboard, ES-module chunks with the
- *                                   parts loaded on first use (src/lazy.ts) in chunks of their own;
- *                                   `iife`: one classic script, which also runs from file:// (the
- *                                   static report; `CLASSIC` in postbuild.mjs)
+ * @param {'es' | 'iife'} [o.format] `iife` (default): one classic script, which `pxsig serve` serves
+ *                                   and which also runs from file:// (the static report; `CLASSIC`
+ *                                   in postbuild.mjs); `es`: ES-module chunks with the parts loaded
+ *                                   on first use (src/lazy.ts) in chunks of their own (not shipped)
  */
 export async function dashboardConfig({
   adapter,
@@ -186,7 +186,7 @@ export async function dashboardConfig({
   root = here,
   minify = process.env.PXSIG_DASHBOARD_MINIFY === '1',
   viteVersion,
-  format = 'es',
+  format = 'iife',
 }) {
   const ui = resolveAdapter({ adapter, cwd });
   const extraFile = path.join(ui.dir, 'vite.mjs');

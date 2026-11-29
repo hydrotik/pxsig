@@ -73,9 +73,9 @@ has its `To update:` line in `CHANGELOG.md` under 0.7.7; by who acts:
   `PXSIG_DASHBOARD_DIR` build). A dashboard is served only by the pxsig version that built it:
   `pxsig serve` serves the prebuilt dashboard in place of a build from another version, or one that
   records no version, and prints the command; `pxsig doctor` reports it (`dashboard-stale`).
-- `pxsig dashboard build` writes two builds and records the source it came from (`commit`,
-  `dirty`, `changes`): run it once more after upgrading. A tool that reads the build's
-  `assets/app.js` as the whole dashboard reads `classic/assets/app.js` instead.
+- `pxsig dashboard build` writes its build to `classic/` and records the source it came from
+  (`commit`, `dirty`, `changes`): run it once more after upgrading. A tool that reads the build's
+  `assets/app.js` reads `classic/assets/app.js` instead.
 
 **Nothing to do** for the rest, listed under "Upgrading from 0.7.6" in `CHANGELOG.md`: a font
 swap now counts as an environment mismatch (baselines record fonts on their next approval), the
