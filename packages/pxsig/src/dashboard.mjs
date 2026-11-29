@@ -13,8 +13,8 @@
  * --ui defaults to `dashboard.ui` in the current folder's pxsig.config.json. The dashboard's source
  * ships in this package (`dashboard/`, or `../dashboard` in a source checkout); the build runs Vite
  * from the current project, which needs vite, @vitejs/plugin-react, @vanilla-extract/vite-plugin,
- * react and react-dom installed. A build holds the served dashboard (ES-module chunks) and, in
- * classic/, one classic script for `pxsig report`. The default output
+ * react and react-dom installed. A build is one classic script in classic/, which `pxsig serve`
+ * serves and `pxsig report` copies. The default output
  * (node_modules/.cache/pxsig/dashboard, with a pxsig-build.json stamp listing the build's files) is
  * what `pxsig serve` serves while it is current (lib/dashboard-dir.mjs); the prebuilt dashboard in
  * dist/ is untouched.
@@ -175,14 +175,14 @@ export async function build(
     );
   if (contract.status !== 'same') log(`[dashboard] the "${ui.name}" adapter is ${contract.line}`);
   const { vite, react, vanillaExtractPlugin } = await projectVite(cwd, packageDir, 'build');
-  const { buildBoth } = /** @type {DashboardPostbuild} */ (await load(src, 'postbuild.mjs'));
+  const { buildClassic } = /** @type {DashboardPostbuild} */ (await load(src, 'postbuild.mjs'));
   // The default folder is where `pxsig serve` looks for this project's build.
   const outDir = typeof flags.out === 'string' ? resolve(cwd, flags.out) : buildDirFor(cwd);
   log(
     `[dashboard] building with the "${ui.name}" adapter (${relative(cwd, ui.file) || ui.file}; from ${ui.from}) into ${relative(cwd, outDir) || outDir}`
   );
-  // The served dashboard (ES-module chunks) and, in classic/, the static report's classic script.
-  await buildBoth(
+  // One classic script in classic/: what serve serves and a static report copies.
+  await buildClassic(
     vite,
     (format, dir) =>
       dashboardConfig({

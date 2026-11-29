@@ -11,10 +11,9 @@
  *
  * Run by Vite directly with no adapter named and no PXSIG_DS_SOURCE, this config refuses to build
  * rather than build plain. The output goes to packages/pxsig/dist/dashboard/ (or
- * PXSIG_DASHBOARD_OUT), which ships in the `pxsig` npm package and is never committed. It is built
- * twice: ES-module chunks (what `pxsig serve` serves), and with PXSIG_DASHBOARD_FORMAT=iife one
- * classic script into its `classic/` folder, so a static report also opens from disk. Both are
- * unminified unless PXSIG_DASHBOARD_MINIFY=1 is set.
+ * PXSIG_DASHBOARD_OUT), which ships in the `pxsig` npm package and is never committed. It is one
+ * classic script in its `classic/` folder: `pxsig serve` serves it, and a static report copies it,
+ * as it also opens from disk. Unminified unless PXSIG_DASHBOARD_MINIFY=1 is set.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,14 +31,13 @@ export default () => {
     throw new Error(
       '[pxsig ui] no adapter named: build with `pnpm build:dashboard` (scripts/dashboard-build.mjs), which builds the hydrotik design system at the pinned commit, or name one with PXSIG_UI_ADAPTER'
     );
-  const format = process.env.PXSIG_DASHBOARD_FORMAT === 'iife' ? 'iife' : 'es';
   const out = process.env.PXSIG_DASHBOARD_OUT
     ? path.resolve(process.env.PXSIG_DASHBOARD_OUT)
     : path.resolve(here, '../pxsig/dist/dashboard');
   return dashboardConfig({
     cwd,
-    outDir: format === 'iife' ? path.join(out, CLASSIC) : out,
-    format,
+    outDir: path.join(out, CLASSIC),
+    format: 'iife',
     resolveFrom: [here],
     react,
     vanillaExtractPlugin,

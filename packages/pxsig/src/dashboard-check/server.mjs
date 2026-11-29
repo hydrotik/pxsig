@@ -6,6 +6,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, relative, resolve } from 'node:path';
 import { PNG } from 'pngjs';
+import { pageDir } from '../lib/dashboard-dir.mjs';
 import { encodeBody, encodeFile, sendAsIs } from '../lib/encode.mjs';
 import { sampleGateReport } from './gate-report.mjs';
 /** @import { ServerResponse } from 'node:http' */
@@ -88,12 +89,14 @@ const SAMPLE_DIFF_PAGE =
   '<!doctype html><html lang="en"><title>Sample diff page</title><p>Sample diff page.</p></html>';
 
 /**
- * A server for one build and one scenario: the build under /report/, /__pxsig/ from the scenario,
- * images under /p/demo/. `posts` records every POST; none reaches anything that writes.
+ * A server for one build and one scenario: the build's page (its classic build, as `pxsig serve`
+ * serves it: lib/dashboard-dir.mjs `pageDir`) under /report/, /__pxsig/ from the scenario, images
+ * under /p/demo/. `posts` records every POST; none reaches anything that writes.
  * @param {{ dir: string, scenario: string, fixtures: DashboardFixtures, images: ServedImages, posts: CheckPost[] }} opts
  * @returns {Promise<ScenarioServer>}
  */
 export function scenarioServer({ dir, scenario, fixtures, images, posts }) {
+  dir = pageDir(dir);
   /** @type {Set<ServerResponse>} */
   const open = new Set();
   const server = createServer((req, res) => {

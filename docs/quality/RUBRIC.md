@@ -113,8 +113,8 @@ would.
   `top-bar` rule): one line, the documented collapse order, wider never shows fewer, no sideways
   scroll. Every adapter's `conformance.json` `topBar` field, as `pxsig dashboard gaps` reports it.
 - **Bundle.** The dashboard's size as shipped (the release's `pxsig-dashboard.tar.gz`; the
-  served first load, `assets/app.js` with the common chunks it imports; the parts loaded on first
-  use; the classic `classic/assets/app.js`), against the previous release.
+  classic script `classic/assets/app.js`, which serve serves and a static report copies, and its
+  stylesheet), against the previous release.
 - **Crud and atrophy.** Dead exports, duplicated helpers, views that reach past the contract,
   stale flags, deprecated APIs still used, tests that assert nothing.
 

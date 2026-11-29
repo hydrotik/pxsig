@@ -151,7 +151,12 @@ function run(plan) {
       ['base', base],
       ['head', head],
     ])
-      if (!existsSync(join(dir, 'index.html')) || !existsSync(join(dir, 'assets')))
+      // The page at the top (a build before 0.7.7) or in classic/ (pxsig dashboard build's).
+      if (
+        !['', 'classic'].some(
+          (d) => existsSync(join(dir, d, 'index.html')) && existsSync(join(dir, d, 'assets'))
+        )
+      )
         throw new Error(`the ${name} build at ${dir} is not a built dashboard`);
     check(base, join(plan.out, 'base'));
     check(head, join(plan.out, 'head'), ['--compare', join(plan.out, 'base')]);

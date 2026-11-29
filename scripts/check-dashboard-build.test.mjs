@@ -19,8 +19,8 @@ const inDir = (fn) => {
     rmSync(dir, { recursive: true, force: true });
   }
 };
-/** Both builds' pages and entry scripts. */
-const BUILDS = ['index.html', 'assets/app.js', 'classic/index.html', 'classic/assets/app.js'];
+/** The classic build's page and script. */
+const BUILDS = ['classic/index.html', 'classic/assets/app.js'];
 /** @param {string} dir @param {unknown} record */
 const write = (dir, record) => {
   for (const f of BUILDS) {
@@ -75,12 +75,23 @@ test('usage errors exit 2', () => {
   assert.equal(spawnSync(process.execPath, [script, '.', '--commit']).status, 2);
 });
 
-test('a dashboard without both builds fails: the served one and the classic one', () =>
+test('a dashboard without the classic build fails', () =>
   inDir((dir) => {
     write(dir, hydrotik);
     rmSync(join(dir, 'classic'), { recursive: true });
     assert.deepEqual(
       checkBuild(dir).errors.map((e) => e.split(':')[0]),
       ['no classic/index.html', 'no classic/assets/app.js']
+    );
+  }));
+
+test('a second build beside the classic one fails: the package would ship it twice', () =>
+  inDir((dir) => {
+    write(dir, hydrotik);
+    writeFileSync(join(dir, 'index.html'), '');
+    mkdirSync(join(dir, 'assets'));
+    assert.deepEqual(
+      checkBuild(dir).errors.map((e) => e.split(':')[0]),
+      ['index.html at the top', 'assets at the top']
     );
   }));

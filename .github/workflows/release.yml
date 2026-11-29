@@ -211,7 +211,7 @@ jobs:
             echo "mode=release" >> "$GITHUB_OUTPUT"
           elif [ "${DRY_RUN}" = true ]; then
             # Nothing is published in a dry run, so a placeholder lets every other job be checked.
-            echo "::warning::dry run without a dashboard source: packing a placeholder dashboard/index.html"
+            echo "::warning::dry run without a dashboard source: packing a placeholder dashboard/classic/index.html"
             echo "mode=placeholder" >> "$GITHUB_OUTPUT"
           else
             echo "::error::no dashboard: set the PXSIG_DS_SOURCE secret, or attach pxsig-dashboard.tar.gz to the GitHub release ${GITHUB_REF_NAME} (see docs/releasing.md)"
@@ -256,8 +256,8 @@ jobs:
         name: Write a placeholder dashboard
         shell: bash
         run: |
-          mkdir -p packages/pxsig/dist/dashboard
-          echo '<!doctype html><title>pxsig</title><p>Placeholder dashboard from a release dry run.</p>' > packages/pxsig/dist/dashboard/index.html
+          mkdir -p packages/pxsig/dist/dashboard/classic
+          echo '<!doctype html><title>pxsig</title><p>Placeholder dashboard from a release dry run.</p>' > packages/pxsig/dist/dashboard/classic/index.html
 
       # Mode release: unpack the pxsig-dashboard.tar.gz attached to this tag's GitHub release
       # (top-level folder dashboard/). Its sha256 goes into the release's SHA256SUMS (pack job).
@@ -288,7 +288,7 @@ jobs:
       - name: Check the dashboard
         shell: bash
         run: |
-          test -f packages/pxsig/dist/dashboard/index.html || { echo "::error::packages/pxsig/dist/dashboard/index.html is missing"; exit 1; }
+          test -f packages/pxsig/dist/dashboard/classic/index.html || { echo "::error::packages/pxsig/dist/dashboard/classic/index.html is missing"; exit 1; }
           find packages/pxsig/dist/dashboard -type f | sort
       # pxsig's own baselines: the dashboard this release ships, rendered in pxsig's container,
       # must match every committed baseline (docs/releasing.md, "pxsig's own baselines"). A screen
@@ -484,7 +484,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [ ! -d packages/pxsig/dist/dashboard/assets ]; then
+          if [ ! -d packages/pxsig/dist/dashboard/classic/assets ]; then
             echo "Dashboard drift: the dashboard is a placeholder, nothing to compare." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

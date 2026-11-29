@@ -33,18 +33,14 @@ consumer project keeps its own default (`build-config.mjs` `adapterSpec`): `hydr
 `PXSIG_DS_SOURCE` is set, else the built-in `plain` adapter (semantic HTML and one stylesheet),
 since the design system is not on npm.
 
-The build writes two builds to `packages/pxsig/dist/dashboard/` (or `PXSIG_DASHBOARD_OUT`):
-
-- at its top, `index.html` and ES-module chunks in `assets/`, which `pxsig serve` serves: the page
-  (`app.js`), the code it shares with the parts loaded on first use (`common-*.js`), and those parts,
-  the inspector with the diff viewer and the Review, Accessibility, Runs and Help sections
-  (`src/lazy.ts`; `Inspector.js`, `Stories.js`, …). One stylesheet loads with the page;
-- in `classic/`, `index.html` and one classic script (`assets/app.js`, the same parts inline), which
-  `pxsig report` copies into a static report: a classic script also runs from disk, where module
-  scripts are blocked.
+The build writes one classic script to `classic/` in `packages/pxsig/dist/dashboard/` (or
+`PXSIG_DASHBOARD_OUT`): `classic/index.html` and `classic/assets/app.js`, with the parts in
+`src/lazy.ts` inline and one stylesheet. `pxsig serve` serves it, and `pxsig report` copies it into
+a static report: a classic script also runs from disk, where module scripts are blocked. The top of
+the folder holds only `BUILD.json`.
 
 That folder is git-ignored and ships only in the published `pxsig` package. `pxsig dashboard build`
-writes the same two builds for an adapter.
+writes the same build for an adapter.
 
 No file is minified, so the copy in the npm package can be read and audited as it ships.
 `PXSIG_DASHBOARD_MINIFY=1` at build time minifies them (smaller, harder to read); the same variable

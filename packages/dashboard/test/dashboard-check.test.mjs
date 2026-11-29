@@ -39,7 +39,7 @@ async function buildWith(adapterDir, outDir) {
   const react = (await import('@vitejs/plugin-react')).default;
   const { vanillaExtractPlugin } = await import('@vanilla-extract/vite-plugin');
   const { dashboardConfig } = await import('../build-config.mjs');
-  // The served build (ES-module chunks), as at the top of `pxsig dashboard build`'s output.
+  // The shipped build (one classic script), as in classic/ of `pxsig dashboard build`'s output.
   const config = await dashboardConfig({
     adapter: adapterDir,
     cwd: repo,

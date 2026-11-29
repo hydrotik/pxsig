@@ -36,7 +36,7 @@ import { axeScript, axeVersion, launchBrowser } from './lib/capture.mjs';
 /** @import { Browser } from 'playwright' */
 /** @import { Flags } from './types.js' */
 /** @import { CheckPost, DashboardBuildConfig, DashboardCheckReport, DashboardFixtures, DashboardUiTools, ScenarioServer, Screen, ScreenCatalogue, ScreenFeature, ScreenResult, UiAdapter } from './types/t4.js' */
-import { buildDirFor, STAMP } from './lib/dashboard-dir.mjs';
+import { buildDirFor, pageDir, STAMP } from './lib/dashboard-dir.mjs';
 import { stampedAdapter } from './lib/stamp-adapter.mjs';
 import { PXSIG_VERSION } from './lib/workspace.mjs';
 import { readJson } from './lib/files.mjs';
@@ -68,14 +68,16 @@ const shown = (/** @type {string} */ cwd, /** @type {string} */ p) => {
 };
 
 /**
- * A built dashboard folder: index.html with the data placeholder, and its assets.
+ * A built dashboard folder: its page (the classic build in classic/, else the folder itself) has an
+ * index.html with the data placeholder, and its assets.
  * @param {string | null | undefined} dir
  */
 export function isDashboardBuild(dir) {
-  if (!dir || !existsSync(join(dir, 'index.html')) || !existsSync(join(dir, 'assets')))
-    return false;
+  if (!dir) return false;
+  const page = pageDir(dir);
+  if (!existsSync(join(page, 'index.html')) || !existsSync(join(page, 'assets'))) return false;
   return /<!--pxsig:data-->|<script id="pxsig-data">/.test(
-    readFileSync(join(dir, 'index.html'), 'utf8')
+    readFileSync(join(page, 'index.html'), 'utf8')
   );
 }
 
@@ -205,7 +207,7 @@ export async function dashboardCheck(
   if (resolve(refDir) === resolve(build))
     reference.note = 'the build checked is the reference itself';
   else if (!isDashboardBuild(refDir))
-    reference.note = existsSync(join(refDir, 'index.html'))
+    reference.note = existsSync(join(pageDir(refDir), 'index.html'))
       ? `${shortPath(cwd, refDir)} is a placeholder, not a built dashboard`
       : `no prebuilt dashboard at ${shortPath(cwd, refDir)}`;
   else reference.used = true;

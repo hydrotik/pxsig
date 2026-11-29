@@ -39,6 +39,7 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDashboardBuild } from '../packages/pxsig/src/dashboard-check.mjs';
 import { copyTree } from './lib/copy-tree.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -63,7 +64,7 @@ const out = resolve(/** @type {string} */ (arg('--out', join(repo, 'docs', 'prod
 const keep = process.argv.includes('--keep');
 const manual = process.argv.includes('--approve-manually');
 if (!existsSync(bin)) throw new Error('build the Rust binary first: cargo build --release');
-if (!existsSync(join(repo, 'packages', 'pxsig', 'dist', 'dashboard', 'index.html')))
+if (!isDashboardBuild(join(repo, 'packages', 'pxsig', 'dist', 'dashboard')))
   throw new Error('build the dashboard first: pnpm build:dashboard');
 // pxsig's own Playwright (its dependency), required from its package.
 const { chromium } = /** @type {import('./types-release.js').ShotsPlaywright} */ (

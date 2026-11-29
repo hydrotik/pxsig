@@ -1,8 +1,8 @@
 /// <reference types="node" />
-// The dashboard is built twice (build-config.mjs): ES-module chunks, which `pxsig serve` serves,
-// and in `classic/` one classic script (IIFE), which also runs from file://, where module scripts
-// are blocked: the static report (`pxsig report`) is made from it.
-import { readFileSync, writeFileSync } from 'node:fs';
+// The dashboard is built once, as one classic script (IIFE) in `classic/` (build-config.mjs):
+// `pxsig serve` serves it, and the static report (`pxsig report`) copies it, as a classic script
+// also runs from file://, where module scripts are blocked.
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,15 +27,15 @@ export function classicScript(outDir) {
 }
 
 /**
- * Both builds into `outDir`: the module build at its top, then the classic one in `classic/`.
- * `configOf(format, outDir)` is build-config.mjs's dashboardConfig with the caller's settings.
+ * The build into `outDir`: emptied first (a module build an earlier pxsig wrote at its top goes
+ * too), then the classic build in `classic/`. `configOf(format, outDir)` is build-config.mjs's
+ * dashboardConfig with the caller's settings.
  * @param {{ build: (config: Record<string, unknown>) => Promise<unknown> }} vite
  * @param {(format: 'es' | 'iife', outDir: string) => Promise<Record<string, unknown>>} configOf
  * @param {string} outDir
  */
-export async function buildBoth(vite, configOf, outDir) {
-  // The module build first: it empties outDir, classic/ included.
-  await vite.build({ ...(await configOf('es', outDir)), configFile: false });
+export async function buildClassic(vite, configOf, outDir) {
+  rmSync(outDir, { recursive: true, force: true });
   const classic = path.join(outDir, CLASSIC);
   await vite.build({ ...(await configOf('iife', classic)), configFile: false });
   classicScript(classic);
