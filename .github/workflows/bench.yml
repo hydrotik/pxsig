@@ -44,6 +44,9 @@ jobs:
           echo "RELEASE_DIR=${rel}/node_modules/pxsig" >> "$GITHUB_ENV"
       # The table goes to this run's summary page. A step over budget, or more than 30% slower than
       # the last release in this same run, fails it. release.yml looks this step up by its name.
+      # This commit is timed as users install it: packed the way release.yml packs it and installed
+      # with the engine built above as its platform package (scripts/bench/pack.mjs), not run from
+      # the checkout, which pays for git calls an installed pxsig never makes.
       - name: Benchmark against the last release
         run: node scripts/bench/run.mjs --runs 5 --against "${RELEASE_DIR}" --out bench-results.json
       # In baseline.json's shape: a release commits it as scripts/bench/baseline.json (docs/releasing.md).

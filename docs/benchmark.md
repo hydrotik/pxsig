@@ -11,11 +11,28 @@ real project, not here.
 cargo build --release
 node scripts/bench/run.mjs                 # generate a store in a temporary folder, time, compare
 node scripts/bench/run.mjs --against DIR   # …and time an installed pxsig (DIR = its package folder) in the same run
-node scripts/bench/run.mjs --keep          # …and keep the store to look at
+node scripts/bench/run.mjs --keep          # …and keep the store (and the packed install) to look at
+node scripts/bench/run.mjs --checkout      # time packages/pxsig in place instead of a packed build (profiling)
 node scripts/bench/generate-store.mjs DIR  # only the store (the same for the same --seed)
 ```
 
 ## What it times
+
+What users install: the commit packed the way a release packs it and installed into an empty
+project in a temporary folder (`scripts/bench/pack.mjs`). pxsig's prepack step
+(`scripts/sync-dashboard-source.mjs`) runs, `scripts/pack-manifest.mjs` prepares a copy of
+`packages/pxsig`, and `npm pack --ignore-scripts` packs it; the engine from `cargo build --release`
+is packed as the host's platform package (`scripts/make-platform-packages.mjs --only`), where an
+installed pxsig looks for its engine, and both tarballs are installed with `npm install`. A
+checkout without a built dashboard packs the placeholder a release dry run packs; no step serves
+it.
+
+Not the git checkout: run from a clone, pxsig does work an installed copy never does. `doctor`
+asks git about the dashboard source (`pxsigSource` in `packages/pxsig/src/lib/build-identity.mjs`,
+which returns at once under `node_modules`), about 80 ms on a Mac, enough to put the checkout past
+the 30% line against a release while a packed build of the same commit is within a few percent of
+it. `--checkout` times `packages/pxsig` in place, with `PXSIG_BIN` honoured as before: use it to
+profile the code you are editing without packing, not to compare with a release.
 
 Each step is a fresh `node` process, start-up included, as a person runs it. One warm-up run, then
 the median of `--runs` (5).
@@ -40,8 +57,10 @@ same-run comparison apply.
 ## Against the last release
 
 The nightly run installs the last release from npm (`pxsig@latest`, with its own engine from its
-platform package) and times it in the same job, on the same store, alternating with `main` run by
-run: one warm-up each, then `main`, release, `main`, release… So a slower stretch of the shared
+platform package) and times it in the same job, on the same store, alternating with a packed build of `main` run by
+run: one warm-up each, then `main`, release, `main`, release… Both are installed packages, so the
+two do the same work and differ only in their code; before 0.7.7 the benchmark ran `main` from the
+checkout, which also paid for its checkout-only git calls. So a slower stretch of the shared
 runner slows both, and the comparison is between two medians taken minutes apart, not on different
 nights.
 

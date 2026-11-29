@@ -4,10 +4,14 @@
  * hydrotik's size, against fixed budgets and the last release's times.
  *
  *   node scripts/bench/run.mjs [--runs 5] [--out results.json] [--keep] [--dir <existing store>]
- *                              [--against <an installed pxsig package folder>]
+ *                              [--against <an installed pxsig package folder>] [--checkout]
  *
- * Generates a synthetic project (generate-store.mjs) in a temporary folder, then times, as a
- * person would run them (a fresh `node` process each, start-up included):
+ * Times this commit as users install it: packed the way a release packs it and installed in a
+ * temporary folder with this checkout's engine as its platform package (pack.mjs). --checkout times
+ * packages/pxsig in place instead, for profiling: a git checkout also pays for checkout-only work
+ * (doctor's git calls for the dashboard source, pxsigSource in build-identity.mjs), so its times are
+ * not what a user sees. Generates a synthetic project (generate-store.mjs) in a temporary folder,
+ * then times, as a person would run them (a fresh `node` process each, start-up included):
  *   affected  `pxsig affected --since HEAD~1`
  *   list      `pxsig list`
  *   doctor    `pxsig doctor --offline`
@@ -15,7 +19,7 @@
  *   data      the dashboard's data: `buildData()` and its JSON, what GET /__pxsig/data answers
  * One warm-up run, then the median of --runs. With --against, the same steps also run on that
  * pxsig (the last release, installed from npm), on the same store and runner, alternating with
- * this checkout run by run so that a slower stretch of the runner hits both. Prints a table,
+ * this commit run by run so that a slower stretch of the runner hits both. Prints a table,
  * appends it to $GITHUB_STEP_SUMMARY when set, writes the results (in baseline.json's shape) to
  * --out.
  *
@@ -39,6 +43,7 @@ import { platform, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { generateStore } from './generate-store.mjs';
+import { checkoutEngine, installedEnv, packedInstall } from './pack.mjs';
 
 /** @import { BenchBaseline, Step, StepTimes, Verdict } from './types.js' */
 
@@ -194,8 +199,8 @@ async function main() {
   const againstDir = flag(args, '--against');
   const against = againstDir ? packageFiles(resolve(againstDir)) : null;
   // The release's own engine (its platform package), not this checkout's build.
-  const releaseEnv = { ...process.env };
-  delete releaseEnv.PXSIG_BIN;
+  const releaseEnv = installedEnv(process.env);
+  const checkout = args.includes('--checkout');
   const releaseVersion = againstDir
     ? /** @type {{ version: string }} */ (
         JSON.parse(readFileSync(join(resolve(againstDir), 'package.json'), 'utf8'))
@@ -203,12 +208,22 @@ async function main() {
     : null;
   const given = flag(args, '--dir');
   const dir = given ? resolve(given) : mkdtempSync(join(tmpdir(), 'pxsig-bench-'));
-  const env = { ...process.env };
+  const packDir = checkout ? null : mkdtempSync(join(tmpdir(), 'pxsig-bench-pack-'));
   // pxsig's package.json.
   const version = /** @type {{ version: string }} */ (
     JSON.parse(readFileSync(join(root, 'packages', 'pxsig', 'package.json'), 'utf8'))
   ).version;
   try {
+    /** @type {{ cli: string, report: string, workspace: string }} */
+    let self = { cli, report, workspace };
+    let env = { ...process.env };
+    if (packDir) {
+      const t0 = Date.now();
+      self = packageFiles(packedInstall(packDir, { bin: checkoutEngine() }));
+      env = installedEnv(process.env);
+      console.log(`[bench] packed and installed this commit (${Date.now() - t0} ms)`);
+    }
+    const what = checkout ? 'this checkout' : 'this commit, packed and installed';
     let store = null;
     if (!given) {
       const t0 = Date.now();
@@ -238,14 +253,14 @@ async function main() {
           return null;
         }
       };
-      once(step, dir, env);
+      once(step, dir, env, self);
       rel();
       /** @type {number[]} */
       const xs = [];
       /** @type {number[]} */
       const ys = [];
       for (let i = 0; i < runs; i++) {
-        xs.push(once(step, dir, env));
+        xs.push(once(step, dir, env, self));
         const y = rel();
         if (y != null) ys.push(y);
       }
@@ -268,7 +283,7 @@ async function main() {
       `### pxsig scale benchmark (${os}, node ${process.version}, pxsig ${version})`,
       '',
       // `base` comes from `baseline`: set only when it is.
-      `Median of ${runs} runs, in ms. Same run: ${against ? `pxsig ${releaseVersion}, alternating with this checkout` : 'none (no --against)'}. Baseline: ${base ? `pxsig ${/** @type {BenchBaseline} */ (baseline).pxsig}` : `none for ${os} yet (budgets only)`}.`,
+      `Median of ${runs} runs of ${what}, in ms. Same run: ${against ? `pxsig ${releaseVersion}, alternating with ${what}` : 'none (no --against)'}. Baseline: ${base ? `pxsig ${/** @type {BenchBaseline} */ (baseline).pxsig}` : `none for ${os} yet (budgets only)`}.`,
       '',
       '| Step | Median | Budget | Release, same run | Baseline | Result |',
       '| --- | --- | --- | --- | --- | --- |',
@@ -302,6 +317,9 @@ async function main() {
       for (const v of verdicts) for (const w of v.warn) console.log(`::warning::${v.step}: ${w}`);
     if (verdicts.some((v) => v.fail)) process.exitCode = 1;
   } finally {
+    if (packDir && !args.includes('--keep'))
+      rmSync(packDir, { recursive: true, force: true, maxRetries: 5 });
+    else if (packDir) console.log(`[bench] kept ${packDir}`);
     if (!given && !args.includes('--keep'))
       rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     else if (!given) console.log(`[bench] kept ${dir}`);
