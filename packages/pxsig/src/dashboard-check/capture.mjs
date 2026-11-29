@@ -387,6 +387,7 @@ async function captureOnce(
     await page.clock.setFixedTime(new Date(FIXED_TIME));
     watchRequests(page, failed);
     retried = await load(page, url);
+    // A click left the pointer on the page, where it may hover something, until it goes to the corner.
     let pointer = false;
     for (const a of screen.actions ?? []) {
       if (a.click) {
@@ -414,7 +415,16 @@ async function captureOnce(
         // it on a timer of its own, so the capture would show that hover only sometimes. The
         // pointer goes to the corner instead (the backdrop: nothing hovers there).
         if (pointer) await page.mouse.move(0, 0);
+        pointer = false;
       }
+    }
+    // A click as the last action leaves the pointer on its target, and whatever ends up under it
+    // (the target itself, or a control behind the dialog it opened) shows its hover only when the
+    // browser re-hovers it in time (inspector.report's header button behind the dialog). The
+    // pointer goes to the corner, and the hover it leaves is gone before the capture.
+    if (pointer) {
+      await page.mouse.move(0, 0);
+      await settle(page);
     }
     try {
       await locate(page, screen.wait).waitFor({ state: 'visible', timeout: LANDMARK_MS });
