@@ -6,8 +6,8 @@
  * integrity ledger reports them (`baseline-pair-mismatch`) and `pxsig approve repair-records`
  * writes the records of the eligible ones again (lib/approvals/record-repair.mjs).
  *
- * Reading only: the engine decodes each image and hashes its signature, nothing is written. On a
- * 2,754-baseline store it takes about 0.15 s, so nothing is cached.
+ * Reading only: the engine decodes each image and hashes its signature, nothing is written. The
+ * integrity ledger reads the pairs on every `doctor` and `check`, through lib/pairs-cache.mjs.
  */
 import { existsSync } from 'node:fs';
 import { spawnSync } from './spawn.mjs';
