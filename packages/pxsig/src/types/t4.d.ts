@@ -344,7 +344,7 @@ export interface DashboardUiTools {
 
 /** postbuild.mjs. */
 export interface DashboardPostbuild {
-  buildBoth: (
+  buildClassic: (
     vite: { build: (c: Record<string, unknown>) => Promise<unknown> },
     configOf: (f: 'es' | 'iife', dir: string) => Promise<Record<string, unknown>>,
     outDir: string

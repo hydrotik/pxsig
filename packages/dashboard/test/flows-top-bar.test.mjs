@@ -87,7 +87,7 @@ async function buildWith(adapter, ds) {
   // The reference adapter's build reads its checkout from PXSIG_DS_SOURCE.
   if (ds) process.env.PXSIG_DS_SOURCE = ds;
   try {
-    // The served build (ES-module chunks), as at the top of `pxsig dashboard build`'s output.
+    // The shipped build (one classic script), as in classic/ of `pxsig dashboard build`'s output.
     const config = await dashboardConfig({
       adapter,
       cwd: repo,

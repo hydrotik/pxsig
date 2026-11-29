@@ -2,9 +2,8 @@
 /**
  * bundle-sbom.mjs — the third-party packages compiled into the prebuilt dashboard, added to a
  * CycloneDX SBOM. The release's npm SBOM (`pxsig-npm.cdx.json`) lists what installing pxsig
- * brings in; the dashboard's bundle (the served build's chunks in `dist/dashboard/assets/`, the
- * static report's classic script `dist/dashboard/classic/assets/app.js`) inlines packages of its
- * own that npm never sees. This step appends those, each with a `pxsig:bundled-in` property for
+ * brings in; the dashboard's bundle (its classic script `dist/dashboard/classic/assets/app.js`,
+ * which serve serves and a static report copies) inlines packages of its own that npm never sees. This step appends those, each with a `pxsig:bundled-in` property for
  * every file it is in.
  *
  *   node scripts/bundle-sbom.mjs --dashboard <dir> --sbom <file.cdx.json> [--base <dir>]

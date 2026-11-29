@@ -10,7 +10,14 @@
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { PREBUILT, pxsigSource, sourceMismatch } from '../build-identity.mjs';
-import { buildDirFor, PREBUILT_FIX, shellWord, staleReason, uiOf } from '../dashboard-dir.mjs';
+import {
+  buildDirFor,
+  pageDir,
+  PREBUILT_FIX,
+  shellWord,
+  staleReason,
+  uiOf,
+} from '../dashboard-dir.mjs';
 import { herePath } from '../machine.mjs';
 import { PXSIG_VERSION } from '../workspace/versions.mjs';
 /** @import { Project } from '../../types.js' */
@@ -57,7 +64,7 @@ export function dashboardProblems(
   const severity = ctx.integrity?.severity?.['dashboard-stale'] ?? 'warn';
   /** @type {LedgerSetup[]} */
   const out = [];
-  const built = build && existsSync(join(build.dir, 'index.html')) ? build : null;
+  const built = build && existsSync(join(pageDir(build.dir), 'index.html')) ? build : null;
   const off = built ? staleReason(built.dir, version, checkout) : null;
   if (built && off)
     out.push({
