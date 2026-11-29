@@ -1004,6 +1004,12 @@ with every screen on whole pixels.
   engine reads only baselines whose bytes changed. A changed record or image is a new key and is
   read again; a cache that is not well formed, or from another pxsig or engine build, is ignored.
   Run from a git checkout of pxsig, the dashboard source check also makes two fewer git calls.
+- **`pxsig dashboard check` captures a screen whose last action is a click without a hover.** The
+  pointer stayed on the clicked target, and whatever ended up under it (the target itself, or a
+  control behind the dialog it opened) showed its hover in some captures and not others: the
+  inspector report dialog's header button differed between two runs of the same build. After a
+  click as the last action the pointer now goes to the corner and the page settles before the
+  capture, as it already did after a scroll.
 
 ### Security
 
