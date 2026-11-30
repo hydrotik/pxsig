@@ -25,17 +25,19 @@ setupFlows();
 const WIDTH = 1920;
 
 /**
- * Components rendered per step, at most (plain adapter). Measured: mount 83, review 593, open 274,
- * next 274, fit 6, close 2 (Review and the inspector render through their lazy part, src/lazy.ts). Opening and the next entry wait on image loads, and a slower machine
- * can split their commits differently, so those two hold one inspector render (about 50) of room.
+ * Components rendered per step, at most (plain adapter). Measured: mount 83, review 572, open 212,
+ * next 182, fit 2, close 1, with the React Compiler, as the build ships (before it: review 593,
+ * open and next 274, fit 6, close 2). Review and the inspector render through their lazy part,
+ * src/lazy.ts. Opening and the next entry wait on image loads, and a slower machine can split
+ * their commits differently, so those two hold one inspector render (about 50) of room.
  */
 const CEILINGS = {
   mount: 83,
-  review: 593,
-  open: 325,
-  next: 325,
-  fit: 6,
-  close: 2,
+  review: 572,
+  open: 262,
+  next: 232,
+  fit: 2,
+  close: 1,
 };
 
 const approving = { allowed: true, folder: 'demo', command: 'pxsig serve --link' };
