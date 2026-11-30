@@ -165,6 +165,8 @@ export function classIdentifiers(prefixes, root) {
  * @param {string} o.outDir
  * @param {string[]} o.resolveFrom
  * @param {() => unknown} o.react
+ * @param {unknown} [o.compiler]     a Vite plugin run before `o.react`: this repository's build passes
+ *                                   the React Compiler (react-compiler.mjs); none by default
  * @param {(options: { identifiers?: (scope: StyleScope) => string, unstable_pluginFilter: (plugin: { name: string }) => boolean }) => unknown} o.vanillaExtractPlugin
  * @param {string} [o.root]          the dashboard source folder (default: this one)
  * @param {boolean} [o.minify]       minify the bundle; default false (readable output that a reviewer
@@ -182,6 +184,7 @@ export async function dashboardConfig({
   outDir,
   resolveFrom,
   react,
+  compiler,
   vanillaExtractPlugin,
   root = here,
   minify = process.env.PXSIG_DASHBOARD_MINIFY === '1',
@@ -230,6 +233,7 @@ export async function dashboardConfig({
       // vanilla-extract compiles .css.ts on a Vite server of its own that keeps our plugins but not
       // our server options: this plugin lets that server, too, read the adapter's sources.
       { name: 'pxsig-allow-design-system', config: () => ({ server: { fs: { allow } } }) },
+      ...(compiler ? [compiler] : []),
       react(),
       vanillaExtractPlugin({
         ...(identifiers ? { identifiers } : {}),

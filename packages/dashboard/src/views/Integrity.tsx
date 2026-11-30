@@ -124,16 +124,15 @@ export function CoverageDetails({
   const run = async () => {
     working(true);
     setMsg(null);
-    try {
-      const r = await repairSafe();
-      setMsg(
-        r.applied?.length
-          ? r.applied.map((x) => `${x.action}: ${x.result}`).join(' · ')
-          : t('coverage.banner.nothing')
-      );
-    } catch (e) {
-      setMsg(t('coverage.banner.failed', { error: (e as Error).message }));
-    }
+    await repairSafe()
+      .then((r) =>
+        setMsg(
+          r.applied?.length
+            ? r.applied.map((x) => `${x.action}: ${x.result}`).join(' · ')
+            : t('coverage.banner.nothing')
+        )
+      )
+      .catch((e: Error) => setMsg(t('coverage.banner.failed', { error: e.message })));
     working(false);
   };
   return (

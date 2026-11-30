@@ -118,7 +118,8 @@ export function Inspector({
   const region = regionHeld[0] === key ? regionHeld[1] : -1;
   const setRegion = React.useCallback((i: number) => setRegionHeld([key, i]), [key]);
 
-  React.useEffect(() => {
+  // Loads the entry's images (and sizes) when the entry changes, not when its data refreshes.
+  const loadEntry = React.useEffectEvent(() => {
     if (!p) return;
     let alive = true;
     void Promise.all([loadImg(p.before), loadImg(p.after), loadImg(p.heat)]).then(([a, b, h]) => {
@@ -155,21 +156,22 @@ export function Inspector({
     return () => {
       alive = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [row?.id, target?.scenario?.name]);
+  });
+  React.useEffect(() => loadEntry(), [row?.id, target?.scenario?.name]);
 
   const pixels = loaded && loaded !== 'missing' && loaded.pa && loaded.pb ? loaded : null;
   // The analysis with the images it was made from: other images (another entry) have none yet.
   const [analysed, setAnalysed] = React.useState<[Loaded, Analysis] | null>(null);
   const analysis = pixels && analysed?.[0] === pixels ? analysed[1] : null;
+  // A first analysis at once, a re-analysis (tolerance moved) after a pause.
+  const delay = React.useEffectEvent(() => (analysis ? 120 : 0));
   React.useEffect(() => {
     if (!pixels) return;
     const t = setTimeout(
       () => setAnalysed([pixels, analyse(pixels.pa!, pixels.pb!, tol)]),
-      analysis ? 120 : 0
+      delay()
     );
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pixels, tol]);
   // A detail-only change: the detail tiles are the changes (detailOnly.ts).
   const only = useDetailOnly({ row, analysis, key, showTiles, setShowTiles });

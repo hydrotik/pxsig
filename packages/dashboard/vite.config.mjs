@@ -22,6 +22,7 @@ import { version as viteVersion } from 'vite';
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import { adapterSpec, dashboardConfig } from './build-config.mjs';
 import { CLASSIC } from './postbuild.mjs';
+import { reactCompiler } from './react-compiler.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -40,6 +41,8 @@ export default () => {
     format: 'iife',
     resolveFrom: [here],
     react,
+    // Every component and hook in src/ compiles, or the build fails (react-compiler.mjs).
+    compiler: reactCompiler(),
     vanillaExtractPlugin,
     viteVersion,
   });

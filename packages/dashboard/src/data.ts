@@ -163,6 +163,104 @@ export function switchProject(name: string) {
   location.search = q.toString();
 }
 
+/**
+ * The page's live connection while it is served: the first fetch, then a refetch (or a decision
+ * applied in place) on each server event. Returns the cleanup. Outside the hook, so the React
+ * Compiler compiles useData (it does not compile try/catch around conditional values).
+ */
+function connect(
+  setData: (d: Data) => void,
+  setError: (e: string | null) => void,
+  setLive: (live: boolean) => void
+): () => void {
+  let alive = true;
+  // One fetch in flight and at most one waiting: a burst of events costs two fetches, not one each.
+  let fetching = false;
+  let again = false;
+  // The data on the page, which a decision's event is applied to.
+  let latest: Data | null = window.PXSIG ? normalizeData(window.PXSIG) : null;
+  const show = (d: Data) => {
+    latest = d;
+    setData(d);
+  };
+  const load = (): void => {
+    if (fetching) {
+      again = true;
+      return;
+    }
+    fetching = true;
+    fetchData()
+      .then((d) => alive && (show(d), setError(null)))
+      .catch(
+        // fetchData rejects with an Error (its own, fetch's or normalizeData's).
+        (e: Error) => alive && !window.PXSIG && setError(String(e.message ?? e))
+      )
+      .finally(() => {
+        fetching = false;
+        if (again && alive) {
+          again = false;
+          load();
+        }
+      });
+  };
+  load();
+  let es: EventSource | null = null;
+  // Events name their project; another project's results don't concern this page.
+  // An event's data is the JSON object the server broadcast (serve.mjs), naming its project.
+  const parse = (e: MessageEvent<string>): ReviewEvent | null => {
+    try {
+      return JSON.parse(e.data) as ReviewEvent | null;
+    } catch {
+      return null;
+    }
+  };
+  const ours = (ev: ReviewEvent | null) =>
+    !ev?.project || !currentProject || ev.project === currentProject;
+  const mine = (e: MessageEvent<string>) => {
+    if (ours(parse(e))) load();
+  };
+  // A decision carries what it changed: applied in place, unless a fetch is under way (its
+  // answer may predate the decision, so another follows it) or the page cannot apply it.
+  const decided = (e: MessageEvent<string>) => {
+    const ev = parse(e);
+    if (!ours(ev)) return;
+    const next = ev && !fetching && latest ? applyReviewEvent(latest, ev) : null;
+    if (next) show(normalizeData(next));
+    else load();
+  };
+  try {
+    es = new EventSource('/__pxsig/events');
+    es.addEventListener('hello', () => setLive(true));
+    es.addEventListener('data', mine);
+    es.addEventListener('review', decided);
+    es.addEventListener('integrity', mine);
+    // An open rejection opened, changed (its packet written, a check since) or closed.
+    es.addEventListener('rejection', mine);
+    // Check runs: shown while they run, and their errors (Storybook down) reach the page.
+    es.addEventListener('check', (e: MessageEvent<string>) => {
+      try {
+        const d = JSON.parse(e.data) as CheckEvent;
+        if (!d?.project || !currentProject || d.project === currentProject) noteCheck(d);
+      } catch {
+        /* not ours */
+      }
+    });
+    // The React analysis' progress and end (serve/react.mjs).
+    es.addEventListener('react', (e: MessageEvent<string>) => {
+      const d = parse(e) as ReactEvent | null;
+      if (d && (!d.project || !currentProject || d.project === currentProject)) noteReact(d);
+    });
+    es.addEventListener('reload', () => location.reload());
+    es.onerror = () => setLive(false);
+  } catch {
+    /* no live updates */
+  }
+  return () => {
+    alive = false;
+    es?.close();
+  };
+}
+
 /** The report data, refetched whenever the server says a producer wrote new results. */
 export function useData(): { data: Data | null; error: string | null; live: boolean } {
   const [data, setData] = React.useState<Data | null>(
@@ -170,95 +268,7 @@ export function useData(): { data: Data | null; error: string | null; live: bool
   );
   const [error, setError] = React.useState<string | null>(null);
   const [live, setLive] = React.useState(false);
-  React.useEffect(() => {
-    if (!served) return;
-    let alive = true;
-    // One fetch in flight and at most one waiting: a burst of events costs two fetches, not one each.
-    let fetching = false;
-    let again = false;
-    // The data on the page, which a decision's event is applied to.
-    let latest: Data | null = window.PXSIG ? normalizeData(window.PXSIG) : null;
-    const show = (d: Data) => {
-      latest = d;
-      setData(d);
-    };
-    const load = (): void => {
-      if (fetching) {
-        again = true;
-        return;
-      }
-      fetching = true;
-      fetchData()
-        .then((d) => alive && (show(d), setError(null)))
-        .catch(
-          // fetchData rejects with an Error (its own, fetch's or normalizeData's).
-          (e: Error) => alive && !window.PXSIG && setError(String(e.message ?? e))
-        )
-        .finally(() => {
-          fetching = false;
-          if (again && alive) {
-            again = false;
-            load();
-          }
-        });
-    };
-    load();
-    let es: EventSource | null = null;
-    // Events name their project; another project's results don't concern this page.
-    // An event's data is the JSON object the server broadcast (serve.mjs), naming its project.
-    const parse = (e: MessageEvent<string>): ReviewEvent | null => {
-      try {
-        return JSON.parse(e.data) as ReviewEvent | null;
-      } catch {
-        return null;
-      }
-    };
-    const ours = (ev: ReviewEvent | null) =>
-      !ev?.project || !currentProject || ev.project === currentProject;
-    const mine = (e: MessageEvent<string>) => {
-      if (ours(parse(e))) load();
-    };
-    // A decision carries what it changed: applied in place, unless a fetch is under way (its
-    // answer may predate the decision, so another follows it) or the page cannot apply it.
-    const decided = (e: MessageEvent<string>) => {
-      const ev = parse(e);
-      if (!ours(ev)) return;
-      const next = ev && !fetching && latest ? applyReviewEvent(latest, ev) : null;
-      if (next) show(normalizeData(next));
-      else load();
-    };
-    try {
-      es = new EventSource('/__pxsig/events');
-      es.addEventListener('hello', () => setLive(true));
-      es.addEventListener('data', mine);
-      es.addEventListener('review', decided);
-      es.addEventListener('integrity', mine);
-      // An open rejection opened, changed (its packet written, a check since) or closed.
-      es.addEventListener('rejection', mine);
-      // Check runs: shown while they run, and their errors (Storybook down) reach the page.
-      es.addEventListener('check', (e: MessageEvent<string>) => {
-        try {
-          const d = JSON.parse(e.data) as CheckEvent;
-          if (!d?.project || !currentProject || d.project === currentProject) noteCheck(d);
-        } catch {
-          /* not ours */
-        }
-      });
-      // The React analysis' progress and end (serve/react.mjs).
-      es.addEventListener('react', (e: MessageEvent<string>) => {
-        const d = parse(e) as ReactEvent | null;
-        if (d && (!d.project || !currentProject || d.project === currentProject)) noteReact(d);
-      });
-      es.addEventListener('reload', () => location.reload());
-      es.onerror = () => setLive(false);
-    } catch {
-      /* no live updates */
-    }
-    return () => {
-      alive = false;
-      es?.close();
-    };
-  }, []);
+  React.useEffect(() => (served ? connect(setData, setError, setLive) : undefined), []);
   return { data, error, live };
 }
 
