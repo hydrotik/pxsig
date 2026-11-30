@@ -199,8 +199,9 @@ test('a same-size change is hashed again, with a new mtime or the old one', { sk
   const { s, run, reads, cacheFile } = setup(t);
   const sig = s.f.sig(f0('ok'));
   run();
+  // Keys are the manifest's `sig` paths (forward slashes, also on Windows).
   const key = Object.keys(JSON.parse(readFileSync(cacheFile, 'utf8')).files).find((k) =>
-    sig.endsWith(k)
+    sig.replaceAll('\\', '/').endsWith(k)
   );
   assert.ok(key, 'the cache keeps the file’s stat');
   const bytes = readFileSync(sig);
