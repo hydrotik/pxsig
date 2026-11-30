@@ -27,8 +27,17 @@ const src = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
 test("pxsig's own batch names: newBatch for every way in, and an undo's -undo", () => {
   // Every `newBatch(...)` in src/: the CLI's apply, adopt, check --update, a11y --prune, and the
-  // server's fallback with the request's `via` (lib/guard.mjs: dashboard, cli, mcp).
-  for (const via of ['cli', 'adopt', 'check-update', 'prune', 'dashboard', 'mcp']) {
+  // server's fallback with the request's `via` (lib/guard.mjs: dashboard, cli, mcp); and the pxsig
+  // repository's own screens (scripts/lib/screens-retake.mjs, `screens-update`).
+  for (const via of [
+    'cli',
+    'adopt',
+    'check-update',
+    'screens-update',
+    'prune',
+    'dashboard',
+    'mcp',
+  ]) {
     const b = newBatch(via);
     assert.match(b, SHAPE, b);
     assert.ok(b.endsWith(`-${via}`), b);
@@ -53,8 +62,13 @@ test('every newBatch in src/ names a way in BATCH_RE knows', () => {
           ? [join(dir, d.name)]
           : []
     );
+  // A literal `newBatch('…')`, or the `via` handed to check/write-baselines.mjs, which makes it.
   const vias = files(src).flatMap((f) =>
-    [...readFileSync(f, 'utf8').matchAll(/newBatch\('([^']+)'\)/g)].map((m) => m[1])
+    [
+      ...readFileSync(f, 'utf8').matchAll(
+        /newBatch\('([^']+)'\)|writeBaselines\(\{[\s\S]{0,600}?\bvia: '([^']+)'/g
+      ),
+    ].map((m) => m[1] ?? m[2])
   );
   assert.ok(vias.length >= 5, vias.join());
   for (const via of vias) assert.match(newBatch(via), SHAPE, via);

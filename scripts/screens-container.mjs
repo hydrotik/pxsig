@@ -4,6 +4,7 @@
  * docker/screens-image.json, so pxsig's own baselines are rendered the same way on every machine.
  *
  *   pnpm screens:check [--project pxsig|plain] [--build <dir>] [--only <feature,…>] [--no-live] [--repeat <n>]
+ *                      [--update --kind environment]   (a person at a terminal: lib/screens-retake.mjs)
  *
  * The checkout is mounted at its own path (pnpm's links stay valid) and the check runs as the
  * calling user, so what it writes in the project's store (packages/dashboard/.pxsig, or with
@@ -33,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { asMain, checkExit, reportStamp } from './lib/crash.mjs';
 import { projectOfArgs } from './lib/screens-project.mjs';
 import { FEATURES } from './live/flows.mjs';
+import { personProblem, retakeFlags } from './lib/screens-retake.mjs';
 import { stageLive } from './live/stage.mjs';
 
 /**
@@ -87,9 +89,11 @@ export function platformProblem(image, docker) {
 
 /**
  * The `docker run` arguments.
- * @param {{ image: string, repo: string, user: string | null, args: string[], liveBin?: string | null, script?: string }} o
+ * @param {{ image: string, repo: string, user: string | null, args: string[], liveBin?: string | null, script?: string, tty?: boolean, gitHead?: string | null }} o
  *   user `uid:gid`, or null where there is none (Windows); liveBin: the live screens' engine;
- *   script: what runs in the image (scripts/parity-check.mjs runs there too)
+ *   script: what runs in the image (scripts/parity-check.mjs runs there too); tty: the caller's
+ *   terminal passed through (`--update`, which asks the person at it to type a phrase); gitHead:
+ *   the checkout's short HEAD for the approval log (a worktree's git is not mounted)
  */
 export function dockerArgs({
   image,
@@ -98,12 +102,15 @@ export function dockerArgs({
   args,
   liveBin = null,
   script = 'scripts/screens-check.mjs',
+  tty = false,
+  gitHead = null,
 }) {
   return [
     'run',
     '--platform',
     PLATFORM,
     '--rm',
+    ...(tty ? ['-i', '-t'] : []),
     '--init',
     '--ipc=host',
     ...(user ? ['--user', user] : []),
@@ -112,6 +119,7 @@ export function dockerArgs({
     '-e',
     'CI',
     ...(liveBin ? ['-e', `PXSIG_LIVE_BIN=${liveBin}`] : []),
+    ...(gitHead ? ['-e', `PXSIG_SCREENS_GIT_HEAD=${gitHead}`] : []),
     '-v',
     `${repo}:${repo}`,
     '-w',
@@ -126,6 +134,13 @@ export function dockerArgs({
 if (asMain(import.meta.url, 'screens')) {
   const repo = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
   const user = process.getuid && process.getgid ? `${process.getuid()}:${process.getgid()}` : null;
+  // --update: refused here, before Docker, as the container cannot see who started it.
+  const retaking = retakeFlags(process.argv.slice(2));
+  const refusal = retaking.problem ?? (retaking.update ? personProblem() : null);
+  if (refusal) {
+    console.error(`[screens] ${refusal}`);
+    process.exit(retaking.problem ? 2 : 3);
+  }
   const image = pinnedImage(repo);
   const problem = platformProblem(image, dockerText);
   if (problem) {
@@ -154,6 +169,12 @@ if (asMain(import.meta.url, 'screens')) {
       user,
       args: process.argv.slice(2),
       liveBin: process.env.PXSIG_LIVE_BIN ? resolve(process.env.PXSIG_LIVE_BIN) : null,
+      tty: retaking.update,
+      gitHead: retaking.update
+        ? spawnSync('git', ['-C', repo, 'rev-parse', '--short', 'HEAD'], {
+            encoding: 'utf8',
+          }).stdout?.trim() || null
+        : null,
     }),
     { stdio: 'inherit' }
   );
