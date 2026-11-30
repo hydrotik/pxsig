@@ -145,19 +145,20 @@ export function App() {
   return <Dashboard data={data} live={live} />;
 }
 
+/** The section the last visit was on (localStorage), else the overview. */
+function storedTab(): Tab {
+  try {
+    return asTab(localStorage.getItem('pxsig-tab')) ?? 'overview';
+  } catch {
+    return 'overview';
+  }
+}
+
 /** The full page, once the data is in: the bar, the section and the inspector over it. */
 function Dashboard({ data, live }: { data: Data; live: ReturnType<typeof useData>['live'] }) {
   // The hash as the page opened: the tab effect rewrites it.
   const [h] = React.useState(readHash);
-  const [tab, setTab] = React.useState<Tab>(() => {
-    const fromHash = asTab(h.get('tab'));
-    if (fromHash) return fromHash;
-    try {
-      return asTab(localStorage.getItem('pxsig-tab')) ?? 'overview';
-    } catch {
-      return 'overview';
-    }
-  });
+  const [tab, setTab] = React.useState<Tab>(() => asTab(h.get('tab')) ?? storedTab());
   // The application under review (`pxsig • <scope>`), in the top bar and the browser tab.
   const scope = data.scope ?? data.label ?? data.project ?? null;
   const [filter, setFilter] = React.useState('all');
