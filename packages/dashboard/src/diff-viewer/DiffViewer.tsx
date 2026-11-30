@@ -384,19 +384,18 @@ export interface ViewportProps {
 function Viewport({ label, className, style, keyboard = true, render, children }: ViewportProps) {
   const c = useDiffViewer();
   const [grabbing, setGrabbing] = React.useState(false);
-  const { setViewport: ref, place, viewportRef } = c;
+  const { setViewport: ref, place, viewportRef, runPending } = c;
   React.useLayoutEffect(() => place());
   // A deferred fit / focus runs as soon as the first pane gets a size.
   React.useEffect(() => {
     const v = viewportRef.current?.querySelector<HTMLElement>('[data-pane]');
     if (!v) return;
     const ro = new ResizeObserver(() => {
-      if (v.clientWidth && v.clientHeight) c.runPending();
+      if (v.clientWidth && v.clientHeight) runPending();
     });
     ro.observe(v);
     return () => ro.disconnect();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [viewportRef, runPending]);
   // Wheel zoom needs a non-passive listener.
   React.useEffect(() => {
     const el = viewportRef.current;
