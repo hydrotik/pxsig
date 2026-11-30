@@ -174,8 +174,10 @@ pnpm build:dashboard    # hydrotik, at the pinned commit
 ```
 
 `PXSIG_DS_SOURCE` overrides the setting for one command: a folder is built from as it is, anything
-else (a git URL) is fetched from. Without either, the build fails and names the fix; it never builds
-plain by default. Name another adapter only where it is the subject:
+else (a git URL) is fetched from. A folder must have its dependencies installed (`pnpm install` in
+it): the build checks that first, and when they are missing it stops with one line that says so,
+rather than Vite's error for every import the design system makes. Without either, the build fails
+and names the fix; it never builds plain by default. Name another adapter only where it is the subject:
 `PXSIG_UI_ADAPTER=plain pnpm build:dashboard` (or a path, as for the custom-UI example). Keep the
 checkout inside the worktree: the Vite build fails on a design system under a system temp folder
 on a Mac. `PXSIG_DS_DIR` moves it (the fetch and the build both read it); CI sets it to the
