@@ -195,6 +195,13 @@ declarations: build the design system (`pnpm turbo run build --filter=@hydrotik/
 (`screens.yml`, `release.yml`) builds the commit the file names, fetched with the `PXSIG_DS_SOURCE`
 secret.
 
+`pnpm screens:check` runs pxsig's container as `linux/amd64`, the architecture CI renders on, on
+every machine. On Apple silicon Docker emulates it (Docker Desktop: Settings, General, "Use Rosetta
+for x86_64/amd64 emulation on Apple Silicon"), which is slower but renders what CI renders; the
+native arm64 variant does not. The engine it runs on (`PXSIG_LIVE_BIN`) must be an x86-64 Linux
+build, and an arm64 copy of the image pulled before stops the run with the command that removes it
+([docs/releasing.md](docs/releasing.md#pxsigs-own-baselines)).
+
 Views import components only from `@ui`, the UI contract (`packages/dashboard/src/ui/`). A new
 contract component needs its section in `docs/ui/build-adapter.md`, an entry in the reference
 adapter's `conformance.json` and a feature in `src/ui/features.ts` that renders it; a new feature

@@ -128,6 +128,15 @@ mounted and `pnpm install` done). It writes the store as `pxsig check` does and 
 `node scripts/screens-check.mjs` alone renders outside the container: its fonts differ, and its
 rows say so.
 
+The image runs as `linux/amd64` on every machine (`docker run --platform linux/amd64`), CI's
+architecture. On Apple silicon that is emulated (Docker Desktop's Rosetta for x86_64/amd64
+emulation, under Settings, General): the image's arm64 variant renders other pixels (color cells
+with a ΔE00 of 5 or more on two live screens, and up to 2/255 on plain ones), so a native run
+reports changes CI does not. A full reference run took about 13 minutes emulated on an 8-core
+Apple silicon machine (7 natively), the plain one 6 (2). An arm64 copy pulled earlier under the
+pinned digest stops the run (exit 2) with the command that removes it, `docker image rm <image>`:
+Docker will not replace it in place.
+
 **Locked structure.** The same run checks each screen's structure: its accessibility snapshot
 (roles, names, states and order) against `packages/dashboard/fixtures/locked/<section>/<name>-<n>.aria.yml`,
 one file per screen, which both themes must match (the theme toggle's name aside). A difference
@@ -183,10 +192,11 @@ release workflows build it for Linux and pass it to the container (`PXSIG_LIVE_B
 the checkout), so a change to the gate or the engine shows in pxsig's own screens too; the browser
 and fonts stay the image's. The image's own engine predates the color rule (0.7.7), so without
 `PXSIG_LIVE_BIN` the check refuses its verdicts (exit 2). A macOS build cannot run in the container;
-locally, build a Linux one first:
+locally, build a Linux one first, for the container's `linux/amd64` (emulated on Apple silicon,
+about 2 minutes from clean; an arm64 build made natively before fails there, so rebuild it):
 
 ```sh
-docker run --rm -v "$PWD:$PWD" -w "$PWD" rust:1.99 cargo build --release --locked --target-dir target/linux
+docker run --rm --platform linux/amd64 -v "$PWD:$PWD" -w "$PWD" rust:1.99 cargo build --release --locked --target-dir target/linux
 PXSIG_LIVE_BIN="$PWD/target/linux/release/pxsig" pnpm screens:check
 ```
 

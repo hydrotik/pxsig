@@ -67,14 +67,19 @@ async function main() {
   ];
   const bin = 'packages/pxsig/bin/pxsig.mjs';
   if (args.includes('--container')) {
-    const { dockerArgs, pinnedImage } = await import('./screens-container.mjs');
+    const { dockerArgs, dockerText, pinnedImage, platformProblem } =
+      await import('./screens-container.mjs');
     const user =
       process.getuid && process.getgid ? `${process.getuid()}:${process.getgid()}` : null;
-    const r = spawnSync(
-      'docker',
-      dockerArgs({ image: pinnedImage(repo), repo, user, args: rest, script: bin }),
-      { stdio: 'inherit' }
-    );
+    const image = pinnedImage(repo);
+    const problem = platformProblem(image, dockerText);
+    if (problem) {
+      console.error(`[parity] ${problem}`);
+      process.exit(2);
+    }
+    const r = spawnSync('docker', dockerArgs({ image, repo, user, args: rest, script: bin }), {
+      stdio: 'inherit',
+    });
     if (r.error || r.status === null || r.status >= 125) {
       console.error(`[parity] docker: ${r.error?.message ?? `exit ${r.status}`}`);
       process.exit(2);
