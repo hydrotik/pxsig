@@ -20,6 +20,18 @@ import { NeedsLinkError } from '../link';
 import type { InspectTarget } from './Inspector';
 import { useStableCallback } from '../parts/useStableCallback';
 
+/**
+ * `run`, with `fail` called on what it throws: a try/catch outside the hook, which the React
+ * Compiler then compiles (it does not compile one around conditional values).
+ */
+async function attempt(run: () => Promise<void>, fail: (e: unknown) => void) {
+  try {
+    await run();
+  } catch (e) {
+    fail(e);
+  }
+}
+
 export function useInspectorActions({
   data,
   target,
@@ -89,24 +101,27 @@ export function useInspectorActions({
       setNotice(null);
       setNote(null);
       if (action !== 'unreview') setPending(action);
-      try {
-        const answer = await (a11y
-          ? a11yAction(action === 'approve' ? 'accept' : action, row.id, undefined, note)
-          : reviewAction(action, row.id, note));
-        setNotice(answer?.notice ?? null);
-        if (action === 'unreview') decidedHere.current.delete(key(a11y, row.id));
-        else decidedHere.current.set(key(a11y, row.id), action);
-        if (action !== 'unreview' && a11y === a11yMode && !stay) {
-          // The next undecided entry after this one, wrapping to the start of the list.
-          const open = (r: Row) =>
-            (a11yMode ? !data.a11yReview?.[r.id] : !r.pass && !data.review[r.id]) &&
-            !decidedHere.current.has(key(a11yMode, r.id));
-          const next = [...list.slice(index + 1), ...list.slice(0, Math.max(index, 0))].find(open);
-          if (next) onNavigate({ ...target!, row: next });
-        }
-      } catch (e) {
-        refused(e, label(action, a11y));
-      }
+      await attempt(
+        async () => {
+          const answer = await (a11y
+            ? a11yAction(action === 'approve' ? 'accept' : action, row.id, undefined, note)
+            : reviewAction(action, row.id, note));
+          setNotice(answer?.notice ?? null);
+          if (action === 'unreview') decidedHere.current.delete(key(a11y, row.id));
+          else decidedHere.current.set(key(a11y, row.id), action);
+          if (action !== 'unreview' && a11y === a11yMode && !stay) {
+            // The next undecided entry after this one, wrapping to the start of the list.
+            const open = (r: Row) =>
+              (a11yMode ? !data.a11yReview?.[r.id] : !r.pass && !data.review[r.id]) &&
+              !decidedHere.current.has(key(a11yMode, r.id));
+            const next = [...list.slice(index + 1), ...list.slice(0, Math.max(index, 0))].find(
+              open
+            );
+            if (next) onNavigate({ ...target!, row: next });
+          }
+        },
+        (e) => refused(e, label(action, a11y))
+      );
       setBusy(false);
       setPending(null);
     }
@@ -118,12 +133,13 @@ export function useInspectorActions({
   const dismiss = useStableCallback(async (kind: 'visual' | 'a11y') => {
     if (!row) return;
     setBusy(true);
-    try {
-      await dismissRejection(row.id, kind);
-      setDismissed(`${kind}:${row.id}`);
-    } catch (e) {
-      refused(e, t('inspector.rejection.dismiss'));
-    }
+    await attempt(
+      async () => {
+        await dismissRejection(row.id, kind);
+        setDismissed(`${kind}:${row.id}`);
+      },
+      (e) => refused(e, t('inspector.rejection.dismiss'))
+    );
     setBusy(false);
   });
 
@@ -131,11 +147,12 @@ export function useInspectorActions({
   const unaccept = useStableCallback(async (rule: string) => {
     if (!row) return;
     setBusy(true);
-    try {
-      await a11yAction('unaccept', row.id, rule);
-    } catch (e) {
-      refused(e, t('inspector.a11y.unaccept'));
-    }
+    await attempt(
+      async () => {
+        await a11yAction('unaccept', row.id, rule);
+      },
+      (e) => refused(e, t('inspector.a11y.unaccept'))
+    );
     setBusy(false);
   });
 
@@ -189,51 +206,53 @@ export function useInspectorActions({
     setBusy(true);
     const mine: NonNullable<typeof run.current> = {};
     run.current = mine;
-    try {
-      const r = await recheck([row.id]);
-      mine.after = r.skipped?.length
-        ? t('app.check.skipped', { list: r.skipped.map((x) => `${x.name}: ${x.why}`).join('; ') })
-        : '';
-      mine.note = [t('app.check.queued', { count: r.queued.length }), mine.after]
-        .filter(Boolean)
-        .join(' · ');
-      setNote(mine.ended ? mine.after || null : mine.note);
-    } catch (e) {
-      refused(e, t('inspector.review.recheck'));
-    }
+    await attempt(
+      async () => {
+        const r = await recheck([row.id]);
+        mine.after = r.skipped?.length
+          ? t('app.check.skipped', { list: r.skipped.map((x) => `${x.name}: ${x.why}`).join('; ') })
+          : '';
+        mine.note = [t('app.check.queued', { count: r.queued.length }), mine.after]
+          .filter(Boolean)
+          .join(' · ');
+        setNote(mine.ended ? mine.after || null : mine.note);
+      },
+      (e) => refused(e, t('inspector.review.recheck'))
+    );
     setBusy(false);
   });
 
   const approveAll = useStableCallback(async () => {
     if (!row) return;
     setBusy(true);
-    try {
-      const r = await approveStory(row.story);
-      for (const id of r.approved) decidedHere.current.set(key(false, id), 'approve');
-      const left = r.skipped.filter((x) => storyOpen.some((o) => o.id === x.id));
-      setNote(
-        [
-          t('inspector.review.approveStoryDone', { count: r.approved.length, story: row.story }),
-          left.length
-            ? t('inspector.review.approveStoryLeft', {
-                list: left.map((x) => `${x.id}: ${x.why}`).join('; '),
-              })
-            : null,
-        ]
-          .filter(Boolean)
-          .join(' · ')
-      );
-      // On to the next undecided entry of another story.
-      const open = (x: Row) =>
-        !x.pass &&
-        !data.review[x.id] &&
-        !decidedHere.current.has(key(false, x.id)) &&
-        x.story !== row.story;
-      const next = [...list.slice(index + 1), ...list.slice(0, Math.max(index, 0))].find(open);
-      if (next && target) onNavigate({ ...target, row: next });
-    } catch (e) {
-      refused(e, t('inspector.review.approveStory', { count: storyOpen.length }));
-    }
+    await attempt(
+      async () => {
+        const r = await approveStory(row.story);
+        for (const id of r.approved) decidedHere.current.set(key(false, id), 'approve');
+        const left = r.skipped.filter((x) => storyOpen.some((o) => o.id === x.id));
+        setNote(
+          [
+            t('inspector.review.approveStoryDone', { count: r.approved.length, story: row.story }),
+            left.length
+              ? t('inspector.review.approveStoryLeft', {
+                  list: left.map((x) => `${x.id}: ${x.why}`).join('; '),
+                })
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        );
+        // On to the next undecided entry of another story.
+        const open = (x: Row) =>
+          !x.pass &&
+          !data.review[x.id] &&
+          !decidedHere.current.has(key(false, x.id)) &&
+          x.story !== row.story;
+        const next = [...list.slice(index + 1), ...list.slice(0, Math.max(index, 0))].find(open);
+        if (next && target) onNavigate({ ...target, row: next });
+      },
+      (e) => refused(e, t('inspector.review.approveStory', { count: storyOpen.length }))
+    );
     setBusy(false);
   });
 
