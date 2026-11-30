@@ -20,6 +20,11 @@
  * it at the same path). Every screen's verdict is made by it, and the live screens run on it (the
  * screens and release workflows build it). Unset, the image's engine is used, which predates the
  * color rule (0.7.7): screens-check refuses its verdicts (exit 2) rather than pass a color change.
+ *
+ * The image always runs as linux/amd64, CI's architecture (PLATFORM), also on an arm64 machine
+ * (Apple silicon, emulated): its arm64 variant renders other pixels (docs/container.md). An arm64
+ * copy already pulled under the pinned digest is not replaced (Docker refuses): the run stops with
+ * the command that removes it (platformProblem).
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -58,6 +63,28 @@ export function pinnedImage(/** @type {string} */ repo) {
   return image;
 }
 
+/** `docker <args>`, its output as text. */
+export const dockerText = (/** @type {string[]} */ args) => {
+  const r = spawnSync('docker', args, { encoding: 'utf8' });
+  return { status: r.status, stdout: String(r.stdout ?? '') };
+};
+
+/** The platform the image runs as, everywhere: CI's. */
+export const PLATFORM = 'linux/amd64';
+
+/**
+ * Why the pinned image cannot run as PLATFORM here, or null: a copy pulled for another platform
+ * under the same digest, which `docker run --platform` would try to replace and fail on.
+ * @param {string} image
+ * @param {(args: string[]) => { status: number | null, stdout: string }} docker
+ */
+export function platformProblem(image, docker) {
+  const r = docker(['image', 'inspect', '--format', '{{.Os}}/{{.Architecture}}', image]);
+  const local = r.status === 0 ? r.stdout.trim() : '';
+  if (!local || local === PLATFORM) return null;
+  return `the local copy of the pinned image is ${local}, and the screens render as ${PLATFORM} (CI's): remove it with \`docker image rm ${image}\`, then run this again`;
+}
+
 /**
  * The `docker run` arguments.
  * @param {{ image: string, repo: string, user: string | null, args: string[], liveBin?: string | null, script?: string }} o
@@ -74,6 +101,8 @@ export function dockerArgs({
 }) {
   return [
     'run',
+    '--platform',
+    PLATFORM,
     '--rm',
     '--init',
     '--ipc=host',
@@ -97,6 +126,12 @@ export function dockerArgs({
 if (asMain(import.meta.url, 'screens')) {
   const repo = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
   const user = process.getuid && process.getgid ? `${process.getuid()}:${process.getgid()}` : null;
+  const image = pinnedImage(repo);
+  const problem = platformProblem(image, dockerText);
+  if (problem) {
+    console.error(`[screens] ${problem}`);
+    process.exit(2);
+  }
   // A staging failure is setup (2), never a screen to review.
   if (wantsLive(process.argv.slice(2)))
     await stageLive().catch((/** @type {Error} */ e) => {
@@ -114,7 +149,7 @@ if (asMain(import.meta.url, 'screens')) {
   const r = spawnSync(
     'docker',
     dockerArgs({
-      image: pinnedImage(repo),
+      image,
       repo,
       user,
       args: process.argv.slice(2),

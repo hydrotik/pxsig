@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { dockerArgs, pinnedImage } from './screens-container.mjs';
+import { dockerArgs, pinnedImage, platformProblem } from './screens-container.mjs';
 
 const repo = new URL('..', import.meta.url);
 
@@ -64,4 +64,22 @@ test('docker run mounts the checkout at its own path and runs screens-check as t
       x.startsWith('PXSIG_LIVE_BIN')
     )
   );
+});
+
+test('the image runs as linux/amd64, the platform CI renders on, on every machine', () => {
+  const a = dockerArgs({ image: 'i', repo: '/r', user: null, args: [] });
+  assert.deepEqual(a.slice(0, 3), ['run', '--platform', 'linux/amd64']);
+});
+
+test('a local copy pulled for another platform stops the run with the command that removes it', () => {
+  const inspect = (/** @type {number} */ status, /** @type {string} */ stdout) => () => ({
+    status,
+    stdout,
+  });
+  // Not pulled yet (docker run pulls amd64) or already amd64: nothing to say.
+  assert.equal(platformProblem('img@sha256:x', inspect(1, '')), null);
+  assert.equal(platformProblem('img@sha256:x', inspect(0, 'linux/amd64\n')), null);
+  const why = platformProblem('img@sha256:x', inspect(0, 'linux/arm64\n'));
+  assert.match(String(why), /linux\/arm64/);
+  assert.match(String(why), /docker image rm img@sha256:x/);
 });
