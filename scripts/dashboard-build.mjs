@@ -27,6 +27,7 @@ import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { adapterSpec } from '../packages/dashboard/build-config.mjs';
+import { dsFolderProblem } from '../packages/dashboard/src/ui/adapters/hydrotik/vite.mjs';
 import { DsFetchError, ensureDesignSystem } from './ds-fetch.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -90,6 +91,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exit(1);
   }
   console.log(`[dashboard-build] adapter: ${plan.why}`);
+  // Up front: a design-system folder without its dependencies installed fails Vite with an error
+  // per import, none of which names the fix.
+  const problem = plan.add.PXSIG_DS_SOURCE ? dsFolderProblem(plan.add.PXSIG_DS_SOURCE) : null;
+  if (problem) {
+    console.error(problem);
+    process.exit(1);
+  }
   const env = { ...process.env, ...plan.add };
   // The output emptied (Vite empties classic/ only; a module build an earlier pxsig wrote at the
   // top goes too), the classic build into classic/, then its page and BUILD.json.

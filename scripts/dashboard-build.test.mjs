@@ -3,7 +3,7 @@
 // vite.config.mjs, run by Vite directly with no adapter named, refuses too.
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -103,4 +103,37 @@ test('vite.config.mjs, run by Vite with no adapter named and no design system, r
   });
   assert.notEqual(r.status, 0);
   assert.match(`${r.stdout}${r.stderr}`, /no adapter named: build with `pnpm build:dashboard`/);
+});
+
+test('a design-system folder without its dependencies installed fails in one line', (t) => {
+  const ds = tmp(t);
+  for (const [dir, name] of [
+    ['ds', '@hydrotik/design-system'],
+    ['tokens', '@hydrotik/tokens'],
+    ['theme', '@hydrotik/theme-provider'],
+  ]) {
+    mkdirSync(join(ds, 'packages', dir), { recursive: true });
+    writeFileSync(join(ds, 'packages', dir, 'package.json'), JSON.stringify({ name }));
+  }
+  const out = join(tmp(t), 'out');
+  const r = spawnSync(process.execPath, [join(repo, 'scripts', 'dashboard-build.mjs')], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      PXSIG_UI_ADAPTER: '',
+      PXSIG_DS_SOURCE: ds,
+      INIT_CWD: tmp(t),
+      PXSIG_DASHBOARD_OUT: out,
+    },
+  });
+  assert.equal(r.status, 1);
+  const lines = r.stderr.trim().split('\n');
+  assert.equal(lines.length, 1, r.stderr);
+  assert.match(
+    lines[0],
+    /the design-system folder \(PXSIG_DS_SOURCE\) has no installed dependencies/
+  );
+  assert.match(lines[0], /run `pnpm install` in that folder/);
+  assert.ok(!r.stdout.includes(ds) && !r.stderr.includes(ds), 'the folder is never printed');
+  assert.ok(!existsSync(out), 'nothing built, nothing emptied');
 });
