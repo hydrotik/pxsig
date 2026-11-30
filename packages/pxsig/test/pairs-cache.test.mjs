@@ -2,10 +2,12 @@
  * pairs-cache.test.mjs — lib/pairs-cache.mjs: the integrity pair check's answers, kept by each
  * `.psig` file's sha256. A hit asks the engine nothing; a changed record or image is read again;
  * swapped files keep their own answers; a cache that is not well formed is ignored as a whole.
+ * The stat prefilter: an unchanged file is not read again; any change to its size, mtime or ctime
+ * reads and hashes it again.
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { cachedPairsOf, readPairsCache } from '../src/lib/pairs-cache.mjs';
@@ -28,7 +30,22 @@ function setup(/** @type {import('node:test').TestContext} */ t) {
     );
     return pairsOf(bin, m, root, o);
   };
-  const run = () => cachedPairsOf(rustBin, manifest, s.P.workspaceRoot, s.P.store.cache, { pairs });
+  /** The `.psig` files read, by the prefilter's `readFile`. */
+  /** @type {string[]} */
+  const reads = [];
+  /** @type {typeof readFileSync} */
+  const readFile = /** @type {any} */ (
+    (/** @type {string} */ p, /** @type {any} */ o) =>
+      (reads.push(p), readFileSync(p, o))
+  );
+  // No racy window by default: a file written a moment ago may keep its stat (the clock's tick
+  // can be coarser than the file system's).
+  const run = (/** @type {number | undefined} */ racyMs = -60_000) =>
+    cachedPairsOf(rustBin, manifest, s.P.workspaceRoot, s.P.store.cache, {
+      pairs,
+      readFile,
+      racyMs,
+    });
   /** `{ id: match }` of a result. */
   const matches = (/** @type {ReturnType<typeof pairsOf>} */ r) =>
     Object.fromEntries((r.rows ?? []).filter((x) => x.id in want).map((x) => [x.id, x.match]));
@@ -61,7 +78,7 @@ function setup(/** @type {import('node:test').TestContext} */ t) {
       assert.equal(r.status, 0, r.stderr);
     }
   };
-  return { s, run, calls, matches, want, cacheFile, repack };
+  return { s, run, calls, reads, matches, want, cacheFile, repack };
 }
 
 test('a second check asks the engine nothing and answers the same', { skip }, (t) => {
@@ -148,4 +165,63 @@ test('a corrupt, forged-shape or other engine’s cache is ignored as a whole', 
     );
   }
   assert.equal(readPairsCache(join(cacheFile, 'missing'), good.engine).size, 0);
+});
+
+test('an unchanged file is not read again; one written just now is', { skip }, (t) => {
+  const { s, run, reads } = setup(t);
+  // A racy window wider than the fixture's age: no stat is kept, so every file is read each time.
+  const HOUR = 3_600_000;
+  run(HOUR);
+  const every = reads.length;
+  assert.ok(reads.includes(s.f.sig(f0('ok'))) && every >= 2);
+  run(HOUR);
+  assert.equal(reads.length, every * 2, 'files this young are hashed again');
+  run();
+  reads.length = 0;
+  run();
+  assert.deepEqual(reads, [], 'every stat is the one recorded: no file is read');
+});
+
+test('a change of size is hashed again, and its answer is the engine’s', { skip }, (t) => {
+  const { s, run, calls, reads, matches, want, repack } = setup(t);
+  run();
+  const before = statSync(s.f.sig(f0('ok'))).size;
+  repack(f0('ok'), DOT, CHECKER);
+  assert.notEqual(statSync(s.f.sig(f0('ok'))).size, before, 'the fixture changes the size');
+  reads.length = 0;
+  const r = run();
+  assert.deepEqual(reads, [s.f.sig(f0('ok'))]);
+  assert.deepEqual(calls.at(-1), [f0('ok')]);
+  assert.deepEqual(matches(r), { ...want, [f0('ok')]: false });
+});
+
+test('a same-size change is hashed again, with a new mtime or the old one', { skip }, (t) => {
+  const { s, run, reads, cacheFile } = setup(t);
+  const sig = s.f.sig(f0('ok'));
+  run();
+  const key = Object.keys(JSON.parse(readFileSync(cacheFile, 'utf8')).files).find((k) =>
+    sig.endsWith(k)
+  );
+  assert.ok(key, 'the cache keeps the file’s stat');
+  const bytes = readFileSync(sig);
+  const size = bytes.length;
+  // A new mtime.
+  bytes[size - 1] ^= 0xff;
+  writeFileSync(sig, bytes);
+  assert.equal(statSync(sig).size, size);
+  reads.length = 0;
+  run();
+  assert.deepEqual(reads, [sig], 'new mtime');
+  // `cp -p` or `touch -r`: the file's old size and mtime, to the nanosecond, as the cache recorded
+  // them. Only the ctime, which no tool sets, still says the file was written.
+  const c = JSON.parse(readFileSync(cacheFile, 'utf8'));
+  const [, , ctime] = c.files[key].stat.split(':');
+  bytes[size - 2] ^= 0xff;
+  writeFileSync(sig, bytes);
+  const now = statSync(sig, { bigint: true });
+  c.files[key].stat = `${now.size}:${now.mtimeNs}:${ctime}:${now.ino}`;
+  writeFileSync(cacheFile, JSON.stringify(c));
+  reads.length = 0;
+  run();
+  assert.deepEqual(reads, [sig], 'old mtime kept, new ctime');
 });
