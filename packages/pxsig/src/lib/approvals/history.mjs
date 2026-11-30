@@ -73,7 +73,7 @@ export function route(l) {
   )
     return 'dashboard';
   if (l.via === 'mcp') return 'mcp';
-  if (['cli', 'check-update', 'undo', 'adopt'].includes(l.via)) return 'terminal';
+  if (['cli', 'check-update', 'screens-update', 'undo', 'adopt'].includes(l.via)) return 'terminal';
   return 'other';
 }
 
