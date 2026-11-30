@@ -51,6 +51,7 @@ export function setupFlows() {
     const react = (await import('@vitejs/plugin-react')).default;
     const { vanillaExtractPlugin } = await import('@vanilla-extract/vite-plugin');
     const { dashboardConfig } = await import('../build-config.mjs');
+    const { reactCompiler } = await import('../react-compiler.mjs');
     out = mkdtempSync(path.join(tmpdir(), 'pxsig-flows-'));
     const config = await dashboardConfig({
       // PXSIG_FLOWS_ADAPTER runs the flows on another adapter (`hydrotik`, with PXSIG_DS_SOURCE).
@@ -59,6 +60,8 @@ export function setupFlows() {
       outDir: out,
       resolveFrom: [dashboard],
       react,
+      // As the shipped build: compiled by the React Compiler (vite.config.mjs).
+      compiler: reactCompiler(),
       vanillaExtractPlugin,
     });
     await build({ ...config, configFile: false, logLevel: 'silent' });

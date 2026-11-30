@@ -46,6 +46,12 @@ No file is minified, so the copy in the npm package can be read and audited as i
 `PXSIG_DASHBOARD_MINIFY=1` at build time minifies them (smaller, harder to read); the same variable
 applies to `pxsig dashboard build`.
 
+This repository's build and the flows tests compile `src/` with the React Compiler
+(`react-compiler.mjs`, `babel-plugin-react-compiler`). Every component and hook must compile: a
+bail-out (an eslint-disable of a React rule, a try/catch around a conditional value) fails the build
+and `test/react-compiler.test.mjs`, naming the file, line and reason. Fix the cause rather than
+suppress the rule. `pxsig dashboard build` in a consumer project does not use the compiler.
+
 Without a build, `pxsig serve` still answers its API, and `/report/` answers 404 with "the
 dashboard is not built". Changes to the data the dashboard reads (`packages/pxsig/src/report.mjs`)
 and to the server can be developed and tested without it.
