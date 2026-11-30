@@ -3,14 +3,14 @@
   "measuredAt": "2026-11-28T03:37:24.720Z",
   "node": "v22.23.5",
   "runs": 5,
-  "note": "Times in ms, per OS (os.platform()). linux: the nightly run's bench-results. darwin: run.mjs --out on the maintainer's Mac. Refreshed at each release (docs/releasing.md).",
+  "note": "Times in ms, per OS (os.platform()). linux: the nightly run's bench-results; pxsig, measuredAt, node and release describe that run. darwin: run.mjs --against on the maintainer's Mac (Apple silicon, native arm64 engine), main after 0.7.7 on 2026-11-29, Node 22.22, its darwin times only. Refreshed at each release (docs/releasing.md).",
   "times": {
     "darwin": {
-      "affected": 312,
-      "list": 46,
-      "doctor": 386,
-      "plan": 431,
-      "data": 104
+      "affected": 351,
+      "list": 59,
+      "doctor": 447,
+      "plan": 454,
+      "data": 108
     },
     "linux": {
       "affected": 199,

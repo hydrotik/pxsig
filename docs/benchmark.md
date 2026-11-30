@@ -114,8 +114,15 @@ release's reading of a run, not the timings.
 
 At each release, on the `release/X.Y.Z` branch: download `bench-results` from the latest nightly
 run on `main` and commit it as `scripts/bench/baseline.json`. The file keeps the other OSes' times
-and replaces Linux's. A macOS time can be refreshed the same way with
-`node scripts/bench/run.mjs --out scripts/bench/baseline.json` on a Mac.
+and replaces Linux's. Its `pxsig`, `measuredAt`, `node` and `release` describe that Linux run.
+
+A macOS time is taken on a Mac with an engine built for the Mac's own architecture (on Apple
+silicon `aarch64-apple-darwin`, not an x86_64 build run under Rosetta) and the last release
+installed from npm, whose platform package is native: `node scripts/bench/run.mjs --against DIR
+--out results.json`. Copy only `times.darwin` from `results.json` into `baseline.json`, and say in
+its `note` which commit, date and Node version the darwin times come from. Writing `--out
+scripts/bench/baseline.json` directly would relabel the Linux times with the Mac's run and, with
+`--against`, replace the Linux release times with the Mac's.
 
 ## Render counting
 
