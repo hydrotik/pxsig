@@ -217,6 +217,11 @@
           "default": null,
           "description": "A Playwright browser server (ws://…) to render with instead of launching a browser, e.g. the container's from `pxsig browser start`. Also --browser and PXSIG_BROWSER_WS."
         },
+        "browserPlatform": {
+          "enum": ["linux/amd64", "linux/arm64", null],
+          "default": null,
+          "description": "The platform `pxsig browser start` runs the container image as (docker run --platform). null: Docker's default, this machine's architecture (arm64 natively on Apple silicon, whose renders can differ slightly from CI's x64). linux/amd64 renders as CI does. Also `pxsig browser start --platform`."
+        },
         "launchArgs": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },

@@ -119,6 +119,8 @@ export type Config = {
     target: string;
     waitFor: { selector: string; minMs?: number; stableMarkup?: string }[];
     browserEndpoint: string | null;
+    /** The platform `pxsig browser start` runs the image as (`docker run --platform`); null: Docker's. */
+    browserPlatform: 'linux/amd64' | 'linux/arm64' | null;
     /** Chromium arguments passed after pxsig's own (`CHROMIUM_ARGS`). */
     launchArgs: string[];
     /** Selectors masked in every story; replaces the inherited list. */

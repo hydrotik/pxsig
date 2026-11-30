@@ -28,7 +28,7 @@
  *   dashboard gaps [--ui path]  what that adapter covers of the UI contract, and what it does not
  *   dashboard parity --storybook <dir> [--ui path]
  *                               that adapter's components beside the design system's own stories
- *   browser start [--image tag] [--port 3000] | stop | status
+ *   browser start [--image tag] [--port 3000] [--platform linux/amd64] | stop | status
  *                               Playwright's browser in the pxsig container image, for --browser <ws>
  *                               (the only commands that start docker; docs/container.md)
  *   snapshot [--out file] [--project a,b]

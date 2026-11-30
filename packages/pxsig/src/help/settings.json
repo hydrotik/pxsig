@@ -75,7 +75,7 @@
     "capture": {
       "file": "pxsig.config.json",
       "meaning": "How each story is rendered and captured.",
-      "operation": "See capture.viewport, capture.settleMs, capture.target, capture.ignore, capture.addIgnore, capture.waitFor, capture.browserEndpoint, capture.launchArgs."
+      "operation": "See capture.viewport, capture.settleMs, capture.target, capture.ignore, capture.addIgnore, capture.waitFor, capture.browserEndpoint, capture.browserPlatform, capture.launchArgs."
     },
     "capture.viewport": {
       "file": "pxsig.config.json",
@@ -121,6 +121,13 @@
       "operation": "Screenshots come from that browser (its fonts, its build); Storybook and the engine stay on this machine. The project's Playwright must match the server's major.minor.",
       "flag": "--browser",
       "env": "PXSIG_BROWSER_WS"
+    },
+    "capture.browserPlatform": {
+      "file": "pxsig.config.json",
+      "meaning": "The platform `pxsig browser start` runs the container image as: linux/amd64 or linux/arm64 (docker run --platform). Anything else stops `pxsig browser start` with a setup error.",
+      "default": "null (Docker's default: this machine's architecture)",
+      "operation": "On Apple silicon the image otherwise runs natively as arm64, whose renders can differ slightly from CI's on x64; linux/amd64 renders as CI does (emulated, slower). Read by `pxsig browser start` only; --platform overrides it.",
+      "flag": "--platform"
     },
     "capture.launchArgs": {
       "file": "pxsig.config.json",
