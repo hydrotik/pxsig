@@ -1422,7 +1422,7 @@
       "subcommands": {
         "start": {
           "summary": "Run `playwright run-server` in the image, published on 127.0.0.1 only, and record its endpoint, image and digest in node_modules/.cache/pxsig/browser.json. Then pass --browser <endpoint> (or set PXSIG_BROWSER_WS) to render there.",
-          "usage": ["pxsig browser start [--image tag] [--port 3000]"],
+          "usage": ["pxsig browser start [--image tag] [--port 3000] [--platform linux/amd64]"],
           "flags": [
             {
               "name": "image",
@@ -1435,17 +1435,28 @@
               "value": "n",
               "default": "3000",
               "meaning": "The port on 127.0.0.1 the browser server is published on."
+            },
+            {
+              "name": "platform",
+              "value": "linux/amd64|linux/arm64",
+              "default": "Docker's default: this machine's architecture",
+              "meaning": "Run the image as this platform (docker run --platform). On Apple silicon the image runs natively as arm64, and its renders can differ slightly from CI's on x64; linux/amd64 renders as CI does (emulated, slower).",
+              "setting": "capture.browserPlatform"
             }
           ],
           "effects": ["starts-docker", "writes-files"],
           "exits": {
             "0": "Started, or already running with the same image and port",
-            "2": "No docker CLI, its daemon not answering, no Playwright to name the image, or the server did not start"
+            "2": "No docker CLI, its daemon not answering, no Playwright to name the image, a --platform other than linux/amd64 or linux/arm64, a local copy of the image for another platform (remove it with docker image rm), or the server did not start"
           },
           "examples": [
             {
               "cmd": "pxsig browser start --port 3000",
               "shows": "The image's browser on ws://127.0.0.1:3000/"
+            },
+            {
+              "cmd": "pxsig browser start --platform linux/amd64",
+              "shows": "The image's amd64 browser, as CI renders, also on an arm64 machine"
             }
           ]
         },
@@ -1459,7 +1470,7 @@
           }
         },
         "status": {
-          "summary": "The recorded browser container: endpoint, image, digest, Playwright version, and whether it runs. Warns when the project's Playwright is not the image's major.minor (Playwright refuses that pairing).",
+          "summary": "The recorded browser container: endpoint, image, digest, Playwright version, platform, and whether it runs. Warns when the project's Playwright is not the image's major.minor (Playwright refuses that pairing).",
           "usage": ["pxsig browser status [--json]"],
           "effects": ["reads-only"],
           "exits": {
@@ -1474,7 +1485,7 @@
           ]
         }
       },
-      "seeAlso": ["check", "serve", "capture.browserEndpoint"]
+      "seeAlso": ["check", "serve", "capture.browserEndpoint", "capture.browserPlatform"]
     },
     "cat": {
       "summary": "A baseline's header as JSON, then its text record's strings (git's textconv for *.psig), or its image.",

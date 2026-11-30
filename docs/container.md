@@ -1,9 +1,10 @@
 # The container image
 
 `ghcr.io/hydrotik/pxsig` is pxsig with its engine, Playwright's three browsers (Chromium, Firefox,
-WebKit) and a fixed font set, on Ubuntu 24.04. Renders made in it are the same on every machine,
-so baselines approved from them stay valid in CI and on every developer's machine. Nothing changes
-for anyone who does not use it: Docker is never required.
+WebKit) and a fixed font set, on Ubuntu 24.04. Renders made in it are the same on every machine
+that runs the same architecture of it, so baselines approved from amd64 renders stay valid in CI
+and on every developer's machine that renders as amd64 ([architecture](#architecture)). Nothing
+changes for anyone who does not use it: Docker is never required.
 
 ## Tags
 
@@ -14,6 +15,8 @@ for anyone who does not use it: Docker is never required.
 | `<pxsig>-pw<playwright>-r<N>`            | `0.6.0-pw1.58.2-r2`    | never: a rebuild of the same pair, for example a base-image security fix |
 
 There is no `latest`. amd64 is the canonical architecture: approve baselines from amd64 renders.
+Docker runs the multi-arch tag's variant for the machine it is on, so an arm64 machine runs the
+arm64 variant unless told otherwise ([architecture](#architecture)).
 Pick the tag whose Playwright is the one in your lockfile, and pin it by digest:
 
 ```
@@ -50,9 +53,11 @@ docker run --rm -v "$PWD":/work -w /work ghcr.io/hydrotik/pxsig:0.6.0-pw1.58.2@s
   pxsig check --full --project design-system --storybook-static apps/storybook/storybook-static
 ```
 
-Build Storybook first (`storybook build`); the check serves the static build itself. Renders,
-`check.json` and diffs land in the mounted store. `pxsig serve` on the host then reviews them, and
-an approval writes the render's environment into the baseline, not the host's.
+On an arm64 machine add `--platform linux/amd64` after `docker run` to render as CI does
+([architecture](#architecture)). Build Storybook first (`storybook build`); the check serves the
+static build itself. Renders, `check.json` and diffs land in the mounted store. `pxsig serve` on
+the host then reviews them, and an approval writes the render's environment into the baseline, not
+the host's.
 
 On Linux, bind-mounted files are created as the container's user; pass your own so they stay
 yours:
@@ -72,15 +77,20 @@ host, and the screenshots come from the container's browser.
 
 ```bash
 pxsig browser start                    # the image for this pxsig and the project's Playwright
+pxsig browser start --platform linux/amd64   # on an arm64 machine: render as CI does
 pxsig check --full --browser ws://127.0.0.1:3000/
 PXSIG_BROWSER_WS=ws://127.0.0.1:3000/ pxsig serve   # dashboard re-checks render there too
 pxsig browser status
 pxsig browser stop
 ```
 
-- `pxsig browser start [--image tag] [--port 3000]` runs `playwright run-server` in the image,
-  published on `127.0.0.1` only, and records the endpoint, image and digest in
-  `node_modules/.cache/pxsig/browser.json`.
+- `pxsig browser start [--image tag] [--port 3000] [--platform linux/amd64]` runs
+  `playwright run-server` in the image, published on `127.0.0.1` only, and records the endpoint,
+  image, digest and platform in `node_modules/.cache/pxsig/browser.json`.
+- `--platform` (or `capture.browserPlatform` in the project's config) is passed to
+  `docker run --platform`: `linux/amd64` or `linux/arm64`, any other value is a setup error.
+  Without it Docker picks this machine's architecture, and on an arm64 machine
+  `pxsig browser start` says so.
 - `--browser <ws>`, `PXSIG_BROWSER_WS` or `capture.browserEndpoint` make every check and the server
   connect to that browser instead of launching one. The browser reaches the host's `localhost`
   (Storybook) through Playwright's `exposeNetwork`.
@@ -90,21 +100,46 @@ pxsig browser stop
   and digest from `browser.json`. `fonts.system` is `null` (the host cannot list the container's
   fonts; `fonts.probe` measures them).
 
-|                         | (i) whole check in the container        | (ii) browser in the container                         |
-| ----------------------- | --------------------------------------- | ----------------------------------------------------- |
-| Same pixels as CI       | yes                                     | yes (the engine is the same on every OS)              |
-| Speed on Apple silicon  | amd64 runs emulated; bind-mount IO      | native Node and engine; screenshots cross a WebSocket |
-| `pxsig serve` re-checks | on the host, unless serve uses (ii) too | in the container                                      |
-| Playwright versions     | the image's, always matched             | the project's must match the image's major.minor      |
-| Storybook               | the static build in the mount           | the host's dev server or static build                 |
+|                         | (i) whole check in the container        | (ii) browser in the container                    |
+| ----------------------- | --------------------------------------- | ------------------------------------------------ |
+| Same pixels as CI       | when run as amd64 (`--platform`)        | when run as amd64 (`browser start --platform`)   |
+| Speed on Apple silicon  | arm64 native, amd64 emulated; mount IO  | native Node and engine; amd64 browser emulated   |
+| `pxsig serve` re-checks | on the host, unless serve uses (ii) too | in the container                                 |
+| Playwright versions     | the image's, always matched             | the project's must match the image's major.minor |
+| Storybook               | the static build in the mount           | the host's dev server or static build            |
 
 ## On each OS
 
 | OS      |                                                                                                                                                                   |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Linux   | Docker Engine. Use `--user` for bind mounts (above).                                                                                                              |
-| macOS   | Docker Desktop, Colima or OrbStack. On Apple silicon the amd64 image runs under emulation (slower); mode (ii) keeps the review loop fast.                         |
+| macOS   | Docker Desktop, Colima or OrbStack. On Apple silicon the image runs natively as arm64 unless asked for amd64 ([architecture](#architecture)).                     |
 | Windows | Docker Desktop with the WSL 2 backend. On a managed machine without Docker, nothing changes: checks launch the local browser, and the render environment says so. |
+
+## Architecture
+
+The tag `<pxsig>-pw<playwright>` is a multi-arch manifest, and Docker runs the variant for the
+machine it is on: on Apple silicon (or any arm64 machine) that is the arm64 image, natively. The
+arm64 browser draws some pixels differently from the amd64 one CI renders with, slightly: a check
+there against baselines approved from CI can read a few entries as changed (colour cells, an SSIM
+just under 1) where nothing changed in the code. The render environment records the difference
+(`os.arch`, `arm64` against `x64`), so such a check also reports `env-mismatch`, and
+`pxsig doctor` names the fix.
+
+To render as CI does, run the amd64 variant, emulated (slower):
+
+```bash
+pxsig browser start --platform linux/amd64        # mode (ii)
+docker run --platform linux/amd64 …                # mode (i)
+```
+
+or set `"capture": { "browserPlatform": "linux/amd64" }` in the project's config, so
+`pxsig browser start` always does. Nothing changes unless you opt in.
+
+Docker keeps one local copy of an image per digest. With the arm64 copy of a pinned image already
+pulled, `docker run --platform linux/amd64` stops with exit 125 (`cannot overwrite digest`)
+instead of replacing it; `pxsig browser start` then names the fix, `docker image rm <image>`,
+after which the next start pulls the amd64 copy.
 
 `pxsig browser start`, `stop` and `status` are the only commands that start `docker`
 ([platforms.md](platforms.md#programs-pxsig-starts)). Without the docker CLI, or with its daemon

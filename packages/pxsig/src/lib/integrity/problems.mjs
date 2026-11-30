@@ -80,9 +80,26 @@ export function envProblems(report, ctx) {
       code: 'env-mismatch',
       severity,
       count: n,
-      reason: `${n} entries were rendered in a different environment than their baseline${fields}: a change there can be the machine, not the code. Render where the baselines were made (the pinned container), or re-take them there (\`pxsig check --full --update --kind environment\`); \`--strict-env\` refuses such a run instead (a font swap, \`fonts.used\`, once rendered)`,
+      reason: `${n} entries were rendered in a different environment than their baseline${fields}: a change there can be the machine, not the code. Render where the baselines were made (the pinned container), or re-take them there (\`pxsig check --full --update --kind environment\`); \`--strict-env\` refuses such a run instead (a font swap, \`fonts.used\`, once rendered)${archHint(report?.summary?.envFields)}`,
     },
   ];
+}
+
+/** Docker's platform for an `os.arch` value an env records. */
+const DOCKER_ARCH = /** @type {Record<string, string>} */ ({ x64: 'amd64', arm64: 'arm64' });
+
+/**
+ * The fix when only the CPU architecture differs on the same OS (`os.arch x64→arm64`, no
+ * `os.platform`): the container image run natively as arm64 against baselines rendered on x64.
+ * `pxsig browser start --platform` runs the baselines' architecture (docs/container.md#architecture).
+ * @param {string[] | undefined} fields
+ */
+export function archHint(fields = []) {
+  if (fields.some((f) => f.startsWith('os.platform '))) return '';
+  const m = fields.map((f) => /^os\.arch (\S+)→(\S+)$/.exec(f)).find(Boolean);
+  const want = m && DOCKER_ARCH[m[1]];
+  if (!m || !want) return '';
+  return `. Only the CPU architecture differs (${m[1]} baselines, ${m[2]} renders): Docker runs the image's variant for this machine unless told otherwise, so render with \`pxsig browser stop\`, then \`pxsig browser start --platform linux/${want}\` (or set capture.browserPlatform)`;
 }
 
 /**

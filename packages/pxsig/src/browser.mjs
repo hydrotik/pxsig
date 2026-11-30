@@ -2,7 +2,7 @@
  * browser.mjs — `pxsig browser start|stop|status`: Playwright's browser in the pxsig container image,
  * for this machine's checks and dashboard (docs/container.md, mode (ii)).
  *
- *   pxsig browser start [--image tag] [--port 3000]
+ *   pxsig browser start [--image tag] [--port 3000] [--platform linux/amd64|linux/arm64]
  *   pxsig browser stop
  *   pxsig browser status
  *
@@ -12,6 +12,10 @@
  * capture.browserEndpoint); Storybook and the engine stay on this machine. These three commands are
  * the only ones that start `docker` (docs/platforms.md); without the docker CLI they stop with a
  * setup error (exit 2) and nothing else in pxsig changes.
+ *
+ * Without `--platform` (or `capture.browserPlatform`) Docker picks the image's variant for this
+ * machine: arm64 natively on Apple silicon, whose renders can differ slightly from CI's x64 ones.
+ * `--platform linux/amd64` runs the amd64 variant (emulated there), as CI renders.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
@@ -19,9 +23,21 @@ import { spawnSync } from './lib/spawn.mjs';
 import { browserFile, PXSIG_VERSION, resolvePeer } from './lib/workspace.mjs';
 /** @import { Flags, PeerBase, Project } from './types.js' */
 /** @import { Block, BrowserRecordFile, Docker, DockerResult } from './types/t4.js' */
+/**
+ * browser.json with its `platform`: `--platform` / `capture.browserPlatform`, null (absent before
+ * 0.7.8) for Docker's default.
+ * @typedef {BrowserRecordFile & { platform?: string | null }} BrowserRecord
+ */
 
 export const IMAGE_REPO = 'ghcr.io/hydrotik/pxsig';
 const SUBS = ['start', 'stop', 'status'];
+/** The values of `--platform` and `capture.browserPlatform`: the image's two variants. */
+export const PLATFORMS = ['linux/amd64', 'linux/arm64'];
+const USAGE =
+  'browser start [--image tag] [--port 3000] [--platform linux/amd64|linux/arm64] | stop | status';
+
+/** What `Platform` says with no `--platform`: Docker picks the variant. */
+const DOCKER_DEFAULT = "Docker's default (this machine's architecture)";
 
 const setupError = (/** @type {string} */ m) => Object.assign(new Error(m), { exit: 2 });
 
@@ -91,14 +107,14 @@ export const defaultImage = (/** @type {string | null} */ playwright) =>
 
 /**
  * @param {string} root
- * @returns {BrowserRecordFile | null}
+ * @returns {BrowserRecord | null}
  */
 export function readRecord(root) {
   const f = browserFile(root);
   try {
     // browser.json, as `start` below wrote it.
     return existsSync(f)
-      ? /** @type {BrowserRecordFile | null} */ (JSON.parse(readFileSync(f, 'utf8')))
+      ? /** @type {BrowserRecord | null} */ (JSON.parse(readFileSync(f, 'utf8')))
       : null;
   } catch {
     return null;
@@ -116,13 +132,43 @@ function running(docker, rec) {
   return r.stdout.trim() === 'true';
 }
 
+/**
+ * The platform to run the image as: `--platform`, else the project's `capture.browserPlatform`,
+ * else null (Docker's choice: this machine's architecture). Anything but PLATFORMS is a setup error.
+ * @param {Flags} flags
+ * @param {Project | null} P
+ * @returns {string | null}
+ */
+export function browserPlatform(flags, P) {
+  const fromFlag = flags.platform !== undefined;
+  const v = fromFlag ? flags.platform : (P?.config?.capture?.browserPlatform ?? null);
+  if (v === null) return null;
+  if (typeof v === 'string' && PLATFORMS.includes(v)) return v;
+  const what = fromFlag ? '--platform' : 'capture.browserPlatform';
+  throw setupError(
+    `${what} must be ${PLATFORMS.join(' or ')} (got ${v === true ? 'no value' : `"${v}"`})`
+  );
+}
+
+/**
+ * The OS/architecture of the local copy of `image` (`linux/arm64`), or null when there is none.
+ * @param {Docker} docker
+ * @param {string} image
+ */
+function localPlatform(docker, image) {
+  const r = docker(['image', 'inspect', '--format', '{{.Os}}/{{.Architecture}}', image]);
+  const v = r.status === 0 ? r.stdout.trim() : '';
+  return /^[a-z0-9]+\/[a-z0-9]+$/.test(v) ? v : null;
+}
+
 /** @param {number} ms */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Run the subcommand. `root`: the workspace root (browser.json lives there). `P`: the project, for
  * its Playwright version (optional). Returns `{ blocks, data, exit }`; throws `{ exit: 2 }` errors.
- * @param {{ sub?: string, flags?: Flags, root?: string | null, P?: Project | null, docker?: Docker, waitMs?: number, CMD?: string }} opts
+ * `arch`: this machine's CPU (process.arch), for the note on an arm64 machine.
+ * @param {{ sub?: string, flags?: Flags, root?: string | null, P?: Project | null, docker?: Docker, waitMs?: number, CMD?: string, arch?: string }} opts
  */
 export async function browserCommand({
   sub = 'status',
@@ -132,11 +178,9 @@ export async function browserCommand({
   docker = dockerRunner,
   waitMs = 60_000,
   CMD = 'pxsig',
+  arch = process.arch,
 }) {
-  if (!SUBS.includes(sub))
-    throw setupError(
-      `usage: browser start [--image tag] [--port 3000] | stop | status (got "${sub}")`
-    );
+  if (!SUBS.includes(sub)) throw setupError(`usage: ${USAGE} (got "${sub}")`);
   if (!root)
     throw setupError(
       'no workspace here: run it inside the repository (pxsig.workspace.json or pxsig.config.json)'
@@ -166,6 +210,7 @@ export async function browserCommand({
           ['Image', rec.image],
           ['Digest', rec.digest ?? 'unknown'],
           ['Playwright', rec.playwright ?? 'unknown'],
+          ['Platform', rec.platform ?? DOCKER_DEFAULT],
           ['Container', rec.name ?? rec.container],
         ],
       },
@@ -218,9 +263,10 @@ export async function browserCommand({
     throw setupError(
       `no Playwright resolves in this project, so the image tag is unknown: pass --image ${IMAGE_REPO}:<pxsig>-pw<playwright>`
     );
+  const platform = browserPlatform(flags, P);
   needDocker(docker);
   if (rec && running(docker, rec)) {
-    if (rec.image !== image || rec.port !== port)
+    if (rec.image !== image || rec.port !== port || (rec.platform ?? null) !== platform)
       throw setupError(
         `a browser container is already running (${rec.image} on ${rec.ws}): \`${CMD} browser stop\` first`
       );
@@ -251,6 +297,7 @@ export async function browserCommand({
       name,
       '--label',
       'io.pxsig.browser=1',
+      ...(platform ? ['--platform', platform] : []),
       '-p',
       `127.0.0.1:${port}:3000`,
       image,
@@ -263,6 +310,15 @@ export async function browserCommand({
     ],
     { stdio: ['ignore', 'pipe', 'inherit'] }
   );
+  if (run.status !== 0 && platform) {
+    // Docker keeps one copy per digest: with another platform's copy pulled under the pinned
+    // digest, `run --platform` stops (exit 125, "cannot overwrite digest") instead of replacing it.
+    const local = localPlatform(docker, image);
+    if (local && local !== platform)
+      throw setupError(
+        `docker run --platform ${platform} ${image} failed (exit ${run.status}): the local copy of the image is ${local}, which Docker does not replace under the same digest. Remove it with \`docker image rm ${image}\`, then run this again`
+      );
+  }
   if (run.status !== 0)
     throw setupError(
       `docker run ${image} failed${run.stderr.trim() ? `: ${run.stderr.trim().split('\n').pop()}` : ''}`
@@ -325,6 +381,7 @@ export async function browserCommand({
     container,
     name,
     port,
+    platform,
     startedAt: new Date().toISOString(),
   };
   mkdirSync(dirname(browserFile(root)), { recursive: true });
@@ -338,9 +395,14 @@ export async function browserCommand({
         ['Image', image],
         ['Digest', digest ?? 'unknown (a local image)'],
         ['Playwright', record.playwright ?? 'unknown'],
+        ['Platform', platform ?? DOCKER_DEFAULT],
       ],
     },
   ];
+  if (!platform && arch === 'arm64')
+    blocks.push({
+      note: `On this arm64 machine the image runs natively as linux/arm64; its renders can differ slightly from CI's on x64. To render as CI does: \`${CMD} browser stop\`, then \`${CMD} browser start --platform linux/amd64\` (emulated, slower).`,
+    });
   if (pw && record.playwright && mm(pw) !== mm(record.playwright))
     blocks.push({
       note: `This project resolves Playwright ${pw}; the image has ${record.playwright}. Playwright refuses a server on another major.minor: use the image for ${pw}.`,
