@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path';
 import { iso } from './context.mjs';
 import { driftProblems } from '../drift.mjs';
 import { dashboardProblems } from './dashboard.mjs';
+import { SCREENS } from '../source.mjs';
 /** @import { EnvSummary, Project, StoryIndex, TornLine } from '../../types.js' */
 /** @import { IntegrityReport, IntegrityRow, LedgerSetup } from '../../types/t3.js' */
 /** @import { IntegrityContext } from './context.mjs' */
@@ -75,12 +76,17 @@ export function envProblems(report, ctx) {
     ? ` (${/** @type {{ summary: { envFields: string[] } }} */ (report).summary.envFields.join(', ')})`
     : '';
   const severity = ctx.integrity?.severity?.['env-mismatch'] ?? 'warn';
+  // pxsig's own screens: `pxsig check` refuses their project, the pxsig repository's script re-takes them.
+  const retake =
+    ctx.source === SCREENS
+      ? `(in the pxsig repository, \`PXSIG_LIVE_BIN=<a Linux build of the engine> pnpm screens:check --update --kind environment\`, with \`--project plain\` for the plain store; docs/releasing.md, "pxsig's own baselines")`
+      : '(`pxsig check --full --update --kind environment`); `--strict-env` refuses such a run instead (a font swap, `fonts.used`, once rendered)';
   return [
     {
       code: 'env-mismatch',
       severity,
       count: n,
-      reason: `${n} entries were rendered in a different environment than their baseline${fields}: a change there can be the machine, not the code. Render where the baselines were made (the pinned container), or re-take them there (\`pxsig check --full --update --kind environment\`); \`--strict-env\` refuses such a run instead (a font swap, \`fonts.used\`, once rendered)`,
+      reason: `${n} entries were rendered in a different environment than their baseline${fields}: a change there can be the machine, not the code. Render where the baselines were made (the pinned container), or re-take them there ${retake}`,
     },
   ];
 }
