@@ -58,8 +58,17 @@ jobs:
       # Every script's own tests (scripts/*.test.mjs), found by name so a new one cannot be left
       # out: the clean check's rules, the published package.json files, changelog fragments, the
       # release files and platform packages, the Windows runtime check, versions, links, the
-      # required checks, file sizes, types, the pre-commit config and the research tools.
+      # required checks, file sizes, types, the pre-commit config and the research tools. With the
+      # test-layer recorder: no test file may run above its layer (CONTRIBUTING.md, "Test layers").
       - run: node --test scripts/*.test.mjs
+        env:
+          TEST_LAYERS_DIR: ${{ runner.temp }}/test-layers
+          NODE_OPTIONS: ${{ format('--import={0}/scripts/lib/test-layers-record.mjs', github.workspace) }}
+      - name: Test layers
+        shell: bash
+        run: |
+          node scripts/check-test-layers.mjs "$RUNNER_TEMP/test-layers" --report >> "$GITHUB_STEP_SUMMARY"
+          node scripts/check-test-layers.mjs "$RUNNER_TEMP/test-layers"
       - if: github.event_name == 'pull_request'
         run: git fetch --no-tags --depth=1 origin "$GITHUB_BASE_REF" && node scripts/changelog.mjs check --since FETCH_HEAD
       # The dashboard's UI contract: no design-system import outside the adapters; the manifest,
@@ -165,10 +174,13 @@ jobs:
       # On Linux, the same suite with coverage floors (packages/pxsig/package.json, test:coverage),
       # and the table in the job summary. It counts code run in the test process only: a CLI or
       # server a test starts is a subprocess and is not counted, so the figure understates.
+      # With the test-layer recorder on Linux (CONTRIBUTING.md, "Test layers"), checked below.
       - if: runner.os == 'Linux'
         shell: bash
         env:
           PXSIG_TEST_STRICT: '1'
+          TEST_LAYERS_DIR: ${{ runner.temp }}/test-layers
+          NODE_OPTIONS: ${{ format('--import={0}/scripts/lib/test-layers-record.mjs', github.workspace) }}
         run: |
           status=0
           pnpm --filter pxsig run test:coverage | tee coverage.txt || status=$?
@@ -180,6 +192,16 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
       - run: pnpm --filter @pxsig/storybook-addon test
+        env:
+          TEST_LAYERS_DIR: ${{ runner.os == 'Linux' && format('{0}/test-layers', runner.temp) || '' }}
+          NODE_OPTIONS: ${{ runner.os == 'Linux' && format('--import={0}/scripts/lib/test-layers-record.mjs', github.workspace) || '' }}
+      # No pxsig or addon test file runs above its layer; the census goes to the job summary.
+      - if: runner.os == 'Linux'
+        name: Test layers
+        shell: bash
+        run: |
+          node scripts/check-test-layers.mjs "$RUNNER_TEMP/test-layers" --report >> "$GITHUB_STEP_SUMMARY"
+          node scripts/check-test-layers.mjs "$RUNNER_TEMP/test-layers"
       # The scale benchmark's generator, verdicts and packing, and the release's read of it (the
       # benchmark itself runs nightly: bench.yml).
       - run: node --test scripts/bench/run.test.mjs scripts/bench/pack.test.mjs scripts/bench/release-gate.test.mjs
@@ -233,6 +255,15 @@ jobs:
       - run: pnpm --filter @pxsig/dashboard test
         env:
           PXSIG_TEST_STRICT: '1'
+          TEST_LAYERS_DIR: ${{ runner.os == 'Linux' && format('{0}/test-layers', runner.temp) || '' }}
+          NODE_OPTIONS: ${{ runner.os == 'Linux' && format('--import={0}/scripts/lib/test-layers-record.mjs', github.workspace) || '' }}
+      # No dashboard test file runs above its layer (CONTRIBUTING.md, "Test layers").
+      - if: runner.os == 'Linux'
+        name: Test layers
+        shell: bash
+        run: |
+          node scripts/check-test-layers.mjs "$RUNNER_TEMP/test-layers" --report >> "$GITHUB_STEP_SUMMARY"
+          node scripts/check-test-layers.mjs "$RUNNER_TEMP/test-layers"
 
   examples:
     name: Examples (end to end) (${{ matrix.os }})

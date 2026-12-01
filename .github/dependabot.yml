@@ -47,6 +47,11 @@ updates:
       # (7 is a native compiler with an exports map), so it is taken by hand, through a design.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
+      # The dashboard's build runs babel-plugin-react-compiler, which does not support Babel 8 yet
+      # (it skips functions, and the build fails on any skip: packages/dashboard/react-compiler.mjs).
+      # A Babel major is taken by hand once the compiler supports it.
+      - dependency-name: '@babel/core'
+        update-types: ['version-update:semver-major']
 
   # The examples' own lockfiles (scripts/examples-test.mjs installs them frozen). Each example has
   # its own pnpm-workspace.yaml, so the install Dependabot runs there rewrites that example's
