@@ -157,7 +157,9 @@ async function runOnce({ browser, ws, dashboard, axe, out, log, want, text }) {
   /** @type {string[]} */
   const dropped = [];
   let down = false;
-  const drop = (/** @type {string} */ m) => void (down || dropped.push(m));
+  const drop = (/** @type {string} */ m) => {
+    if (!down) dropped.push(m);
+  };
   /** @type {BrowserContext[]} */
   const contexts = [];
   const open = async () => {

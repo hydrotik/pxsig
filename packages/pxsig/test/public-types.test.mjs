@@ -57,7 +57,7 @@ function sameSetupErrorConstructor(Declared) {
 }
 
 test('the public modules export exactly the names their declarations do', () => {
-  void sameSetupErrorConstructor;
+  assert.equal(typeof sameSetupErrorConstructor, 'function');
   assert.deepEqual(
     Object.keys(workspaceImpl).sort(),
     ['SetupError', ...Object.keys(SAME.ws)].sort()
