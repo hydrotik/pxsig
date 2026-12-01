@@ -317,7 +317,9 @@ test(
           supportsFiber: true,
           renderers: new Map(),
           inject: () => (seen.injected++, 7),
-          onCommitFiberRoot: () => void seen.commits++,
+          onCommitFiberRoot: () => {
+            seen.commits++;
+          },
         };
       })
     );
