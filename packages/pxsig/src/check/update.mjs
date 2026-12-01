@@ -5,20 +5,18 @@
  * `--allow-masks` (alone: every entry; with ids: those), and each one is named either way. Always
  * exits.
  */
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { newBatch, record, snapshot } from '../lib/approvals.mjs';
-import { notKept, reportsIgnored } from '../lib/decisions.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+import { notKept } from '../lib/decisions.mjs';
 import { ask } from '../lib/term.mjs';
 import { writeJson } from '../lib/files.mjs';
-import { byId } from '../lib/env.mjs';
 import { maskChange } from '../lib/mask-words.mjs';
+import { writeBaselines } from './write-baselines.mjs';
 /** @import { CheckSetup, Die } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
 /** @import { Prepared } from './prepare.mjs' */
 /** @import { Rendered } from './render.mjs' */
 /** @import { ManifestEntry } from '../types.js' */
-/** @import { A11yBaseline, BaselineResult } from '../types/t4.js' */
+/** @import { A11yBaseline } from '../types/t4.js' */
 
 /**
  * @param {CheckSetup} S
@@ -28,7 +26,7 @@ import { maskChange } from '../lib/mask-words.mjs';
  * @returns {Promise<never>}
  */
 export async function update(S, sel, prep, run) {
-  const { P, reports, rust, runPath, pngDir, str, kind, a11yBaselinePath, flags } = S;
+  const { P, rust, runPath, pngDir, str, kind, a11yBaselinePath, flags } = S;
   const { entries } = sel;
   const { pool, fence, current } = prep;
   const { results, renderErrors, onlyFile } = run;
@@ -48,82 +46,24 @@ export async function update(S, sel, prep, run) {
     die('not confirmed: nothing was written', 1);
   }
   fence();
-  const batch = newBatch('check-update');
-  const before = new Map(
-    ok.map((id) => [
-      id,
-      snapshot(
-        P,
-        // `ok` holds ids of entries this run rendered.
-        /** @type {ManifestEntry} */ (entries.find((e) => e.id === id)),
-        batch
-      ).before,
-    ])
-  );
-  writeFileSync(onlyFile, JSON.stringify(ok));
-  // Each baseline keeps the environment of its own render (its browser's), never of anything else.
-  const envFile = join(reports, '.env-plan.json');
-  writeFileSync(
-    envFile,
-    JSON.stringify({
-      envs: byId(current),
-      byId: Object.fromEntries(
-        entries
-          .filter((e) => ok.includes(e.id))
-          .map(
-            (e) =>
-              /** @type {[string, string | undefined]} */ ([
-                e.id,
-                current[e.browser ?? 'chromium']?.id,
-              ])
-          )
-          .filter(([, v]) => v)
-      ),
-    })
-  );
-  const b = rust(
-    [
-      'baseline',
-      '--manifest',
-      runPath,
-      '--png-dir',
-      pngDir,
-      '--root',
-      P.workspaceRoot,
-      '--only',
-      `@${onlyFile}`,
-      '--env',
-      `@${envFile}`,
-      ...allowMasks(flags['allow-masks']),
-      '--json',
-    ],
-    { partial: true }
-  );
-  rmSync(envFile, { force: true });
-  // `pxsig baseline --json`.
-  const res = /** @type {BaselineResult} */ (JSON.parse(b.out));
-  // Only what was written is logged as approved.
-  const written = ok.filter((x) => !(res.failedIds ?? []).some((f) => f === x));
-  // `--reason` stays local (lib/decisions.mjs); `via: "check-update"` says the rest.
+  // The write itself, shared with the pxsig repository's own screens (check/write-baselines.mjs).
   const reason = str('reason');
-  const ignored = reason ? reportsIgnored(P) : false;
-  /** @type {Map<string, BaselineResult['masksChanged'][number]>} */
-  const masked = new Map((res.masksChanged ?? []).map((m) => [m.id, m]));
-  for (const id of written)
-    record(
-      P,
-      // `ok` holds ids of `entries`.
-      /** @type {{ id: string, sig: string }} */ (entries.find((e) => e.id === id)),
-      {
-        batch,
-        via: 'check-update',
-        reason,
-        ignored,
-        kind,
-        masks: masked.get(/** @type {string} */ (id)) ?? null,
-        before: before.get(id),
-      }
-    );
+  const { res, ignored } = writeBaselines({
+    P,
+    engine: (a) => rust(a, { partial: true }).out,
+    runPath,
+    pngDir,
+    onlyFile,
+    entries,
+    // renderStories gives every result its entry's id.
+    ids: /** @type {string[]} */ (ok),
+    current,
+    via: 'check-update',
+    kind,
+    // `--reason` stays local (lib/decisions.mjs); `via: "check-update"` says the rest.
+    reason,
+    allowMasks: allowMasks(flags['allow-masks']),
+  });
   if (kind !== 'environment') {
     // a11y.json, as pxsig writes it.
     const a11yBase = existsSync(a11yBaselinePath)

@@ -94,7 +94,7 @@ export const decisionRef = () => `d_${randomBytes(12).toString('base64url')}`;
 /** An ISO time as a batch name holds it: `-` for `:` and `.`. */
 const STAMP = String.raw`\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z`;
 /** How a decision came, as pxsig names its batches: the request's `via`, or the command's. */
-const VIAS = ['cli', 'dashboard', 'mcp', 'adopt', 'prune', 'check-update'];
+const VIAS = ['cli', 'dashboard', 'mcp', 'adopt', 'prune', 'check-update', 'screens-update'];
 /**
  * The shape of every batch name pxsig makes, and the only one the server keeps from a request:
  * `newBatch` (`<time>-<via>`), `migrateBatch` (`migrate-<time>`), each with `-undo` per undo.

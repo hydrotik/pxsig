@@ -204,6 +204,14 @@ native arm64 variant does not. The engine it runs on (`PXSIG_LIVE_BIN`) must be 
 build, and an arm64 copy of the image pulled before stops the run with the command that removes it
 ([docs/releasing.md](docs/releasing.md#pxsigs-own-baselines)).
 
+A screen that passes but whose baseline was made in another render environment (a new image, new
+launch arguments) is re-taken by a person at a terminal with `PXSIG_LIVE_BIN=… pnpm screens:check
+--update --kind environment` (`--project plain` for the plain store), never with `pxsig check
+--update`, which refuses this project. It writes only the entries that pass with a baseline from
+another environment, logs each as an environment re-take, and writes nothing when anything in the
+run failed ([docs/releasing.md](docs/releasing.md#pxsigs-own-baselines), "A new render
+environment").
+
 Views import components only from `@ui`, the UI contract (`packages/dashboard/src/ui/`). A new
 contract component needs its section in `docs/ui/build-adapter.md`, an entry in the reference
 adapter's `conformance.json` and a feature in `src/ui/features.ts` that renders it; a new feature

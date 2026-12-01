@@ -5,6 +5,7 @@
  * store of the `pxsig` project (packages/dashboard/pxsig.config.json).
  *
  *   node scripts/screens-check.mjs [--project pxsig|plain] [--fixtures-only] [--build <dir>] [--only <feature,…>] [--update-locks] [--no-live] [--repeat <n>]
+ *                                  [--update --kind environment]
  *   pnpm screens:check …   (the same, in pxsig's container: scripts/screens-container.mjs)
  *
  * --project plain checks the plain adapter's build against its own store, packages/dashboard/plain
@@ -17,7 +18,9 @@
  * The baselines are rendered in pxsig's container (docs/releasing.md, "pxsig's own baselines");
  * a render elsewhere differs in fonts, and its rows say so (`envMatch`).
  *
- * It writes the store as `pxsig check` does, and no baseline: manifest.json (the entries, with
+ * `--update --kind environment` re-takes the screens that pass but whose baselines come from another
+ * render environment, after the check, for a person at a terminal (lib/screens-retake.mjs).
+ * Otherwise it writes the store as `pxsig check` does, and no baseline: manifest.json (the entries, with
  * `source: dashboard-screens`), renders/latest/<id>.png, diffs/latest, reports/check.json,
  * summary.md and junit.xml (and each screen's text record beside its render, `<id>.boxes.json`, with
  * the project's `text` on). A person reviews and approves them with `pxsig serve` in
@@ -41,7 +44,8 @@
  * finding, as `pxsig dashboard check --strict` requires, and the top bar no `top-bar` finding.
  *
  * Exit: 0 every screen matches its baseline and its locks, with no finding · 1 a screen changed, is
- * new, did not render, changed structure or geometry, or has a finding · 2 setup or a crash.
+ * new, did not render, changed structure or geometry, or has a finding (with --update: a refusal
+ * or a wrong phrase) · 2 setup or a crash · 3 --update without a person at a terminal.
  */
 import {
   cpSync,
@@ -75,6 +79,7 @@ import {
 } from './lib/screen-locks.mjs';
 import { FEATURES as LIVE } from './live/flows.mjs';
 import { projectHints, projectOfArgs } from './lib/screens-project.mjs';
+import { personProblem, retake, retakeFlags } from './lib/screens-retake.mjs';
 import { ariaVsReference, runFindings, writeFindings } from './lib/screens-findings.mjs';
 import { liveCatalogue, runLive } from './live/run.mjs';
 import {
@@ -155,6 +160,14 @@ async function main() {
   /** @type {(m: string) => never} */
   const die = (m) => (console.error(`[screens] ${m}`), process.exit(2));
   const proj = projectOfArgs(repo, args);
+  // --update --kind environment: refused before anything renders when it cannot run.
+  const retaking = retakeFlags(args);
+  if (retaking.problem) die(retaking.problem);
+  const notPerson = retaking.update ? personProblem() : null;
+  if (notPerson) {
+    console.error(`[screens] ${notPerson}`);
+    process.exit(3);
+  }
   // The catalogue and the features are the dashboard's, whichever store is checked.
   const dashboard = join(repo, 'packages', 'dashboard');
   /** @type {Project} */
@@ -382,9 +395,16 @@ async function main() {
   for (const r of failed.slice(0, 20))
     console.log(`  ${r.id}: ${r.error ? `error: ${r.error}` : r.new ? 'new' : 'changed'}`);
   if (failed.length) console.log(hints.review);
-  process.exit(
-    failed.length || locksFailed || findings.length || repeated?.problems.length ? 1 : 0
-  );
+  const failures = [
+    ...failed.map((r) => `${r.id} ${r.error ? 'did not render' : r.new ? 'is new' : 'changed'}`),
+    ...structure.problems,
+    ...geometry.problems,
+    ...findings,
+    ...(repeated?.problems ?? []),
+  ];
+  if (retaking.update)
+    process.exit(await retake({ P, run, entries, rows: out, current, failures }));
+  process.exit(failures.length ? 1 : 0);
 }
 
 if (asMain(import.meta.url, 'screens')) await main();

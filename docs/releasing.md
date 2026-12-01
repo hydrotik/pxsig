@@ -137,6 +137,28 @@ Apple silicon machine (7 natively), the plain one 6 (2). An arm64 copy pulled ea
 pinned digest stops the run (exit 2) with the command that removes it, `docker image rm <image>`:
 Docker will not replace it in place.
 
+**A new render environment.** A screen whose baseline was made in another render environment (a
+new image, new browser launch arguments) is flagged on its row (`envMatch`) and in the
+`env-mismatch` setup warning, even when it passes. `pxsig check --update` refuses this project, so
+the screens script re-takes them:
+
+```sh
+PXSIG_LIVE_BIN="$PWD/target/linux/release/pxsig" pnpm screens:check --update --kind environment [--only <feature,…>] [--project plain]
+```
+
+It runs the check as above, then writes, from this run's renders, only the baselines that pass the
+gate and whose recorded environment differs from the render's (`mismatch`, or `unknown`: none
+recorded), each with the render's environment, and logs each as `pxsig check --update --kind
+environment` does (`via: "screens-update"`, `kind: "environment"`; the old baseline kept for
+`approve undo`). It refuses an entry that fails the gate, is new, did not render or changed its
+masks, and writes nothing when anything in the run failed (a changed screen, a lock, a finding, an
+unstable render): a re-take is for a run that differs only in its environment. A person at a
+terminal runs it (exit 3 otherwise: piped, in CI or under an assistant), and types `UPDATE <n>
+BASELINES` after reading the list; the container gets the terminal for it. Like `check --update`'s,
+the lines are not a review: `pxsig doctor` counts the entries as unreviewed, written by
+`screens-update`. The baselines and `approvals.ndjson` go into the pull request as an approval's
+do.
+
 **Locked structure.** The same run checks each screen's structure: its accessibility snapshot
 (roles, names, states and order) against `packages/dashboard/fixtures/locked/<section>/<name>-<n>.aria.yml`,
 one file per screen, which both themes must match (the theme toggle's name aside). A difference
