@@ -149,6 +149,13 @@ dashboard's flow tests, the examples end to end, the old-version compatibility j
 coverage floors in `packages/pxsig` (`test:coverage`). All three OSes green on the release commit.
 Skips and flakes are findings.
 
+The test layers (CONTRIBUTING.md, "Test layers"): the census from `check-test-layers.mjs --report`
+on a full recorded run (test files in process, starting a process, starting a browser, per package,
+and the slowest ten), and its trend since the previous tag; `scripts/test-layers-baseline.json`
+lowered or held; flakes since the previous tag (re-run jobs on main and pull requests, and tests
+fixed for flaking), each named. A rising share of process or browser tests, or a behaviour tested at
+several layers, is a finding.
+
 ### 7. pxsig's own screens
 
 The dashboard's fixture screens and live screens, checked in pxsig's pinned container

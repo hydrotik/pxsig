@@ -77,6 +77,34 @@ The Node tests build their fixtures (stories, manifests, PNGs) in temporary fold
 same way: synthesise what you need in code. They find the engine at `target/release/pxsig`, or at
 `PXSIG_BIN` when it is set.
 
+### Test layers
+
+Test a behaviour at the lowest layer that can observe it. A function's result is tested by calling
+the function, in process; a CLI's exit code and output by running the CLI; focus, layout and pixels
+in a browser. When a behaviour can only be reached from the top, the logic usually belongs in a
+module of its own (pure functions, injected I/O) that a test can call directly: move it there
+rather than adding another end-to-end test.
+
+CI records the layer each test file ran at: in process, starting a process, or starting a browser
+(through a CLI it runs, too). A file may not run above the layer `scripts/test-layers-baseline.json`
+records for it; a new file that must start a process or a browser says why in a line of its own:
+
+```js
+// test-layer: browser — focus order exists only in a rendered page
+```
+
+To see the census and check it locally:
+
+```bash
+D="$PWD/target/test-layers"; rm -rf "$D"
+TEST_LAYERS_DIR="$D" NODE_OPTIONS="--import=$PWD/scripts/lib/test-layers-record.mjs" pnpm -r test
+node scripts/check-test-layers.mjs "$D"            # the ratchet
+node scripts/check-test-layers.mjs "$D" --report   # files per layer, and the slowest
+```
+
+After a file moves down a layer, lower the baseline in its own commit:
+`node scripts/check-test-layers.mjs <dir> --update` (it never raises or adds an entry).
+
 ## Lint and format
 
 ```bash
