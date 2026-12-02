@@ -10,7 +10,7 @@
     "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {
-    "@babel/core": "^7.29.7",
+    "@babel/core": "^7.29.16",
     "@types/babel__core": "^7.20.5",
     "@vanilla-extract/vite-plugin": "^5.2.6",
     "@vitejs/plugin-react": "^6.2.1",
