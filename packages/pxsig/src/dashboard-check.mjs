@@ -110,9 +110,10 @@ export function screenUrl(base, screen, theme) {
  * snapshot, and `anchors` the boxes of its feature's anchors (scripts/screens-check.mjs locks both).
  * `text`: each adapter screen also writes its text record beside its shot (`<shot>.boxes.json`).
  * `topBar`: the top-bar sweep's scenarios and widths (dashboard-check/top-bar.mjs), or false for none.
+ * `onScreen`: hears the count once before the first screen (`done: 0`) and after each screen.
  * @param {Flags} [flags]
  * @param {string} [cwd]
- * @param {{ log?: (m: string) => unknown, browser?: Browser | null, concurrency?: number, catalogue?: ScreenCatalogue | null, initScript?: string | null, aria?: boolean, anchors?: boolean, text?: { ignore: string[] } | null, topBar?: false | { scenarios?: string[], widths?: number[] } }} [opts]
+ * @param {{ log?: (m: string) => unknown, browser?: Browser | null, concurrency?: number, catalogue?: ScreenCatalogue | null, initScript?: string | null, aria?: boolean, anchors?: boolean, text?: { ignore: string[] } | null, topBar?: false | { scenarios?: string[], widths?: number[] }, onScreen?: (s: { done: number, total: number, feature?: string, index?: number, theme?: string }) => void }} [opts]
  * @returns {Promise<{ code: number, report: DashboardCheckReport, outDir: string }>}
  */
 export async function dashboardCheck(
@@ -128,6 +129,7 @@ export async function dashboardCheck(
     anchors = false,
     text = null,
     topBar: sweep = {},
+    onScreen = () => {},
   } = {}
 ) {
   const src = dashboardSource();
@@ -287,6 +289,8 @@ export async function dashboardCheck(
   let screens;
   /** @type {DashboardCheckReport['topBar']} */
   let topBar = null;
+  let done = 0;
+  onScreen({ done, total: jobs.length });
   try {
     screens = await pool(jobs, concurrency, async (j) => {
       const server = await serverFor(build, j.screen.scenario);
@@ -315,6 +319,13 @@ export async function dashboardCheck(
         });
         referenceShot = rr.rendered ? `shots/reference/${name(j)}` : null;
       }
+      onScreen({
+        done: ++done,
+        total: jobs.length,
+        feature: j.f.id,
+        index: j.index,
+        theme: j.theme,
+      });
       return {
         feature: j.f.id,
         title: j.f.title,

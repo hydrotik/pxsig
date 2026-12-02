@@ -36,6 +36,7 @@ import { projectOfArgs } from './lib/screens-project.mjs';
 import { FEATURES } from './live/flows.mjs';
 import { personProblem, retakeFlags } from './lib/screens-retake.mjs';
 import { stageLive } from './live/stage.mjs';
+import { headerLine, STARTED_ENV, stepFormat } from './lib/screens-progress.mjs';
 
 /**
  * Whether these screens-check arguments run the live screens (and so need the staged workspace).
@@ -89,11 +90,13 @@ export function platformProblem(image, docker) {
 
 /**
  * The `docker run` arguments.
- * @param {{ image: string, repo: string, user: string | null, args: string[], liveBin?: string | null, script?: string, tty?: boolean, gitHead?: string | null }} o
+ * @param {{ image: string, repo: string, user: string | null, args: string[], liveBin?: string | null, script?: string, tty?: boolean, input?: boolean, gitHead?: string | null, startedAt?: number | null }} o
  *   user `uid:gid`, or null where there is none (Windows); liveBin: the live screens' engine;
- *   script: what runs in the image (scripts/parity-check.mjs runs there too); tty: the caller's
- *   terminal passed through (`--update`, which asks the person at it to type a phrase); gitHead:
- *   the checkout's short HEAD for the approval log (a worktree's git is not mounted)
+ *   script: what runs in the image (scripts/parity-check.mjs runs there too); tty: a terminal for
+ *   the check's output (its steps' spinners, lib/screens-progress.mjs); input: the caller's
+ *   terminal passed through as well (`--update`, which asks the person at it to type a phrase);
+ *   gitHead: the checkout's short HEAD for the approval log (a worktree's git is not mounted);
+ *   startedAt: when Docker was started, in ms, for the check's "Container started" line
  */
 export function dockerArgs({
   image,
@@ -103,14 +106,17 @@ export function dockerArgs({
   liveBin = null,
   script = 'scripts/screens-check.mjs',
   tty = false,
+  input = false,
   gitHead = null,
+  startedAt = null,
 }) {
   return [
     'run',
     '--platform',
     PLATFORM,
     '--rm',
-    ...(tty ? ['-i', '-t'] : []),
+    ...(input ? ['-i'] : []),
+    ...(tty || input ? ['-t'] : []),
     '--init',
     '--ipc=host',
     ...(user ? ['--user', user] : []),
@@ -120,6 +126,7 @@ export function dockerArgs({
     'CI',
     ...(liveBin ? ['-e', `PXSIG_LIVE_BIN=${liveBin}`] : []),
     ...(gitHead ? ['-e', `PXSIG_SCREENS_GIT_HEAD=${gitHead}`] : []),
+    ...(startedAt ? ['-e', `${STARTED_ENV}=${startedAt}`] : []),
     '-v',
     `${repo}:${repo}`,
     '-w',
@@ -147,6 +154,10 @@ if (asMain(import.meta.url, 'screens')) {
     console.error(`[screens] ${problem}`);
     process.exit(2);
   }
+  // The run's first line (lib/screens-progress.mjs).
+  const format = stepFormat();
+  if (format !== 'json')
+    console.error(`${headerLine(format, image, PLATFORM)}${format === 'pretty' ? '\n' : ''}`);
   // A staging failure is setup (2), never a screen to review.
   if (wantsLive(process.argv.slice(2)))
     await stageLive().catch((/** @type {Error} */ e) => {
@@ -161,6 +172,8 @@ if (asMain(import.meta.url, 'screens')) {
     'check.json'
   );
   const before = reportStamp(report);
+  // In plain output the container's start is a step of its own; its end is the check's first line.
+  if (format === 'plain') console.error('Starting the container…');
   const r = spawnSync(
     'docker',
     dockerArgs({
@@ -169,7 +182,9 @@ if (asMain(import.meta.url, 'screens')) {
       user,
       args: process.argv.slice(2),
       liveBin: process.env.PXSIG_LIVE_BIN ? resolve(process.env.PXSIG_LIVE_BIN) : null,
-      tty: retaking.update,
+      tty: format === 'pretty',
+      input: retaking.update,
+      startedAt: Date.now(),
       gitHead: retaking.update
         ? spawnSync('git', ['-C', repo, 'rev-parse', '--short', 'HEAD'], {
             encoding: 'utf8',

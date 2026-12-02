@@ -83,3 +83,25 @@ test('a local copy pulled for another platform stops the run with the command th
   assert.match(String(why), /linux\/arm64/);
   assert.match(String(why), /docker image rm img@sha256:x/);
 });
+
+test('a terminal for the output alone, a terminal with input for --update, none by default', () => {
+  const base = { image: 'i', repo: '/r', user: null, args: [] };
+  const flags = (/** @type {string[]} */ a) => a.filter((x) => x === '-i' || x === '-t');
+  assert.deepEqual(flags(dockerArgs(base)), []);
+  assert.deepEqual(flags(dockerArgs({ ...base, tty: true })), ['-t']);
+  assert.deepEqual(flags(dockerArgs({ ...base, input: true })), ['-i', '-t']);
+  assert.deepEqual(flags(dockerArgs({ ...base, tty: true, input: true })), ['-i', '-t']);
+});
+
+test("the host's start time reaches the container for its first line", () => {
+  const a = dockerArgs({ image: 'i', repo: '/r', user: null, args: [], startedAt: 1700000000000 });
+  assert.deepEqual(a.slice(a.indexOf('PXSIG_SCREENS_STARTED=1700000000000') - 1).slice(0, 2), [
+    '-e',
+    'PXSIG_SCREENS_STARTED=1700000000000',
+  ]);
+  assert.ok(
+    !dockerArgs({ image: 'i', repo: '/r', user: null, args: [] }).some((x) =>
+      x.startsWith('PXSIG_SCREENS_STARTED')
+    )
+  );
+});
