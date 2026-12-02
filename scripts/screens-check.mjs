@@ -82,6 +82,7 @@ import { projectHints, projectOfArgs } from './lib/screens-project.mjs';
 import { personProblem, retake, retakeFlags } from './lib/screens-retake.mjs';
 import { ariaVsReference, runFindings, writeFindings } from './lib/screens-findings.mjs';
 import { liveCatalogue, runLive } from './live/run.mjs';
+import { rendered, screenSteps, stability } from './lib/screens-progress.mjs';
 import {
   engineVersion,
   openProject,
@@ -153,12 +154,15 @@ export function screenEntries(catalogue, sigFor, fileOf) {
 async function main() {
   const repo = fileURLToPath(new URL('..', import.meta.url));
   const args = process.argv.slice(2);
+  // Each step on a line as it runs (lib/screens-progress.mjs).
+  const steps = screenSteps();
+  steps.started();
   const flag = (/** @type {string} */ k) => {
     const i = args.indexOf(`--${k}`);
     return i >= 0 ? args[i + 1] : undefined;
   };
   /** @type {(m: string) => never} */
-  const die = (m) => (console.error(`[screens] ${m}`), process.exit(2));
+  const die = (m) => (steps.end(), console.error(`[screens] ${m}`), process.exit(2));
   const proj = projectOfArgs(repo, args);
   // --update --kind environment: refused before anything renders when it cannot run.
   const retaking = retakeFlags(args);
@@ -229,11 +233,13 @@ async function main() {
   const pool = browserPool(P);
   const engine = engineVersion(P.rustBin);
   const envCfg = envConfig(P.config);
+  const ready = steps.step('Starting the browser');
   const current = await pool.envs(['chromium'], {
     fontProbe: envCfg.fontProbe,
     pxsig: PXSIG_VERSION,
     engine,
   });
+  ready.done(`Browser ready · chromium ${(await pool.get('chromium')).version()}`);
   // The project's text capture: each screen's text record beside its render.
   const textOn = textSettings(P.config);
   const text = textOn.on ? { ignore: textOn.ignore } : null;
@@ -242,7 +248,7 @@ async function main() {
   rmSync(keep, { recursive: true, force: true });
   /** @type {{ report: Pick<DashboardCheckReport, 'screens' | 'topBar'>, outDir: string }} */
   let checked = { report: { screens: [] }, outDir: tmp };
-  const log = (/** @type {string} */ m) => console.log(m);
+  const log = steps.log;
   const idOf = (/** @type {ScreenResult} */ x) => screenId(x.feature, x.index + 1, x.theme).id;
   /** @type {Awaited<ReturnType<typeof fixtureRepeat>> | null} */
   let repeated = null;
@@ -250,30 +256,46 @@ async function main() {
     const browser = await pool.get('chromium');
     const flags = { build, out: tmp, reference: build, ...(only ? { only } : {}) };
     const opts = { browser, log, aria: true, anchors: true, text };
-    if (runFixtures) checked = await dashboardCheck(flags, repo, opts);
+    if (runFixtures)
+      checked = await steps.run(
+        'Rendering',
+        (onScreen) => dashboardCheck(flags, repo, { ...opts, onScreen }),
+        (r) => rendered('Rendered', r.report.screens)
+      );
     if (runFixtures && repeat > 1)
-      repeated = await fixtureRepeat({
-        P,
-        first: checked,
-        flags,
-        opts,
-        idOf,
-        log,
-        allowFile: proj.unstable,
-        screens: join(dashboard, 'fixtures', 'screens.json'),
-      });
+      repeated = await steps.run(
+        'Stability pass',
+        (onScreen) =>
+          fixtureRepeat({
+            P,
+            first: checked,
+            flags,
+            opts: { ...opts, onScreen },
+            idOf,
+            log,
+            allowFile: proj.unstable,
+            screens: join(dashboard, 'fixtures', 'screens.json'),
+          }),
+        stability
+      );
     if (runLiveScreens)
       checked.report.screens.push(
-        ...(await runLive({
-          dashboard: build,
-          axe: axeScript({ root: repo, workspaceRoot: repo }),
-          out: join(tmp, 'live'),
-          keep,
-          themes: /** @type {('dark' | 'light')[]} */ (THEMES),
-          repeat,
-          only: liveOnly,
-          text,
-        }))
+        ...(await steps.run(
+          'Live screens',
+          () =>
+            runLive({
+              dashboard: build,
+              axe: axeScript({ root: repo, workspaceRoot: repo }),
+              out: join(tmp, 'live'),
+              keep,
+              themes: /** @type {('dark' | 'light')[]} */ (THEMES),
+              repeat,
+              only: liveOnly,
+              log,
+              text,
+            }),
+          (r) => rendered('Live screens', r)
+        ))
       );
   } catch (e) {
     await pool.close();
@@ -281,6 +303,7 @@ async function main() {
     throw e;
   }
   await pool.close();
+  const compared = steps.step('Comparing with baselines');
 
   // The renders, under their entry ids, where the engine and `pxsig serve` read them.
   mkdirSync(P.store.latest, { recursive: true });
@@ -361,6 +384,10 @@ async function main() {
   });
 
   const failed = out.filter((r) => !r.skipped && (r.error || !r.pass));
+  compared.done(
+    `Compared with baselines · ${summary.passed} match · ${failed.length} to review`,
+    !failed.length
+  );
   const gated = ['axe', 'layout', 'alignment', 'top-bar', 'unstable', 'structure', 'geometry'];
   writeFindings({
     reports,

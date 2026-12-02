@@ -299,40 +299,106 @@ export function emit(format, blocks, data) {
   else process.stdout.write(renderMarkdown(blocks));
 }
 
+/** The spinner's frames. */
+const FRAMES = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
+
+/**
+ * A bar `width` cells wide, `done` of `total` filled: `████████░░░░`.
+ * @param {number} done
+ * @param {number} total
+ */
+export function meter(done, total, width = 20) {
+  const n = total > 0 ? Math.round((Math.max(0, Math.min(done, total)) / total) * width) : 0;
+  return '█'.repeat(n) + '░'.repeat(width - n);
+}
+
+/**
+ * A counted step's text while it runs: its label, a bar, the count and what it is on
+ * (`Rendering       ████████░░░░  24/40  shell.top-bar 3 · light`).
+ * @param {string} label
+ * @param {number} done
+ * @param {number} total
+ * @param {string} [detail]
+ */
+export const countText = (label, done, total, detail) =>
+  `${pad(label, 14)} ${meter(done, total)}  ${pad(`${done}/${total}`, 2 * String(total).length + 1, true)}${detail ? `  ${detail}` : ''}`;
+
+/**
+ * One step's line: `<sym> <text> <time>`. With `column`, the text is padded to that width and the
+ * time right-aligned after it, so the times of consecutive steps line up; a text that would wrap a
+ * terminal `cols` wide is cut with `…`, and the line kept a cell short of the edge (a wrapped
+ * line cannot be redrawn in place). `paint` styles
+ * the time (the text stays unstyled, so it can be measured and cut).
+ * @param {string} sym
+ * @param {string} text
+ * @param {string} time
+ * @param {{ column?: number, cols?: number, paint?: (s: string) => string }} [options]
+ */
+export function stepLine(sym, text, time, { column = 0, cols = 0, paint = String } = {}) {
+  if (!column) return `${sym} ${text} ${paint(time)}`;
+  const t = pad(time, 7, true);
+  const room = cols ? cols - width(t) - 4 : Infinity;
+  const cut =
+    width(text) > room
+      ? `${Array.from(text)
+          .slice(0, room - 1)
+          .join('')}…`
+      : text;
+  return `${sym} ${pad(cut, Math.min(column, room))} ${paint(t)}`;
+}
+
 /**
  * A spinner on stderr in pretty mode; in plain / json mode one line at start and one at the end.
+ * `column`: the steps' lines are laid out by `stepLine` with that text width. `count()` shows a
+ * bar and a count (`countText`); `log()` prints a line to stdout above the spinner.
  * @param {string} format
  * @param {string} label
+ * @param {{ column?: number }} [options]
  * @returns {Progress}
  */
-export function progress(format, label) {
+export function progress(format, label, { column = 0 } = {}) {
   const p = painter(format);
   const t0 = Date.now();
   const secs = () => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
+  const print = (/** @type {string} */ line) => process.stdout.write(`${line}\n`);
   if (format !== 'pretty' || !process.stderr.isTTY) {
     if (format === 'plain') process.stderr.write(`${label}…\n`);
     return {
       update() {},
+      count() {},
+      log: print,
       done: (/** @type {string | null | undefined} */ msg) =>
         format === 'plain' && process.stderr.write(`${msg ?? label} (${secs()})\n`),
     };
   }
-  const frames = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏';
   let i = 0;
   let text = label;
-  const draw = () =>
-    process.stderr.write(
-      `\r\x1b[2K${p.cyan(frames[i++ % frames.length])} ${text} ${p.gray(secs())}`
-    );
+  /**
+   * @param {string} sym
+   * @param {string} t
+   */
+  const line = (sym, t) =>
+    `\r\x1b[2K${stepLine(sym, t, secs(), { column, cols: process.stderr.columns, paint: p.gray })}`;
+  const draw = () => process.stderr.write(line(p.cyan(FRAMES[i++ % FRAMES.length]), text));
   const timer = setInterval(draw, 80);
   draw();
   return {
     update: (/** @type {string} */ t) => (text = t),
+    count: (
+      /** @type {number} */ done,
+      /** @type {number} */ total,
+      /** @type {string | undefined} */ detail
+    ) => {
+      text = countText(label, done, total, detail);
+    },
+    log: (/** @type {string} */ m) => {
+      process.stderr.write('\r\x1b[2K');
+      print(m);
+      draw();
+    },
     done: (/** @type {string | null | undefined} */ msg, ok = true) => {
       clearInterval(timer);
-      process.stderr.write(
-        `\r\x1b[2K${ok ? p.green('✓') : p.red('✗')} ${msg ?? label} ${p.gray(secs())}\n`
-      );
+      process.stderr.write(`${line(ok ? p.green('✓') : p.red('✗'), msg ?? label)}\n`);
     },
   };
 }

@@ -84,6 +84,10 @@ export interface Block {
 /** What `progress` returns. */
 export interface Progress {
   update: (text: string) => void;
+  /** A bar and a count in place of the text (pretty mode; nothing elsewhere). */
+  count: (done: number, total: number, detail?: string) => void;
+  /** A line on stdout, above the spinner while one runs. */
+  log: (line: string) => void;
   done: (msg?: string | null, ok?: boolean) => void;
 }
 

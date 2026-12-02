@@ -43,10 +43,12 @@ test('only a person at a terminal: piped, no TTY, CI or an assistant is refused'
   );
 });
 
-test('the container gets the terminal only for --update', () => {
+test("the container gets the terminal's input only for --update", () => {
   const base = { image: 'i', repo: '/r', user: null, args: [] };
   assert.ok(!dockerArgs(base).includes('-t'));
-  const a = dockerArgs({ ...base, tty: true, gitHead: 'abc1234' });
+  // A terminal for the output alone (the steps' spinners) takes no input.
+  assert.ok(!dockerArgs({ ...base, tty: true }).includes('-i'));
+  const a = dockerArgs({ ...base, input: true, gitHead: 'abc1234' });
   assert.deepEqual(a.slice(a.indexOf('-i'), a.indexOf('-i') + 2), ['-i', '-t']);
   assert.ok(a.includes('PXSIG_SCREENS_GIT_HEAD=abc1234'));
   assert.ok(!dockerArgs(base).some((x) => x.startsWith('PXSIG_SCREENS_GIT_HEAD')));
