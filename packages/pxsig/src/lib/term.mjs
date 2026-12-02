@@ -367,8 +367,9 @@ export function progress(format, label, { column = 0 } = {}) {
       update() {},
       count() {},
       log: print,
-      done: (/** @type {string | null | undefined} */ msg) =>
-        format === 'plain' && process.stderr.write(`${msg ?? label} (${secs()})\n`),
+      done: (/** @type {string | null | undefined} */ msg, ok = true) =>
+        format === 'plain' &&
+        process.stderr.write(`${msg ?? label}${ok ? '' : ': failed'} (${secs()})\n`),
     };
   }
   let i = 0;

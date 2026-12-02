@@ -78,7 +78,7 @@ test('a step line lines its time up in a column, and is cut rather than wrapped'
   );
 });
 
-test('plain progress prints a line at the start and one with its time at the end', () => {
+test('plain progress prints a line at the start and one with its time at the end, saying when it failed', () => {
   let err = '';
   let out = '';
   const [e, o] = [process.stderr.write, process.stdout.write];
@@ -91,10 +91,14 @@ test('plain progress prints a line at the start and one with its time at the end
     p.count(3, 40, 'inspector.header 1 · dark');
     p.log('[dashboard] checking 40 screens');
     p.done('Rendered 40/40');
+    progress('plain', 'Comparing with baselines').done(null, false);
   } finally {
     [process.stderr.write, process.stdout.write] = [e, o];
   }
-  assert.match(err, /^Rendering…\nRendered 40\/40 \(\d+\.\d s\)\n$/);
+  assert.match(
+    err,
+    /^Rendering…\nRendered 40\/40 \(\d+\.\d s\)\nComparing with baselines…\nComparing with baselines: failed \(\d+\.\d s\)\n$/
+  );
   assert.equal(out, '[dashboard] checking 40 screens\n');
   // oxlint-disable-next-line no-control-regex -- no escape codes in plain output
   assert.doesNotMatch(err + out, /\x1b|\r/);

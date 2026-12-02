@@ -118,7 +118,7 @@ test('plain steps: a line at the start, one with the time at the end, logs on st
   assert.equal(lines[1], 'Rendering…');
   assert.match(lines[2], /^Rendered 2\/2 \(\d+\.\d s\)$/);
   assert.equal(lines[3], 'Live screens…');
-  assert.match(lines[4], /^Live screens \(\d+\.\d s\)$/, 'a step that throws ends');
+  assert.match(lines[4], /^Live screens: failed \(\d+\.\d s\)$/, 'a step that throws ends failed');
   assert.equal(io.out, '[dashboard] checking 2 screens\n');
   assert.doesNotMatch(io.err + io.out, ANSI);
 });
