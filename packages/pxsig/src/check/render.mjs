@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { rmSync, writeFileSync } from 'node:fs';
 import { renderStories, STORYBOOK_ERROR } from '../lib/capture.mjs';
 import { noBaseline, storybookBroken } from '../lib/rows.mjs';
+import { entryDetail, rendered, retried } from './steps.mjs';
 /** @import { CheckSetup, Die } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
 /** @import { Prepared } from './prepare.mjs' */
@@ -32,7 +33,19 @@ export async function renderSelection(S, sel, prep) {
     wallMs,
     reloads = 0,
   } = entries.length
-    ? await renderStories(pool, entries, pngDir, renderOpts)
+    ? await S.steps.run(
+        'Rendering',
+        (tick) => {
+          const total = entries.length;
+          tick({ done: 0, total });
+          return renderStories(pool, entries, pngDir, {
+            ...renderOpts,
+            onEntry: (done, entry) => tick({ done, total, entry }),
+          });
+        },
+        (r) => rendered(r.results),
+        entryDetail
+      )
     : { results: [], wallMs: 0 };
   const renderErrors = results.filter((r) => r.error).length;
   console.log(
@@ -103,11 +116,14 @@ export async function retry(S, sel, prep, run, cmp) {
     const t = performance.now();
     const dir = join(P.store.retry, String(attempt));
     rmSync(dir, { recursive: true, force: true });
+    const s = S.steps.step(`Retry ${attempt}`, entryDetail);
+    const total = failing.length;
+    s.tick({ done: 0, total });
     const again = await renderStories(
       pool,
       entries.filter((e) => failing.includes(e.id)),
       dir,
-      { ...renderOpts, a11y: false }
+      { ...renderOpts, a11y: false, onEntry: (done, entry) => s.tick({ done, total, entry }) }
     );
     trimDir(
       dir,
@@ -126,6 +142,7 @@ export async function retry(S, sel, prep, run, cmp) {
         row.retry = { attempt, metrics: r.metrics };
       }
     retryMs += performance.now() - t;
+    s.done(...retried(attempt, failing.length, res.results.filter((r) => r.pass).length));
     console.log(
       `[check] retry ${attempt}: ${failing.length} re-rendered · ${res.results.filter((r) => r.pass).length} passed (flaky)`
     );

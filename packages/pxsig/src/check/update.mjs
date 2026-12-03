@@ -11,6 +11,7 @@ import { ask } from '../lib/term.mjs';
 import { writeJson } from '../lib/files.mjs';
 import { maskChange } from '../lib/mask-words.mjs';
 import { writeBaselines } from './write-baselines.mjs';
+import { wrote } from './steps.mjs';
 /** @import { CheckSetup, Die } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
 /** @import { Prepared } from './prepare.mjs' */
@@ -46,6 +47,7 @@ export async function update(S, sel, prep, run) {
     die('not confirmed: nothing was written', 1);
   }
   fence();
+  const step = S.steps.step('Writing baselines');
   // The write itself, shared with the pxsig repository's own screens (check/write-baselines.mjs).
   const reason = str('reason');
   const { res, ignored } = writeBaselines({
@@ -76,6 +78,7 @@ export async function update(S, sel, prep, run) {
     writeJson(a11yBaselinePath, a11yBase, { pretty: true });
   }
   await pool.close();
+  step.done(...wrote(res.summary));
   console.log(
     `[check] baselines: ${res.summary.stories - res.summary.failed} written in ${res.summary.elapsedMs.toFixed(0)} ms (Rust) · ${res.summary.failed} failed · render errors ${renderErrors}`
   );

@@ -89,7 +89,7 @@ async function resetPage(page) {
  * `renders` (default: the project's `react.renders`; never when React is off) counts React commits
  * and renders per entry. With `text` on (lib/text/config.mjs), a render also writes its text record,
  * `<id>.boxes.json` (boxes.mjs), unless its entry has `text: false`. `signal` stops the run after
- * the entries started (the others' slots stay empty); `onEntry(done)` follows the run.
+ * the entries started (the others' slots stay empty); `onEntry(done, entry)` follows the run.
  * Returns [{ id, png, ms, error, a11y, renders }] in input order plus wall-clock ms.
  * @param {PxsigBrowser | BrowserSource} browser
  * @param {RenderEntry[]} stories
@@ -389,7 +389,7 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
             error: /** @type {Error} */ (err).message.split('\n')[0],
           };
         }
-        onEntry?.(++done);
+        onEntry?.(++done, e);
       }
     }
     await context?.close();

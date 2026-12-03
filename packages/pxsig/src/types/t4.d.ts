@@ -94,12 +94,12 @@ export interface RenderOptions {
   project?: PeerBase;
   fastSwitch?: boolean;
   waitFor?: Config['capture']['waitFor'];
-  /** Count React commits and renders (default: the project's `react.renders`). */
+  /** Count React commits and renders (default: `react.renders`). */
   renders?: boolean;
-  /** Stops the run: entries not started yet are left out of `results` (their slot stays empty). */
+  /** Stops the run: entries not started yet stay empty slots in `results`. */
   signal?: AbortSignal;
-  /** Called after each entry, with how many are done. */
-  onEntry?: (done: number) => void;
+  /** After each entry: how many are done, and that entry. */
+  onEntry?: (done: number, entry: RenderEntry) => void;
 }
 
 /** What `renderStories` returns. */
