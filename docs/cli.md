@@ -437,6 +437,13 @@ pxsig check --full [--suite name] [--since <ref> | --changed a,b] [--modes a,b] 
 | `--reason <text>`                     | none    | With `--update`: kept beside each log line's `ref` in `<store>/reports/decisions.ndjson` when `reports/` is git-ignored, never on the line (`via: "check-update"` says how).                                                                                                                                                                                                                                                                                                     |
 | `--allow-masks [ids]`                 | off     | With `--update`: also write the baselines whose masks changed ([configuration.md](configuration.md#masks)): alone, every entry's; with ids, those. Without it such an entry is not written and is named with what changed; each one written is named too. Masks over 50% of a capture, or on the story root, are never written.                                                                                                                                                  |
 
+**Progress.** The check's steps print on stderr as they run: Storybook, the browser, rendering
+(a bar, the count and the entry it is on), writing baselines under `--update`, the comparison
+with baselines, each retry and the report. In `pretty` each step is one line, with a spinner
+while it runs, then `✓` or `✗` and its time (`m:ss` from a minute); in `plain` a line at its
+start and one with its time at its end (`: failed` when it failed); with `--json`, none. The
+`[check]` lines on stdout are unchanged. A check handed to the server shows no steps.
+
 **The render environment.** Each row records the environment of its render (`env`) and its
 baseline's (`baselineEnv`), compared as `envMatch` (`same`, `compatible`, `mismatch`, `unknown`).
 When any entry's baseline came from a different environment, one line follows the engine line,

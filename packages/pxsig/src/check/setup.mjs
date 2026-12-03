@@ -2,7 +2,7 @@
  * check/setup.mjs — `pxsig check` before it selects anything: the flags, the project and its run
  * manifest, the refusals that need no Storybook (`--kind`, `--update` without a person, a
  * conflicted store, a missing engine), the gates this run enforces, and `rust()`, the engine call
- * every stage uses. Prints the run's first line.
+ * every stage uses, and the steps it shows (check/steps.mjs). Prints the run's first line.
  */
 import { spawnSync } from '../lib/spawn.mjs';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -13,6 +13,7 @@ import { flagLayer, openProject, writeRunManifest } from '../lib/workspace.mjs';
 import { relPath } from '../lib/paths.mjs';
 import { herePath } from '../lib/machine.mjs';
 import { leadLine, resolveOrExit } from '../lib/enforcement.mjs';
+import { checkSteps } from './steps.mjs';
 /** @import { Project } from '../types.js' */
 
 /** @typedef {(m: string, code?: number) => never} Die */
@@ -22,8 +23,11 @@ import { leadLine, resolveOrExit } from '../lib/enforcement.mjs';
 export function openCheck(argv) {
   const { flags } = parseArgs(argv);
   const str = (/** @type {string} */ k) => strFlag(flags, k);
+  // The steps on stderr (check/steps.mjs); a step still running at an exit ends failed.
+  const steps = checkSteps();
+  process.once('exit', () => steps.end());
   /** @type {(m: string, code?: number) => never} */
-  const die = (m, code = 2) => (console.error(`[check] ${m}`), process.exit(code));
+  const die = (m, code = 2) => (steps.end(), console.error(`[check] ${m}`), process.exit(code));
   /** @type {Project} */
   let P;
   try {
@@ -115,6 +119,7 @@ export function openCheck(argv) {
     flags,
     str,
     die,
+    steps,
     P,
     reports,
     concurrency,

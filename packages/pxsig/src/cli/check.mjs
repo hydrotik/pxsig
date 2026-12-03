@@ -5,13 +5,14 @@ import { spawnSync } from '../lib/spawn.mjs';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { doctor } from '../tools/index.mjs';
-import { emit, progress, stateCell } from '../lib/term.mjs';
+import { emit, pickFormat, progress, stateCell } from '../lib/term.mjs';
 import { relPath } from '../lib/paths.mjs';
 import { foreignServer } from '../lib/workspace.mjs';
 import { writeSarif } from '../lib/sarif.mjs';
 import { doctorParts } from './doctor.mjs';
 import { a11yPruneParts } from './a11y-prune.mjs';
 import { manifestSource, SCREENS } from '../lib/source.mjs';
+import { STEPS_ENV } from '../check/steps.mjs';
 
 /** @import { Manifest } from '../types.js' */
 /** @import { Block, CheckReport, ServerStatusReply, ToolOutput } from '../types/t6.js' */
@@ -84,8 +85,11 @@ export function checkCommands(cli) {
             (a) => a !== '--full' && !['--json', '--plain', '--pretty', '--markdown'].includes(a)
           );
         if (!project) pass.push('--project', oneProject());
+        // Its steps on stderr (check/steps.mjs): pretty on a terminal, plain elsewhere, none in json.
+        const tty = Boolean(process.stdout.isTTY && process.stderr.isTTY);
         const r = spawnSync(process.execPath, [join(here, 'check.mjs'), ...pass], {
           stdio: 'inherit',
+          env: { ...process.env, [STEPS_ENV]: pickFormat(flags, { tty }) },
         });
         process.exit(r.status ?? 2);
       }

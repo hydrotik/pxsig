@@ -7,6 +7,7 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { historyExtra } from './react.mjs';
+import { compared } from './steps.mjs';
 import { envPlan } from '../lib/text/env-plan.mjs';
 import { blockedFixes, blockedReasons, LARGE_SHARE, maskChange } from '../lib/mask-words.mjs';
 /** @import { CheckSetup } from './setup.mjs' */
@@ -29,6 +30,7 @@ export function compare(S, sel, run, react = null, current = {}) {
   const { runPath, P, reports, enf, a11yBaselinePath, rust, pngDir, diffDir } = S;
   const { entries } = sel;
   const { results, onlyFile } = run;
+  const step = S.steps.step('Comparing with baselines');
   // --- 3. check (Rust) ------------------------------------------------------------------------
   // Each render's environment: the engine compares text records only within one (the retry too).
   const envFile = join(reports, '.check-env.json');
@@ -94,6 +96,7 @@ export function compare(S, sel, run, react = null, current = {}) {
   const rustRes = /** @type {EngineCheckOutput} */ (JSON.parse(rc.out));
   /** @type {Map<string, EngineCheckRow>} */
   const rows = new Map(rustRes.results.map((r) => [r.id, r]));
+  step.done(...compared(rustRes));
   console.log(
     `[check] Rust check: ${rustRes.results.length} entries, ${rustRes.summary.failed ?? 0} failed, ${rustRes.summary.cached ?? 0} cached · ${rustRes.summary.elapsedMs.toFixed(0)} ms engine (${rc.ms.toFixed(0)} ms process)`
   );

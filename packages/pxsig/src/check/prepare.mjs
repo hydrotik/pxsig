@@ -13,6 +13,7 @@ import { ensureStorybook } from '../lib/static.mjs';
 import { PXSIG_VERSION, writeRunManifest } from '../lib/workspace.mjs';
 import { envConfig, strictEnvCheck, strictFromEnv } from '../lib/env.mjs';
 import { viaServer } from './via-server.mjs';
+import { browserReady, storybookReady } from './steps.mjs';
 /** @import { CheckSetup, Die } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
 /** @import { EnvRecord } from '../types.js' */
@@ -58,13 +59,11 @@ export async function prepare(S, sel) {
   // --- guard: never render against a broken Storybook ------------------------------------------
   // A failing index (e.g. "Unable to index files") makes every iframe show Storybook's error page;
   // recording those as renders turns a setup problem into hundreds of bogus diffs or baselines.
-  if (entries.length || unregistered.length) {
-    const sb = await ensureStorybook(P, { log: (m) => console.log(`[check] ${m}`) });
-    manifest.baseUrl = P.storybook.url;
-    if (sb.served) process.once('exit', () => sb.close());
-  }
-  const sbIndex =
-    entries.length || unregistered.length ? await fetchStoryIndex(manifest.baseUrl) : null;
+  const sb =
+    entries.length || unregistered.length
+      ? await S.steps.run('Storybook', () => storybook(P, manifest), storybookReady)
+      : null;
+  const sbIndex = sb?.index ?? null;
   if (sbIndex && !sbIndex.reachable)
     die(
       `setup error: Storybook is not reachable at ${manifest.baseUrl} (${sbIndex.error}); start it, point storybook.url at a running build, or set storybook.staticDir to a built Storybook. Nothing was rendered.`
@@ -108,9 +107,14 @@ export async function prepare(S, sel) {
   const engineVersion = (rust(['--version']).out.match(/(\d+\.\d+\.\d+\S*)/) ?? [])[1] ?? null;
   /** @type {Record<string, EnvRecord>} */
   const current = entries.length
-    ? await pool.envs(
-        entries.map((e) => e.browser ?? 'chromium'),
-        { fontProbe: envCfg.fontProbe, pxsig: PXSIG_VERSION, engine: engineVersion }
+    ? await S.steps.run(
+        'Starting the browser',
+        () =>
+          pool.envs(
+            entries.map((e) => e.browser ?? 'chromium'),
+            { fontProbe: envCfg.fontProbe, pxsig: PXSIG_VERSION, engine: engineVersion }
+          ),
+        browserReady
       )
     : {};
   const strictEnv =
@@ -137,4 +141,16 @@ export async function prepare(S, sel) {
     }
   }
   return { lock, fence, sbIndex, envCfg, pool, current, envRefused, strictEnv };
+}
+
+/**
+ * A Storybook to render against (`storybook.url`, or the static build served), and its index.
+ * @param {CheckSetup['P']} P
+ * @param {CheckSetup['manifest']} manifest its `baseUrl` becomes the Storybook's address
+ */
+async function storybook(P, manifest) {
+  const sb = await ensureStorybook(P, { log: (m) => console.log(`[check] ${m}`) });
+  manifest.baseUrl = P.storybook.url;
+  if (sb.served) process.once('exit', () => sb.close());
+  return { index: await fetchStoryIndex(manifest.baseUrl), served: sb.served };
 }

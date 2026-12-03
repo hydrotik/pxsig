@@ -1,5 +1,5 @@
 /**
- * screens-progress.mjs — the steps of `pnpm screens:check` as they run (lib/term.mjs `progress`).
+ * screens-progress.mjs — the steps of `pnpm screens:check` as they run (pxsig's lib/steps.mjs).
  *
  * On a terminal (pretty): one line per step, a spinner while it runs, then ✓ or ✗ and its time;
  * a rendering step shows a bar, its count and the screen it is on. Elsewhere (CI, a pipe: plain):
@@ -9,9 +9,10 @@
  * started Docker (STARTED_ENV), and the check's first line says how long the container took to
  * reach it (a pull when the image is missing, the container's start, node's).
  */
-import { painter, pickFormat, progress, stepLine } from '../../packages/pxsig/src/lib/term.mjs';
+import { painter, pickFormat, stepLine } from '../../packages/pxsig/src/lib/term.mjs';
+import { stepRunner } from '../../packages/pxsig/src/lib/steps.mjs';
 
-/** @import { Format, Progress } from '../../packages/pxsig/src/types/t2.js' */
+/** @import { Format } from '../../packages/pxsig/src/types/t2.js' */
 /** @typedef {{ done: number, total: number, feature?: string, index?: number, theme?: string }} ScreenCount */
 
 /** The host's start time, in ms since the epoch, passed to the container. */
@@ -61,34 +62,15 @@ export const screenDetail = (s) =>
   s.feature ? `${s.feature} ${(s.index ?? 0) + 1} · ${s.theme}` : undefined;
 
 /**
- * The run's steps. While one runs, `log` prints above its spinner; `end` closes a running step as
- * failed, before an exit.
+ * The run's steps (lib/steps.mjs), plus the container's start. While one runs, `log` prints above
+ * its spinner; `end` closes a running step as failed, before an exit. `run(label, fn, end)` hears
+ * each screen and names the one it is on.
  * @param {{ format?: Format, e?: NodeJS.ProcessEnv, now?: () => number }} [options]
  */
 export function screenSteps({ format = stepFormat(), e = process.env, now = Date.now } = {}) {
-  /** @type {Progress | null} */
-  let current = null;
-  /** @param {string} label */
-  const step = (label) => {
-    const p = progress(format, label, { column: COLUMN });
-    current = p;
-    /** @type {ScreenCount} */
-    const count = { done: 0, total: 0 };
-    return {
-      count,
-      /** @param {ScreenCount} s */
-      screen: (s) => (Object.assign(count, s), p.count(s.done, s.total, screenDetail(s))),
-      /**
-       * @param {string} msg
-       * @param {boolean} [ok]
-       */
-      done: (msg, ok = true) => ((current = null), p.done(msg, ok)),
-    };
-  };
+  const steps = stepRunner({ format, column: COLUMN });
   return {
-    format,
-    step,
-    log: (/** @type {string} */ m) => (current ? current.log(m) : console.log(m)),
+    ...steps,
     /** The container's start, when the host passed its time. */
     started() {
       const t = Number(e[STARTED_ENV]);
@@ -102,21 +84,7 @@ export function screenSteps({ format = stepFormat(), e = process.env, now = Date
      * @param {(screen: (s: ScreenCount) => void) => Promise<T>} run
      * @param {(r: T, count: ScreenCount) => [string, boolean]} end
      */
-    async run(label, run, end) {
-      const s = step(label);
-      try {
-        const r = await run(s.screen);
-        s.done(...end(r, s.count));
-        return r;
-      } catch (err) {
-        s.done(label, false);
-        throw err;
-      }
-    },
-    end() {
-      current?.done(null, false);
-      current = null;
-    },
+    run: (label, run, end) => steps.run(label, run, end, screenDetail),
   };
 }
 

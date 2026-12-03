@@ -66,6 +66,7 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
     rust,
     rel,
   } = S;
+  const written = S.steps.step('Writing the report');
   const { modes, selected, affectedIds, only, affected } = sel;
   const { current, envCfg, envRefused, strictEnv, fence, sbIndex, lock } = prep;
   const { render, wallMs, reloads } = run;
@@ -267,6 +268,7 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
     ],
     { allowFail: false }
   );
+  written.done('Wrote the report');
 
   const envMsg = envLine(summary, summary.checked);
   if (envMsg) console.log(`[check] ${envMsg}`);

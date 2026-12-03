@@ -348,6 +348,17 @@ export function stepLine(sym, text, time, { column = 0, cols = 0, paint = String
 }
 
 /**
+ * A step's time: `12.3 s` under a minute, `6:31` from there on.
+ * @param {number} ms
+ */
+export function elapsed(ms) {
+  const s = Math.max(0, ms) / 1000;
+  if (s < 59.95) return `${s.toFixed(1)} s`;
+  const r = Math.round(s);
+  return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`;
+}
+
+/**
  * A spinner on stderr in pretty mode; in plain / json mode one line at start and one at the end.
  * `column`: the steps' lines are laid out by `stepLine` with that text width. `count()` shows a
  * bar and a count (`countText`); `log()` prints a line to stdout above the spinner.
@@ -359,7 +370,7 @@ export function stepLine(sym, text, time, { column = 0, cols = 0, paint = String
 export function progress(format, label, { column = 0 } = {}) {
   const p = painter(format);
   const t0 = Date.now();
-  const secs = () => `${((Date.now() - t0) / 1000).toFixed(1)} s`;
+  const secs = () => elapsed(Date.now() - t0);
   const print = (/** @type {string} */ line) => process.stdout.write(`${line}\n`);
   if (format !== 'pretty' || !process.stderr.isTTY) {
     if (format === 'plain') process.stderr.write(`${label}…\n`);
