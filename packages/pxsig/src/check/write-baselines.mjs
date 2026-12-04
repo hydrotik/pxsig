@@ -27,6 +27,8 @@ import { byId } from '../lib/env.mjs';
  * @param {Record<string, EnvRecord>} o.current the render environments, by browser
  * @param {string} o.via how the decision came, on each log line and in the batch name
  * @param {string | null} [o.kind] the kind on each log line (`environment`)
+ * @param {boolean} [o.passed] every id passed the gate against the baseline it replaces: each
+ *   line says so (`passed: true`), and keeps that baseline's review (lib/integrity/unreviewed.mjs)
  * @param {string | null} [o.reason] kept beside each line's ref when reports/ is git-ignored
  * @param {string[]} [o.allowMasks] the engine's `--allow-masks` arguments
  * @param {string} [o.gitHead] the HEAD each line logs, when the caller knows it better (a
@@ -43,6 +45,7 @@ export function writeBaselines({
   current,
   via,
   kind = null,
+  passed = false,
   reason = null,
   allowMasks = [],
   gitHead,
@@ -106,6 +109,7 @@ export function writeBaselines({
       reason,
       ignored,
       kind,
+      passed,
       masks: masked.get(id) ?? null,
       before: before.get(id),
       gitHead,

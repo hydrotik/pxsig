@@ -28,8 +28,9 @@
  *
  * `--update` renders the selection and writes baselines instead (`pxsig baseline`: each `.psig`
  * carries the render as its image and the environment it was rendered in) and the a11y baseline
- * (not with `--kind environment`). Exit: 0 pass · 1 change found, or a wrong --update phrase
- * · 2 setup error (with `--strict-env`, baselines from a different environment) · 3 --update
+ * (not with `--kind environment`). Exit: 0 pass · 1 change found, a wrong --update phrase, or
+ * entries a `--kind environment` re-take refused · 2 setup error (or a render or write failed under
+ * `--update`) (with `--strict-env`, baselines from a different environment) · 3 --update
  * without a person.
  *
  * Warn mode (lib/enforcement.mjs): a gate set to `warn` in the committed config (or by `--warn`, a
@@ -70,9 +71,12 @@ async function main(argv) {
   // Once the store is held: the compiler analysis runs while the entries render.
   const analysis = startReact(S);
   const run = await renderSelection(S, sel, prep);
-  if (S.flags.update) await update(S, sel, prep, run);
+  // A re-take for a new environment writes only what passes: it compares first (check/update.mjs).
+  const retake = S.flags.update && S.kind === 'environment';
+  if (S.flags.update && !retake) await update(S, sel, prep, run);
   const react = await analysis;
   const cmp = compare(S, sel, run, react, prep.current);
+  if (retake) await update(S, sel, prep, run, cmp);
   const retryMs = await retry(S, sel, prep, run, cmp);
   await report(S, sel, prep, run, cmp, { t0, retryMs, react });
 }

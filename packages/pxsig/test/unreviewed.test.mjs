@@ -91,6 +91,60 @@ test('reviewState: a person logged these bytes; anything else is unreviewed, que
   });
 });
 
+test('reviewState: a passed environment re-take keeps the review of the bytes it replaced', () => {
+  const id = 'components-a--b';
+  const env = { via: 'check-update', kind: 'environment', passed: true };
+  const approved = line({ id, after: 'h0' });
+  // Over approved bytes: reviewed, through any number of re-takes.
+  assert.deepEqual(reviewState([approved, line({ id, after: 'h1', before: 'h0', ...env })], 'h1'), {
+    reviewed: true,
+  });
+  assert.deepEqual(
+    reviewState(
+      [
+        approved,
+        line({ id, after: 'h1', before: 'h0', ...env }),
+        line({ id, after: 'h2', before: 'h1', ...env, via: 'screens-update' }),
+      ],
+      'h2'
+    ),
+    { reviewed: true }
+  );
+  // Over bytes no person approved: no review to keep.
+  assert.deepEqual(
+    reviewState(
+      [
+        line({ id, after: 'h0', via: 'check-update' }),
+        line({ id, after: 'h1', before: 'h0', ...env }),
+      ],
+      'h1'
+    ),
+    { reviewed: false, new: true, by: 'check-update' }
+  );
+  // The kind alone proves nothing (before 0.7.8 any render was written under it); nor does an
+  // assistant's re-take, or one with no bytes before it.
+  for (const l of [
+    { via: 'check-update', kind: 'environment' },
+    { ...env, agent: 'an-assistant' },
+    { ...env, before: null },
+  ])
+    assert.equal(
+      reviewState([approved, line({ id, after: 'h1', before: 'h0', ...l })], 'h1').reviewed,
+      false
+    );
+  // A log that loops ends.
+  assert.equal(
+    reviewState(
+      [
+        line({ id, after: 'h1', before: 'h2', ...env }),
+        line({ id, after: 'h2', before: 'h1', ...env }),
+      ],
+      'h1'
+    ).reviewed,
+    false
+  );
+});
+
 test('reviewOrder: the file names who goes first and usage; otherwise by name', (t) => {
   const { ctx, repo } = fixture({ withSigs: false, t });
   assert.equal(reviewOrder(ctx).source, 'name');

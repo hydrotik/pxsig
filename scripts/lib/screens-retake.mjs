@@ -15,10 +15,13 @@
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 
+import { retakeable } from '../../packages/pxsig/src/check/retakeable.mjs';
 import { writeBaselines } from '../../packages/pxsig/src/check/write-baselines.mjs';
 import { takeLock } from '../../packages/pxsig/src/lib/lock.mjs';
 import { ask, humanAtTerminal, whyNotPerson } from '../../packages/pxsig/src/lib/term.mjs';
 import { verdictEngine } from './screens-verdict.mjs';
+
+export { retakeable };
 
 /** @import { CheckRow, ManifestEntry, Project } from '../../packages/pxsig/src/types.js' */
 /** @import { EnvRecord } from '../../packages/pxsig/src/types/env.js' */
@@ -57,35 +60,6 @@ export const personProblem = (o) =>
   humanAtTerminal(o)
     ? null
     : `--update writes baselines without review: run it yourself in a terminal (${whyNotPerson(o)})`;
-
-/**
- * Of a run's rows, the ones to re-take and the ones refused, each with why.
- * @param {CheckRow[]} rows
- * @returns {{ take: string[], refused: { id: string, why: string }[] }}
- */
-export function retakeable(rows) {
-  /** @type {string[]} */
-  const take = [];
-  /** @type {{ id: string, why: string }[]} */
-  const refused = [];
-  for (const r of rows) {
-    if (r.skipped) continue;
-    const why = r.error
-      ? 'did not render'
-      : r.new
-        ? 'new: no baseline to re-take'
-        : r.masksChanged || r.masksBlocked
-          ? 'its masks changed'
-          : !r.pass
-            ? 'fails the gate'
-            : r.envMatch !== 'mismatch' && r.envMatch !== 'unknown'
-              ? null
-              : '';
-    if (why === '') take.push(r.id);
-    else if (why) refused.push({ id: r.id, why });
-  }
-  return { take, refused };
-}
 
 /**
  * Re-take the run's environment-only entries; the exit code.
@@ -148,6 +122,8 @@ export async function retake({
       current,
       via: VIA,
       kind: KIND,
+      // Every id passed the gate (retakeable): the lines keep the replaced baselines' reviews.
+      passed: true,
       // The host's HEAD (screens-container.mjs): a worktree's git is not mounted in the container.
       gitHead: process.env.PXSIG_SCREENS_GIT_HEAD || undefined,
     });
