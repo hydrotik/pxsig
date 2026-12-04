@@ -70,9 +70,12 @@ async function main(argv) {
   // Once the store is held: the compiler analysis runs while the entries render.
   const analysis = startReact(S);
   const run = await renderSelection(S, sel, prep);
-  if (S.flags.update) await update(S, sel, prep, run);
+  // A re-take for a new environment writes only what passes: it compares first (check/update.mjs).
+  const retake = S.flags.update && S.kind === 'environment';
+  if (S.flags.update && !retake) await update(S, sel, prep, run);
   const react = await analysis;
   const cmp = compare(S, sel, run, react, prep.current);
+  if (retake) await update(S, sel, prep, run, cmp);
   const retryMs = await retry(S, sel, prep, run, cmp);
   await report(S, sel, prep, run, cmp, { t0, retryMs, react });
 }

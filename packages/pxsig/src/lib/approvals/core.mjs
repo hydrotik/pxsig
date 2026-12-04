@@ -139,7 +139,19 @@ export function snapshot(P, entry, batch) {
 export function record(
   P,
   entry,
-  { batch, via, reason = null, ignored = false, before, kind = null, masks, undo, person, gitHead }
+  {
+    batch,
+    via,
+    reason = null,
+    ignored = false,
+    before,
+    kind = null,
+    passed,
+    masks,
+    undo,
+    person,
+    gitHead,
+  }
 ) {
   const p = paths(P, entry);
   fault('after-psig');
@@ -151,6 +163,7 @@ export function record(
       batch,
       ref: decisionRef(),
       kind,
+      ...(passed ? { passed: true } : {}),
       gitHead: gitHead ?? git(P.workspaceRoot, 'rev-parse', '--short', 'HEAD'),
       before,
       after: sha256(p.sig),

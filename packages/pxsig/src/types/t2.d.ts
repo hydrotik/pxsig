@@ -121,6 +121,8 @@ export interface RecordOptions {
   /** sha256 of the baseline before (`snapshot`); null for a first baseline. */
   before?: string | null;
   kind?: string | null;
+  /** The render passed the gate against the baseline it replaces: `passed: true` on the line. */
+  passed?: boolean;
   /** The entry's masks changed (its check row's `masksChanged`): the line's kind is `masks`. */
   masks?: Partial<import('./run.js').MasksChanged> | null;
   /** A person's decision (no `agent`); by default, when `via` is `dashboard` or `cli`. */

@@ -7,7 +7,9 @@
  * dashboard or the CLI (`PERSON_VIA`), carries no assistant marker (`agent`) and is not an undo.
  * Anything else is unreviewed: written by `pxsig migrate`, `approve verify --adopt`,
  * `check --update` or an assistant; logged by no line at all; or bytes no line logged (changed
- * outside pxsig). An undo back to bytes a person approved is reviewed again.
+ * outside pxsig). An undo back to bytes a person approved is reviewed again. A re-take for a new
+ * render environment that passed the gate against the baseline it replaced (`kind: environment`,
+ * `passed: true`, since 0.7.8) keeps that baseline's review: the image was looked at before.
  *
  * The ratchet needs no file of its own. An unreviewed baseline whose bytes were written before
  * RATCHET_VERSION (its line's `pxsig` older, or no line for the entry at all) is in the **queue**,
@@ -64,6 +66,33 @@ export const byPerson = (l) =>
   PERSON_VIA.has(l.via) && !l.agent && !l.undo && l.kind !== 'record-repair';
 
 /**
+ * Whether a log line re-took a baseline for a new environment after it passed the gate against the
+ * one it replaced (`check --update --kind environment`, pxsig's own screens). A `kind` alone proves
+ * nothing: before 0.7.8 `check --update` wrote every render under any kind.
+ * @param {ApprovalLine} l
+ */
+export const passedRetake = (l) =>
+  l.kind === 'environment' && l.passed === true && !l.agent && !l.undo && !!l.before;
+
+/**
+ * Whether the bytes `hash` are reviewed: a person's line logged them, or a passed re-take wrote
+ * them over reviewed bytes.
+ * @param {ApprovalLine[]} lines
+ * @param {string} hash
+ * @param {Set<string>} [seen] the hashes already followed (a log that loops ends here)
+ * @returns {boolean}
+ */
+function reviewed(lines, hash, seen = new Set()) {
+  if (seen.has(hash)) return false;
+  seen.add(hash);
+  return lines.some(
+    (l) =>
+      l.after === hash &&
+      (byPerson(l) || (passedRetake(l) && reviewed(lines, /** @type {string} */ (l.before), seen)))
+  );
+}
+
+/**
  * The line whose state the bytes `hash` carry: the last line that logged them, and for a record
  * repair the line that logged the bytes it replaced (a repair keeps the entry's state). The undo
  * of a record repair puts back the bytes an earlier line logged, so that line's state comes back
@@ -98,7 +127,7 @@ function wroteBy(lines, hash) {
  *   `by`: what wrote the bytes (the line's `via`, `assistant`, `unlogged` or `outside pxsig`)
  */
 export function reviewState(lines, hash) {
-  if (lines.some((l) => l.after === hash && byPerson(l))) return { reviewed: true };
+  if (reviewed(lines, hash)) return { reviewed: true };
   const wrote = wroteBy(lines, hash);
   if (wrote)
     return {

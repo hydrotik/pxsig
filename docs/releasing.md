@@ -149,7 +149,7 @@ PXSIG_LIVE_BIN="$PWD/target/linux/release/pxsig" pnpm screens:check --update --k
 It runs the check as above, then writes, from this run's renders, only the baselines that pass the
 gate and whose recorded environment differs from the render's (`mismatch`, or `unknown`: none
 recorded), each with the render's environment, and logs each as `pxsig check --update --kind
-environment` does (`via: "screens-update"`, `kind: "environment"`; the old baseline kept for
+environment` does (`via: "screens-update"`, `kind: "environment"`, `passed: true`; the old baseline kept for
 `approve undo`). It refuses an entry that fails the gate, is new, did not render or changed its
 masks, and writes nothing when anything in the run failed (a changed screen, a lock, a finding, an
 unstable render): a re-take is for a run that differs only in its environment. A person at a

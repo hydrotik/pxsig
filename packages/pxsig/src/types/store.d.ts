@@ -227,6 +227,8 @@ export interface ApprovalLine {
   reason?: string | null;
   /** `masks` (0.7.7): an approval of a masks change, with `masks`, what changed. */
   kind?: string | null;
+  /** A re-take that passed the gate against the baseline it replaced (`kind: environment`, 0.7.8). */
+  passed?: boolean;
   masks?: import('./run.js').MasksChanged;
   gitHead?: string | null;
   /** sha256 of the baseline before (null: a first baseline) and after. */

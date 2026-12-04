@@ -182,6 +182,8 @@ test('confirmed: the baseline is written from the render and logged as an enviro
   assert.equal(l.id, id);
   assert.equal(l.via, 'screens-update');
   assert.equal(l.kind, 'environment');
+  // It passed the gate: the line keeps the replaced baseline's review (integrity/unreviewed.mjs).
+  assert.equal(l.passed, true);
   assert.match(l.batch, /-screens-update$/);
   assert.match(l.ref, /^d_/);
   assert.equal(l.before, sha('old baseline'));
