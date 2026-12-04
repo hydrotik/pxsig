@@ -175,11 +175,12 @@ undo. Every other baseline is unreviewed:
 
 An undo back to bytes a person approved is reviewed again; a migration that rewrote an approved
 baseline's format is not (the new bytes were never looked at). A re-take for a new render
-environment keeps the review of the baseline it replaced when its line says it passed the gate
-against that baseline (`kind: "environment"`, `passed: true`, not an assistant's): `pxsig check
---update --kind environment` writes such lines from 0.7.8 on, and the pxsig repository's
-`screens:check --update --kind environment`. A line with the kind alone keeps nothing: before
-0.7.8, `check --update` wrote every render under any kind without comparing it.
+environment keeps the review of the baseline it replaced, when that one was reviewed and its line
+says it passed the gate against it (`kind: "environment"`, `passed: true`, not an assistant's):
+`pxsig check --update --kind environment` writes such lines from 0.7.8 on, and the pxsig
+repository's `screens:check --update --kind environment`. A re-take over an unreviewed baseline
+stays unreviewed. A line with the kind alone keeps nothing: before 0.7.8, `check --update` wrote
+renders under any kind without comparing them.
 
 **The queue only shrinks.** An unreviewed baseline whose bytes were written before 0.7.7 (its line
 names an older pxsig) or that has no line at all is in the review queue; no newer pxsig adds to it.

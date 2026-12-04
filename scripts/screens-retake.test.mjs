@@ -55,7 +55,7 @@ test("the container gets the terminal's input only for --update", () => {
 });
 
 test('re-taken: passing rows with a baseline from another or no recorded environment', () => {
-  const { take, refused } = retakeable([
+  const { take, kept, refused } = retakeable([
     row({ id: 'a@dark' }),
     row({ id: 'b@dark', envMatch: 'unknown' }),
     row({ id: 'same@dark', envMatch: 'same' }),
@@ -68,13 +68,19 @@ test('re-taken: passing rows with a baseline from another or no recorded environ
       id: 'masks@dark',
       masksChanged: /** @type {CheckRow['masksChanged']} */ (/** @type {unknown} */ ({})),
     }),
+    row({
+      id: 'blocked@dark',
+      masksBlocked: {},
+    }),
   ]);
   assert.deepEqual(take, ['a@dark', 'b@dark']);
+  assert.deepEqual(kept, ['same@dark', 'compatible@dark']);
   assert.deepEqual(refused, [
     { id: 'fails@dark', why: 'fails the gate' },
     { id: 'new@dark', why: 'new: no baseline to re-take' },
-    { id: 'error@dark', why: 'did not render' },
+    { id: 'error@dark', why: 'did not render or could not be compared' },
     { id: 'masks@dark', why: 'its masks changed' },
+    { id: 'blocked@dark', why: 'its masks are blocked' },
   ]);
 });
 

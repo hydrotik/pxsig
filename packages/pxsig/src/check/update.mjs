@@ -2,10 +2,11 @@
  * check/update.mjs — `--update`: writes baselines from this run's renders instead of checking (a
  * person at a terminal, a typed phrase, every old baseline snapshotted and logged), and the a11y
  * baseline unless `--kind environment`. `--kind environment` is a re-take for a new render
- * environment: compared first, it writes only the entries that pass from another environment
- * (check/retakeable.mjs), names every other one, and logs `passed: true`, so each keeps its
- * reviewed baseline's review (lib/integrity/unreviewed.mjs). A baseline whose masks changed is
- * written only under `--allow-masks` (alone: every entry; with ids: those), and each one is named
+ * environment: compared first (no retries), it writes only the entries that pass from a different
+ * environment (check/retakeable.mjs), names the ones it refuses and counts the ones it keeps, and
+ * logs `passed: true`, so each keeps the review of a reviewed baseline it replaces
+ * (lib/integrity/unreviewed.mjs). Otherwise, a baseline whose masks changed is written only under
+ * `--allow-masks` (alone: every entry; with ids: those), and each one is named
  * either way. Always exits.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -23,7 +24,7 @@ import { wrote } from './steps.mjs';
 /** @import { Prepared } from './prepare.mjs' */
 /** @import { Rendered } from './render.mjs' */
 /** @import { Compared } from './compare.mjs' */
-/** @import { ManifestEntry } from '../types.js' */
+/** @import { EnvRecord, ManifestEntry } from '../types.js' */
 /** @import { A11yBaseline } from '../types/t4.js' */
 
 /**
@@ -47,13 +48,33 @@ export async function update(S, sel, prep, run, cmp) {
   // renderStories gives every result its entry's id.
   let ok = /** @type {string[]} */ (results.filter((r) => r.png).map((r) => r.id));
   if (passed) {
-    ({ take: ok, refused } = environmentOnly(S, sel, prep, run, /** @type {Compared} */ (cmp)));
+    // The run compared first (check.mjs): `cmp` is set for `--kind environment`.
+    const { rows, rustRes } = /** @type {Compared} */ (cmp);
+    /** @type {string[]} */
+    let kept;
+    ({
+      take: ok,
+      kept,
+      refused,
+    } = environmentOnly({
+      entries,
+      rows,
+      render: run.render,
+      envs: { ...rustRes.baselineEnvs, ...byId(current) },
+      current,
+      ignore: prep.envCfg.ignore,
+      manifest: S.manifest,
+    }));
     for (const r of refused) console.error(`  not re-taken: ${r.id}: ${r.why}`);
+    if (kept.length)
+      console.error(
+        `  kept: ${kept.length} entr${kept.length === 1 ? 'y' : 'ies'} whose baseline's environment is the same or differs only in minor fields`
+      );
     if (!ok.length) {
       await pool.close();
       die(
-        '--kind environment: no entry passes with a baseline from another environment; nothing written',
-        refused.length ? 1 : 0
+        '--kind environment: no entry passes with a baseline from a different environment; nothing written',
+        renderErrors ? 2 : refused.length ? 1 : 0
       );
     }
   }
@@ -116,23 +137,24 @@ export async function update(S, sel, prep, run, cmp) {
 }
 
 /**
- * The entries a re-take for a new environment writes, and the ones it refuses (check/retakeable.mjs),
+ * The entries a re-take for a new environment writes, keeps and refuses (check/retakeable.mjs),
  * from this run's verdicts with each render's environment against its baseline's.
- * @param {CheckSetup} S
- * @param {Selection} sel
- * @param {Prepared} prep
- * @param {Rendered} run
- * @param {Compared} cmp
+ * @param {object} o
+ * @param {ManifestEntry[]} o.entries the selection
+ * @param {Compared['rows']} o.rows the engine's verdicts, by id
+ * @param {Rendered['render']} o.render the renders, by id
+ * @param {Record<string, EnvRecord>} o.envs every environment a verdict names, by id
+ * @param {Record<string, EnvRecord>} o.current this run's environment, by browser
+ * @param {string[]} [o.ignore] the environment fields config ignores
+ * @param {{ defaultMode?: string }} o.manifest
  */
-function environmentOnly(S, sel, prep, run, cmp) {
-  const { current, envCfg } = prep;
-  const envs = { ...cmp.rustRes.baselineEnvs, ...byId(current) };
+export function environmentOnly({ entries, rows, render, envs, current, ignore, manifest }) {
   return retakeable(
-    sel.entries.map((e) =>
-      annotateRow(buildRow(e, cmp.rows.get(e.id), run.render.get(e.id), null, S.manifest, null), {
+    entries.map((e) =>
+      annotateRow(buildRow(e, rows.get(e.id), render.get(e.id), null, manifest, null), {
         current,
         envs,
-        ignore: envCfg.ignore,
+        ignore,
       })
     )
   );
