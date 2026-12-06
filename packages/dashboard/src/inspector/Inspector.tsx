@@ -221,7 +221,8 @@ export function Inspector({
     onNavigate,
     setBusy,
   });
-  const { siblings, storyOpen, note, notice, checking, pending, act, dismiss, dismissed } = actions;
+  const { siblings, storyOpen, note, notice, checking, pending, act, dismiss, dismissed, mark } =
+    actions;
   const { unaccept, recheckOne, approveAll } = actions;
   // Reject (button or R) opens the reason's row; `decide` is `act` with that step.
   const { asking, setAsking, decide, edit, submit } = useRejectNote({ data, row, act, a11yMode });
@@ -331,6 +332,7 @@ export function Inspector({
       target={target}
       approveAll={approveAll}
       readOnly={readOnly}
+      mark={mark}
     />
   );
   const recheckButton = screens ? null : (

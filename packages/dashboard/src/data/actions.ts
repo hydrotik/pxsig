@@ -26,6 +26,14 @@ export async function reviewAction(
   return await decide(`/__pxsig/${action}`, withNote({ id }, note));
 }
 
+/**
+ * "Mark reviewed": a person vouches for a passing baseline no person approved, as it is. `sha256`
+ * names the bytes shown (the ledger's); the server refuses other ones. Writes no baseline.
+ */
+export async function markReviewed(id: string, sha256: string): Promise<DecisionAnswer> {
+  return await decide('/__pxsig/mark-reviewed', withProject({ id, sha256 }));
+}
+
 /** `unaccept` takes `rule` (or every rule) off the entry's accepted list; `reject` takes `note`. */
 export async function a11yAction(
   action: 'accept' | 'reject' | 'unreview' | 'unaccept',

@@ -363,7 +363,13 @@ export function Undo({
         emphasis="ghost"
         disabled={busy || !review}
         onClick={() => act('unreview')}
-        title={review?.state === 'approved' ? t('inspector.review.undoTitle') : undefined}
+        title={
+          review?.state === 'approved'
+            ? t('inspector.review.undoTitle')
+            : review?.state === 'reviewed'
+              ? t('inspector.review.unmarkTitle')
+              : undefined
+        }
       >
         {t('inspector.review.undo')}
       </Button>
@@ -389,6 +395,7 @@ export const ReviewButtons = memo(function ReviewButtons({
   readOnly = false,
   pending = null,
   armed = true,
+  mark = null,
 }: {
   canReview: boolean;
   idle: boolean;
@@ -396,7 +403,12 @@ export const ReviewButtons = memo(function ReviewButtons({
   a11yMode: boolean;
   busy: boolean;
   /** The decision the server is answering: its button names it ("Approving…"). */
-  pending?: 'approve' | 'reject' | null;
+  pending?: 'approve' | 'reject' | 'mark-reviewed' | null;
+  /**
+   * "Mark reviewed" in Approve's place: a passing baseline no person approved (`by` wrote it), or
+   * one marked reviewed here (`marked`), until its next check.
+   */
+  mark?: { by: string | null; marked: boolean; run: () => Promise<void> } | null;
   /** The entry's images are drawn: until then Reject and Approve stay disabled. */
   armed?: boolean;
   review: Data['review'][string] | NonNullable<Data['a11yReview']>[string] | undefined;
@@ -416,7 +428,7 @@ export const ReviewButtons = memo(function ReviewButtons({
   const off = readOnly || busy || !armed;
   // Each decision button in a box that shows the progress cursor and is aria-busy while its request
   // runs (the button itself is disabled then, and a disabled button takes no pointer).
-  const decision = (action: 'approve' | 'reject', button: ReactNode) => (
+  const decision = (action: 'approve' | 'reject' | 'mark-reviewed', button: ReactNode) => (
     <span className={s.decision} aria-busy={pending === action || undefined}>
       {button}
     </span>
@@ -492,6 +504,13 @@ export const ReviewButtons = memo(function ReviewButtons({
       {newA11y && !a11yDecision && !review ? (
         <span className={s.micro}>{t('inspector.review.approveA11y', { count: newA11y })}</span>
       ) : null}
+      {mark ? (
+        <span className={s.micro}>
+          {mark.marked
+            ? t('inspector.review.reviewed')
+            : t('inspector.review.unreviewed', { by: mark.by ?? '' })}
+        </span>
+      ) : null}
       {decision(
         'reject',
         <Button
@@ -504,21 +523,40 @@ export const ReviewButtons = memo(function ReviewButtons({
           {rejectLabel}
         </Button>
       )}
-      {decision(
-        'approve',
-        <Button
-          size="sm"
-          disabled={off || review?.state === 'approved' || !!row.error || (row.pass && !changed)}
-          onClick={() => act('approve')}
-          title={why ?? t('inspector.review.approveTitle')}
-        >
-          <DecisionLabel
-            label={t('inspector.review.approve')}
-            busyLabel={t('inspector.review.approving')}
-            busy={pending === 'approve'}
-          />
-        </Button>
-      )}
+      {/* A passing baseline no person approved: "Mark reviewed" in Approve's place. */}
+      {mark
+        ? decision(
+            'mark-reviewed',
+            <Button
+              size="sm"
+              disabled={off || mark.marked}
+              onClick={() => void mark.run()}
+              title={why ?? t('inspector.review.markReviewedTitle')}
+            >
+              <DecisionLabel
+                label={t('inspector.review.markReviewed')}
+                busyLabel={t('inspector.review.markingReviewed')}
+                busy={pending === 'mark-reviewed'}
+              />
+            </Button>
+          )
+        : decision(
+            'approve',
+            <Button
+              size="sm"
+              disabled={
+                off || review?.state === 'approved' || !!row.error || (row.pass && !changed)
+              }
+              onClick={() => act('approve')}
+              title={why ?? t('inspector.review.approveTitle')}
+            >
+              <DecisionLabel
+                label={t('inspector.review.approve')}
+                busyLabel={t('inspector.review.approving')}
+                busy={pending === 'approve'}
+              />
+            </Button>
+          )}
     </>
   );
 });
