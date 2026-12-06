@@ -186,5 +186,7 @@ export async function a11yPrune(srv, S, body, via) {
     `[serve] ${S.name}: pruned ${r.rules} accepted a11y rules from ${r.entries} entries (batch ${batch}, via ${via})`
   );
   srv.broadcast('data', { project: S.name });
+  // A prune writes a11y.json only, which no file watch reschedules integrity for.
+  scheduleIntegrity(srv, S, 'decision');
   return { batch, entries: r.entries, rules: r.rules };
 }

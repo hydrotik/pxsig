@@ -28,8 +28,10 @@ function candidateRevs(file, gitHead) {
 
 /**
  * Restore every entry a batch approved (or only `ids` of them) to the baseline it replaced. Returns
- * `{ restored: [id], removed: [id], refused: [{ id, why }], source }`; `source` is `history` (the
- * local snapshot) or `git`. With neither available for an entry, it is refused, never guessed.
+ * `{ restored: [id], removed: [id], unmarked: [id], refused: [{ id, why }], source }`; `source` is
+ * `history` (the local snapshot) or `git`. With neither available for an entry, it is refused, never
+ * guessed. `unmarked`: reviews ("Mark reviewed") in the batch, which wrote no baseline and restore
+ * none: their undo line voids them.
  * @param {Project} P
  * @param {{ stories: readonly EntryPaths[] }} manifest
  * @param {string} batch
@@ -48,7 +50,13 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
   if (!local && !git) throw new Error(`no snapshot for batch ${batch} on this machine`);
   const byId = new Map(manifest.stories.map((s) => [s.id, s]));
   /** @type {UndoResult} */
-  const out = { restored: [], removed: [], refused: [], source: local ? 'history' : 'git' };
+  const out = {
+    restored: [],
+    removed: [],
+    unmarked: [],
+    refused: [],
+    source: local ? 'history' : 'git',
+  };
   const trashDir = join(P.store.trash, `undo-${batch}`);
   /**
    * @param {string} file
@@ -106,7 +114,7 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
     }
     // A review ("Mark reviewed") wrote no baseline: its undo restores none, and its line voids it.
     if (l?.kind === 'review' && !snaps.has(id)) {
-      out.restored.push(id);
+      out.unmarked.push(id);
       continue;
     }
     if (snaps.has(id)) {

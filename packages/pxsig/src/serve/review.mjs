@@ -213,7 +213,7 @@ async function markReviewed(S, id, meta) {
       hash
     ).reviewed
   )
-    throw httpError(409, `${id}: a person already reviewed this baseline`);
+    throw httpError(409, `${id}: this baseline is already reviewed`);
   const batch = newBatch(meta.via ?? 'dashboard');
   const logged = record(P, e, {
     batch,
@@ -340,7 +340,8 @@ async function decide(srv, S, action, id, meta) {
     entry: rv[id] ?? null,
     ...checkPatch(written, id),
   });
-  // The ledger follows (its unreviewed count, the entry's state): no file watch sees a decision.
+  // The ledger follows (its unreviewed count, the entry's state): a decision that writes no
+  // baseline (Mark reviewed, Reject, an undone review) is seen by no file watch (serve/watch.mjs).
   scheduleIntegrity(srv, S, 'decision');
   return rv[id] ?? null;
 }

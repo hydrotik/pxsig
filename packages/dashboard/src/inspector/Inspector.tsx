@@ -241,7 +241,8 @@ export function Inspector({
     stepRegion,
     step,
     canReview,
-    busy: busy || !settled,
+    // Without the link the buttons are disabled: A and R decide nothing either.
+    busy: busy || !settled || readOnly,
     open: row ? decisionsOpen(row, review, a11yMode, mark ? mark.marked : null) : null,
     act: decide,
     originals,

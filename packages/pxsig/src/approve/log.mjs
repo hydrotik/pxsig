@@ -137,16 +137,35 @@ export async function undoCommand(cx) {
       },
       before: before.get(id) ?? null,
     });
+  const r = /** @type {UndoResult} */ (res);
+  // A review wrote no baseline: its undo line voids it, restores nothing and needs no re-check.
+  for (const id of r.unmarked)
+    record(P, /** @type {ManifestEntry} */ (byId.get(id)), {
+      batch: `${batch}-undo`,
+      via: 'undo',
+      kind: 'review',
+      undo: { in: 'terminal', from: 'none' },
+      before: before.get(id) ?? null,
+    });
   /** @type {LockHandle} */ (lock).release();
   if (/** @type {UndoResult} */ (res).restored.length)
     await run('check', { ids: /** @type {UndoResult} */ (res).restored }).catch(() => null);
   emit(
     format,
     [
-      {
-        h: 'Restored',
-        sub: `${/** @type {UndoResult} */ (res).restored.length} baselines from ${batch} (${/** @type {UndoResult} */ (res).source === 'git' ? 'git history' : 'local snapshot'})${/** @type {UndoResult} */ (res).removed.length ? ` · ${/** @type {UndoResult} */ (res).removed.length} first baselines moved to trash/` : ''}`,
-      },
+      // A batch of reviews only restores nothing: no "Restored 0" line.
+      r.restored.length || r.removed.length || !r.unmarked.length
+        ? {
+            h: 'Restored',
+            sub: `${/** @type {UndoResult} */ (res).restored.length} baselines from ${batch} (${/** @type {UndoResult} */ (res).source === 'git' ? 'git history' : 'local snapshot'})${/** @type {UndoResult} */ (res).removed.length ? ` · ${/** @type {UndoResult} */ (res).removed.length} first baselines moved to trash/` : ''}`,
+          }
+        : {},
+      /** @type {UndoResult} */ (res).unmarked.length
+        ? {
+            h: 'Reviews taken back',
+            sub: `${/** @type {UndoResult} */ (res).unmarked.length} from ${batch} · no baseline written`,
+          }
+        : {},
       /** @type {UndoResult} */ (res).refused.length
         ? { h: 'Refused' }
         : {
@@ -155,7 +174,7 @@ export async function undoCommand(cx) {
               : 'Nothing to re-check.',
           },
       /** @type {UndoResult} */ (res).refused.length
-        ? { list: /** @type {UndoResult} */ (res).refused.map((r) => `${r.id} — ${r.why}`) }
+        ? { list: /** @type {UndoResult} */ (res).refused.map((x) => `${x.id} — ${x.why}`) }
         : {},
     ],
     res

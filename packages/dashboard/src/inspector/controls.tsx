@@ -506,9 +506,7 @@ export const ReviewButtons = memo(function ReviewButtons({
       ) : null}
       {mark ? (
         <span className={s.micro}>
-          {mark.marked
-            ? t('inspector.review.reviewed')
-            : t('inspector.review.unreviewed', { by: mark.by ?? '' })}
+          {mark.marked ? t('inspector.review.reviewed') : unreviewedLine(mark.by)}
         </span>
       ) : null}
       {decision(
@@ -558,6 +556,15 @@ export const ReviewButtons = memo(function ReviewButtons({
     </>
   );
 });
+
+/** What wrote an unreviewed baseline, as the ledger's `by` names it, in words. */
+function unreviewedLine(by: string | null) {
+  if (!by) return t('inspector.review.unreviewedBare');
+  if (by === 'unlogged') return t('inspector.review.unreviewedUnlogged');
+  if (by === 'outside pxsig') return t('inspector.review.unreviewedOutside');
+  if (by === 'migrate') return t('inspector.review.unreviewedMigrate');
+  return t('inspector.review.unreviewed', { by });
+}
 
 /**
  * A decision button's label and its "…ing" form, stacked in one cell: the button is as wide as the

@@ -113,10 +113,15 @@ test('reviewState: "Mark reviewed" reviews the bytes it logged, until its batch 
     new: false,
     by: 'migrate',
   });
-  // An undo from a terminal (`pxsig approve undo`) carries no kind: it voids the review too.
-  const { kind: _kind, ...cli } = undone;
+  // An undo from a terminal (`pxsig approve undo`) voids it too; so does an undo line with no kind.
+  const terminal = /** @type {ApprovalLine} */ ({
+    ...undone,
+    undo: { in: 'terminal', from: 'none' },
+  });
+  assert.equal(reviewState([migrated, mark, terminal], 'h1').reviewed, false);
+  const { kind: _kind, ...bare } = terminal;
   assert.equal(
-    reviewState([migrated, mark, { ...cli, undo: { in: 'terminal', from: 'git' } }], 'h1').reviewed,
+    reviewState([migrated, mark, /** @type {ApprovalLine} */ (bare)], 'h1').reviewed,
     false
   );
   // A review of other bytes reviews nothing here; with no other line, the bytes stay unlogged.

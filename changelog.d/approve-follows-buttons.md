@@ -14,4 +14,5 @@
 - **The inspector's A and R keys do only what their buttons allow.** A approved a passing,
   unchanged entry whose Approve button was disabled, writing its latest render over the baseline,
   and R rejected an entry with nothing to decide. Both keys now follow the buttons' rules
-  (`inspector/decision-rules.ts`), in accessibility sessions too.
+  (`inspector/decision-rules.ts`), in accessibility sessions too, and do nothing without the
+  dashboard link, where the buttons are disabled.

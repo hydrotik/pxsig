@@ -1,8 +1,9 @@
 // test-layer: process — the server's decision route and its integrity pass, on the fixture's store.
 /**
  * server-decision-ledger.test.mjs — a decision refreshes the integrity ledger (serve/review.mjs,
- * `scheduleIntegrity(srv, S, 'decision')`): no file watch sees one, so before, the dashboard's
- * Unreviewed count stayed where it was after Mark reviewed until the next check.
+ * `scheduleIntegrity(srv, S, 'decision')`): a decision that writes no baseline is seen by no file
+ * watch, so before, the dashboard's Unreviewed count stayed where it was after Mark reviewed until
+ * the next check.
  *
  *   node --test packages/pxsig/test/server-decision-ledger.test.mjs
  */

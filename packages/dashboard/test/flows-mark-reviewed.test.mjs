@@ -9,7 +9,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { data, entry, row } from '../fixtures/scenarios.mjs';
+import { changed, data, entry, row } from '../fixtures/scenarios.mjs';
 import { open, setupFlows, skip } from './flows-helpers.mjs';
 
 setupFlows();
@@ -40,7 +40,7 @@ test('Mark reviewed sits in Approve’s place and posts the entry and its bytes 
     const mark = button(page, 'Mark reviewed');
     await mark.waitFor();
     assert.equal(await button(page, 'Approve').count(), 0, 'no Approve beside it');
-    await page.getByRole('dialog').getByText('Unreviewed: written by migrate').waitFor();
+    await page.getByRole('dialog').getByText('Unreviewed: written by pxsig migrate').waitFor();
     assert.equal(posts.length, 0, 'nothing posted before the click');
     // The click waits for the button to be enabled (the images drawn).
     await Promise.all([page.waitForRequest('**/__pxsig/mark-reviewed'), mark.click()]);
@@ -96,6 +96,31 @@ test('without the dashboard link Mark reviewed is disabled', async (t) => {
     await mark.waitFor();
     assert.equal(await mark.isDisabled(), true);
     assert.equal(posts.length, 0);
+  } finally {
+    await page.close();
+  }
+});
+
+test('without the dashboard link A and R decide nothing, as their buttons are disabled', async (t) => {
+  if (skip) return t.skip(skip);
+  const { page, posts } = await open(data({ rows: [row(ID, changed)], entries: [entry(ID)] }), {
+    hash: `#inspect=${ID}`,
+    images: true,
+    approving: { allowed: false, folder: 'demo', command: 'pxsig serve --link' },
+  });
+  try {
+    const approve = button(page, 'Approve');
+    await approve.waitFor();
+    assert.equal(await approve.isDisabled(), true);
+    await page.waitForTimeout(600);
+    await page.keyboard.press('a');
+    await page.keyboard.press('r');
+    await page.waitForTimeout(400);
+    assert.deepEqual(
+      posts.map((p) => p.name),
+      [],
+      'no decision from a key without the link'
+    );
   } finally {
     await page.close();
   }

@@ -419,6 +419,9 @@ async function decide({ srv, res, action, body, S, auth }) {
   const { id } = body;
   if (typeof id !== 'string' || !/^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/.test(id))
     return json(res, 400, { error: 'bad id' });
+  // "Mark reviewed" names the bytes the page showed: without them there is nothing to vouch for.
+  if (action === 'mark-reviewed' && !/^[0-9a-f]{64}$/.test(String(body.sha256)))
+    return json(res, 400, { error: 'sha256 required' });
   /**
    * @param {unknown} v
    * @param {number} max

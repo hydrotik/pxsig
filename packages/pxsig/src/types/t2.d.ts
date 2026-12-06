@@ -150,6 +150,8 @@ export interface Refusal {
 export interface UndoResult {
   restored: string[];
   removed: string[];
+  /** Reviews ("Mark reviewed") the undo voids: they wrote no baseline, so none is restored. */
+  unmarked: string[];
   refused: Refusal[];
   source: 'history' | 'git';
 }

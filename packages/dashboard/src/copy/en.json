@@ -1528,6 +1528,10 @@
       "markingReviewed": "Marking…",
       "markReviewedTitle": "Log a review of this baseline's image as it is; writes no image.",
       "unreviewed": "Unreviewed: written by {by}",
+      "unreviewedBare": "Unreviewed",
+      "unreviewedUnlogged": "Unreviewed: no approval logged",
+      "unreviewedOutside": "Unreviewed: changed outside pxsig",
+      "unreviewedMigrate": "Unreviewed: written by pxsig migrate",
       "reviewed": "Reviewed",
       "unmarkTitle": "Take the review back: the baseline is unreviewed again",
       "approveA11y": {

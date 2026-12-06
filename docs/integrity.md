@@ -187,8 +187,10 @@ to approve: open it in the inspector (from the Coverage view's "Unreviewed" tile
 look at its baseline, and choose **Mark reviewed**, in Approve's place (0.7.8). It needs the
 dashboard link, like Approve, and is never an assistant's. It logs one line, `kind: "review"`, with
 `before` and `after` both the baseline's sha256 as the page was shown it (the server refuses other
-bytes), and writes no baseline. Undo, until the entry's next check, logs an undo line that voids it;
-`pxsig approve undo <batch>` does the same from a terminal. What wrote the bytes is read past a
+bytes, and bytes already reviewed: by a person's line, or by a re-take that passed against reviewed
+bytes), and writes no baseline. The inspector's Undo takes it back until the entry's next check;
+after that, `pxsig approve undo <batch>` does, from a terminal. Either logs an undo line that voids
+the review and restores nothing. What wrote the bytes is read past a
 review and its undo, so an undone review puts the baseline back where it was in the queue.
 
 **The queue only shrinks.** An unreviewed baseline whose bytes were written before 0.7.7 (its line
