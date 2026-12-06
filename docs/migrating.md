@@ -2,6 +2,27 @@
 
 ## Upgrading to 0.7
 
+0.7.8: an environment re-take compares before it writes, and the dashboard's record repair opens in
+Review Stories. Each behaviour change has its `To update:` line in `CHANGELOG.md` under 0.7.8; by
+who acts:
+
+**Baselines.**
+
+- Before `pxsig check --full --update --kind environment`, approve the changed entries in the
+  dashboard: the re-take writes only the entries that pass the gate with a baseline from a
+  different environment, counts the passing ones it keeps, and names each entry it refuses with
+  why. An entry it names as not re-taken needs a decision in the dashboard.
+- Baselines re-taken before 0.7.8 stay unreviewed (their log lines cannot show they passed):
+  review them from the "Unreviewed" tile in the dashboard's Coverage view.
+
+**Scripts that drive the dashboard.**
+
+- A script that clicks "Repair baseline records" clicks "Review records to repair", then
+  "Repair `<n>` records".
+
+**Nothing to do** for the rest, listed under "Upgrading from 0.7.7" in `CHANGELOG.md`:
+`pxsig check --full` prints its steps on stderr as it runs.
+
 0.7.7: masks are recorded and reviewed like any other change, the gate fails colour changes in
 flat areas and cells, captures draw text in grayscale and raster every tile in full, and
 `pxsig doctor` finds baselines whose record and image come from different renders. Each change

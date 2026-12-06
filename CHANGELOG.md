@@ -5,6 +5,128 @@ semantic versioning.
 
 ## Unreleased
 
+## 0.7.8 - 2026-12-06
+
+A patch for re-takes, record repairs and large stores. `pxsig check --full` shows its steps as
+it runs. An environment re-take (`--update --kind environment`) compares first, writes only the
+entries that pass, and keeps the review of the baselines it replaces. The dashboard's record repair
+opens in Review Stories, where each eligible entry opens the inspector, and queues a re-check of
+what it repaired. `pxsig doctor` and `check` no longer re-hash a baseline whose file's size, times
+and inode are unchanged. The shipped dashboard is compiled with the React Compiler. `pxsig browser
+start --platform linux/amd64` lets an arm64 machine such as Apple silicon render with the amd64
+browser CI uses, emulated.
+
+### Upgrading from 0.7.7
+
+- **`pxsig check --update --kind environment` writes only what passes, and keeps its review.** Approve the changed entries in the dashboard first; the re-take then writes the ones that pass. An entry it names as not re-taken needs a decision in the dashboard. Baselines re-taken before 0.7.8 stay unreviewed (their lines cannot show they passed): review them from the "Unreviewed" tile in the dashboard's Coverage view.
+- **The dashboard's record repair opens in Review Stories, and re-checks what it repaired.** A script that clicks "Repair baseline records" clicks "Review records to repair", then "Repair `<n>` records"; nothing else to do.
+- **Nothing to do:** `pxsig check --full` shows its steps as it runs.
+
+### Behaviour changes
+
+- **`pxsig check --full` shows its steps as it runs.** The full check (also `--update`,
+  `--suite`, `--modes`) used to print nothing while it rendered, for minutes on a large project. It
+  now prints each step on stderr: Storybook, the browser (`Browser ready · chromium <version>`),
+  rendering with a bar, the count and the entry it is on, writing baselines under `--update`, the
+  comparison with baselines, each retry, and the report. On a terminal each step is one line with
+  a spinner, then `✓` or `✗` and its time (`m:ss` from a minute); in CI, a pipe or under a coding
+  assistant (`plain`), one line at a step's start and one with its time at its end (`: failed`
+  when it failed), with no colour codes or redraws; with `--json`, nothing. The `[check]` lines
+  on stdout, the reports and the exit codes are unchanged
+  ([cli.md](docs/cli.md#pxsig-check---full)).
+  To update: nothing to do; a log that reads the check's stderr sees the new step lines.
+- **`pxsig check --update --kind environment` writes only what passes, and keeps its review.** It
+  used to write renders without comparing them, with `environment` only a label on the log line.
+  It now compares first (no retries) and writes only the entries that pass the gate with a
+  baseline from a different environment. It keeps, and counts, the passing entries whose
+  baseline's environment is the same or differs only in minor fields (a pxsig, Playwright or
+  container image version). It names each other entry with why (`not re-taken: <id>: fails the
+  gate`, `new`, `did not render or could not be compared`, `its masks changed`, `its masks are
+  blocked`) and exits 1 when it refused any (2 when a render or a write failed). The comparison is
+  logged in `reports/history.ndjson` like any check's. Each line it writes carries `passed: true`:
+  a baseline it writes over a reviewed one keeps that review, so `pxsig doctor` no longer counts it
+  under `unreviewed-new`; one written over an unreviewed baseline stays unreviewed
+  ([integrity.md](docs/integrity.md#unreviewed-baselines)). `--allow-masks` has no effect with
+  it. `--update` without `--kind environment` is unchanged.
+  To update: approve the changed entries in the dashboard first; the re-take then writes the ones
+  that pass. An entry it names as not re-taken needs a decision in the dashboard. Baselines
+  re-taken before 0.7.8 stay unreviewed (their lines cannot show they passed): review them from the
+  "Unreviewed" tile in the dashboard's Coverage view.
+- **The dashboard's record repair opens in Review Stories, and re-checks what it repaired.** While
+  `pxsig doctor` reports `baseline-pair-mismatch`, the coverage banner's button on a served page
+  now reads "Review records to repair". It opens Review Stories on a new "Records to repair"
+  filter: each eligible entry with a check row is a card that opens the inspector (next and
+  previous through them), and the counts, "Repair `<n>` records" and Cancel sit above them. Before,
+  the list opened inside the banner with the confirm below every entry. The repair writes the
+  eligible entries on screen only; a search or a mode that hides some names how many it leaves.
+  The repaired entries are then queued for a re-check (writes no baseline), so their verdicts
+  follow the new records; the result line ends `re-checking <n> entries`, and the plan is read
+  again once the server's data changes ([cli.md](docs/cli.md#record-repairs)).
+  To update: a script that clicks "Repair baseline records" clicks "Review records to repair",
+  then "Repair `<n>` records"; nothing else to do.
+
+### Added
+
+- **`pxsig browser start --platform linux/amd64`, and `capture.browserPlatform`.** Runs the
+  container image as that platform (`docker run --platform`), so an arm64 machine (Apple silicon)
+  renders with the amd64 browser CI uses, emulated. `linux/amd64` and `linux/arm64` are the only
+  values; anything else is a setup error naming them. When Docker refuses to replace a local copy
+  of the image for the other platform (exit 125, `cannot overwrite digest`), the error names the
+  fix, `docker image rm <image>`. `browser.json` and `pxsig browser status` record the platform;
+  without the opt-in, `pxsig browser start` on an arm64 machine notes that the image runs natively
+  as arm64. The `env-mismatch` finding in `pxsig doctor` names the opt-in when only the CPU
+  architecture differs on the same OS (`os.arch x64→arm64`)
+  ([container.md](docs/container.md#architecture)).
+  To update: nothing to do; nothing changes unless you pass `--platform` or set
+  `capture.browserPlatform`.
+
+### Changed
+
+- **The dashboard is compiled with the React Compiler, so it re-renders less.** Every component and
+  hook of the dashboard compiles with `babel-plugin-react-compiler` 1.0.0, with no bail-out, and the
+  build fails if one ever bails out. On the shipped (reference) dashboard, opening the inspector
+  renders 492 components instead of 614, moving to the next entry 408 instead of 586, and the
+  Review section 943 instead of 981; with the plain adapter, typing a search into a list of 1,000
+  entries renders 120 instead of 224. The shipped script, `classic/assets/app.js`, grows from
+  3,211,038 to 3,466,725 bytes (652,605 to 711,824 gzipped) with the memoization the compiler
+  adds. Screens do not change. `pxsig dashboard build` in a project builds without the compiler,
+  as before, and needs no Babel.
+
+### Fixed
+
+- **docs/container.md no longer says the image runs as amd64 on Apple silicon.** Docker runs the
+  multi-arch tag's arm64 variant there, natively, and its renders can differ slightly from CI's on
+  x64; the page now says so, and how to opt in to amd64 for both modes
+  ([container.md](docs/container.md#architecture)).
+- **`pxsig doctor` and `check` are faster on large stores.** The integrity pair check no longer
+  reads and hashes every `.psig` on each run: its cache in the store's `cache/` folder also keeps
+  each baseline's size, mtime, ctime and inode with the sha256 its bytes hashed to, and reuses that
+  sha256 while all four are unchanged. The engine's answer is still kept by the content's sha256,
+  and a file whose stat changed in any way (including a same-size edit that keeps its mtime: the
+  ctime still moves) is read and hashed again. On the scale benchmark's store (2,742 baselines)
+  the pair check's own time drops from about 15 ms to 6 ms on macOS. The cache's format version
+  moves to 2, so the first run after upgrading reads every baseline once.
+- **Building the dashboard from a design-system folder without its dependencies installed names
+  the fix.** With `PXSIG_DS_SOURCE` set to a folder whose dependencies were never installed, the
+  build failed with one Vite error per design-system import (176 on the current design system),
+  none of which said to install. The build now checks the folder first and stops with one line:
+  the design-system folder (`PXSIG_DS_SOURCE`) has no installed dependencies, run `pnpm install` in
+  that folder. Its messages no longer print the folder's path.
+- **The environment warning on pxsig's own screens names a re-take that works.** For a project of
+  the dashboard's own screens (`source: dashboard-screens`), the `env-mismatch` setup warning in
+  `pxsig doctor` and the dashboard's Overview suggested `pxsig check --full --update --kind
+  environment`, which `pxsig check` refuses for such a project. It now names the pxsig
+  repository's `pnpm screens:check --update --kind environment` (with `PXSIG_LIVE_BIN`, and
+  `--project plain` for the plain store). The warning for a Storybook project is unchanged.
+
+### Documentation
+
+- **SECURITY.md's capability table names the current files.** The "Network: requests" row lists
+  every module that calls `fetch` (`src/check/via-server.mjs` and `src/lib/repair/apply.mjs`, where
+  that code now lives), and the "Dynamic import" row adds the React analysis worker
+  (`src/lib/react/worker.mjs`, the project's own Babel and React Compiler), Playwright's other
+  loaders, the dashboard source's build files and the bin's hand-off to a workspace's own install.
+
 ## 0.7.7 - 2026-11-28
 
 The masks and gate release. A mask is treated as an exclusion to review, not a convenience: every
