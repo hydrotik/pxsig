@@ -44,7 +44,8 @@ Storybook.
   guard, not authentication: a process running as you can read that file, as it could edit the
   baselines directly. Checks and repairs need no token.
 - **A record repair approves no change, and needs a person.** `pxsig approve repair-records --yes`
-  (a person at a terminal) or the dashboard's Repair baseline records (the dashboard link) writes a
+  (a person at a terminal) or the dashboard's record repair (Repair on Review Stories' Records to repair, with the dashboard
+  link) writes a
   baseline's record again from the image already in it, only for an entry whose record and image
   differ, whose latest render is that image pixel for pixel and passes the record under every rule
   but colour, and that only `pxsig migrate` approved. It never writes an image, masks, thresholds or

@@ -112,7 +112,7 @@ export const FEATURES = [
     id: 'live.record-repair',
     title: 'Repair a baseline record',
     purpose:
-      'A baseline whose record and image come from two renders, as an earlier migrate left them: the coverage banner lists it with its image, and Repair 1 record writes its record from that image, approving no change.',
+      'A baseline whose record and image come from two renders, as an earlier migrate left them: the coverage banner opens Review Stories on it, and Repair 1 record writes its record from that image, approving no change, then queues a re-check of it.',
     covers: ['record-repair-plan', 'record-repair'],
   },
   {
@@ -266,7 +266,7 @@ export const STEPS = [
     actions: [
       { pair: 'components-button--primary' },
       { link: '#overview' },
-      { click: { role: 'button', name: 'Repair baseline records', exact: true } },
+      { click: { role: 'button', name: 'Review records to repair', exact: true } },
     ],
     wait: { role: 'button', name: 'Repair 1 record', exact: true },
   },
