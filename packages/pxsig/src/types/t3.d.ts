@@ -213,9 +213,10 @@ export interface LedgerEntry {
   orphanFiles?: string[];
   /**
    * Present when no person approved its baseline (lib/integrity/unreviewed.mjs): `queue`, its place
-   * in the review queue (from 1), or `new` when it was written past the ratchet; `by`, what wrote it.
+   * in the review queue (from 1), or `new` when it was written past the ratchet; `by`, what wrote it;
+   * `sha256`, the baseline's bytes assessed ("Mark reviewed" sends them back).
    */
-  unreviewed?: { queue?: number; new?: boolean; by: string };
+  unreviewed?: { queue?: number; new?: boolean; by: string; sha256?: string };
 }
 
 /** A ledger entry for a manifest entry: one with `files`. */

@@ -58,7 +58,8 @@ const MAX_IMAGE_BYTES = 1_500_000;
  */
 function stateOf(row, review) {
   const rv = review[row.id]?.state;
-  if (rv) return rv;
+  // A review vouches for a passing baseline: the entry's state is its verdict's.
+  if (rv && rv !== 'reviewed') return rv;
   if (row.skipped) return 'skipped';
   if (row.new) return 'new';
   if (row.error) return 'error';

@@ -136,7 +136,8 @@ export interface RecordOptions {
 /** `undo` on an undo line of the approval log (since 0.7.6). */
 export interface UndoMark {
   in: 'dashboard' | 'terminal';
-  from: 'snapshot' | 'git';
+  /** `none`: the undo of a review (`kind: review`), which wrote no baseline to restore. */
+  from: 'snapshot' | 'git' | 'none';
 }
 
 /** An entry `undo` would not restore, and why. */

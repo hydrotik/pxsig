@@ -104,6 +104,11 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
       });
       continue;
     }
+    // A review ("Mark reviewed") wrote no baseline: its undo restores none, and its line voids it.
+    if (l?.kind === 'review' && !snaps.has(id)) {
+      out.restored.push(id);
+      continue;
+    }
     if (snaps.has(id)) {
       writeAtomic(file, readFileSync(join(dir, `${id}.psig`)));
       out.restored.push(id);

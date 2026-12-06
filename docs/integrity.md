@@ -182,6 +182,15 @@ repository's `screens:check --update --kind environment`. A re-take over an unre
 stays unreviewed. A line with the kind alone keeps nothing: before 0.7.8, `check --update` wrote
 renders under any kind without comparing them.
 
+**Clearing one.** A changed or new entry is reviewed by approving it. One that passes has nothing
+to approve: open it in the inspector (from the Coverage view's "Unreviewed" tile, or anywhere),
+look at its baseline, and choose **Mark reviewed**, in Approve's place (0.7.8). It needs the
+dashboard link, like Approve, and is never an assistant's. It logs one line, `kind: "review"`, with
+`before` and `after` both the baseline's sha256 as the page was shown it (the server refuses other
+bytes), and writes no baseline. Undo, until the entry's next check, logs an undo line that voids it;
+`pxsig approve undo <batch>` does the same from a terminal. What wrote the bytes is read past a
+review and its undo, so an undone review puts the baseline back where it was in the queue.
+
 **The queue only shrinks.** An unreviewed baseline whose bytes were written before 0.7.7 (its line
 names an older pxsig) or that has no line at all is in the review queue; no newer pxsig adds to it.
 One written without review from 0.7.7 on, or holding bytes no line logged while its entry has
@@ -201,7 +210,7 @@ component, by entry id. A component matches by its ledger name or that name's la
 (`components/Badge` matches `Badge`). Without the file, by name.
 
 **Where it shows.** The ledger: `unreviewed` on each such entry (`queue`: its place from 1, or
-`new: true`; `by`: what wrote it), `unreviewed` on its component (the count), and
+`new: true`; `by`: what wrote it; `sha256`: the bytes assessed, which Mark reviewed sends back), `unreviewed` on its component (the count), and
 `summary.unreviewed` (`count`, `queue`, `new`, `order`, `next`: the first ten ids). `pxsig doctor`
 and `pxsig status` print a line when there are any; the MCP `pxsig_status` returns `unreviewed`.
 The dashboard's Coverage view shows an "Unreviewed" tile; choosing it lists the components and

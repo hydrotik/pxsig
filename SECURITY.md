@@ -31,8 +31,8 @@ Storybook.
 - **It refuses cross-origin writes.** A POST that carries an `Origin` header is accepted only from
   the server's own origin or from a served project's Storybook origin. A page on any other site
   cannot approve, reject or start checks. CORS headers are sent only to those Storybook origins.
-- **Decisions through the server need the dashboard link or a token.** Approve, reject, unreview
-  and the accessibility decisions need either the dashboard link (a one-time link `pxsig serve`
+- **Decisions through the server need the dashboard link or a token.** Approve, reject, mark
+  reviewed, unreview and the accessibility decisions need either the dashboard link (a one-time link `pxsig serve`
   prints for a person at a terminal, traded by the page for a cookie scripts cannot read; no token
   is ever in a page) or one of the random tokens the server makes when it starts, in a file only
   your user can read

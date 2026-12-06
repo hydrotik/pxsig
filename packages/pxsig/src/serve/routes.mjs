@@ -5,7 +5,7 @@
  * GET takes `?project=`, POST a `project` field; either may be left out when the workspace has one
  * project, or when the id / story names its project unambiguously (the Storybook addon sends only
  * ids). Writes are same-origin, or (checks and repairs only) a project's Storybook. Decisions
- * (approve, approve-story, reject, unreview, a11y-*, rejection-dismiss, record-repair) also need the dashboard link's cookie (a page
+ * (approve, approve-story, reject, mark-reviewed, unreview, a11y-*, rejection-dismiss, record-repair) also need the dashboard link's cookie (a page
  * opened with the link this server prints) or the CLI's token (`x-pxsig-token`, `pxsig approve
  * apply`): an agent or a script posting to the server, or reading the page, is refused with 403
  * (lib/guard.mjs). A decision's `via` in the log is what it carried (`dashboard` or `cli`); a
@@ -408,6 +408,8 @@ export const routes = new Map(table);
  *   POST /__pxsig/approve {id, batch?, reason?, kind?}: the latest render becomes the baseline
  *   POST /__pxsig/reject {id, note?} · /__pxsig/unreview {id}: unreviewing an approval restores the
  *     old baseline; a reject's note (its reason) stays open past the check (serve/rejections.mjs)
+ *   POST /__pxsig/mark-reviewed {id, sha256}: a passing baseline no person approved, reviewed as it
+ *     is (serve/review.mjs `markReviewed`); unreview logs its undo
  *   POST /__pxsig/a11y-accept {id} · a11y-reject {id, note?} · a11y-unreview: the axe violations
  *   POST /__pxsig/a11y-unaccept {id, rule?}: a rule (or all) off the entry's accepted list
  * Any other name is 404 "unknown action", once the id is checked.
@@ -431,6 +433,8 @@ async function decide({ srv, res, action, body, S, auth }) {
     rule: s(body.rule, 80)?.replace(/[^\w-]/g, ''),
     // Cut to one line of 280 characters where it is stored (lib/rejections.mjs `sanitizeNote`).
     note: s(body.note, 4096),
+    // "Mark reviewed": the baseline's bytes the page showed; any other value names none.
+    sha256: /^[0-9a-f]{64}$/.test(String(body.sha256)) ? String(body.sha256) : undefined,
   };
   const entry = action.startsWith('a11y-')
     ? await a11yReview(srv, S, action, id, meta)
