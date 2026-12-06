@@ -15,7 +15,7 @@ import { fixture } from './fixture.mjs';
 /** @import { Manifest } from '../src/types.js' */
 
 test('undoing a review batch restores nothing and voids the review', (t) => {
-  const f = fixture({ t });
+  const f = fixture({ withSigs: false, t });
   const P = openProject({ cwd: f.repo });
   /** @type {Manifest} */
   const manifest = JSON.parse(readFileSync(P.manifestPath(), 'utf8'));

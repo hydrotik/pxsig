@@ -116,6 +116,13 @@ export const FEATURES = [
     covers: ['record-repair-plan', 'record-repair'],
   },
   {
+    id: 'live.mark-reviewed',
+    title: 'Mark a baseline reviewed',
+    purpose:
+      'The baseline live.record-repair left passes and is unreviewed (written by pxsig migrate): the inspector offers Mark reviewed in place of Approve; marking it logs a review and writes no baseline.',
+    covers: ['mark-reviewed'],
+  },
+  {
     id: 'live.offline',
     title: 'The server stops',
     purpose: 'The inspector closed, the server stops: the page keeps its data and says Offline.',
@@ -275,6 +282,19 @@ export const STEPS = [
     n: 2,
     actions: [{ click: { role: 'button', name: 'Repair 1 record', exact: true } }],
     wait: { text: 'Repaired 1 · not written 0', exact: false },
+  },
+  {
+    feature: 'live.mark-reviewed',
+    n: 1,
+    // A fresh page on the entry live.record-repair repaired and re-checked.
+    actions: [{ link: '#inspect=components-button--primary' }],
+    wait: { role: 'button', name: 'Mark reviewed', exact: true },
+  },
+  {
+    feature: 'live.mark-reviewed',
+    n: 2,
+    actions: [{ click: { role: 'button', name: 'Mark reviewed', exact: true } }],
+    wait: { text: 'Reviewed', exact: true },
   },
   {
     feature: 'live.offline',
