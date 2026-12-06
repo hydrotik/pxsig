@@ -15,7 +15,7 @@
       - link "Accessibility":
         - /url: "#a11y"
     - listitem:
-      - link "Runs, 8 runs":
+      - link "Runs, 9 runs":
         - /url: "#history"
         - text: Runs
     - listitem:
@@ -25,7 +25,7 @@
       - link "Help":
         - /url: "#help"
   - button "Review 2 changes"
-  - text: Offline · last check 10/25/2026, 11:07:00 AM
+  - text: Offline · last check 10/25/2026, 11:08:00 AM
   - button "Light theme"
   - text: Review required
 - main:
@@ -92,5 +92,5 @@
   - button "Compiled 0 of 1 analysed"
   - text: Still rendering — Not measured
   - heading "Changed Entries per Run" [level=3]
-  - paragraph: 8 runs.
-  - application "Changed Entries per Run": 1 2 3 4 5 6 7 8 0 6 12
+  - paragraph: 9 runs.
+  - application "Changed Entries per Run": 1 2 3 4 5 6 7 8 9 0 6 12
