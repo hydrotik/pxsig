@@ -1,5 +1,5 @@
 {
-  "version": "0.7.7",
+  "version": "0.7.8",
   "files": ["overview.png", "inspector.png"],
   "by": "scripts/showcase-shots.mjs"
 }

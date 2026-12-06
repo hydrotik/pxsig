@@ -1,6 +1,6 @@
 {
   "pxsig": "0.7.7",
-  "measuredAt": "2026-11-28T03:37:24.720Z",
+  "measuredAt": "2026-12-06T03:37:35.437Z",
   "node": "v22.23.5",
   "runs": 5,
   "note": "Times in ms, per OS (os.platform()). linux: the nightly run's bench-results; pxsig, measuredAt, node and release describe that run. darwin: run.mjs --against on the maintainer's Mac (Apple silicon, native arm64 engine), main after 0.7.7 on 2026-11-29, Node 22.22, its darwin times only. Refreshed at each release (docs/releasing.md).",
@@ -13,22 +13,22 @@
       "data": 108
     },
     "linux": {
-      "affected": 199,
-      "list": 108,
-      "doctor": 535,
-      "plan": 668,
-      "data": 202
+      "affected": 162,
+      "list": 90,
+      "doctor": 466,
+      "plan": 557,
+      "data": 166
     }
   },
   "release": {
-    "pxsig": "0.7.6",
+    "pxsig": "0.7.7",
     "os": "linux",
     "times": {
-      "affected": 200,
-      "list": 110,
-      "doctor": 418,
-      "plan": 667,
-      "data": 211
+      "affected": 167,
+      "list": 90,
+      "doctor": 452,
+      "plan": 573,
+      "data": 169
     }
   }
 }
