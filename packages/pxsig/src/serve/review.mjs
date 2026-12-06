@@ -29,6 +29,7 @@ import { textSettings } from '../lib/text/config.mjs';
 import { NEEDS_PERSON } from '../lib/guard.mjs';
 import { blockedReasons } from '../lib/mask-words.mjs';
 import { httpError } from './http.mjs';
+import { scheduleIntegrity } from './integrity.mjs';
 import { needLock } from './projects.mjs';
 import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './rejections.mjs';
 import { checkPatch, updateCheckRows } from './report-rows.mjs';
@@ -339,6 +340,8 @@ async function decide(srv, S, action, id, meta) {
     entry: rv[id] ?? null,
     ...checkPatch(written, id),
   });
+  // The ledger follows (its unreviewed count, the entry's state): no file watch sees a decision.
+  scheduleIntegrity(srv, S, 'decision');
   return rv[id] ?? null;
 }
 

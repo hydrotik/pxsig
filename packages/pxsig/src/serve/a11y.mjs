@@ -12,6 +12,7 @@ import { needLock } from './projects.mjs';
 import { checkPatch, updateCheckRows } from './report-rows.mjs';
 import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './rejections.mjs';
 import { agentMayClear, refuseBlocked } from './review.mjs';
+import { scheduleIntegrity } from './integrity.mjs';
 import { serialise } from './serialise.mjs';
 /** @import { Project } from '../types.js' */
 /**
@@ -145,6 +146,8 @@ async function a11yDecide(srv, S, action, id, meta) {
     a11y: av[id] ?? null,
     ...checkPatch(written, id),
   });
+  // The ledger follows, as after a visual decision (serve/review.mjs).
+  scheduleIntegrity(srv, S, 'decision');
   return av[id] ?? null;
 }
 
