@@ -516,7 +516,7 @@ export const ReviewButtons = memo(function ReviewButtons({
         <Button
           size="sm"
           emphasis="outline"
-          disabled={off || idle || review?.state === 'rejected'}
+          disabled={off || idle || review?.state === 'rejected' || !!mark?.marked}
           onClick={() => act('reject')}
           title={why ?? t('inspector.review.rejectTitle')}
         >

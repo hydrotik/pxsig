@@ -67,6 +67,11 @@ test('once marked it reads Reviewed, and Undo takes the review back', async (t) 
   });
   try {
     await page.getByRole('dialog').getByText('Reviewed', { exact: true }).waitFor();
+    assert.equal(
+      await button(page, 'Reject').isDisabled(),
+      true,
+      'nothing to reject on a reviewed pass'
+    );
     assert.equal(await button(page, 'Mark reviewed').isDisabled(), true);
     await Promise.all([page.waitForRequest('**/__pxsig/unreview'), button(page, 'Undo').click()]);
     assert.deepEqual(
