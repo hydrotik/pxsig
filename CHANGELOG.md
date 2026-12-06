@@ -7,17 +7,18 @@ semantic versioning.
 
 ## 0.7.8 - 2026-12-06
 
-A patch for upgrading large stores. `pxsig check --full` shows its steps as it runs. An
-environment re-take (`--update --kind environment`) compares first, writes only the entries that
-pass, and keeps the review of the baselines it replaces. The dashboard's record repair opens in
-Review Stories, where each entry opens the inspector, and re-checks what it repaired. `pxsig
-doctor` and `check` hash only the baselines whose files changed. The dashboard is compiled with
-the React Compiler. `pxsig browser start --platform linux/amd64` renders with CI's browser on
-Apple silicon.
+A patch for re-takes, record repairs and large stores. `pxsig check --full` shows its steps as
+it runs. An environment re-take (`--update --kind environment`) compares first, writes only the
+entries that pass, and keeps the review of the baselines it replaces. The dashboard's record repair
+opens in Review Stories, where each eligible entry opens the inspector, and queues a re-check of
+what it repaired. `pxsig doctor` and `check` no longer re-hash a baseline whose file's size, times
+and inode are unchanged. The shipped dashboard is compiled with the React Compiler. `pxsig browser
+start --platform linux/amd64` lets an arm64 machine such as Apple silicon render with the amd64
+browser CI uses, emulated.
 
 ### Upgrading from 0.7.7
 
-- **`pxsig check --update --kind environment` writes only what passes, and keeps its review.** Approve the changed entries in the dashboard first; the re-take then writes the ones that pass. An entry it names as not re-taken needs a decision in the dashboard. Baselines re-taken with 0.7.7 stay unreviewed (their lines cannot show they passed): review them in the dashboard's Unreviewed list.
+- **`pxsig check --update --kind environment` writes only what passes, and keeps its review.** Approve the changed entries in the dashboard first; the re-take then writes the ones that pass. An entry it names as not re-taken needs a decision in the dashboard. Baselines re-taken before 0.7.8 stay unreviewed (their lines cannot show they passed): review them from the "Unreviewed" tile in the dashboard's Coverage view.
 - **The dashboard's record repair opens in Review Stories, and re-checks what it repaired.** A script that clicks "Repair baseline records" clicks "Review records to repair", then "Repair `<n>` records"; nothing else to do.
 - **Nothing to do:** `pxsig check --full` shows its steps as it runs.
 
@@ -49,8 +50,8 @@ Apple silicon.
   it. `--update` without `--kind environment` is unchanged.
   To update: approve the changed entries in the dashboard first; the re-take then writes the ones
   that pass. An entry it names as not re-taken needs a decision in the dashboard. Baselines
-  re-taken with 0.7.7 stay unreviewed (their lines cannot show they passed): review them in the
-  dashboard's Unreviewed list.
+  re-taken before 0.7.8 stay unreviewed (their lines cannot show they passed): review them from the
+  "Unreviewed" tile in the dashboard's Coverage view.
 - **The dashboard's record repair opens in Review Stories, and re-checks what it repaired.** While
   `pxsig doctor` reports `baseline-pair-mismatch`, the coverage banner's button on a served page
   now reads "Review records to repair". It opens Review Stories on a new "Records to repair"
