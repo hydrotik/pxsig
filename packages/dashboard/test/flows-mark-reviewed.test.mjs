@@ -100,3 +100,32 @@ test('without the dashboard link Mark reviewed is disabled', async (t) => {
     await page.close();
   }
 });
+
+test('A and R do what their buttons allow: nothing on a passing, unchanged entry', async (t) => {
+  if (skip) return t.skip(skip);
+  // Before, A approved such an entry while Approve was disabled, writing its render as the baseline.
+  for (const d of [data({ rows: [row(ID)], entries: [entry(ID)] }), unreviewed()]) {
+    const { page, posts } = await open(d, {
+      hash: `#inspect=${ID}`,
+      images: true,
+      approving: linked,
+    });
+    try {
+      const reject = button(page, 'Reject');
+      await reject.waitFor();
+      assert.equal(await reject.isDisabled(), true);
+      // The images drawn: the keys would act from here on.
+      await page.waitForTimeout(600);
+      await page.keyboard.press('a');
+      await page.keyboard.press('r');
+      await page.waitForTimeout(400);
+      assert.deepEqual(
+        posts.map((p) => p.name),
+        [],
+        'no approve, reject or mark-reviewed from a key'
+      );
+    } finally {
+      await page.close();
+    }
+  }
+});

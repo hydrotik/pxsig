@@ -4,7 +4,6 @@
  * calls `act('reject')`, which opens the reason's row unless the project rejects at once.
  */
 import React from 'react';
-import type { Row } from '../data';
 import type { DiffViewerActions } from '../diff-viewer';
 import { MODES } from './prefs';
 import type { Mode } from './Stage';
@@ -21,7 +20,7 @@ export function useInspectorKeys({
   step,
   canReview,
   busy,
-  row,
+  open,
   act,
   originals,
   setOriginals,
@@ -34,7 +33,8 @@ export function useInspectorKeys({
   step: (d: number) => void;
   canReview: boolean;
   busy: boolean;
-  row: Row | null;
+  /** Which decisions the entry's buttons offer (decision-rules.ts): A and R do no more. */
+  open: { approve: boolean; reject: boolean } | null;
   act: (action: 'approve' | 'reject') => unknown;
   originals: boolean;
   setOriginals: (on: boolean) => void;
@@ -64,9 +64,10 @@ export function useInspectorKeys({
     if (k === 'o' || k === 'O') return run(() => setOriginals(!originals));
     if (k === 'ArrowRight' || k === 'j') return run(() => step(1));
     if (k === 'ArrowLeft' || k === 'k') return run(() => step(-1));
-    if ((k === 'a' || k === 'A') && canReview && !busy && !row?.error)
+    if ((k === 'a' || k === 'A') && canReview && !busy && open?.approve)
       return run(() => act('approve'));
-    if ((k === 'r' || k === 'R') && canReview && !busy) return run(() => act('reject'));
+    if ((k === 'r' || k === 'R') && canReview && !busy && open?.reject)
+      return run(() => act('reject'));
   };
   // In the dialog the shortcuts listen on the window: a button that disappears after a click
   // (Undo, Approve) drops focus to the page, and a listener on the inspector would miss them.

@@ -16,7 +16,7 @@ import { findWorkspace } from '../src/lib/workspace.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { serialise } from '../src/serve/serialise.mjs';
-import { fixture, hasRust } from './fixture.mjs';
+import { fixture, markChanged, hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
 
 /** @import { ReviewFile } from '../src/types/t5.js' */
@@ -26,6 +26,7 @@ test(
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async (t) => {
     const f = fixture({ t });
+    markChanged(f.px, [f.ids.a11y]);
     const app = createPxsigServer({
       ws: findWorkspace({ cwd: f.repo }),
       flags: {},

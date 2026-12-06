@@ -84,6 +84,11 @@ export async function approve(srv, S, id, meta = {}) {
       409,
       `${id}: ${blockedReasons(current).join('; ')}: no approval passes it until the masks are smaller`
     );
+  // A passing entry has no change to approve: approving it would write its latest render over the
+  // baseline unasked (the inspector's A key once did). A baseline no person approved is cleared
+  // with Mark reviewed, which writes no image.
+  if (current?.pass && !current.new && !current.changed)
+    throw httpError(409, `${id} passes: nothing to approve`);
   const batch = meta.batch ?? newBatch(meta.via ?? 'dashboard');
   // The log line's HEAD, read beside the engine call instead of blocking the event loop.
   const head = headOf(P.workspaceRoot);

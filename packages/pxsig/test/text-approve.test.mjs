@@ -17,7 +17,7 @@ import { textFindings } from '../src/lib/text/doctor.mjs';
 import { findWorkspace } from '../src/lib/workspace.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
-import { fixture, hasRust } from './fixture.mjs';
+import { fixture, markChanged, hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
 
 const RECORD = {
@@ -37,6 +37,7 @@ const RECORD = {
  */
 async function approveWith(text) {
   const f = fixture();
+  markChanged(f.px, [f.ids.a11y]);
   rmSync(join(f.repo, '.git'), { recursive: true });
   const cfgFile = join(f.repo, 'pxsig.config.json');
   const cfg = JSON.parse(readFileSync(cfgFile, 'utf8'));

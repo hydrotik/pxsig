@@ -11,6 +11,7 @@ import * as s from '../dashboard.css';
 import type { ModeGroupState, ZoomState } from '../diff-viewer';
 import type { Analysis } from './analyse';
 import type { InspectTarget, Loaded } from './Inspector';
+import { decisionsOpen } from './decision-rules';
 import { blockedLine } from './masks';
 import { MODES } from './prefs';
 import type { Mode } from './Stage';
@@ -386,7 +387,6 @@ export const ReviewButtons = memo(function ReviewButtons({
   review,
   act,
   newA11y,
-  changed,
   row,
   a11yDecision,
   storyOpen,
@@ -414,7 +414,6 @@ export const ReviewButtons = memo(function ReviewButtons({
   review: Data['review'][string] | NonNullable<Data['a11yReview']>[string] | undefined;
   act: (action: 'approve' | 'reject' | 'unreview', a11y?: boolean) => Promise<void>;
   newA11y: number;
-  changed: boolean;
   row: Row;
   a11yDecision: NonNullable<Data['a11yReview']>[string] | undefined;
   storyOpen: Row[];
@@ -426,6 +425,7 @@ export const ReviewButtons = memo(function ReviewButtons({
   const undo = <Undo review={review} busy={busy || readOnly} act={act} />;
   const why = readOnly ? t('inspector.review.readOnlyTitle') : undefined;
   const off = readOnly || busy || !armed;
+  const open = decisionsOpen(row, review, a11yMode, mark ? mark.marked : null);
   // Each decision button in a box that shows the progress cursor and is aria-busy while its request
   // runs (the button itself is disabled then, and a disabled button takes no pointer).
   const decision = (action: 'approve' | 'reject' | 'mark-reviewed', button: ReactNode) => (
@@ -457,7 +457,7 @@ export const ReviewButtons = memo(function ReviewButtons({
         <Button
           size="sm"
           emphasis="outline"
-          disabled={off || idle || review?.state === 'rejected'}
+          disabled={off || !open.reject}
           onClick={() => act('reject')}
           title={why ?? t('inspector.review.rejectA11yTitle')}
         >
@@ -468,7 +468,7 @@ export const ReviewButtons = memo(function ReviewButtons({
         'approve',
         <Button
           size="sm"
-          disabled={off || idle || review?.state === 'accepted'}
+          disabled={off || !open.approve}
           onClick={() => act('approve')}
           title={why ?? t('inspector.review.acceptTitle')}
         >
@@ -516,7 +516,7 @@ export const ReviewButtons = memo(function ReviewButtons({
         <Button
           size="sm"
           emphasis="outline"
-          disabled={off || idle || review?.state === 'rejected' || !!mark?.marked}
+          disabled={off || !open.reject}
           onClick={() => act('reject')}
           title={why ?? t('inspector.review.rejectTitle')}
         >
@@ -544,9 +544,7 @@ export const ReviewButtons = memo(function ReviewButtons({
             'approve',
             <Button
               size="sm"
-              disabled={
-                off || review?.state === 'approved' || !!row.error || (row.pass && !changed)
-              }
+              disabled={off || !open.approve}
               onClick={() => act('approve')}
               title={why ?? t('inspector.review.approveTitle')}
             >

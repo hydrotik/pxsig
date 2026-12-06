@@ -20,6 +20,7 @@ import * as s from '../dashboard.css';
 import { MODES, useInspectorPrefs } from './prefs';
 import { useInspectorActions } from './useInspectorActions';
 import { useInspectorKeys } from './useInspectorKeys';
+import { decisionsOpen, idleOf } from './decision-rules';
 import { useDetailOnly } from './detailOnly';
 import { masksOnly } from './masks';
 import {
@@ -241,7 +242,7 @@ export function Inspector({
     step,
     canReview,
     busy: busy || !settled,
-    row,
+    open: row ? decisionsOpen(row, review, a11yMode, mark ? mark.marked : null) : null,
     act: decide,
     originals,
     setOriginals,
@@ -306,13 +307,9 @@ export function Inspector({
   );
   const storyNav = <StoryNav list={list} index={index} step={step} />;
   const newA11y = row.a11y?.new ?? 0;
-  // Rows from older reports may lack `changed`: a failed verdict is a change.
-  // A render error has no image of the story: nothing to approve (older reports still
-  // mark these changed).
-  const changed = !row.error && (row.changed ?? !row.pass);
   // In the dialog the group stays (disabled) on an entry with nothing to decide, so the story
   // arrows beside it do not move between a changed entry and a passing one.
-  const idle = a11yMode ? !(newA11y || review) : !(changed || review);
+  const idle = idleOf(row, review, a11yMode);
   const reviewButtons = (
     <ReviewButtons
       canReview={canReview}
@@ -325,7 +322,6 @@ export function Inspector({
       review={review}
       act={decide}
       newA11y={newA11y}
-      changed={changed}
       row={row}
       a11yDecision={a11yDecision}
       storyOpen={storyOpen}

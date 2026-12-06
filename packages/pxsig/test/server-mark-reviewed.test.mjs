@@ -118,3 +118,33 @@ test('mark reviewed: one log line over the bytes shown, nothing written; refusal
     await app.stop();
   }
 });
+
+test('approve refuses a passing entry: it would write the latest render over the baseline', async (t) => {
+  const f = fixture({ t });
+  const app = createPxsigServer({
+    ws: findWorkspace({ cwd: f.repo }),
+    flags: {},
+    port: 0,
+    open: false,
+  });
+  try {
+    await app.start();
+    const { srv } = app;
+    const S = [...srv.states.values()][0];
+    await S.integrityDone;
+    const e = /** @type {import('../src/types.js').ManifestEntry} */ (
+      S.manifest.stories.find((x) => x.id === f.ids.ok)
+    );
+    const sig = paths(S.P, e).sig;
+    const bytes = readFileSync(sig);
+    await refused(
+      review(srv, S, 'approve', f.ids.ok, { via: 'dashboard' }),
+      409,
+      /passes: nothing to approve/
+    );
+    assert.deepEqual(readFileSync(sig), bytes, 'the baseline is not written');
+    assert.equal(readLog(S.P).filter((l) => l.id === f.ids.ok).length, 0, 'nothing logged');
+  } finally {
+    await app.stop();
+  }
+});

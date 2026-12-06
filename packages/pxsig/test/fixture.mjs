@@ -479,6 +479,20 @@ export function fixture({ withSigs = hasRust, t: context } = {}) {
 }
 
 /**
+ * Give entries a change in the fixture's check.json: the approve route refuses a passing entry
+ * (nothing to approve), so a test that approves one of the passing rows marks it changed first.
+ * @param {string} px the fixture's store
+ * @param {string[]} ids
+ */
+export function markChanged(px, ids) {
+  const p = join(px, 'reports', 'check.json');
+  const r = JSON.parse(readFileSync(p, 'utf8'));
+  for (const row of r.rows)
+    if (ids.includes(row.id)) Object.assign(row, { pass: false, changed: true });
+  writeFileSync(p, JSON.stringify(r));
+}
+
+/**
  * Every signature section in the store, hashed: repairs may add images, never change a signature.
  * @param {string} dir
  */
