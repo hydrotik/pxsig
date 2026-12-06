@@ -77,23 +77,28 @@ export async function repairAndRecheck(items: RecordRepairItem[]): Promise<Recor
 }
 
 /**
- * The plan while `active` (Review Stories on "Records to repair"), read when it turns on and on
- * `reload`; `error` when it could not be read.
+ * The plan while `active` (Review Stories on "Records to repair"), read again whenever `version`
+ * changes (the data the server pushed: after a repair, and once the re-check it queued has
+ * finished); `error` when it could not be read. While a read runs, no earlier plan's counts or
+ * entries show.
  */
-export function useRecordRepairPlan(active: boolean) {
-  const [plan, setPlan] = React.useState<RecordRepairPlan | null>(null);
-  const [error, setError] = React.useState<string | null>(null);
-  const [asked, setAsked] = React.useState(0);
+export function useRecordRepairPlan(active: boolean, version: string) {
+  // Each read is kept with the version it was read for: a result for another version is not shown.
+  const [read, setRead] = React.useState<{
+    version: string;
+    plan: RecordRepairPlan | null;
+    error: string | null;
+  } | null>(null);
   React.useEffect(() => {
     if (!active) return;
     let live = true;
     recordRepairPlan()
-      .then((p) => live && (setPlan(p), setError(null)))
-      .catch((e: Error) => live && setError(e.message));
+      .then((plan) => live && setRead({ version, plan, error: null }))
+      .catch((e: Error) => live && setRead({ version, plan: null, error: e.message }));
     return () => {
       live = false;
     };
-  }, [active, asked]);
-  const reload = React.useCallback(() => setAsked((n) => n + 1), []);
-  return { plan: active ? plan : null, error: active ? error : null, reload };
+  }, [active, version]);
+  const now = active && read?.version === version ? read : null;
+  return { plan: now?.plan ?? null, error: now?.error ?? null };
 }

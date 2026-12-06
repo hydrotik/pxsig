@@ -1,6 +1,6 @@
 import React from 'react';
 import { Badge, Button, Toolbar, ToolbarEnd, ToolbarStart, ToolbarSummary } from '@ui';
-import { type Data, served } from '../data';
+import { type Data, type Row, served } from '../data';
 import {
   type RecordRepairDone,
   type RecordRepairPlan,
@@ -41,57 +41,63 @@ export function RecordRepair({ data, go }: { data: Data; go: (tab: string, f?: s
 
 /**
  * The bar above Review Stories' "Records to repair": the plan's counts, and the repair of the
- * eligible entries after a person confirms, then a re-check of the repaired ones (their verdicts
- * came from the records replaced). Needs the dashboard link: without it the repair is disabled
- * with why. The server re-plans and writes only the listed entries still eligible with the same
- * bytes. It approves no change; the entries that are not eligible are reviewed one at a time.
+ * eligible entries on screen (`shown`: a search or a mode hides the others, and an entry with no
+ * check row has no card) after a person confirms, then a re-check of the repaired ones (their
+ * verdicts came from the records replaced). The plan is read again once the server pushes new data
+ * (Stories); until then the repaired plan offers no second repair. Needs the dashboard link:
+ * without it the repair is disabled with why. The server re-plans and writes only the listed
+ * entries still eligible with the same bytes. It approves no change; the entries that are not
+ * eligible are reviewed one at a time.
  */
 export function RecordRepairBar({
   plan,
   error,
-  reload,
+  shown,
   onCancel,
 }: {
   plan: RecordRepairPlan | null;
   error: string | null;
-  reload: () => void;
+  shown: Row[];
   onCancel: () => void;
 }) {
   const approving = useApproving();
   const [busy, setBusy] = React.useState(false);
   const [msg, setMsg] = React.useState<string | null>(null);
+  const [repaired, setRepaired] = React.useState<RecordRepairPlan | null>(null);
   const allowed = !!approving?.allowed;
   React.useEffect(() => (setBarOpen(true), () => setBarOpen(false)), []);
+  const onScreen = React.useMemo(() => new Set(shown.map((r) => r.id)), [shown]);
+  const items = plan && plan !== repaired ? plan.eligible.filter((x) => onScreen.has(x.id)) : [];
+  const hidden = plan && plan !== repaired ? plan.eligible.length - items.length : 0;
   const confirm = async (p: RecordRepairPlan) => {
     setBusy(true);
     setMsg(null);
     try {
-      setMsg(doneLine(await repairAndRecheck(p.eligible)));
-      reload();
+      setMsg(doneLine(await repairAndRecheck(items)));
+      setRepaired(p);
     } catch (e) {
       setMsg(t('coverage.recordRepair.failed', { error: (e as Error).message }));
     }
     setBusy(false);
   };
-  const eligible = plan?.eligible.length ?? 0;
   return (
     <section className={s.stack} aria-label={t('coverage.recordRepair.title')}>
       <Toolbar size="sm">
         <ToolbarStart>
           <ToolbarSummary live>
             {error
-              ? t('coverage.recordRepair.failed', { error })
+              ? t('coverage.recordRepair.listFailed', { error })
               : plan
                 ? t('coverage.recordRepair.summary', {
                     count: plan.mismatched,
-                    eligible,
+                    eligible: plan.eligible.length,
                     others: plan.ineligible.length,
                   })
                 : t('coverage.recordRepair.listing')}
           </ToolbarSummary>
         </ToolbarStart>
         <ToolbarEnd>
-          {eligible ? (
+          {items.length ? (
             <Button
               size="sm"
               onClick={() => plan && confirm(plan)}
@@ -100,7 +106,7 @@ export function RecordRepairBar({
             >
               {busy
                 ? t('coverage.recordRepair.repairing')
-                : t('coverage.recordRepair.confirm', { count: eligible })}
+                : t('coverage.recordRepair.confirm', { count: items.length })}
             </Button>
           ) : null}
           <Button size="sm" emphasis="outline" onClick={onCancel} disabled={busy}>
@@ -109,7 +115,7 @@ export function RecordRepairBar({
         </ToolbarEnd>
       </Toolbar>
       {/* The notes at the Overview's coverage size, under the bar's controls. */}
-      {plan?.ineligible.length || msg ? (
+      {plan?.ineligible.length || hidden || msg ? (
         <div className={`${s.stack} ${s.small}`}>
           {plan?.ineligible.length ? (
             <span className={s.row}>
@@ -117,6 +123,11 @@ export function RecordRepairBar({
                 {t('coverage.recordRepair.notEligible', { count: plan.ineligible.length })}
               </Badge>
               <span className={s.muted}>{t('coverage.recordRepair.reviewOthers')}</span>
+            </span>
+          ) : null}
+          {hidden ? (
+            <span className={s.muted}>
+              {t('coverage.recordRepair.notShown', { count: hidden })}
             </span>
           ) : null}
           {msg ? <span className={s.mono}>{msg}</span> : null}

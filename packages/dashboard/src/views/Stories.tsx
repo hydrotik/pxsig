@@ -8,7 +8,7 @@ import {
   ToolbarStart,
   ToolbarSummary,
 } from '@ui';
-import { type Data, type Row, drifts, rowsWithPending, statusOf } from '../data';
+import { type Data, type Row, drifts, rowsWithPending, served, statusOf } from '../data';
 import { masksLarge } from '../inspector/masks';
 import { StoryGrid } from '../parts/StoryGrid';
 import { RecordRepairBar, recordsToRepair } from '../parts/RecordRepair';
@@ -58,12 +58,18 @@ export function Stories({
   const all = React.useMemo(() => rowsWithPending(data), [data]);
   const modes = [...new Set(all.map((r) => r.mode))];
   // "Records to repair": the plan's eligible entries, with the repair bar above them.
-  const repair = useRecordRepairPlan(filter === 'repair');
+  const repair = useRecordRepairPlan(
+    served && filter === 'repair',
+    `${data.check?.generatedAt ?? ''}|${data.integrity?.generatedAt ?? ''}`
+  );
   const repairIds = React.useMemo(
     () => (repair.plan ? new Set(repair.plan.eligible.map((x) => x.id)) : null),
     [repair.plan]
   );
-  const filters = FILTERS.filter((v) => v !== 'repair' || filter === v || recordsToRepair(data));
+  // A static report cannot list or repair: the filter is the served page's only.
+  const filters = FILTERS.filter(
+    (v) => v !== 'repair' || (served && (filter === v || recordsToRepair(data)))
+  );
   const rows = React.useMemo(() => {
     const needle = shownQ.trim().toLowerCase();
     let rs = all.filter((r) => !needle || r.id.includes(needle));
@@ -148,8 +154,8 @@ export function Stories({
           </ToolbarSummary>
         </ToolbarEnd>
       </Toolbar>
-      {filter === 'repair' ? (
-        <RecordRepairBar {...repair} onCancel={() => setFilter('all')} />
+      {served && filter === 'repair' ? (
+        <RecordRepairBar {...repair} shown={rows} onCancel={() => setFilter('all')} />
       ) : null}
       <StoryGrid data={data} rows={rows} scenario={null} onOpen={onOpen} grouped={grouped} />
     </div>

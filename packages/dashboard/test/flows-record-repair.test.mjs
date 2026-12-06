@@ -87,6 +87,11 @@ test('lists the eligible entries as cards, posts only after the confirm, then re
     // The eligible entry is a card, and only it: the card opens the inspector.
     const card = page.getByRole('button', { name: new RegExp(ID) });
     await card.waitFor();
+    // The card opens the inspector on that entry; closing it comes back to the view.
+    await card.click();
+    await page.getByRole('dialog').getByText(ID).first().waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog').waitFor({ state: 'detached' });
     assert.equal(await page.getByRole('button', { name: new RegExp(OTHER) }).count(), 0);
     assert.equal(
       posts.filter((p) => p.name === 'record-repair').length,
@@ -116,7 +121,7 @@ test('lists the eligible entries as cards, posts only after the confirm, then re
   }
 });
 
-test('cancel posts nothing; without the dashboard link the repair is disabled', async (t) => {
+test('a hidden card is not repaired; cancel posts nothing; without the link the repair is disabled', async (t) => {
   if (skip) return t.skip(skip);
   const a = await open(mismatched(), {
     approving: { allowed: true, folder: 'demo', command: 'pxsig serve --link' },
@@ -124,6 +129,12 @@ test('cancel posts nothing; without the dashboard link the repair is disabled', 
   });
   try {
     const group = await toRepair(a.page);
+    await group.getByRole('button', { name: 'Repair 1 record' }).waitFor();
+    // A search that hides the eligible card leaves nothing to repair, and says so.
+    await a.page.getByPlaceholder('Filter by story ID').fill('secondary');
+    await group.getByText('1 eligible entry not on screen', { exact: false }).waitFor();
+    assert.equal(await group.getByRole('button', { name: 'Repair 1 record' }).count(), 0);
+    await a.page.getByPlaceholder('Filter by story ID').fill('');
     await group.getByRole('button', { name: 'Repair 1 record' }).waitFor();
     await group.getByRole('button', { name: 'Cancel' }).click();
     await group.waitFor({ state: 'detached' });
