@@ -555,9 +555,10 @@ match is refused and left as it is.
 A baseline holds a record (the signature the gate reads) and an image (what the dashboard shows).
 `pxsig migrate` before this release packed each old record with the old store's image without checking
 that they were one render; such a pair reads `baseline-pair-mismatch` in `pxsig doctor`
-([integrity.md](integrity.md#setup-problems)). `pxsig approve repair-records`, or Repair baseline
-records in the dashboard's coverage banner (the dashboard link; it shows each entry's image
-before the confirm), writes such an entry's record again from its own image only when all of
+([integrity.md](integrity.md#setup-problems)). `pxsig approve repair-records`, or Review records to
+repair in the dashboard's coverage banner (Review Stories on "Records to repair": each eligible
+entry's card opens the inspector, and Repair <n> records above them needs the dashboard link; the
+repaired entries are then queued for a re-check, which writes no baseline), writes such an entry's record again from its own image only when all of
 these hold:
 
 1. the record and the image differ (the image, captured as `capture` would at the record's grid,

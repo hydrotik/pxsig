@@ -23,7 +23,7 @@ has its `To update:` line in `CHANGELOG.md` under 0.7.7; by who acts:
   masks): approve them.
 - Run `pxsig doctor`. For the baselines it lists under `baseline-pair-mismatch` (a record and an
   image from different renders, left by an earlier `pxsig migrate`), run
-  `pxsig approve repair-records` for the eligible ones, or use Repair baseline records in the
+  `pxsig approve repair-records` for the eligible ones, or use Review records to repair in the
   dashboard, and review the rest. It is an error: `pxsig doctor` exits 2 until they are fixed.
 
 **Stories and components.**

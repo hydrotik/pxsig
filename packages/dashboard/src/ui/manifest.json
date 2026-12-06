@@ -376,6 +376,7 @@
       "role": "a row of controls of one size",
       "usedBy": [
         "inspector/Inspector",
+        "parts/RecordRepair",
         "views/Diagnostics",
         "views/Integrity",
         "views/Scenarios",
@@ -391,6 +392,7 @@
       "role": "a toolbar's leading group",
       "usedBy": [
         "inspector/Inspector",
+        "parts/RecordRepair",
         "views/Diagnostics",
         "views/Integrity",
         "views/Scenarios",
@@ -406,6 +408,7 @@
       "role": "a toolbar's trailing group",
       "usedBy": [
         "inspector/Inspector",
+        "parts/RecordRepair",
         "views/Stories",
         "views/react/Compiler",
         "views/react/Renders"
@@ -426,6 +429,7 @@
       "required": false,
       "role": "a count on the toolbar's line",
       "usedBy": [
+        "parts/RecordRepair",
         "views/Scenarios",
         "views/Stories",
         "views/react/Compiler"

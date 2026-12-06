@@ -1,8 +1,10 @@
 /**
- * "Repair baseline records" in the coverage banner (parts/RecordRepair.tsx): shown while the ledger
- * reports `baseline-pair-mismatch`, it lists the plan (each eligible entry with its baseline image)
- * and posts nothing until a person confirms; the post names each listed entry with the file sha256
- * it was listed with. Without the dashboard link the action is disabled. Skips when no Chromium.
+ * "Review records to repair" in the coverage banner (parts/RecordRepair.tsx): shown while the ledger
+ * reports `baseline-pair-mismatch`, it opens Review Stories on "Records to repair": the plan's
+ * eligible entries as cards that open the inspector, under a bar that posts nothing until a person
+ * confirms. The post names each listed entry with the file sha256 it was listed with, then the
+ * repaired entries are queued for a re-check. Without the dashboard link the repair is disabled.
+ * Skips when no Chromium.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -58,47 +60,73 @@ const planRoute = (page) =>
     route.fulfill({ json: { project: 'demo', plan } })
   );
 
-test('lists with each image, posts only after the confirm', async (t) => {
+/** @param {import('playwright').Page} page */
+const toRepair = async (page) => {
+  await page.getByRole('button', { name: 'Review records to repair' }).click();
+  return page.getByRole('region', { name: 'Repair Baseline Records' });
+};
+
+test('lists the eligible entries as cards, posts only after the confirm, then re-checks', async (t) => {
   if (skip) return t.skip(skip);
   const { page, posts } = await open(mismatched(), {
     approving: { allowed: true, folder: 'demo', command: 'pxsig serve --link' },
     routes: planRoute,
     answers: {
       'record-repair': { ok: true, batch: 'b1-dashboard', repaired: [ID], notWritten: [] },
+      check: { queued: [ID] },
     },
   });
   try {
-    await page.getByRole('button', { name: 'Repair baseline records' }).click();
-    const group = page.getByRole('region', { name: 'Repair Baseline Records' });
-    await group.getByRole('img', { name: `Baseline image of ${ID}` }).waitFor();
+    const group = await toRepair(page);
+    await group
+      .getByText('2 records differ from their image · 1 eligible · 1 not eligible')
+      .waitFor();
+    // The banner's button would open the view already open.
+    assert.equal(await page.getByRole('button', { name: 'Review records to repair' }).count(), 0);
     assert.ok(await group.getByText('1 not eligible', { exact: true }).isVisible());
+    // The eligible entry is a card, and only it: the card opens the inspector.
+    const card = page.getByRole('button', { name: new RegExp(ID) });
+    await card.waitFor();
+    assert.equal(await page.getByRole('button', { name: new RegExp(OTHER) }).count(), 0);
     assert.equal(
       posts.filter((p) => p.name === 'record-repair').length,
       0,
       'nothing before the confirm'
     );
     await group.getByRole('button', { name: 'Repair 1 record' }).click();
-    await page.getByText('Repaired 1 · not written 0 · batch b1-dashboard').waitFor();
+    await page
+      .getByText('Repaired 1 · not written 0 · batch b1-dashboard · re-checking 1 entry')
+      .waitFor();
     const sent = posts.filter((p) => p.name === 'record-repair');
     assert.deepEqual(
       sent.map((p) => p.body.items),
       [[{ id: ID, file: SHA }]]
+    );
+    // The repaired entries only, after the repair.
+    assert.deepEqual(
+      posts.filter((p) => p.name === 'check').map((p) => p.body.ids),
+      [[ID]]
+    );
+    assert.ok(
+      posts.findIndex((p) => p.name === 'check') >
+        posts.findIndex((p) => p.name === 'record-repair')
     );
   } finally {
     await page.close();
   }
 });
 
-test('cancel posts nothing; without the dashboard link the action is disabled', async (t) => {
+test('cancel posts nothing; without the dashboard link the repair is disabled', async (t) => {
   if (skip) return t.skip(skip);
   const a = await open(mismatched(), {
     approving: { allowed: true, folder: 'demo', command: 'pxsig serve --link' },
     routes: planRoute,
   });
   try {
-    await a.page.getByRole('button', { name: 'Repair baseline records' }).click();
-    await a.page.getByRole('button', { name: 'Cancel' }).click();
-    await a.page.getByRole('button', { name: 'Repair baseline records' }).waitFor();
+    const group = await toRepair(a.page);
+    await group.getByRole('button', { name: 'Repair 1 record' }).waitFor();
+    await group.getByRole('button', { name: 'Cancel' }).click();
+    await group.waitFor({ state: 'detached' });
     assert.equal(a.posts.filter((p) => p.name === 'record-repair').length, 0);
   } finally {
     await a.page.close();
@@ -108,7 +136,7 @@ test('cancel posts nothing; without the dashboard link the action is disabled', 
     routes: planRoute,
   });
   try {
-    const button = b.page.getByRole('button', { name: 'Repair baseline records' });
+    const button = (await toRepair(b.page)).getByRole('button', { name: 'Repair 1 record' });
     await button.waitFor();
     assert.equal(await button.isDisabled(), true);
   } finally {

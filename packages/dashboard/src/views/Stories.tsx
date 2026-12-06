@@ -11,6 +11,8 @@ import {
 import { type Data, type Row, drifts, rowsWithPending, statusOf } from '../data';
 import { masksLarge } from '../inspector/masks';
 import { StoryGrid } from '../parts/StoryGrid';
+import { RecordRepairBar, recordsToRepair } from '../parts/RecordRepair';
+import { useRecordRepairPlan } from '../data/record-repair';
 import { Cmd, t, tx } from '../copy';
 import * as s from '../dashboard.css';
 
@@ -27,6 +29,8 @@ const FILTERS = [
   'skipped',
   'drift',
   'masks',
+  // Only while the ledger reports `baseline-pair-mismatch` (or the view is on it).
+  'repair',
 ] as const;
 
 export function Stories({
@@ -53,6 +57,13 @@ export function Stories({
   const check = data.check;
   const all = React.useMemo(() => rowsWithPending(data), [data]);
   const modes = [...new Set(all.map((r) => r.mode))];
+  // "Records to repair": the plan's eligible entries, with the repair bar above them.
+  const repair = useRecordRepairPlan(filter === 'repair');
+  const repairIds = React.useMemo(
+    () => (repair.plan ? new Set(repair.plan.eligible.map((x) => x.id)) : null),
+    [repair.plan]
+  );
+  const filters = FILTERS.filter((v) => v !== 'repair' || filter === v || recordsToRepair(data));
   const rows = React.useMemo(() => {
     const needle = shownQ.trim().toLowerCase();
     let rs = all.filter((r) => !needle || r.id.includes(needle));
@@ -64,6 +75,7 @@ export function Stories({
       );
     else if (shownFilter === 'drift') rs = rs.filter(drifts);
     else if (shownFilter === 'masks') rs = rs.filter(masksLarge);
+    else if (shownFilter === 'repair') rs = rs.filter((r) => !!repairIds?.has(r.id));
     else if (shownFilter !== 'all') rs = rs.filter((r) => st(r) === shownFilter);
     const key = (r: Row) =>
       (r.metrics?.ssim ?? 2) -
@@ -75,7 +87,7 @@ export function Stories({
           ? (a, b) => (b.renderMs ?? 0) - (a.renderMs ?? 0)
           : (a, b) => key(a) - key(b)
     );
-  }, [all, shownQ, shownMode, shownFilter, shownSort, data.review]);
+  }, [all, shownQ, shownMode, shownFilter, shownSort, data.review, repairIds]);
   if (!check)
     return (
       <div className={s.empty}>
@@ -95,7 +107,7 @@ export function Stories({
             <Select
               value={filter}
               onValueChange={setFilter}
-              options={FILTERS.map((v) => ({ value: v, label: t(`review.filters.${v}`) }))}
+              options={filters.map((v) => ({ value: v, label: t(`review.filters.${v}`) }))}
             />
           </ToolbarField>
           <ToolbarField label={t('review.fields.mode')} minInlineSize="8rem">
@@ -136,6 +148,9 @@ export function Stories({
           </ToolbarSummary>
         </ToolbarEnd>
       </Toolbar>
+      {filter === 'repair' ? (
+        <RecordRepairBar {...repair} onCancel={() => setFilter('all')} />
+      ) : null}
       <StoryGrid data={data} rows={rows} scenario={null} onOpen={onOpen} grouped={grouped} />
     </div>
   );

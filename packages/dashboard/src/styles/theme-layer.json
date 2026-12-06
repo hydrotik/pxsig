@@ -42,7 +42,7 @@
       "export": "storyCard",
       "target": {
         "component": "story card (the dashboard's own button or div, not a contract component)",
-        "where": ["parts/StoryGrid.tsx", "parts/RecordRepair.tsx"]
+        "where": ["parts/StoryGrid.tsx"]
       },
       "properties": [
         "all",

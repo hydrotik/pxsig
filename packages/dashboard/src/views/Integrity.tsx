@@ -142,7 +142,7 @@ export function CoverageDetails({
           <strong>{codeCopy(x.code).title}</strong> · {x.reason}
         </span>
       ))}
-      <RecordRepair data={data} />
+      <RecordRepair data={data} go={go} />
       {firsts ? (
         <span className={s.row}>
           {shown ? (
