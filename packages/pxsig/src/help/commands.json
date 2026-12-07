@@ -1072,7 +1072,9 @@
       "effects": ["writes-store"],
       "exits": {
         "0": "Written",
-        "2": "Storybook unreachable, usage or setup error"
+        "1": "A person was offered a quiet holder's lock and did not type TAKE OVER",
+        "2": "Storybook unreachable, usage or setup error, or another writer (the server, a check) holds the store lock",
+        "3": "The holder is quiet, but no person is at a terminal to take it over"
       },
       "examples": [
         {

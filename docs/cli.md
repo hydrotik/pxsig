@@ -183,7 +183,10 @@ keep their baseline paths; new entries have none. Prints where the stories came 
 and skipped entries; `--json` has the same as `source: { url, staticDir }`. It warns, without
 changing the exit code, when `srcRoot` does not exist or when no story in the index is under the
 project (another package's Storybook on that port); `--json` lists them in `warnings`.
-`--suite` writes `manifest.<suite>.json`.
+`--suite` writes `manifest.<suite>.json`. It writes under the store lock (`<store>/reports/.lock`):
+while the pxsig server or a check holds it, it names the holder, writes nothing and exits 2. A
+holder whose heartbeat stopped 10 minutes ago can be taken over by a person typing `TAKE OVER`, as
+with the full check.
 
 ### `pxsig migrate --from <dir> [--apply] [--no-verify]`
 

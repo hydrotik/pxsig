@@ -13,9 +13,10 @@ import { resolveEnforcement } from '../lib/enforcement.mjs';
 import { doctorParts } from './doctor.mjs';
 import { WRITES_BASELINES } from '../lib/repair.mjs';
 import { maskTable } from '../lib/capture/doctor.mjs';
+import { takeLock } from '../lib/lock.mjs';
 
 /** @import { Manifest } from '../types.js' */
-/** @import { ConfigValue } from '../types/t6.js' */
+/** @import { CliError, ConfigValue } from '../types/t6.js' */
 /** @import { CliContext } from './context.mjs' */
 
 /** @param {CliContext} cli */
@@ -320,6 +321,15 @@ export function projectCommands(cli) {
       const from = staticDir
         ? `${relPath(process.cwd(), staticDir) || '.'} (served at ${sb.url})`
         : `${sb.url.replace(/\/$/, '')}/index.json`;
+      // One writer per store (docs/architecture.md): the manifest is written under the store lock,
+      // so beside a running server or check this refuses, naming the holder, and writes nothing.
+      let lock;
+      try {
+        lock = await takeLock(P, { holder: 'manifest' });
+      } catch (e) {
+        if (sb.served) await sb.close();
+        fail(/** @type {Error} */ (e).message, /** @type {CliError} */ (e).exit ?? 2);
+      }
       const spin = progress(format, `reading stories from ${from}`);
       let r;
       try {
@@ -328,6 +338,7 @@ export function projectCommands(cli) {
         spin.done(/** @type {Error} */ (e).message, false);
         fail(/** @type {Error} */ (e).message, 2);
       } finally {
+        lock.release();
         if (sb.served) await sb.close();
       }
       spin.done(

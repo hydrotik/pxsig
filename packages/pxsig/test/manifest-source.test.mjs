@@ -3,7 +3,8 @@
 // stand-in on a port this file starts, or a static build pxsig serves itself.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { manifestWarnings } from '../src/lib/setup.mjs';
@@ -125,3 +126,22 @@ test(
     assert.match(md.stdout, /· from storybook-static \(served at http:\/\/127\.0\.0\.1:\d+\)/);
   }
 );
+
+test('manifest takes the store lock: beside a server holding it, it refuses and writes nothing', async () => {
+  const root = tree({
+    'pxsig.config.json': { srcRoot: 'src', storybook: { url: 'http://127.0.0.1:1' } },
+    'src/A/A.stories.tsx': '',
+  });
+  mkdirSync(join(root, '.pxsig', 'reports'), { recursive: true });
+  writeFileSync(
+    join(root, '.pxsig', 'reports', '.lock'),
+    `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), host: hostname(), holder: 'serve', command: 'pxsig serve', url: 'http://127.0.0.1:1' })}\n`
+  );
+  const r = await run(['manifest'], root);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(
+    r.stderr,
+    /the pxsig server at http:\/\/127\.0\.0\.1:1 .*: wait for it to finish, or stop the server/
+  );
+  assert.equal(existsSync(join(root, '.pxsig', 'manifest.json')), false);
+});
