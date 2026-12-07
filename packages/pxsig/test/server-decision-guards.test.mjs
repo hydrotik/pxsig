@@ -98,7 +98,7 @@ test("an assistant's notes never push out a person's rejection, so it cannot cle
     );
     await refused(
       review(srv, S, 'unreview', id, { via: 'mcp' }),
-      /^clearing a person's rejection needs a person/
+      /^clearing a person's rejection needs a person: use the dashboard$/
     );
     assert.equal(read('reports/review.json')[id].state, 'rejected');
     assert.ok(open(), 'the rejection stays open');
@@ -131,7 +131,7 @@ test("an assistant may not reject over a person's approval or accept; a person m
     assert.equal(approved.state, 'approved');
     await refused(
       review(srv, S, 'reject', id, { via: 'mcp', note: 'looks off' }),
-      /^rejecting an approval needs a person: /
+      /^rejecting an approval needs a person: use the dashboard$/
     );
     assert.deepEqual(read('reports/review.json')[id], approved, 'the approval stands');
     const row = () =>

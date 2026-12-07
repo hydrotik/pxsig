@@ -14,39 +14,11 @@
   `missing-baseline-image` (an error) stays, so `pxsig doctor --ci` in CI fails on it where a CI
   repair used to restore the image. A CI job that ran the repairs still registers and re-checks;
   drop `restore-baseline-image` and `convert-legacy` from any `--only`.
-- **A project's Storybook may post only a check.** From a served project's Storybook origin the
-  server now accepts `POST /__pxsig/check` and refuses every other write (403, "cross-origin"), and
-  the dashboard link's cookie counts only on a request from the server's own origin (see Security).
-  To update: nothing to do for the Storybook addon, which posts only checks.
-- **CORS headers only on the routes the Storybook addon uses.** A served project's Storybook gets
-  CORS headers on `GET /__pxsig/status`, `GET /__pxsig/events` and `POST /__pxsig/check` only, and
-  its event stream carries no `rejection` events and only `project` and `id` on `review` events
-  (see Security).
-  To update: nothing to do for the Storybook addon; a Storybook page that read other routes reads
-  them from the dashboard instead.
-- **`record-repair` is no longer accepted as an approval's kind.** `POST /__pxsig/approve` takes a
-  `kind` of `colour`, `shape` or `masks` (what `pxsig approve apply` sends), or none, and refuses
-  any other (400); `pxsig check --update --kind record-repair` exits 2 (other words stay
-  accepted). Before, any short word was logged as the line's kind, and a line with
-  `kind: "record-repair"` is read as a record repair (see Security).
-  To update: nothing to do for the dashboard and `pxsig approve apply`; a script that posts its own
-  `kind` sends one of the three, or none.
-- **`POST /__pxsig/a11y-unaccept` refuses a `rule` that is not a rule id.** A `rule` with nothing
-  left once characters other than letters, digits, `_` and `-` are dropped (or one that is not a
-  string) is refused (400, "bad rule"). Before, such a rule took every rule off the entry's
-  accepted list.
-  To update: nothing to do for the dashboard; a script leaves `rule` out to take every rule off.
-- **`POST /__pxsig/a11y-prune` takes the CLI's token only.** The dashboard has no prune; a request
-  with the dashboard link's cookie is now refused (403), as the a11y-prune row of docs/server.md
-  already said (its Guards section said otherwise).
-  To update: nothing to do: `pxsig a11y --prune` sends the CLI's token.
-
-### Behaviour changes
-
 - **An assistant's reject of an entry a person approved or accepted is refused** (403, "rejecting
-  an approval needs a person: …", "rejecting an accept needs a person: use the dashboard"; see
-  Security).
-  To update: ask the person to unreview it in the dashboard first.
+  an approval needs a person: use the dashboard", "rejecting an accept needs a person: use the
+  dashboard"; see Security).
+  To update: ask the person to reject it in the dashboard (an unreview there undoes the approval
+  and restores the old baseline).
 - **`pxsig approve undo` and the dashboard's undo refuse a baseline changed since.** An entry whose
   baseline file is neither the bytes the batch approved nor the ones it replaced (written since,
   outside pxsig) is refused ("the baseline changed after this batch: not restoring it"; the
@@ -55,18 +27,53 @@
   short (what `pxsig approve verify` lists as interrupted), or when the baseline file is gone; the
   bytes that crash wrote are not recorded, so an edit made after it is not detected.
   To update: restore the approved bytes (or approve the current ones) before undoing.
-- **`pxsig_review` sends a repeated id once, and its refusal names the id.** The server's refusal
-  now reads `<id>: <why>`, with the ids done before it.
-  To update: nothing to do.
+- **A project's Storybook may post only a check.** From a served project's Storybook origin the
+  server now accepts `POST /__pxsig/check` and refuses every other write (403, "cross-origin"), and
+  the dashboard link's cookie counts only on a request from the server's own origin (see Security).
+  To update: nothing to do for the Storybook addon: it posts only checks.
+- **CORS headers only on the routes the Storybook addon uses.** A served project's Storybook gets
+  CORS headers on `GET /__pxsig/status`, `GET /__pxsig/events` and `POST /__pxsig/check` only, and
+  its event stream carries no `rejection` events and only `project` and `id` on `review` events
+  (see Security).
+  To update: nothing to do for the Storybook addon: it reads only those routes and event names; a
+  Storybook page that read other routes reads them from the dashboard instead.
+- **`record-repair` is no longer accepted as an approval's kind.** `POST /__pxsig/approve` takes a
+  `kind` of `colour`, `shape` or `masks` (what `pxsig approve apply` sends), or none, and refuses
+  any other (400); `pxsig check --update --kind record-repair` exits 2 (other words stay
+  accepted). Before, any short word was logged as the line's kind, and a line with
+  `kind: "record-repair"` is read as a record repair (see Security).
+  To update: nothing to do for the dashboard and `pxsig approve apply`: they send no other kind; a
+  script that posts its own `kind` sends one of the three, or none.
+- **`POST /__pxsig/a11y-unaccept` refuses a `rule` that is not a rule id.** A `rule` with nothing
+  left once characters other than letters, digits, `_` and `-` are dropped (or one that is not a
+  string) is refused (400, "bad rule"). Before, such a rule took every rule off the entry's
+  accepted list.
+  To update: nothing to do for the dashboard: it sends a rule id or no rule; a script leaves `rule`
+  out to take every rule off.
+- **`POST /__pxsig/a11y-prune` takes the CLI's token only.** The dashboard has no prune; a request
+  with the dashboard link's cookie is now refused (403), as the a11y-prune row of docs/server.md
+  already said (its Guards section said otherwise).
+  To update: nothing to do: `pxsig a11y --prune` sends the CLI's token.
+
+### Behaviour changes
+
+- **`pxsig_review` sends a repeated id once, and its error names the id.** `pxsig_review`'s error
+  now reads `<id>: <the server's refusal>; done before it: <ids>`.
+  To update: nothing to do: the ids it stops at and the refusal are the same, only named.
 - **An open rejection records `person: true` once a person rejects** (with or without a reason, in
   the store's `reports/rejections.json`). A record written before it has no such field and is read
   as before.
-  To update: nothing to do.
-- **An assistant's refusals about an accept name the dashboard only.** "clearing an accept needs a
-  person" and "rejecting an accept needs a person" now end "use the dashboard": accepting one
-  entry's violations has no terminal command (`pxsig check --full --update` rewrites the accepted
-  lists in bulk).
-  To update: nothing to do.
+  To update: nothing to do: an old record is read as before.
+- **An assistant's refusals name the dashboard where no terminal command does it.** "clearing a
+  person's rejection", "rejecting an approval", "clearing an accept" and "rejecting an accept" now
+  end "needs a person: use the dashboard": no terminal command rejects, clears a rejection, or
+  accepts one entry's violations (`pxsig check --full --update` rewrites the accepted lists in
+  bulk). "clearing an approval" still names `pxsig approve` too.
+  To update: nothing to do: the refusal text only.
+
+### Fixed
+
+- **An undo could overwrite a baseline changed since its approval** (see Breaking changes).
 
 ### Security
 
@@ -96,7 +103,3 @@
   of the bytes it replaced. Through `POST /__pxsig/approve` it made a person's approval read as not
   a review; through `pxsig check --update --kind record-repair`, a bulk write took the state of the
   baseline it replaced, so it could read as reviewed. Both are refused now.
-
-### Fixed
-
-- **An undo could overwrite a baseline changed since its approval** (see Behaviour changes).

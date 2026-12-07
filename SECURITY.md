@@ -31,9 +31,9 @@ Storybook.
 - **It refuses cross-origin writes.** A POST that carries an `Origin` header is accepted only from
   the server's own origin or, for a check only, from a served project's Storybook origin. A page on
   any other site cannot approve, reject or start checks, and a Storybook page can only start
-  checks: the dashboard link's cookie counts only on a request from the server's own origin. CORS headers are sent only to those Storybook origins,
-  and only on the routes the Storybook addon uses (the statuses, the event stream, a check): a
-  Storybook page cannot read the reviewers' reasons.
+  checks: the dashboard link's cookie counts only on a request from the server's own origin. CORS
+  headers are sent only to those Storybook origins, and only on the routes the Storybook addon uses
+  (the statuses, the event stream, a check): a Storybook page cannot read the reviewers' reasons.
 - **Decisions through the server need the dashboard link or a token.** Approve, reject, unreview
   and the accessibility decisions need either the dashboard link (a one-time link `pxsig serve`
   prints for a person at a terminal, traded by the page for a cookie scripts cannot read; no token
@@ -44,11 +44,12 @@ Storybook.
   person-at-a-terminal check. An agent or a script posting to the server is refused. The token
   used, not the request, sets `via` in the approval log. A third file token lets the MCP server
   reject entries and clear rejections, nothing else: never a rejection a person made or gave a
-  reason for, and never a reject over a person's approval or accept. This is a
-  guard, not authentication: a process running as you can read that file, as it could edit the
-  baselines directly. Checks need no token, nor do the repairs that write no baseline file; the
-  repairs that write one (restoring a missing baseline image, converting a legacy baseline) need
-  the dashboard link or the CLI's token.
+  reason for, and never a reject over a person's approval or accept on record (a re-check, which
+  needs no token, clears that record, as it always has). This is a guard, not authentication: a
+  process running as you can read that file, as it could edit the baselines directly. Checks need
+  no token, nor do the repairs that write no baseline file; the repairs that write one (restoring
+  a missing baseline image, converting a legacy baseline) need the dashboard link or the CLI's
+  token.
 - **A record repair approves no change, and needs a person.** `pxsig approve repair-records --yes`
   (a person at a terminal) or the dashboard's record repair (Repair on Review Stories' Records to repair, with the dashboard
   link) writes a

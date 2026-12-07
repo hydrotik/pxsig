@@ -91,16 +91,16 @@ a packet: full-size crops of the changed regions, `rejection.md` and `rejection.
 store's git-ignored `reports/rejected/<id>/` ([configuration.md](configuration.md#rejections)).
 `pxsig_rejected` reads them, and `pxsig rejected` prints the same ([cli.md](cli.md)).
 
-| Field         | Meaning                                                                                                                                                                                                                                         |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `note`, `via` | The leading reason: the newest a person gave, else the newest. `from` says who gave it, in words: an assistant's reads "mcp, an assistant at the person's request"                                                                              |
-| `notes`       | The reasons, newest first: the newest 20, and when a person's newest reason is older than those it takes the 20th place, so an assistant's reasons never push it out; each with `at`, `via`, `from` and `ref` (the decision's opaque reference) |
-| `state`       | The entry's state now: `changed` after a re-check that still differs, while the rejection stays open                                                                                                                                            |
-| `checks`      | The checks since the rejection: `at`, `pass`, and `ssim` (visual) or `new` (accessibility)                                                                                                                                                      |
-| `regions`     | The changed regions in full-size pixels, largest first, each with `crops` (`baseline`, `current`, `diff`), or null when too large to crop                                                                                                       |
-| `packet`      | The packet folder; every path is relative to the store (`store`, relative to the workspace)                                                                                                                                                     |
-| `prompt`      | One paragraph for the fix: the reason, the goal, where the details are and the re-check command                                                                                                                                                 |
-| `next`        | The re-check command; the answer's `next` names every entry shown, and says never to approve                                                                                                                                                    |
+| Field         | Meaning                                                                                                                                                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `note`, `via` | The leading reason: the newest a person gave, else the newest. `from` says who gave it, in words: an assistant's reads "mcp, an assistant at the person's request"                                                                                                                |
+| `notes`       | The reasons, newest first: the newest 20, and when a person's newest note or newest reason is older than those, they take the last places (at most two), so an assistant's reasons never push them out; each with `at`, `via`, `from` and `ref` (the decision's opaque reference) |
+| `state`       | The entry's state now: `changed` after a re-check that still differs, while the rejection stays open                                                                                                                                                                              |
+| `checks`      | The checks since the rejection: `at`, `pass`, and `ssim` (visual) or `new` (accessibility)                                                                                                                                                                                        |
+| `regions`     | The changed regions in full-size pixels, largest first, each with `crops` (`baseline`, `current`, `diff`), or null when too large to crop                                                                                                                                         |
+| `packet`      | The packet folder; every path is relative to the store (`store`, relative to the workspace)                                                                                                                                                                                       |
+| `prompt`      | One paragraph for the fix: the reason, the goal, where the details are and the re-check command                                                                                                                                                                                   |
+| `next`        | The re-check command; the answer's `next` names every entry shown, and says never to approve                                                                                                                                                                                      |
 
 Images are file references by default. `images: "crops"` returns each crop inline under a label
 ("`<id>` region 1 of 3, 412,88 36×16: baseline"), and `full` also the packet's `baseline.png`,
@@ -157,10 +157,10 @@ cannot approve at all.
   `via: "mcp"`. An `unreview` or `a11y-unreview` of a person's approval or accept is refused
   (403, "clearing an approval needs a person: …"): clearing one would restore the old baseline or
   accepted list, overriding the person. So is one of a rejection a person made, or gave a reason
-  for (403, "clearing a person's rejection needs a person: …"): the reason would go with it. A
+  for (403, "clearing a person's rejection needs a person: use the dashboard"): the reason would go with it. A
   reject on an entry a person rejected keeps the person's decision and reason, however many times
   it is repeated: the person's newest reason is always kept. A `reject` or `a11y-reject` of an
-  entry a person approved or accepted is refused (403, "rejecting an approval needs a person: …",
+  entry a person approved or accepted is refused (403, "rejecting an approval needs a person: use the dashboard",
   "rejecting an accept needs a person: use the dashboard"): its rejection would replace the
   person's record in `review.json` (or `a11y-review.json`), and an unreview of it would then remove
   that record. The baseline, the accepted list and the logs would stay, but the entry would wait for

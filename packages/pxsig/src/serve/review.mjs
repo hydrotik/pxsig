@@ -49,11 +49,12 @@ export const agentMayClear = (meta, state, verb = 'clearing') => {
   if (meta.via === 'mcp' && (state === 'approved' || state === 'accepted'))
     throw httpError(
       403,
-      state === 'approved'
-        ? `${verb} an approval ${NEEDS_PERSON.slice('approving '.length)}`
-        : // Accepting one entry's violations has no terminal command (`pxsig check --full --update`
-          // rewrites the accepted lists in bulk): the dashboard only.
-          `${verb} an accept needs a person: use the dashboard`
+      // Undoing an approval has a terminal command (`pxsig approve undo`); rejecting, and accepting
+      // one entry's violations, have none (`pxsig check --full --update` rewrites the accepted
+      // lists in bulk): the dashboard only.
+      state === 'approved' && verb === 'clearing'
+        ? `clearing an approval ${NEEDS_PERSON.slice('approving '.length)}`
+        : `${verb} an ${state === 'approved' ? 'approval' : 'accept'} needs a person: use the dashboard`
     );
 };
 
