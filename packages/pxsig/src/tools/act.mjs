@@ -4,7 +4,14 @@
 import { spawn } from '../lib/spawn.mjs';
 import { join } from 'node:path';
 import { CODES } from '../lib/integrity.mjs';
-import { AGENT_DECISIONS, NEEDS_PERSON, readToken, TOKEN_HEADER } from '../lib/guard.mjs';
+import {
+  AGENT_DECISIONS,
+  NEEDS_PERSON,
+  NEEDS_PERSON_REPAIR,
+  readToken,
+  TOKEN_HEADER,
+} from '../lib/guard.mjs';
+import { WRITES_BASELINES } from '../lib/repair.mjs';
 import { acquireLock, describeLock, readLock } from '../lib/lock.mjs';
 import { ctxOf, here, http, ID_RE, load, PROJECT, server } from './context.mjs';
 import { affected } from './staleness.mjs';
@@ -230,13 +237,19 @@ export const actTools = /** @type {const} */ ([
         );
       /** @type {{ id: string, entry: unknown, notice?: string }[]} */
       const done = [];
-      for (const id of ids) {
+      // An id given twice is decided once.
+      for (const id of new Set(ids)) {
         /** @type {{ entry?: unknown, notice?: string }} */
         const r = await http(C, `/__pxsig/${action}`, {
           method: 'POST',
           body: { project: C.P.name, id, ...(reason ? { note: reason } : {}) },
           headers: { [TOKEN_HEADER]: token },
           timeout: 120_000,
+        }).catch((e) => {
+          // The server's refusal (a person's decision, say), with the id it is about and what
+          // was already done; the ids after it are not sent.
+          const before = done.length ? `; done before it: ${done.map((d) => d.id).join(', ')}` : '';
+          throw new Error(`${id}: ${/** @type {Error} */ (e).message}${before}`, { cause: e });
         });
         done.push({ id, entry: r.entry ?? null, ...(r.notice ? { notice: r.notice } : {}) });
       }
@@ -246,7 +259,7 @@ export const actTools = /** @type {const} */ ([
   {
     name: 'pxsig_doctor',
     description:
-      "Integrity and coverage, per component: which stories have no coverage (unregistered), entries never checked, missing baseline images or renders, render errors, stale verdicts, orphaned baselines — each with a stable status code, a severity and the reason. Writes the project's reports/integrity.json. `repair: 'plan'` lists the safe repairs; `repair: 'apply'` runs them (register new stories in the manifest without signatures, re-check, add a missing baseline image to its .psig only where the latest render passes the signature gate). Repairs never change a signature, never approve and never prune.",
+      "Integrity and coverage, per component: which stories have no coverage (unregistered), entries never checked, missing baseline images or renders, render errors, stale verdicts, orphaned baselines — each with a stable status code, a severity and the reason. Writes the project's reports/integrity.json. `repair: 'plan'` lists the safe repairs; `repair: 'apply'` runs them (register new stories in the manifest without signatures, re-check). The repairs that write baseline files (restore-baseline-image: a missing baseline image from a render that passes the signature gate; convert-legacy) are a person's: here they are planned blocked, and naming one in `only` is refused; the person runs `pxsig doctor --repair --apply` in a terminal or the dashboard's safe repairs. Repairs never change a signature, never approve and never prune.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -292,6 +305,10 @@ export const actTools = /** @type {const} */ ([
       offline = false,
       stale = false,
     }) {
+      // Baseline files are a person's to write: never this tool's (lib/repair/plan.mjs).
+      const writes = (only ?? []).filter((a) => WRITES_BASELINES.includes(a));
+      if (repair === 'apply' && writes.length)
+        throw new Error(`refused: ${writes.join(', ')}: ${NEEDS_PERSON_REPAIR}`);
       if (repair !== 'apply')
         return doctor({
           project,

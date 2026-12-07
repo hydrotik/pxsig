@@ -3,29 +3,41 @@
  * plan applied, its re-checks going through the server's own queue.
  */
 import { reconcile, writeLedger } from '../lib/integrity.mjs';
-import { applyRepairs, DASHBOARD_PLAN, defaultHooks, planRepairs } from '../lib/repair.mjs';
+import { NEEDS_LINK, NEEDS_LINK_CODE, NEEDS_PERSON_REPAIR, personVia } from '../lib/guard.mjs';
+import {
+  applyRepairs,
+  DASHBOARD_PLAN,
+  defaultHooks,
+  planRepairs,
+  WRITES_BASELINES,
+} from '../lib/repair.mjs';
 import { enqueue } from './checks.mjs';
 import { integrityEvent } from './integrity.mjs';
-import { httpError } from './http.mjs';
+import { httpError, json } from './http.mjs';
 import { needLock } from './projects.mjs';
-/** @import { ServeContext } from '../types/serve.js' */
+/** @import { AddressInfo } from 'node:net' */
+/** @import { Route, ServeContext } from '../types/serve.js' */
 /** @import { ProjectState } from './projects.mjs' */
 
 /**
  * Safe repairs, as the dashboard's button asks: plan, or apply (never prune, never approve).
+ * Without a person (`person: false`: no dashboard link, no CLI token) the steps that write
+ * baseline files are planned blocked (the route refuses a request whose `only` names one).
  * @param {ServeContext} srv
  * @param {ProjectState} S
- * @param {{ apply?: boolean, only?: unknown, stale?: boolean }} [opts] `only`: the request's, any JSON value
+ * @param {{ apply?: boolean, only?: unknown, stale?: boolean, person?: boolean }} [opts] `only`:
+ *   the request's, any JSON value
  */
-export async function repair(srv, S, { apply = false, only: onlySteps, stale = false } = {}) {
+export async function repair(
+  srv,
+  S,
+  { apply = false, only: onlySteps, stale = false, person = true } = {}
+) {
+  const only = Array.isArray(onlySteps)
+    ? onlySteps.filter((/** @type {unknown} */ a) => a !== 'prune')
+    : undefined;
   const ledger = await reconcile(S.ctx, { affected: S.affected });
-  const plan = planRepairs(ledger, {
-    ...DASHBOARD_PLAN,
-    only: Array.isArray(onlySteps)
-      ? onlySteps.filter((/** @type {unknown} */ a) => a !== 'prune')
-      : undefined,
-    stale,
-  });
+  const plan = planRepairs(ledger, { ...DASHBOARD_PLAN, only, stale, person });
   if (!apply) return { plan };
   needLock(srv, S);
   if (S.repairing) throw httpError(409, 'a repair is already running');
@@ -62,3 +74,47 @@ export async function repair(srv, S, { apply = false, only: onlySteps, stale = f
     S.repairing = null;
   }
 }
+
+/**
+ * POST /__pxsig/repair {apply?, only?, stale?}: the safe repairs, planned or applied (never
+ * prunes). The steps that write baseline files are a person's (`personVia`): without one they are
+ * planned blocked, and a request that names one in `only` with `apply` is refused (403).
+ * @type {[string, Route][]}
+ */
+export const repairRoutes = [
+  [
+    'repair',
+    {
+      methods: 'POST',
+      stage: 'authorized',
+      project: 'body',
+      async run({ srv, req, res, body, S }) {
+        // Repairs that write baseline files are a person's: the dashboard link or the CLI's token.
+        const person = !!personVia({
+          headers: req.headers,
+          tokens: srv.tokens,
+          links: srv.links,
+          port: /** @type {AddressInfo} */ (srv.server.address()).port,
+        });
+        const apply = body.apply === true;
+        const named =
+          Array.isArray(body.only) &&
+          body.only.some((/** @type {unknown} */ a) => WRITES_BASELINES.includes(String(a)));
+        if (apply && !person && named) {
+          const browser = !!(req.headers.origin || req.headers['sec-fetch-site']);
+          console.error(`[serve] refused POST /__pxsig/repair: no person for a baseline write`);
+          return json(
+            res,
+            403,
+            browser ? { error: NEEDS_LINK, code: NEEDS_LINK_CODE } : { error: NEEDS_PERSON_REPAIR }
+          );
+        }
+        return json(
+          res,
+          200,
+          await repair(srv, S, { apply, only: body.only, stale: body.stale === true, person })
+        );
+      },
+    },
+  ],
+];

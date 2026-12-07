@@ -104,6 +104,15 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
       });
       continue;
     }
+    // A baseline written since the approval, outside pxsig (an edit, a checkout): never
+    // overwritten. Still the batch's bytes, or already the old ones (undone before): restored.
+    if (l?.after && l.before != null && existsSync(file)) {
+      const now = sha256(file);
+      if (now !== l.after && now !== l.before) {
+        out.refused.push({ id, why: 'the baseline changed after this batch: not restoring it' });
+        continue;
+      }
+    }
     if (snaps.has(id)) {
       writeAtomic(file, readFileSync(join(dir, `${id}.psig`)));
       out.restored.push(id);

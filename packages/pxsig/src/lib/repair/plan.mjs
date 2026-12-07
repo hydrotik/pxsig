@@ -1,4 +1,5 @@
 /** The repair plan (repair.mjs): which steps a ledger needs, for which entries, and why. */
+import { NEEDS_PERSON_REPAIR } from '../guard.mjs';
 import { SCHEMA_VERSION } from '../integrity.mjs';
 /** @import { IntegrityCode, Ledger, LedgerEntry, ManualItem, PlanOptions, RepairAction, RepairPlan, RepairStep } from '../../types/t3.js' */
 
@@ -11,6 +12,12 @@ export const ACTIONS = [
   'prune',
   'log-torn',
 ];
+/**
+ * The repairs that write baseline files (.psig): a person's (the dashboard link, or the CLI at a
+ * terminal). Without one their steps are planned blocked, and the others run.
+ * @type {readonly string[]}
+ */
+export const WRITES_BASELINES = ['restore-baseline-image', 'convert-legacy'];
 /**
  * What a repair re-checks: entries with no usable verdict or render.
  * @type {IntegrityCode[]}
@@ -33,12 +40,18 @@ const idsWith = (ledger, codes) =>
 
 /**
  * The repair plan for a ledger: ordered steps, each with the entries it covers, why, and — when
- * it cannot run here — why it is blocked. `only` limits to some actions; `prune` adds the prune step.
+ * it cannot run here — why it is blocked. `only` limits to some actions; `prune` adds the prune step;
+ * `person: false` (an assistant, a script) blocks the steps that write baseline files.
  * @param {Ledger} ledger
  * @param {PlanOptions} [opts]
  * @returns {RepairPlan}
  */
-export function planRepairs(ledger, { only, prune = false, server = null, stale = false } = {}) {
+export function planRepairs(
+  ledger,
+  { only, prune = false, server = null, stale = false, person = true } = {}
+) {
+  /** A baseline-writing step's `blocked` without a person. */
+  const baselines = person ? null : NEEDS_PERSON_REPAIR;
   // prune and log-torn change the store's own records: planned only when asked for by name.
   /** @param {RepairAction} a */
   const want = (a) =>
@@ -98,7 +111,7 @@ export function planRepairs(ledger, { only, prune = false, server = null, stale 
       action: 'restore-baseline-image',
       ids: missing.map((x) => x.id),
       why: 'restore each missing baseline image from its latest render, only where that render passes the signature gate (fresh Rust check, no cache); otherwise leave it flagged and keep the signature reconstruction for display',
-      blocked: null,
+      blocked: baselines,
     });
   const legacy = idsWith(ledger, ['legacy-format']);
   if (legacy.length && want('convert-legacy'))
@@ -106,7 +119,7 @@ export function planRepairs(ledger, { only, prune = false, server = null, stale 
       action: 'convert-legacy',
       ids: legacy.map((x) => x.id),
       why: 'convert each legacy .pxsig.json baseline to .psig with its latest render as the image, only where that render passes the signature gate; the record and signature bytes are packed unchanged and the old file moves to the store trash/',
-      blocked: null,
+      blocked: baselines,
     });
   const orphans = idsWith(ledger, ['orphaned']);
   if (orphans.length && want('prune'))

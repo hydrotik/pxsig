@@ -12,6 +12,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   AGENT_DECISIONS,
+  CLI_ONLY,
   cookieValue,
   DECISIONS,
   linkCookie,
@@ -21,10 +22,21 @@ import {
   NEEDS_LINK,
   NEEDS_LINK_CODE,
   NEEDS_PERSON,
+  NEEDS_TERMINAL_PRUNE,
   pageHeaders,
+  personVia,
   TICKET_MS,
 } from '../src/lib/guard.mjs';
-import { own, storybook, session, dashboard, refuse, viaOf } from './guard-helpers.mjs';
+import {
+  own,
+  storybook,
+  session,
+  dashboard,
+  links,
+  refuse,
+  tokens,
+  viaOf,
+} from './guard-helpers.mjs';
 /** @import { Refusal } from './guard-helpers.mjs' */
 
 // --- the rules ------------------------------------------------------------------------------------
@@ -37,7 +49,13 @@ test('a decision without the dashboard link or a token is refused, with the way 
       403,
       `${action}: a wrong token`
     );
-    assert.equal(refuse(action, dashboard), null, `${action}: the dashboard`);
+    if (CLI_ONLY.has(action))
+      assert.deepEqual(
+        refuse(action, dashboard),
+        { status: 403, error: NEEDS_TERMINAL_PRUNE },
+        `${action}: the terminal's only`
+      );
+    else assert.equal(refuse(action, dashboard), null, `${action}: the dashboard`);
     assert.deepEqual(
       refuse(action, { origin: own, 'sec-fetch-site': 'same-origin' }),
       { status: 403, error: NEEDS_LINK, code: NEEDS_LINK_CODE },
@@ -111,6 +129,19 @@ test("a decision's `via` is what it carried, never the request's word", () => {
   );
   assert.equal(viaOf('check', {}), null);
   assert.equal(refuse('approve', { 'x-pxsig-token': '' })?.status, 403, 'an empty token');
+});
+
+test("pruning accepted rules is the terminal's; a person is the link's cookie or the CLI's token", () => {
+  assert.deepEqual([...CLI_ONLY], ['a11y-prune']);
+  assert.equal(viaOf('a11y-prune', { 'x-pxsig-token': 'xyz' }), 'cli');
+  /** @param {Record<string, string>} headers */
+  const person = (headers) => personVia({ headers, tokens, links, port: 6070 });
+  assert.equal(person(dashboard), 'dashboard');
+  assert.equal(person({ 'x-pxsig-token': 'xyz' }), 'cli');
+  assert.equal(person({ 'x-pxsig-token': 'mmm' }), null, "the MCP's token is not a person");
+  assert.equal(person({ 'x-pxsig-token': 'xyz', origin: own }), null, 'nor a browser with a token');
+  assert.equal(person({ origin: 'http://localhost:6006', 'sec-fetch-site': 'cross-site' }), null);
+  assert.equal(person({}), null);
 });
 
 test("the MCP's token rejects and clears rejections, nothing that approves or accepts", () => {

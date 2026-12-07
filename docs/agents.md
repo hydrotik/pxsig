@@ -147,8 +147,12 @@ and a packet of full-size crops of the changed regions, in the store's git-ignor
 5. **Never approve.** The person reviews the result in the dashboard.
 
 An assistant may reject on the person's instruction (`pxsig_review` with `confirm: true`), with a
-`note` in the person's words, and may clear only a rejection it made: clearing a person's
-rejection is refused ([mcp.md](mcp.md#the-approval-guard)).
+`note` in the person's words, and may clear only a rejection that no person made or gave a reason
+for: clearing a person's rejection is refused, however many reasons the assistant added. It may not
+reject an entry a person approved or accepted either: that is refused too, since clearing the
+rejection afterwards would erase the person's decision ([mcp.md](mcp.md#the-approval-guard)). Nor
+does `pxsig_doctor` write baseline files: the repairs that would are the person's (the dashboard,
+or `pxsig doctor --repair --apply` in a terminal).
 
 ### A session that starts with the open reasons
 

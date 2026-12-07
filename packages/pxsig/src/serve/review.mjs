@@ -38,15 +38,18 @@ import { serialise } from './serialise.mjs';
 /** @import { Written } from './report-rows.mjs' */
 
 /**
- * An agent clears its own kind of decision only: never a person's approval or accept.
+ * An agent clears its own kind of decision only: never a person's approval or accept. With
+ * `rejecting`, the same for a reject over one: it would replace the person's decision, and a later
+ * unreview of the rejection would erase it.
  * @param {DecisionMeta} meta
  * @param {string | undefined} state
+ * @param {'clearing' | 'rejecting'} [verb]
  */
-export const agentMayClear = (meta, state) => {
+export const agentMayClear = (meta, state, verb = 'clearing') => {
   if (meta.via === 'mcp' && (state === 'approved' || state === 'accepted'))
     throw httpError(
       403,
-      `clearing an ${state === 'approved' ? 'approval' : 'accept'} ${NEEDS_PERSON.slice('approving '.length)}`
+      `${verb} an ${state === 'approved' ? 'approval' : 'accept'} ${NEEDS_PERSON.slice('approving '.length)}`
     );
 };
 
@@ -229,8 +232,10 @@ async function decide(srv, S, action, id, meta) {
         : null
     );
     closeAfter(srv, S, 'visual', id, 'approved', { via: meta.via ?? 'dashboard', ref: rv[id].ref });
-  } else if (action === 'reject') rv[id] = rejectWithNote(srv, S, 'visual', id, meta, ignored);
-  else if (action === 'unreview') {
+  } else if (action === 'reject') {
+    agentMayClear(meta, rv[id]?.state, 'rejecting');
+    rv[id] = rejectWithNote(srv, S, 'visual', id, meta, ignored);
+  } else if (action === 'unreview') {
     agentMayClear(meta, rv[id]?.state);
     agentMayClearRejection(S, meta, 'visual', id, rv[id]);
     if (rv[id]?.state === 'approved' && rv[id].batch)

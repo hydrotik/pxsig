@@ -32,8 +32,11 @@ import { appendLine, readJson, writeJson } from './files.mjs';
 export const NOTE_MAX = 280;
 /** @type {readonly RejectionKind[]} */
 export const REJECTION_KINDS = ['visual', 'a11y'];
-/** Notes and checks kept per open rejection. */
-const KEEP = 20;
+/**
+ * Notes and checks kept per open rejection. A person's newest note is always among the notes kept
+ * (`keepNotes`), so an assistant's notes never push it out.
+ */
+export const KEEP = 20;
 
 /**
  * A reason as stored: one line of plain text, cut at 280 characters (lib/decisions.mjs
@@ -88,9 +91,24 @@ export const lead = (notes) => notes.find((n) => n.via !== 'mcp') ?? notes[0];
 
 /**
  * Whether a person gave any of the rejection's reasons: then an assistant may not close it.
+ * `person` stays set once a person rejects; a record written before it had the field is a
+ * person's when its leading reason is.
  * @param {Rejection | undefined} r
  */
-export const byPerson = (r) => !!r && r.via !== 'mcp';
+export const byPerson = (r) => !!r && (r.person === true || r.via !== 'mcp');
+
+/**
+ * The notes an open rejection keeps, newest first: the newest KEEP, but when a person's newest
+ * note is older than those, it takes the last place, so it is never pushed out.
+ * @param {RejectionNote[]} notes newest first
+ * @returns {RejectionNote[]}
+ */
+export function keepNotes(notes) {
+  const kept = notes.slice(0, KEEP);
+  if (kept.some((n) => n.via !== 'mcp')) return kept;
+  const person = notes.find((n) => n.via !== 'mcp');
+  return person ? [...kept.slice(0, KEEP - 1), person] : kept;
+}
 
 /**
  * Open a rejection of `id`, or add a reason to the open one (a reject again edits the reason).
@@ -113,14 +131,16 @@ export function openRejection(
   const kept = note && (ignored ?? reportsIgnored(P)) ? note : null;
   /** @type {RejectionNote} */
   const added = { at, via, ref: ref ?? decisionRef(), note: kept };
-  const notes = [added, ...(was?.notes ?? [])].slice(0, KEEP);
+  const notes = keepNotes([added, ...(was?.notes ?? [])]);
   const first = lead(notes);
+  const person = byPerson(was) || notes.some((n) => n.via !== 'mcp');
   /** @type {Rejection} */
   const record = {
     at: was?.at ?? added.at,
     ref: was?.ref ?? added.ref,
     via: first.via,
     note: first.note,
+    ...(person ? { person: /** @type {const} */ (true) } : {}),
     notes,
     checks: was?.checks ?? [],
     packet: was?.packet ?? null,

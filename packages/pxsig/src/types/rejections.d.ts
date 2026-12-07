@@ -33,7 +33,12 @@ export interface Rejection {
   /** The leading reason: the newest a person gave, else the newest. */
   via: string;
   note: string | null;
-  /** Every reason, newest first (at most 20). */
+  /**
+   * Set once a person (not `mcp`) gives a reason, and kept: an assistant may not close it.
+   * Absent on a record written before the field existed, which is a person's when `via` is not `mcp`.
+   */
+  person?: true;
+  /** The reasons, newest first: at most 20, always with a person's newest. */
   notes: RejectionNote[];
   /** The checks since, oldest first (the last 20). */
   checks: RejectionCheck[];

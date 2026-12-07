@@ -15,6 +15,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readToken } from '../src/lib/guard.mjs';
+import { CORS_ROUTES } from '../src/serve/http.mjs';
 import { fixture, hasRust } from './fixture.mjs';
 import { raw, serve } from './guard-helpers.mjs';
 import { skipUnless } from './strict.mjs';
@@ -138,13 +139,18 @@ test(
 );
 
 test(
-  "OPTIONS from a project's Storybook answers 204 with the CORS headers; from another origin, 204 without them",
+  "OPTIONS from a project's Storybook answers 204 with the CORS headers on the addon's routes only; from another origin, 204 without them",
   { skip },
   async () => {
     const f = fixture();
     const S = await serve(f);
     try {
-      for (const path of ['/__pxsig/check', '/__pxsig/nope', '/report/']) {
+      for (const path of ['/__pxsig/nope', '/__pxsig/data', '/report/']) {
+        const r = await raw(S.port, { method: 'OPTIONS', path, headers: { origin: STORYBOOK } });
+        assert.equal(r.status, 204, path);
+        assert.equal(r.headers['access-control-allow-origin'], undefined, path);
+      }
+      for (const path of CORS_ROUTES) {
         const r = await raw(S.port, { method: 'OPTIONS', path, headers: { origin: STORYBOOK } });
         assert.equal(r.status, 204, path);
         assert.equal(r.headers['access-control-allow-origin'], STORYBOOK, path);
@@ -167,6 +173,14 @@ test(
       assert.equal(get.headers['access-control-allow-origin'], STORYBOOK);
       const plain = await raw(S.port, { path: '/__pxsig/status' });
       assert.equal(plain.headers['access-control-allow-origin'], undefined);
+      // The data (the reasons in it): never readable from the Storybook; the dashboard reads it.
+      const data = await raw(S.port, { path: '/__pxsig/data', headers: { origin: STORYBOOK } });
+      assert.equal(data.headers['access-control-allow-origin'], undefined);
+      const own = await raw(S.port, {
+        path: '/__pxsig/data',
+        headers: { origin: `http://127.0.0.1:${S.port}`, 'sec-fetch-site': 'same-origin' },
+      });
+      assert.equal(own.status, 200, own.text);
     } finally {
       await S.stop();
     }

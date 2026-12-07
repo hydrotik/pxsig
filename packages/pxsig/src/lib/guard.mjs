@@ -3,7 +3,9 @@
  *
  * Decisions (approve, approve a story, reject, unreview, the a11y decisions, pruning accepted a11y
  * rules, dismissing a rejection's reason, repairing baseline records) need a person: the dashboard (or the Storybook panel that embeds it), or `pxsig approve
- * apply` / `pxsig a11y --prune` at a terminal.
+ * apply` / `pxsig a11y --prune` at a terminal. Pruning accepted rules is the terminal's only
+ * (CLI_ONLY). A safe repair that writes baseline files needs a person too (`personVia`,
+ * serve/routes.mjs `repair`).
  * The dashboard decides through the dashboard link: `pxsig serve` prints `<url>/report/#ticket=<t>`
  * for a person at a terminal (`pxsig serve --link` prints a new one). The page trades the ticket
  * (single use, accessed within five minutes) once, at `POST /__pxsig/session`, for a cookie that scripts cannot read
@@ -20,8 +22,9 @@
  *
  * The MCP's token is an agent's, so it decides less: it may mark entries rejected and clear a
  * rejection (AGENT_DECISIONS), nothing that writes a baseline or an accepted list, and the server
- * refuses its unreview of a person's approval, accept or rejection (serve/rejections.mjs). A
- * rejection only asks for attention.
+ * refuses its unreview of a person's approval, accept or rejection (serve/rejections.mjs), and its
+ * reject over a person's approval or accept (serve/review.mjs `agentMayClear`). A rejection only
+ * asks for attention.
  *
  * Every write also refuses a request a browser sent from another site (CSRF): an Origin that is
  * not the server's own (or, for checks and repairs only, a project's Storybook), or a
@@ -57,11 +60,20 @@ export const DECISIONS = new Set([
   'record-repair',
 ]);
 
+/** Decisions only the CLI's token may make: the dashboard has no such action. */
+export const CLI_ONLY = new Set(['a11y-prune']);
+
+export const NEEDS_TERMINAL_PRUNE =
+  'pruning accepted rules needs a person at a terminal: run `pxsig a11y --prune`';
+
 /** What an agent's (the MCP's) token may decide: rejections, and clearing its own. */
 export const AGENT_DECISIONS = new Set(['reject', 'unreview', 'a11y-reject', 'a11y-unreview']);
 
 export const NEEDS_PERSON =
   'approving needs a person: use the dashboard or `pxsig approve` in a terminal';
+/** A repair that writes baseline files (lib/repair/plan.mjs `WRITES_BASELINES`) without a person. */
+export const NEEDS_PERSON_REPAIR =
+  'repairs that write baseline files need a person: use the dashboard or `pxsig doctor --repair --apply` in a terminal';
 /** A browser decision without the dashboard link's cookie (a tab opened from a bookmark, say). */
 export const NEEDS_LINK =
   'approving here needs the dashboard link: open the link `pxsig serve` printed, or run `pxsig serve --link` in a terminal';
@@ -237,16 +249,31 @@ export function authorize({
   const refused = refuseWrite({ action, headers, ownOrigin, allowedOrigins });
   if (refused) return { ok: false, ...refused };
   if (!DECISIONS.has(action)) return { ok: true, via: null };
+  const person = personVia({ headers, tokens, links, port });
+  // `pxsig a11y --prune` is the terminal's: the person confirmed the plan there.
+  if (person && CLI_ONLY.has(action) && person !== 'cli')
+    return { ok: false, status: 403, error: NEEDS_TERMINAL_PRUNE };
+  if (person) return { ok: true, via: person };
   // The file tokens never come from a browser: a browser request carrying one is refused.
   const browser = !!(headers.origin || headers['sec-fetch-site']);
-  if (browser && links?.has(cookieValue(headers.cookie, linkCookie(port))))
-    return { ok: true, via: 'dashboard' };
-  const sent = headers[TOKEN_HEADER];
-  if (same(sent, tokens.cli) && !browser) return { ok: true, via: 'cli' };
-  if (same(sent, tokens.mcp) && !browser && AGENT_DECISIONS.has(action))
+  if (same(headers[TOKEN_HEADER], tokens.mcp) && !browser && AGENT_DECISIONS.has(action))
     return { ok: true, via: 'mcp' };
   if (browser) return { ok: false, status: 403, error: NEEDS_LINK, code: NEEDS_LINK_CODE };
   return { ok: false, status: 403, error: NEEDS_PERSON };
+}
+
+/**
+ * How a person sent the request, or null: a page opened with the dashboard link (its cookie),
+ * `dashboard`; the CLI's token from outside a browser, `cli`. The MCP's token is never a person.
+ * @param {{ headers: IncomingHttpHeaders, tokens: Tokens, links?: Links | null, port?: number | null }} req
+ * @returns {'dashboard' | 'cli' | null}
+ */
+export function personVia({ headers, tokens, links = null, port = null }) {
+  // The file tokens never come from a browser: a browser request carrying one is not a person's.
+  const browser = !!(headers.origin || headers['sec-fetch-site']);
+  if (browser && links?.has(cookieValue(headers.cookie, linkCookie(port)))) return 'dashboard';
+  if (!browser && same(headers[TOKEN_HEADER], tokens.cli)) return 'cli';
+  return null;
 }
 
 /**

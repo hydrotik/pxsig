@@ -90,8 +90,10 @@ async function a11yDecide(srv, S, action, id, meta) {
     if (meta.reason) keepReason(P, { ref, log: 'a11y', id, via, reason: meta.reason }, ignored);
     av[id] = { state: 'accepted', at, ref, before };
     closeAfter(srv, S, 'a11y', id, 'accepted', { via, ref });
-  } else if (action === 'a11y-reject') av[id] = rejectWithNote(srv, S, 'a11y', id, meta, ignored);
-  else if (action === 'a11y-unaccept') {
+  } else if (action === 'a11y-reject') {
+    agentMayClear(meta, av[id]?.state, 'rejecting');
+    av[id] = rejectWithNote(srv, S, 'a11y', id, meta, ignored);
+  } else if (action === 'a11y-unaccept') {
     // Take a rule (or every rule) off the accepted list: the report shows it as new at once.
     const current = base[id] ?? [];
     const after = current.filter((r) => meta.rule && r !== meta.rule);

@@ -92,7 +92,7 @@ test('check --kind and --reason go with --update; a kind is one short word', () 
 });
 
 test(
-  'snapshot + record + undo round-trip, and verify catches an out-of-band write',
+  'snapshot + record + undo round-trip; verify catches an out-of-band write, which undo never overwrites',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   () => {
     const P = openProject({ cwd: repo, env: { PXSIG_BIN: rustBin } });
@@ -107,9 +107,19 @@ test(
     assert.equal(readLog(P).length, 1);
     assert.deepEqual(verify(P, manifest).mismatched, []);
     // a write outside the trail is caught
-    writeFileSync(sig(id), Buffer.concat([readFileSync(sig(id)), Buffer.from([0])]));
+    const approved = readFileSync(sig(id));
+    const outside = Buffer.concat([approved, Buffer.from([0])]);
+    writeFileSync(sig(id), outside);
     assert.equal(verify(P, manifest).mismatched.length, 1);
-    // undo restores the pre-approval baseline, byte for byte
+    // and undo never overwrites it
+    const refused = undo(P, manifest, 'b1');
+    assert.deepEqual(refused.restored, []);
+    assert.deepEqual(refused.refused, [
+      { id, why: 'the baseline changed after this batch: not restoring it' },
+    ]);
+    assert.deepEqual(readFileSync(sig(id)), outside, 'the changed baseline is left in place');
+    // with the approved bytes back, undo restores the pre-approval baseline, byte for byte
+    writeFileSync(sig(id), approved);
     assert.deepEqual(undo(P, manifest, 'b1').restored, [id]);
     assert.deepEqual(readFileSync(sig(id)), original);
     assert.ok(existsSync(join(P.store.history, 'b1', `${id}.psig`)));

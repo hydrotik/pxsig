@@ -379,6 +379,8 @@ export interface PlanOptions {
   prune?: boolean;
   server?: { up?: boolean } | null;
   stale?: boolean;
+  /** False: no person asked (an assistant, a script); the baseline-writing steps are blocked. */
+  person?: boolean;
 }
 
 /** What a re-check hook returns. */

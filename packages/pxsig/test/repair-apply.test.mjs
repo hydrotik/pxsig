@@ -1,7 +1,7 @@
 /**
  * repair-apply.test.mjs — the repairs that write (lib/repair.mjs), on fixture projects in temp dirs:
  * restore only when the gate passes, a stale render, applyRepairs, prune, running without hooks,
- * and the write guard. Gate tests need the Rust binary and are skipped without it.
+ * the write guard, and the baseline writes that need a person. Gate tests need the Rust binary and are skipped without it.
  *
  *   node --test packages/pxsig/test/repair-apply.test.mjs
  */
@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { NEEDS_PERSON_REPAIR } from '../src/lib/guard.mjs';
 import { reconcile } from '../src/lib/integrity.mjs';
 import { readSection } from '../src/lib/psig.mjs';
 import {
@@ -18,6 +19,7 @@ import {
   pruneOrphans,
   restoreBaselineImages,
 } from '../src/lib/repair.mjs';
+import { tools } from '../src/tools/index.mjs';
 import { fixture, hashSignatures, hasRust } from './fixture.mjs';
 import { codesOf, statusOf } from './integrity-helpers.mjs';
 import { skipUnless } from './strict.mjs';
@@ -183,6 +185,33 @@ test('applyRepairs without hooks: prune is not confirmed, a register or re-check
     }),
     /a recheck step needs hooks\.recheck/
   );
+});
+
+test('without a person the repairs that write baseline files are blocked; pxsig_doctor refuses one by name', async () => {
+  const f = fixture();
+  const led = await reconcile(f.ctx, { index: f.index, affected: f.affected });
+  const only = ['restore-baseline-image', 'convert-legacy'];
+  for (const s of planRepairs(led, { only }).steps) assert.equal(s.blocked, null, s.action);
+  const plan = planRepairs(led, { only, person: false });
+  const restore = plan.steps.find((s) => s.action === 'restore-baseline-image');
+  assert.ok(restore?.ids.includes(f.ids.restorable));
+  for (const s of plan.steps) assert.equal(s.blocked, NEEDS_PERSON_REPAIR, s.action);
+  const res = await applyRepairs(f.ctx, plan, {
+    reconcileOpts: { index: f.index, affected: f.affected },
+  });
+  assert.deepEqual(
+    res.steps.map((s) => s.result),
+    plan.steps.map(() => 'blocked')
+  );
+  assert.ok(!f.hasBaseImage(f.ids.restorable), 'no baseline image written');
+
+  const doctor = tools.find((x) => x.name === 'pxsig_doctor');
+  for (const action of only)
+    await assert.rejects(
+      /** @type {NonNullable<typeof doctor>} */ (doctor).run({ repair: 'apply', only: [action] }),
+      { message: `refused: ${action}: ${NEEDS_PERSON_REPAIR}` }
+    );
+  assert.ok(!f.hasBaseImage(f.ids.restorable));
 });
 
 test('the write guard refuses baselines and the baselines folder', () => {
