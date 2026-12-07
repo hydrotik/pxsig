@@ -115,9 +115,9 @@ to undo.
 `a11y --prune --reason`, a `reason` a client sends) never goes on a committed line. It is stored as
 one line (control characters and line breaks become spaces, at most 500 characters) in the
 store's `reports/decisions.ndjson`, one line per reference (`{ at, ref, log, id, batch, via,
-reason, pxsig }`), and only when git does not report the file as not ignored (`git
-check-ignore`): an ignored `reports/`, or no answer at all (outside a repository, git missing or
-failing), where pxsig treats it as ignored. Otherwise the reason is not kept, the command says so in one
+reason, pxsig }`), unless git reports the file as not ignored (`git
+check-ignore` exits 1). Any other answer counts as ignored: an ignored `reports/`, outside a
+repository, git missing or git failing. When git reports it as not ignored the reason is not kept, the command says so in one
 line, and the decision goes through: `pxsig doctor` reports `reports-not-ignored`. A rejection's
 note (`reports/rejections.json`, `rejections.ndjson`) is held to the same check: otherwise the
 rejection opens with `note: null` and the server's answer says the note was not kept. So is the

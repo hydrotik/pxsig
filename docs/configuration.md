@@ -60,10 +60,10 @@ the binary's gate flags, which beat the `PXSIG_*` gate variables, which beat the
   store.
 - In a key relative to the project folder, a path that starts with `$workspace/` is relative to the
   workspace root.
-- In the workspace file's `defaults`, `srcRoot`, `storybook.configDir`, `storybook.staticDir` and
-  `store.dir` are relative to the workspace root (the folder of `pxsig.workspace.json`), like
-  `projects`. The `affects` paths and globs there are still anchored to each project's folder, as
-  in a project's own config: start them with `$workspace/` to name a workspace path.
+- In the workspace file's `defaults`, `srcRoot`, `storybook.configDir`, `storybook.staticDir`,
+  `store.dir` and the `affects` paths and globs (`extra`, `ignore`, `unresolved` and the values of
+  `aliases`; a glob that starts with `$repo/` excepted) are relative to the workspace root (the
+  folder of `pxsig.workspace.json`), like `projects`.
 - A path given as a CLI flag is relative to the current folder.
 - Absolute paths are used as they are.
 

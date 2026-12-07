@@ -114,7 +114,7 @@ packages/ui/
     baselines/<component>/<id>.psig    committed: signature + baseline image
     approvals.ndjson                   committed: every approval, with hashes before and after
     a11y.json                          committed: accepted axe violations per entry
-    a11y-decisions.ndjson              committed: every accept, unaccept and prune of an a11y violation
+    a11y-decisions.ndjson              committed: every accept, unaccept, undo and prune of an a11y violation
     renders/latest/  renders/retry/    ignored: the latest renders
     diffs/                             ignored: diff images for failures
     reports/                           ignored: check.json, integrity.json, review.json, history.ndjson, junit.xml, summary.md,

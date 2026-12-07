@@ -15,10 +15,10 @@ carry-forward, reports). This page covers making it required, and running it in 
 None of these commands needs a person. The commands that write baselines without a review, such
 as `approve apply` and `check --full --update`, refuse to run in CI (`CI` set), when output is
 piped, or under a coding assistant's marker, and exit 3 (the full list is in
-[cli.md](cli.md#commands-that-need-a-person)). CI never approves a baseline. The one baseline
-write that can run there, `doctor --repair --apply`, keeps each signature as it is: it adds a
+[cli.md](cli.md#commands-that-need-a-person)). CI never approves a baseline. Two commands that write
+baselines can run there: `doctor --repair --apply` keeps each signature as it is (it adds a
 missing baseline image or converts a legacy `.pxsig.json` file, and only from a render that passes
-the signature gate.
+the signature gate), and `migrate --apply` packs a pre-0.2 store's baselines into `.psig` files.
 
 `approve verify` is part of the required check, and strict by default: a baseline with no log
 line at all fails, whether it predates the log or was written outside it (unless the config puts

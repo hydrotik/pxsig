@@ -136,8 +136,8 @@ npx pxsig doctor --project ui
 
 Inside a project's folder, `--project` can be left out. Read commands (`status`, `list`, `doctor`,
 …) with no project chosen cover every project. One process writes a store at a time: a full check
-against a project the server is serving goes through the server's queue, and `check --update` and
-`check --suite` refuse to run beside it (stop the server first). See
+against a project the server is serving goes through the server's queue, and `check --update`,
+`check --suite` and `check --no-server` refuse to run beside it (stop the server first). See
 [docs/monorepo.md](docs/monorepo.md).
 
 ## Running from a clone

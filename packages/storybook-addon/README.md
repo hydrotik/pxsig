@@ -126,7 +126,7 @@ start, `pxsig/spawn` (the list of programs pxsig starts, never a shell), which s
 runs Storybook on `node_modules/pxsig/bin/pxsig.mjs snapshot --out <file> --workspace <root>`, in
 the workspace root, with a 2 minute timeout. That needs pxsig 0.7.7 or later; with an older pxsig
 the build prints `pxsig: no snapshot in this build (the snapshot needs pxsig 0.7.7 or later; …)`
-and starts nothing. `pxsig snapshot` reads only the store's manifests, baseline headers, approval
+and starts nothing. `pxsig snapshot` reads the pxsig config files (the workspace's and each project's), then only the store's manifests, baseline headers, approval
 log and a11y baseline as checked out, and git, and sends nothing over the network. The file is written to
 `node_modules/.cache/pxsig/storybook/pxsig-snapshot.json` and served from the root of the build.
 

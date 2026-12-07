@@ -132,8 +132,8 @@ is, also design-system-free.
   adapter; every feature references things that exist. Adding a feature or a contract component
   without its documentation fails CI.
 - Screenshots of the screens are generated locally (`pxsig dashboard check`, under its `--out`),
-  never committed: the repository allows image files only in `docs/product-shots/` (product
-  screenshots), and pxsig's own screen baselines are committed as `.psig` records in
+  never committed: the repository allows png, jpg, webp, avif and gif files only in
+  `docs/product-shots/` (product screenshots), and pxsig's own screen baselines are committed as `.psig` records in
   `packages/dashboard/.pxsig/` and `packages/dashboard/plain/.pxsig/`.
 - `docs/ui/` ships in the npm package, so a consumer's agent reads it from
   `node_modules/pxsig/docs/ui/`.

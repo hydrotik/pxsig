@@ -100,8 +100,8 @@ The exit is 2.
 **Fix.**
 
 - Wait for that command to finish, or stop the server (Ctrl+C in its terminal). A full check
-  against a store the server holds goes through the server, without this error; `check --update`
-  and `check --suite` refuse to run beside the server instead (stop it first).
+  against a store the server holds goes through the server, without this error; `check --update`,
+  `check --suite` and `check --no-server` refuse to run beside the server instead (stop it first).
 - A lock whose process is gone (a closed terminal, `kill -9`, Task Manager) is taken over by the
   next command, which prints "the store lock was stale (…): taken over" and goes on. This holds when
   the process id now belongs to another program: the holder proves it holds the lock by keeping the

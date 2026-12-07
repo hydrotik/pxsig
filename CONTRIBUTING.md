@@ -150,9 +150,8 @@ every push to `main`:
 
 - **No images, fonts or binaries.** No `.png`, `.jpg`, `.woff2`, `.wasm` and the like.
   Two exemptions: product screenshots in [`docs/product-shots/`](docs/product-shots/README.md),
-  shot from mock data (`scripts/lib/showcase-data.mjs`: no names, no paths), at most 1.5 MB each;
-  and
-  the baselines of pxsig's own dashboard screens (below), whose `.psig` files hold their images.
+  shot from demo data (the examples, or the mock data in `scripts/lib/showcase-data.mjs`): no
+  names, no paths, at most 1.5 MB each; and the baselines of pxsig's own dashboard screens (below), whose `.psig` files hold their images.
 - **No baselines or run output, except pxsig's own.** No `.psig`, `.pxsig.json`, stores
   (`.pxsig/`, `__pxsig__/`), renders, diffs, reports, `target/` or `dist/`: those belong to the
   projects under test. Two stores are committed, the dashboard's own screens:

@@ -104,7 +104,8 @@ Outside every repository, in a folder that belongs to the user, never the roamin
   (`readiness.ndjson`). It sits in the folder above on macOS and Windows; on Linux it is
   `$XDG_STATE_HOME/pxsig/<repo-key>/` (default `~/.local/state/pxsig/<repo-key>/`).
 
-`pxsig doctor` prints the paths of `settings.json` and of the token files' folder.
+`pxsig doctor` prints the token files' folder (Approval guard files); `pxsig doctor --json` also
+gives `machine.settings`, the path of `settings.json`.
 
 ## Paths and line endings
 
