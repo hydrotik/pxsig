@@ -1,6 +1,6 @@
 {
   "adapter": "plain",
-  "contract": "1.11.0",
+  "contract": "1.12.0",
   "designSystem": "none: semantic HTML and theme.css",
   "topBar": {
     "root": true,
