@@ -124,8 +124,11 @@ warning that is right to keep gets an inline `oxlint-disable-next-line <rule> --
 higher baseline.
 
 `pnpm install` sets up the git hooks (husky): the pre-commit hook lints and formats the staged files, and the
-commit-msg hook checks the subject against `commitlint.config.cjs`: `<type>(<scope>): <subject>`,
-lower case after the scope, at most 100 characters. Never skip them with `--no-verify`.
+commit-msg hook checks the message against `commitlint.config.cjs`: a header
+`<type>(<scope>): <subject>` of at most 100 characters, the scope optional, the type one of
+`build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `release`, `revert`, `style`
+and `test`, and a subject not in sentence, start, Pascal or upper case and without a full stop at
+the end. Never skip them with `--no-verify`.
 
 ## File size
 
@@ -142,18 +145,20 @@ its reason, in its own commit.
 ## What never goes into this repository
 
 This repository holds source, schemas, tests and documentation. `scripts/check-clean.mjs` fails
-the build when a tracked file breaks one of these rules, and CI runs it on every push and pull
-request:
+the build when a tracked file breaks one of these rules, and CI runs it on every pull request and
+every push to `main`:
 
 - **No images, fonts or binaries.** No `.png`, `.jpg`, `.woff2`, `.wasm` and the like.
   Two exemptions: product screenshots in [`docs/product-shots/`](docs/product-shots/README.md),
-  shot from the examples' demo data (no names, no paths), compressed, at most 1.5 MB each; and
+  shot from mock data (`scripts/lib/showcase-data.mjs`: no names, no paths), at most 1.5 MB each;
+  and
   the baselines of pxsig's own dashboard screens (below), whose `.psig` files hold their images.
 - **No baselines or run output, except pxsig's own.** No `.psig`, `.pxsig.json`, stores
   (`.pxsig/`, `__pxsig__/`), renders, diffs, reports, `target/` or `dist/`: those belong to the
-  projects under test. One store is committed: `packages/dashboard/.pxsig/`, the dashboard's own
-  screens (`baselines/**/*.psig`, `approvals.ndjson` and `manifest.json`;
-  [releasing.md, "pxsig's own baselines"](docs/releasing.md#pxsigs-own-baselines)). `.gitignore`
+  projects under test. Two stores are committed, the dashboard's own screens:
+  `packages/dashboard/.pxsig/` (the reference build) and `packages/dashboard/plain/.pxsig/` (the
+  plain adapter), each with only `baselines/**/*.psig`, `approvals.ndjson` and `manifest.json`
+  ([releasing.md, "pxsig's own baselines"](docs/releasing.md#pxsigs-own-baselines)). `.gitignore`
   and the clean-repo check allow exactly those files.
 - **No absolute home-directory paths.**
 - **No names from other repositories or organisations.** The script also checks a denylist of
@@ -246,8 +251,8 @@ adapter's `conformance.json` and a feature in `src/ui/features.ts` that renders 
 needs its entry in `features.ts`. The plain adapter (`src/ui/adapters/plain/`) and the example's
 copy (`examples/custom-ui/pxsig-ui/`) stay identical but for their contract import;
 `test/build-config.test.mjs` checks it. The plain adapter has baselines of its own
-(`packages/dashboard/plain/`, the `Dashboard screens (plain)` job; docs/releasing.md, "pxsig's own
-baselines"; advisory until its first baselines are approved): a change to `adapters/plain/`, to its
+(`packages/dashboard/plain/`, the `Dashboard screens (plain)` job, which fails on a screen to
+review as the reference job does; docs/releasing.md, "pxsig's own baselines"): a change to `adapters/plain/`, to its
 example copy, or to the dashboard as a whole is reviewed in that store too, and one confined to `adapters/hydrotik/` or a pin bump moves only the
 reference store.
 
@@ -260,7 +265,7 @@ which), adds that version's section to `contract-changes.md`, keeps the referenc
 ```bash
 pnpm ui:docs     # regenerate src/ui/manifest.json and docs/ui/features.md
 pnpm ui:check    # what CI runs: no design-system import outside the adapters; code and docs agree
-pnpm ui:gaps     # the conformance of the adapter a build would use (plain; hydrotik with PXSIG_DS_SOURCE)
+pnpm ui:gaps     # an adapter's conformance: --ui <name or path>, else PXSIG_UI_ADAPTER, else hydrotik when PXSIG_DS_SOURCE is set, else plain
 pnpm typecheck   # tsc over the dashboard and every adapter; with a design-system source, the reference adapter against the pinned checkout too
 ```
 
@@ -288,13 +293,16 @@ no fragment. A refactor or a test-only change that users cannot notice says so i
 The jobs in `.github/workflows/ci.yml` are required checks, matched by their exact names (with
 their matrix legs: fourteen in all). Renaming, adding or removing a job, or changing its `name:`,
 leaves a required check waiting forever and blocks every pull request. New checks go in as steps
-inside an existing job. Every third-party action is pinned by its full commit SHA, with a
+inside an existing job. The Main ruleset also requires `Dashboard screens` (`screens.yml`), so the
+same holds for that job's name. Every third-party action is pinned by its full commit SHA, with a
 `# vX.Y.Z` comment.
 
 ## Dependencies
 
 Dependabot (`.github/dependabot.yml`) opens update pull requests every Monday for the GitHub
-Actions, the pnpm workspace (grouped as `dev` and `prod`) and the Rust workspace. They go through
+Actions, the pnpm workspace (grouped as `dev` and `prod`), the examples' own lockfiles
+(`examples/single-package`, `examples/monorepo`, `examples/custom-ui`, grouped as `examples-dev` and
+`examples-prod`) and the Rust workspace. They go through
 the same checks as any other pull request.
 
 CI checks the dependencies against public advisory databases: `cargo deny --locked check`
@@ -312,11 +320,20 @@ advisory published between pushes fails a nightly run. The fix is one of:
   that adds it). The reason says why the advisory does not apply or what the fix is waiting on; the
   date says when to look again.
 
-The root `package.json` carries `pnpm.overrides` for `vite` and `vite-node` (JSON has no comments,
-so the reason is here). `@vanilla-extract/compiler` depends on its own `vite` and `vite-node`
-(`^5 … ^8`, `^3.2.2 … ^6`); the overrides resolve both to the dashboard's Vite 8 line, so the
-dashboard builds with one Vite. Dependabot skips Vite majors for the same reason
-(`.github/dependabot.yml`): a new Vite major is taken by hand, overrides included.
+The root `package.json` carries `pnpm.overrides` and `pnpm.patchedDependencies` (JSON has no
+comments, so the reasons are here):
+
+- `vite` and `vite-node`: `@vanilla-extract/compiler` depends on its own `vite` and `vite-node`
+  (`^5 … ^8`, `^3.2.2 … ^6`); the overrides resolve both to the dashboard's Vite 8 line, so the
+  dashboard builds with one Vite. Dependabot skips Vite majors for the same reason
+  (`.github/dependabot.yml`): a new Vite major is taken by hand, overrides included.
+- `ws@<8.23.0`: a `ws` below 8.23.0 (GHSA-37g9-w4hg-h9qr) resolves to `^8.23.1`. It reaches the
+  production tree through the addon's `storybook`; the override stops mattering once `storybook`
+  resolves a patched `ws` by itself.
+- `picomatch@4.0.7`: patched by `patches/picomatch@4.0.7.patch` against a single-branch extglob
+  ReDoS (GHSA-fc5q-39xc-vjpf) that has no fixed release; [patches/README.md](patches/README.md)
+  says why and when to remove it. The examples declare the same patch in their own
+  `package.json`.
 
 Advisories for development tooling arrive as Dependabot pull requests instead of failing CI. A
 licence outside `deny.toml`'s `allow` list fails; adding one is a decision for the owner.

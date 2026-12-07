@@ -48,8 +48,9 @@ a release with any blocker waits, whatever the overall.
 Any one of these holds the release until it is fixed or the owner records an exception in
 writing:
 
-1. A required check (the 14 jobs of `ci.yml`, as `scripts/required-checks.mjs` lists them) is
-   missing, failed or still running on the release commit.
+1. A required check (the 14 checks of `ci.yml`'s six jobs, each matrix leg a check of its own, as
+   `scripts/required-checks.mjs` lists them) is missing, failed or still running on the release
+   commit.
 2. `node scripts/check-versions.mjs --tag vX.Y.Z` fails.
 3. A high or critical vulnerability in what ships (the `pxsig` package and its runtime
    dependencies, the platform binaries, the addon, the bundled dashboard), from `pnpm audit --prod`,
@@ -264,8 +265,8 @@ for f in <packed pxsig and addon .tgz>; do npx --yes publint@0.3.25 run "$f" --l
 pnpm ds:fetch
 pnpm build:dashboard
 pnpm screens:check
-cd packages/dashboard && node ../pxsig/bin/pxsig.mjs approve verify
-cd packages/dashboard && node ../pxsig/bin/pxsig.mjs doctor --offline
+(cd packages/dashboard && node ../pxsig/bin/pxsig.mjs approve verify)
+(cd packages/dashboard && node ../pxsig/bin/pxsig.mjs doctor --offline)
 
 # Screens image size, per platform (docker/screens-image.json; the previous image tag beside it)
 docker manifest inspect -v "$(node -p "require('./docker/screens-image.json').image")" | node -e \
@@ -317,6 +318,10 @@ never committed), with the raw outputs beside it. Sections, in order:
 
 ## Changes to this rubric
 
+- **2026-12-01.** Tests include the test-layer census and its trend since the previous tag.
+- **2026-11-28.** Bundle: the one dashboard build that ships, the classic script and its stylesheet.
+- **2026-11-17.** The screens image size, per platform, with its commands; 14 required checks (the
+  dashboard's suite runs in its own job on each OS).
 - **2026-11-16.** The design system comes from the pin in `design-system.json`; alignment, source
   parity and top-bar findings on pxsig's own screens are a blocker; the top bar is assessed under
   front end.
