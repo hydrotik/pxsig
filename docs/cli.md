@@ -444,8 +444,32 @@ pxsig check --full [--suite name] [--since <ref> | --changed a,b] [--modes a,b] 
 (a bar, the count and the entry it is on), writing baselines under `--update`, the comparison
 with baselines, each retry and the report. In `pretty` each step is one line, with a spinner
 while it runs, then `✓` or `✗` and its time (`m:ss` from a minute); in `plain` a line at its
-start and one with its time at its end (`: failed` when it failed); with `--json`, none. The
-`[check]` lines on stdout are unchanged. A check handed to the server shows no steps.
+start and one with its time at its end (`: failed` when it failed); with `--json`, none.
+Progress output does not change the `[check]` lines on stdout. A check handed to the server shows
+no steps.
+
+**The summary line.** After the report is written, one line counts the run and up to 20 lines list
+the entries that did not pass and are not approved since (an approval through the server marks the
+row until a check re-checks that entry, or the approval is undone), each named by its kind (0.7.8
+and later; before, the line counted every entry that did not pass as `changed` and listed each as
+`CHANGED`; the line of a check handed to the server also counted and listed entries approved since):
+
+```
+[check] 48 checked · 45 pass · 1 changed · 1 new · 1 error · 0 flaky · 0 skipped · a11y 0 violations (0 new) · 41.2 s total
+  CHANGED components-card--default@dark                                ssim 0.962 < min 0.99
+  NEW     components-badge--default@dark                               new: no baseline yet — approve its first render
+  ERROR   components-chart--default@dark                               <the render's error>
+```
+
+`CHANGED` is a compared entry that failed: beyond the gate, or its masks changed or block approval;
+`NEW` an entry with no baseline yet, `ERROR` an entry with no verdict to approve: the render failed,
+the engine could not compare it, or its render was identical to many other failing entries', which
+points at an error overlay or a blank preview, not a design change. Each is counted once, as the
+first of error, new, changed that applies. `changed` always shows; `new` and `errors` only when
+there are any. A check handed to the server prints
+`[check] <n> checked via the server · <n> pass · <kinds> · <s> s`, where `pass` includes flaky
+entries and `<kinds>` is the same `changed`, `new` and `errors` counts; an entry approved since its
+verdict is in neither. The same listing follows.
 
 **The render environment.** Each row records the environment of its render (`env`) and its
 baseline's (`baselineEnv`), compared as `envMatch` (`same`, `compatible`, `mismatch`, `unknown`).
