@@ -6,12 +6,15 @@ installs it.
 
 ## What the package contains
 
-| Path                                           | Content                                                                                 |
-| ---------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `bin/pxsig.mjs`                                | The `pxsig` command (hands over to the workspace root's install when there is one)      |
-| `src/`                                         | CLI, workspace resolver, renderer, full check, server, MCP server, integrity, approvals |
-| `schema/workspace.json`, `schema/project.json` | JSON Schemas for `pxsig.workspace.json` and `pxsig.config.json`                         |
-| `dist/dashboard/`                              | The prebuilt dashboard (in the published package)                                       |
+| Path                                           | Content                                                                                         |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `bin/pxsig.mjs`                                | The `pxsig` command (hands over to the workspace root's install when there is one)              |
+| `src/`                                         | CLI, workspace resolver, renderer, full check, server, MCP server, integrity, approvals         |
+| `schema/workspace.json`, `schema/project.json` | JSON Schemas for `pxsig.workspace.json` and `pxsig.config.json`                                 |
+| `dist/dashboard/`                              | The prebuilt dashboard (in the published package)                                               |
+| `dashboard/`                                   | The dashboard's source, copied in at pack time, for `pxsig dashboard build` and adapter authors |
+| `docs/ui/`                                     | The UI contract's documents and the reference design system's component catalog                 |
+| `test/installed/`                              | The installed package's self-test: `node --test "node_modules/pxsig/test/installed/*.test.mjs"` |
 
 Module exports:
 
@@ -39,7 +42,9 @@ telemetry and checks for no updates.
   dashboard's default port is 6070.
 - `check`, `approve`, `doctor`, `status` and the MCP tools call this workspace's dashboard server:
   `PXSIG_URL`, else the address `pxsig serve` recorded, else `server.port` (6070). A server that
-  serves another workspace is not used. The MCP server itself uses stdio.
+  says it serves another workspace is not used, nor one from pxsig 0.6 or earlier (which names
+  none) found only at the configured port; when `PXSIG_URL` names the server, it is used, with a
+  warning on stderr. The MCP server itself uses stdio.
 - Renders load your Storybook at its configured address (`http://localhost:6006` by default). With
   `--browser <ws>`, Playwright drives the browser server at that address; the one
   `pxsig browser start` runs is published on `127.0.0.1` only.
@@ -54,5 +59,5 @@ help and project links, and links in the docs.
 ## Help in the package
 
 Offline, in the package: `pxsig help` (every command), `pxsig help <command>`, and the topics
-`agents`, `approvals`, `catalog`, `ci`, `dashboard`, `exit-codes`, `platforms` and
-`troubleshooting`. [CLI reference](cli.md) has every command and flag online.
+`agents`, `approvals`, `catalog`, `ci`, `dashboard`, `exit-codes`, `platforms`,
+`troubleshooting` and `volatile`. [CLI reference](cli.md) has every command and flag online.

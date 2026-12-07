@@ -2,7 +2,8 @@
 
 `@pxsig/storybook-addon` shows pxsig inside Storybook: a "PXSIG: Visual regression" panel for the
 current story, and a status dot on every story in the sidebar. It is a thin client of the pxsig
-server (`pxsig serve`): it renders nothing and writes nothing itself.
+server (`pxsig serve`): it renders nothing and writes no baselines. At `storybook build` it runs
+pxsig once to write the snapshot file the build carries ([below](#on-a-deployed-storybook)).
 
 ## Install
 
@@ -105,8 +106,8 @@ When the server is not running, the panel says so and shows the command to start
 The live panel is for a Storybook served from this computer (`localhost`, `127.0.0.1`, `[::1]`).
 On any other address (a Storybook deployed to dev, UAT or pre-prod) the addon makes no request to
 any pxsig server, shows no sidebar dots, and its panel is read-only: the snapshot `storybook
-build` wrote into the build as `pxsig-snapshot.json`, from the committed store at that commit
-([team.md](team.md#a-deployed-storybook)). Without one, the panel says pxsig runs on a
+build` wrote into the build as `pxsig-snapshot.json`, from the store as checked out where the build
+ran ([team.md](team.md#a-deployed-storybook)). Without one, the panel says pxsig runs on a
 developer's own computer and makes no connection. A `pxsig-server` key in the browser's
 `localStorage` still forces the live panel.
 
