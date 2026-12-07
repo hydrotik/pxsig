@@ -1423,13 +1423,13 @@
       "usage": ["pxsig browser start|stop|status"],
       "subcommands": {
         "start": {
-          "summary": "Run `playwright run-server` in the image, published on 127.0.0.1 only, and record its endpoint, image and digest in node_modules/.cache/pxsig/browser.json. Then pass --browser <endpoint> (or set PXSIG_BROWSER_WS) to render there.",
+          "summary": "Run `playwright run-server` in the image, published on 127.0.0.1 only, and record its endpoint, image and digest in node_modules/.cache/pxsig/browser.json. Then render there (`--browser <endpoint>` with the server stopped, or start the server with PXSIG_BROWSER_WS).",
           "usage": ["pxsig browser start [--image tag] [--port 3000] [--platform linux/amd64]"],
           "flags": [
             {
               "name": "image",
               "value": "tag",
-              "default": "ghcr.io/hydrotik/pxsig:<this pxsig>-pw<the project's Playwright>",
+              "default": "ghcr.io/hydrotik/pxsig:<this pxsig>-pw<the built Playwright with the project's major.minor, highest patch>",
               "meaning": "The image to run; pin it with tag@sha256:… ."
             },
             {
@@ -1449,7 +1449,7 @@
           "effects": ["starts-docker", "writes-files"],
           "exits": {
             "0": "Started, or already running with the same image and port",
-            "2": "No docker CLI, its daemon not answering, no Playwright to name the image, a --platform other than linux/amd64 or linux/arm64, a local copy of the image for another platform (remove it with docker image rm), or the server did not start"
+            "2": "No docker CLI, its daemon not answering, no Playwright to name the image, a --platform other than linux/amd64 or linux/arm64, a local copy of the image for another platform (remove it with docker image rm), the server did not start, or no release image has the project's Playwright major.minor (pass --image)"
           },
           "examples": [
             {

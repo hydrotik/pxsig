@@ -30,9 +30,11 @@ The image workflow's run summary prints each tag's digest. Every image is built 
 gh attestation verify oci://ghcr.io/hydrotik/pxsig:0.6.0-pw1.58.2 -R hydrotik/pxsig
 ```
 
-Images are built for the latest pxsig, for every Playwright minor from 1.58 on; images for older
-pairs stay published, unmaintained. The first image is pxsig 0.5.1's: there is none for 0.5.0 or
-earlier.
+After each pxsig release, an image is built for each Playwright version listed in
+`packages/pxsig/src/lib/playwright-versions.json` (today 1.58.2); the list ships in the npm
+package. A Playwright version can also be built for a published pxsig by hand (the workflow's
+dispatch). Images for older pairs stay published, unmaintained. The first image is pxsig 0.5.1's:
+there is none for 0.5.0 or earlier.
 
 ## What is in it
 
@@ -76,7 +78,7 @@ For the review loop on a Mac or Windows machine: Storybook, the engine and the d
 host, and the screenshots come from the container's browser.
 
 ```bash
-pxsig browser start                    # the image for this pxsig and the project's Playwright
+pxsig browser start                    # the image for this pxsig and the project's Playwright minor
 pxsig browser start --platform linux/amd64   # on an arm64 machine: render as CI does
 pxsig check --full --browser ws://127.0.0.1:3000/
 PXSIG_BROWSER_WS=ws://127.0.0.1:3000/ pxsig serve   # dashboard re-checks render there too
@@ -86,7 +88,11 @@ pxsig browser stop
 
 - `pxsig browser start [--image tag] [--port 3000] [--platform linux/amd64]` runs
   `playwright run-server` in the image, published on `127.0.0.1` only, and records the endpoint,
-  image, digest and platform in `node_modules/.cache/pxsig/browser.json`.
+  image, digest and platform in `node_modules/.cache/pxsig/browser.json`. Without `--image`, the
+  tag is `<this pxsig>-pw<v>`, where `<v>` is the version in the shipped list with the project's
+  Playwright major.minor (Playwright needs only major.minor to match a browser server), the highest
+  patch when several. When none has it, `start` exits 2 naming the built versions and `--image`;
+  `--image` always overrides, for example for an image built by hand after this release.
 - `--platform` (or `capture.browserPlatform` in the project's config) is passed to
   `docker run --platform`: `linux/amd64` or `linux/arm64`, any other value is a setup error.
   Without it Docker picks this machine's architecture, and on an arm64 machine

@@ -101,9 +101,37 @@ export function projectPlaywright(P) {
   }
 }
 
-/** The image for this pxsig and the project's Playwright: `ghcr.io/hydrotik/pxsig:<pxsig>-pw<playwright>`. */
-export const defaultImage = (/** @type {string | null} */ playwright) =>
-  playwright ? `${IMAGE_REPO}:${PXSIG_VERSION}-pw${playwright}` : null;
+/**
+ * The Playwright versions an image is built for with each pxsig release (lib/playwright-versions.json,
+ * which the image workflow reads and the npm package ships).
+ * @returns {string[]}
+ */
+export const builtPlaywrights = () =>
+  /** @type {{ versions: string[] }} */ (
+    JSON.parse(readFileSync(new URL('./lib/playwright-versions.json', import.meta.url), 'utf8'))
+  ).versions;
+
+/** @param {string} v */
+const patchOf = (v) => Number(v.split('.')[2]) || 0;
+
+/**
+ * The image for this pxsig and the project's Playwright: `ghcr.io/hydrotik/pxsig:<pxsig>-pw<built>`,
+ * where `<built>` is the built version with the project's major.minor (Playwright needs only that
+ * to match a browser server), the highest patch when several. Null without a Playwright; a setup
+ * error when no built version has its major.minor.
+ * @param {string | null} playwright the project's
+ * @param {string[]} [built]
+ */
+export function defaultImage(playwright, built = builtPlaywrights()) {
+  if (!playwright) return null;
+  const same = built.filter((v) => mm(v) === mm(playwright));
+  if (!same.length)
+    throw setupError(
+      `no pxsig image is built for Playwright ${mm(playwright)} (this project resolves ${playwright}); pxsig ${PXSIG_VERSION}'s images have Playwright ${built.join(', ')}. Use one of those in the project, or pass --image <tag> (docs/container.md)`
+    );
+  const v = same.reduce((a, b) => (patchOf(b) > patchOf(a) ? b : a));
+  return `${IMAGE_REPO}:${PXSIG_VERSION}-pw${v}`;
+}
 
 /**
  * @param {string} root

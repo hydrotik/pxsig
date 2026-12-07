@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 /** @import { BrowserRecordFile, PlaywrightLib } from '../src/types/t4.js' */
-import { browserCommand, defaultImage } from '../src/browser.mjs';
+import { browserCommand, builtPlaywrights, defaultImage } from '../src/browser.mjs';
 import { browserPool, browserRecord, connectBrowser } from '../src/lib/capture.mjs';
 import { collectEnv, osFromProbe } from '../src/lib/env.mjs';
 import {
@@ -474,9 +474,31 @@ test('pxsig browser from the CLI, with no docker on PATH: status exits 0, start 
   assert.match(start.stderr, /docker CLI is not installed/);
 });
 
-test('the default image is this pxsig with the project’s Playwright', () => {
-  assert.equal(defaultImage('1.58.2'), `ghcr.io/hydrotik/pxsig:${PXSIG_VERSION}-pw1.58.2`);
-  assert.equal(defaultImage(null), null);
+test('the default image is this pxsig with the built Playwright of the project’s major.minor', () => {
+  const built = ['1.58.2', '1.59.0', '1.59.3'];
+  assert.equal(defaultImage('1.58.2', built), `ghcr.io/hydrotik/pxsig:${PXSIG_VERSION}-pw1.58.2`);
+  // Another patch of a built minor: that minor's image (the highest patch when several).
+  assert.equal(defaultImage('1.58.0', built), `ghcr.io/hydrotik/pxsig:${PXSIG_VERSION}-pw1.58.2`);
+  assert.equal(defaultImage('1.59.1', built), `ghcr.io/hydrotik/pxsig:${PXSIG_VERSION}-pw1.59.3`);
+  assert.equal(defaultImage(null, built), null);
+  // No image for that minor: a setup error naming what is built and --image.
+  assert.throws(
+    () => defaultImage('1.57.0', built),
+    (e) => {
+      const err = /** @type {Error & { exit?: number }} */ (e);
+      assert.equal(err.exit, 2);
+      assert.match(
+        err.message,
+        /no pxsig image is built for Playwright 1\.57 \(this project resolves 1\.57\.0\)/
+      );
+      assert.match(err.message, /have Playwright 1\.58\.2, 1\.59\.0, 1\.59\.3\. .*--image <tag>/);
+      return true;
+    }
+  );
+  // The list the package ships, which the image workflow builds from.
+  const shipped = builtPlaywrights();
+  assert.ok(shipped.length && shipped.every((v) => /^\d+\.\d+\.\d+$/.test(v)), String(shipped));
+  assert.equal(defaultImage(shipped[0]), `ghcr.io/hydrotik/pxsig:${PXSIG_VERSION}-pw${shipped[0]}`);
 });
 
 test('image-mismatch: inside the image, a Playwright or a pxsig other than the project pins', () => {
