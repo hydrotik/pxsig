@@ -4,11 +4,12 @@
  * `scripts/`, `docs/`, `schema/`, `.github/`, `crates/`, …), or a file with a known extension
  * under a package's folder name (`dashboard/src/ui/contract.ts`, from packages/). It exists when
  * git tracks it (a file, or a folder holding one) from the repository root or from a package's
- * folder (docs/package.md describes the package: `schema/project.json`), or, as written, it is in
- * a folder the root .gitignore leaves out (`packages/pxsig/dist/`, `packages/cli-dist/`): a page may
- * name what a build writes. The .gitignore's folder patterns are read in order, a `!` pattern
- * taking a folder back in (`!packages/dashboard/.pxsig/`), so a path in a committed store is
- * checked. Tracked, not on disk: a build's copy (packages/pxsig/docs/) does not make a path exist.
+ * folder (docs/package.md describes the package: `schema/project.json`, and there also `src/`,
+ * `bin/`, `test/`), or, as written, it is in a build folder the root .gitignore leaves out
+ * (BUILD_FOLDERS: `dist/`, `target/`, `packages/cli-*`, `packages/pxsig/dashboard/` and `docs/`):
+ * a page may name what a build writes. Another ignored folder (`report/`, `.cache/`, a store) is
+ * not build output. The .gitignore's folder patterns are read in order, a `!` pattern taking a
+ * folder back in, so a path in a committed store is checked. Tracked, not on disk: a build's copy (packages/pxsig/docs/) does not make a path exist.
  *
  * `<placeholder>` segments and globs (`*`, `{a,b}`) stop the path: what comes before must exist.
  * A `#anchor` or `:line` is not part of it. Fenced blocks are commands and examples, not read.
@@ -72,9 +73,19 @@ const ROOTS =
   /^(?:packages|scripts|docs|schema|\.github|crates|examples|changelog\.d|tools|types|docker|patches)\//;
 const PACKAGES = readdirSync(join(repo, 'packages'));
 const EXT = /\.(?:mjs|cjs|js|ts|tsx|mts|d\.ts|rs|json|md|ya?ml|toml|sh)$/;
+/** The package's own folders docs/package.md names from the package root. */
+const PACKAGE_ROOTS = /^(?:src|bin|test)\//;
+/** The root .gitignore's lines for the folders a build writes: the only ignored paths a page may name. */
+const BUILD_FOLDERS = [
+  '/target/',
+  'dist/',
+  'packages/cli-*/',
+  'packages/pxsig/dashboard/',
+  'packages/pxsig/docs/',
+];
 
 /**
- * The root .gitignore's folder patterns, in order: each a test on a folder's repository-relative
+ * The root .gitignore's build-folder patterns and its `!` folder patterns, in order: each a test on a folder's repository-relative
  * path (with its trailing `/`), and whether it takes the folder back in (`!`).
  * @param {string} [text]
  * @returns {{ re: RegExp, keep: boolean }[]}
@@ -83,7 +94,7 @@ function folderPatterns(text = read(repo, '.gitignore')) {
   return text
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l.endsWith('/') && !l.startsWith('#'))
+    .filter((l) => (l.startsWith('!') ? l.endsWith('/') : BUILD_FOLDERS.includes(l)))
     .map((l) => {
       const keep = l.startsWith('!');
       const pat = l.slice(keep ? 1 : 0, -1);
@@ -140,7 +151,7 @@ export function pathProblems(docs, o = {}) {
   const out = [];
   for (const { file, md } of docs)
     for (const { code, line, block } of codeOf(md)) {
-      const p = block ? null : pathOf(code);
+      const p = block ? null : pathOf(code, file === 'docs/package.md');
       if (p && !found(p)) out.push({ file, line, text: p, what: 'no such file or folder' });
     }
   return out;
@@ -149,17 +160,22 @@ export function pathProblems(docs, o = {}) {
 /**
  * The path a code span names, cut at a placeholder or glob, or null when it names none.
  * @param {string} code
+ * @param {boolean} [packagePage] docs/package.md, which also names `src/`, `bin/`, `test/`
  */
-export function pathOf(code) {
+export function pathOf(code, packagePage = false) {
   if (/\s/.test(code) || /^[a-z]+:\/\//.test(code)) return null;
   const p = code.replace(/[#:].*$/, '');
   const pkgRelative = PACKAGES.includes(p.split('/')[0]) && p.includes('/') && EXT.test(p);
-  if (!ROOTS.test(p) && !pkgRelative) return null;
+  if (!ROOTS.test(p) && !pkgRelative && !(packagePage && PACKAGE_ROOTS.test(p))) return null;
   const cut = p.search(/[<*{…]/);
   return (cut < 0 ? p : p.slice(0, p.lastIndexOf('/', cut) + 1)).replace(/\/$/, '') || null;
 }
 
 test('every repository path a public page names exists, or is build output', () => {
+  const gitignore = read(repo, '.gitignore')
+    .split('\n')
+    .map((l) => l.trim());
+  for (const l of BUILD_FOLDERS) assert.ok(gitignore.includes(l), `.gitignore has ${l}`);
   assertClean(pathProblems(publicDocs()), EXCEPTIONS);
 });
 
@@ -180,13 +196,22 @@ test('the check finds a missing path, also in a committed store and beside a bui
     ),
     ['docs/cli.md']
   );
+  // An ignored folder that is not a build's is no excuse; docs/package.md's src/ is the package's.
+  assert.deepEqual(
+    pathProblems([
+      { file: 'x.md', md: '`docs/report/nope.md`, `scripts/.cache/x.mjs`, `src/nope.mjs`' },
+      { file: 'docs/package.md', md: '`src/nope.mjs`, `src/`, `bin/pxsig.mjs`, `test/installed/`' },
+    ]).map((p) => `${p.file} ${p.text}`),
+    ['x.md docs/report/nope.md', 'x.md scripts/.cache/x.mjs', 'docs/package.md src/nope.mjs']
+  );
 });
 
-test('the ignored-folder reader honours `!`', () => {
-  const pats = folderPatterns('.pxsig/\n!packages/dashboard/.pxsig/\ndist/\n# x/\n');
-  assert.ok(inIgnoredFolder('a/.pxsig/manifest.json', pats));
-  assert.ok(!inIgnoredFolder('packages/dashboard/.pxsig/manifest.json', pats));
+test('the ignored-folder reader reads build folders only, and honours `!`', () => {
+  const pats = folderPatterns('.pxsig/\nreport/\ndist/\n!packages/keep/dist/\n# x/\n');
+  assert.ok(!inIgnoredFolder('a/.pxsig/manifest.json', pats));
+  assert.ok(!inIgnoredFolder('docs/report/x.md', pats));
   assert.ok(inIgnoredFolder('packages/pxsig/dist/x.js', pats));
+  assert.ok(!inIgnoredFolder('packages/keep/dist/x.js', pats));
   assert.ok(!inIgnoredFolder('docs/cli.md', pats));
 });
 
@@ -200,5 +225,6 @@ test('the path reader', () => {
   assert.equal(pathOf('scripts/*.test.mjs'), 'scripts');
   assert.equal(pathOf('dashboard/src/ui/contract.ts'), 'dashboard/src/ui/contract.ts');
   assert.equal(pathOf('src/global.css.ts'), null);
+  assert.equal(pathOf('src/global.css.ts', true), 'src/global.css.ts');
   assert.equal(pathOf('pnpm test'), null);
 });

@@ -28,8 +28,9 @@ and later).
 | `docker`                                                                                        | all                                      | only `pxsig browser start`, `stop` and `status` (`stop` and `status` only when a browser is recorded)                                                                                                                    | run, stop and inspect the browser container ([container.md](container.md))                                                           | do not run those commands; nothing else starts Docker |
 | Chromium, from Playwright; when it is missing, the installed Google Chrome, then Microsoft Edge | all                                      | rendering stories                                                                                                                                                                                                        | Playwright starts the browser; pxsig asks it to ([which browser](#which-browser-renders))                                            | —                                                     |
 
-The engine starts two of them itself, not through `spawn.mjs`: `git`, for `pxsig affected` and a
-check's selection (the changed files, and records as they were at the base commit), and its own
+The engine starts two of them itself, not through `spawn.mjs`: `git`, for `pxsig affected`, a
+check's selection (the changed files, and records as they were at the base commit) and
+`pxsig react --since`'s plan, and its own
 binary, as the built-in React Compiler's worker processes (`react.compiler: "oxc"`).
 `PXSIG_DEBUG=spawn` does not print those starts.
 

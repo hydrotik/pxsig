@@ -39,8 +39,9 @@ pull. Two people approving the same baseline meet as a git conflict, like any ot
 | Shared dev, UAT, pre-prod     | None running. A deployed Storybook's pxsig panel is read-only: the [snapshot](#a-deployed-storybook) its build carries. |
 
 The pxsig server listens only on `127.0.0.1` and answers only requests addressed to this computer.
-Of the requests a page on another site sends, it accepts only those from a served project's
-Storybook (`storybook.url`), and none of those can approve ([server.md](server.md#guards)). A
+Of the writes a page on another site sends, it accepts only those from a served project's
+Storybook (`storybook.url`), and none of those can approve; a page on another site gets no CORS
+header, so it cannot read the server's answers ([server.md](server.md#guards)). A
 Storybook served from another machine cannot reach it, by design: that site would otherwise reach
 into each viewer's computer, and would show that computer's results beside a different commit's
 stories.
