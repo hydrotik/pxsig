@@ -195,7 +195,8 @@ clears the mark. `summary.changed` counts only real changes waiting for a decisi
   unchanged.
 - **The dashboard link.** `pxsig serve` prints `<url>/report/#ticket=<t>` when a person started it
   at a terminal (no assistant's marker, not in the background; [agents.md](agents.md#markers)), and on macOS opens it; `pxsig serve
-  --link`, run by a person at a terminal, prints a new one from the running server (`--link --open`
+  --link`, run by a person at a terminal, prints a new one from the running server
+  (`POST /__pxsig/ticket`: the CLI's token, and no `Origin` or `Sec-Fetch-Site` header; `--link --open`
   also opens it, as the start does; `--link --copy` also copies it to the clipboard and says so). The
   copy is opt-in: any program on the computer, an assistant included, can read the clipboard, while
   the printed link reaches only the person at the terminal; the ticket works once and expires, so

@@ -129,8 +129,8 @@ is, also design-system-free.
   the code; every contract component has a prompt section and a conformance entry in the reference
   adapter; every feature references things that exist. Adding a feature or a contract component
   without its documentation fails CI.
-- Screenshots are generated locally (`pxsig dashboard screenshots`), never committed (the repository
-  forbids images).
+- Screenshots of the screens are generated locally (`pxsig dashboard check`, under its `--out`),
+  never committed (the repository allows images only in `docs/product-shots/`).
 - `docs/ui/` ships in the npm package, so a consumer's agent reads it from
   `node_modules/pxsig/docs/ui/`.
 
