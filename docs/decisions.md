@@ -157,9 +157,17 @@ change. The gate defaults they produced ship as the built-in config.
 
 ## One writer per store
 
-**Decision.** Every command that writes a store takes `<store>/reports/.lock`; the server holds it
-for every project it serves, and a full check against a served project goes through the server's
-queue.
+**Decision.** The commands that write baselines, logs or the manifest take `<store>/reports/.lock`:
+`pxsig check` (the full check, `--update` included), `migrate --apply`, `doctor --repair` and
+`pxsig_doctor`'s repair apply, `a11y --prune`, `approve undo`, `approve verify --adopt`, `approve
+repair-records` and `pxsig manifest`. The server holds it for every project it serves, and a full
+check against a served project goes through the server's queue. Some writers in `reports/` do not
+take it: `pxsig report` (its static site, `reports/site/` by default), `approve plan`
+(`reports/approval-plan.json`, which only `approve apply` reads) and `pxsig doctor` without a repair
+(the ledger, `reports/integrity.json`). None of them changes a baseline, a log or the manifest. The
+site and the plan are files no locked writer writes; the ledger is also rewritten by locked writers
+(a check, a repair, the server), each time whole (a temporary file, then a rename), so the last one
+written stands and is read whole.
 
 **Why.** Two writers (a full check and a dashboard approval, two checks in two terminals) would
 interleave renders and reports, and an approval could land on a render another process was
