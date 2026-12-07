@@ -43,8 +43,8 @@ telemetry and checks for no updates.
 - `check`, `approve`, `doctor`, `status` and the MCP tools call this workspace's dashboard server:
   `PXSIG_URL`, else the address `pxsig serve` recorded, else `server.port` (6070). A server that
   says it serves another workspace is not used, nor one from pxsig 0.6 or earlier (which names
-  none) found only at the configured port; when `PXSIG_URL` names the server, it is used, with a
-  warning on stderr. The MCP server itself uses stdio.
+  none) found only at the configured port. A server at `PXSIG_URL` is used either way; when it
+  names another workspace, pxsig prints a warning on stderr. The MCP server itself uses stdio.
 - Renders load your Storybook at its configured address (`http://localhost:6006` by default). With
   `--browser <ws>`, Playwright drives the browser server at that address; the one
   `pxsig browser start` runs is published on `127.0.0.1` only.

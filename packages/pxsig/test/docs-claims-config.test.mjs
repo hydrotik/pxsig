@@ -1,8 +1,10 @@
 /**
  * docs-claims-config.test.mjs — one default per config key, wherever it is written: DEFAULTS
- * (src/lib/workspace/layers.mjs), the schemas' `default` (schema/project.json, workspace.json),
- * src/help/settings.json's `default` (what `pxsig help <key>` prints) and the Default column of
- * docs/configuration.md's key tables.
+ * (src/lib/workspace/layers.mjs), DEFAULT_INTEGRITY (src/lib/integrity/context.mjs, the
+ * `integrity.*` keys), TEXT_TOLERANCES (src/lib/text/config.mjs, `text.movePx`, `edgePx`,
+ * `noisePx`), the schemas' `default` (schema/project.json, workspace.json), src/help/settings.json's
+ * `default` (what `pxsig help <key>` prints) and the Default column of docs/configuration.md's key
+ * tables. The defaults the enforcement and react code apply in place are not read.
  *
  * Each source gives a value or prose:
  *   - DEFAULTS and a schema: the JSON value.
@@ -17,7 +19,7 @@
  *
  * A table row's key is its backticked name, the parts joined by "." (`gates`: `a11y`), under the
  * section heading's key when the heading is one (### `gate` → `gate.threshold`); it must be a key
- * settings.json has.
+ * settings.json, one of the code's defaults or a schema has.
  *
  *   node --test packages/pxsig/test/docs-claims-config.test.mjs
  */
@@ -25,6 +27,8 @@ import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { test } from 'node:test';
 import { helpSource } from '../src/help.mjs';
+import { DEFAULT_INTEGRITY } from '../src/lib/integrity/context.mjs';
+import { TEXT_TOLERANCES } from '../src/lib/text/config.mjs';
 import { DEFAULTS } from '../src/lib/workspace/layers.mjs';
 import { assertClean, pkg, read, repo } from './docs-claims.mjs';
 /** @import { Exception, Problem } from './docs-claims.mjs' */
@@ -91,6 +95,13 @@ function codeDefaults(key) {
         ? /** @type {Record<string, unknown>} */ (d)[k]
         : undefined;
   if (d !== undefined) out.DEFAULTS = { v: d };
+  const [head, rest] = [key.slice(0, key.indexOf('.')), key.slice(key.indexOf('.') + 1)];
+  if (head === 'integrity' && Object.hasOwn(DEFAULT_INTEGRITY, rest))
+    out.DEFAULT_INTEGRITY = {
+      v: /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (DEFAULT_INTEGRITY))[rest],
+    };
+  if (head === 'text' && Object.hasOwn(TEXT_TOLERANCES, rest))
+    out.TEXT_TOLERANCES = { v: /** @type {Record<string, unknown>} */ (TEXT_TOLERANCES)[rest] };
   for (const f of ['project', 'workspace']) {
     const n = schemaNode(JSON.parse(read(pkg, 'schema', `${f}.json`)), key);
     if (n && 'default' in n) out[`schema/${f}.json`] = { v: n.default };
@@ -202,6 +213,16 @@ test('the check finds a wrong default and a key that is no setting', () => {
     // One problem per source that disagrees (DEFAULTS, the schema, settings.json): one per line here.
     [...new Set(configProblems(md, 'x.md').map((p) => `${p.line} ${p.what.split(':')[0]}`))],
     ['3 srcRoot', '4 "noSuchKey" is not a setting']
+  );
+});
+
+test('the integrity and text defaults are read from their code', () => {
+  assert.deepEqual(codeDefaults('integrity.maxTracedFiles').DEFAULT_INTEGRITY, { v: 400 });
+  assert.deepEqual(codeDefaults('text.movePx').TEXT_TOLERANCES, { v: 0.5 });
+  assert.ok(
+    docRows(read(repo, 'docs', 'configuration.md')).some(
+      (r) => r.key === 'integrity.maxTracedFiles'
+    )
   );
 });
 

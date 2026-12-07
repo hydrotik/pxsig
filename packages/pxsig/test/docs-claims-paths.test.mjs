@@ -66,11 +66,6 @@ const EXCEPTIONS = [
     text: `pxsig/ui/catalog/${f}`,
     why: 'an npm export specifier of the pxsig package (package.json `exports`), not a path',
   })),
-  {
-    file: 'docs/releasing.md',
-    text: 'dashboard/BUILD.json',
-    why: 'in the pxsig package: packages/pxsig/dashboard/BUILD.json, which every dashboard build writes (git-ignored)',
-  },
 ];
 
 const ROOTS =

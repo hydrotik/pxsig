@@ -4,9 +4,10 @@
  * **Reject** buttons", "the panel's **Check story**", "tab **Review**") is a string of the
  * dashboard's packages/dashboard/src/copy/en.json, or of the Storybook panel's
  * packages/storybook-addon/manager.mjs (its labels are string literals there). A copy string's
- * `{placeholders}` match any text, and a label may carry a count: "Changed (3)", "3 changed". A
- * copy string with no word of its own once its placeholders are taken out ("{status} {count}")
- * matches no label: it would match any.
+ * `{placeholders}` are filled, and a label may carry a count: "Changed (3)", "3 changed". A count
+ * placeholder (`{count}`, `{total}`, `{shown}`, … NUMERIC) is filled by a number; any other by text
+ * that starts and ends with a non-space. A copy string with no word of its own once its
+ * placeholders are taken out ("{status} {count}") matches no label: it would match any.
  *
  * Only labels beside a noun are read: bold and quotes elsewhere are emphasis and quotations.
  *
@@ -52,6 +53,38 @@ export function labelsOf(line) {
   );
 }
 
+/** How many labels the pages quote beside a UI noun today (the reader's floor). */
+const FLOOR = 6;
+
+/** The copy's placeholders that are filled with a number (en.json: counts, totals, positions). */
+const NUMERIC = new Set([
+  'count',
+  'n',
+  'total',
+  'shown',
+  'done',
+  'left',
+  'index',
+  'page',
+  'pages',
+  'commits',
+  'rendered',
+  'renders',
+  'detected',
+  'changed',
+  'clean',
+  'eligible',
+  'others',
+  'every',
+  'files',
+  'functions',
+  'compiled',
+  'skipped',
+  'optedOut',
+  'fixed',
+  'cached',
+]);
+
 /**
  * Whether a label is one of the copy strings, its placeholders filled and a count allowed.
  * @param {string} label
@@ -60,6 +93,8 @@ export function labelsOf(line) {
 export function inCopy(label, strings) {
   const bare = label.replace(/ \(\d+\)$/, '').replace(/^\d+ /, '');
   const esc = (/** @type {string} */ s) => s.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+  /** @param {string} k */
+  const fill = (k) => (NUMERIC.has(k) ? '\\d[\\d,.]*' : '\\S(?:.*\\S)?');
   /** @param {string} s */
   const ownWord = (s) => /[A-Za-z]{2,}/.test(s.replace(/\{[^}]+\}/g, ''));
   return strings.some(
@@ -68,7 +103,7 @@ export function inCopy(label, strings) {
       s === bare ||
       (s.includes('{') &&
         ownWord(s) &&
-        new RegExp(`^${esc(s).replace(/\{[^}]+\}/g, '.+')}$`).test(label))
+        new RegExp(`^${esc(s).replace(/\{([^}]+)\}/g, (_, k) => fill(k))}$`).test(label))
   );
 }
 
@@ -77,12 +112,17 @@ test('every dashboard label a public page quotes beside a UI noun is in the copy
   assert.ok(strings.length > 500, 'read the copy');
   /** @type {Problem[]} */
   const out = [];
+  let read = 0;
   for (const { file, md } of publicDocs())
     // Code is not a label: `**x**` in a span is Markdown shown as code.
     for (const { text, line } of proseLines(md))
-      for (const label of labelsOf(text))
+      for (const label of labelsOf(text)) {
+        read++;
         if (!inCopy(label, strings))
           out.push({ file, line, text: label, what: 'not a string of the copy' });
+      }
+  // The pages quote this many labels today: fewer read means the reader stopped finding them.
+  assert.ok(read >= FLOOR, `read the quoted labels (${read}, at least ${FLOOR})`);
   assertClean(out, EXCEPTIONS);
 });
 
@@ -104,4 +144,11 @@ test('the label reader', () => {
   const strings = copyStrings();
   assert.ok(!inCopy('Totally Wrong Label', strings));
   assert.ok(!inCopy('Aprove story', strings));
+  // A count placeholder takes a number, another placeholder text: neither takes a misspelled word.
+  assert.ok(!inCopy('Review Storiez', ['Review {count}']));
+  assert.ok(inCopy('Review 12', ['Review {count}']));
+  assert.ok(!inCopy('Foo of Bar', ['{shown} of {total}']));
+  assert.ok(inCopy('3 of 1,200', ['{shown} of {total}']));
+  assert.ok(!inCopy('Review Storiez', strings));
+  assert.ok(!inCopy('Foo of Bar', strings));
 });

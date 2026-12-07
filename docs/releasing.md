@@ -449,8 +449,8 @@ The build is one classic script in `dashboard/classic/`, which `pxsig serve` ser
 holds only `BUILD.json`. Every file is unminified unless `PXSIG_DASHBOARD_MINIFY=1` is set; a release ships
 them unminified so reviewers can read what runs (packages/dashboard/README.md).
 
-Every build writes `dashboard/BUILD.json` (`scripts/build-record.mjs`), which ships in the
-package: the adapter, the pxsig version, this checkout's commit (`commit`) with whether it had
+Every build writes `dist/dashboard/BUILD.json` (`packages/pxsig/dist/dashboard/BUILD.json` in a
+clone, or under `PXSIG_DASHBOARD_OUT`; `scripts/build-record.mjs`), which ships in the package: the adapter, the pxsig version, this checkout's commit (`commit`) with whether it had
 uncommitted changes under the paths that feed the build (`dirty`) and their sha256 (`changes`; all
 null outside a git checkout),
 the design-system commit with whether its checkout had changes and its

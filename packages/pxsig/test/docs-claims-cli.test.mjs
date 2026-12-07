@@ -7,7 +7,8 @@
  * a global one. A wrong command or flag on a page fails here, not in a reader's terminal.
  *
  * An invocation is `pxsig` at the start of a code span or line, or after a runner (`npx`, `pnpm`,
- * `pnpm exec`, `yarn`) or a shell separator, followed by a lower-case word: `pnpm add -D pxsig
+ * `pnpm exec` or any `exec`, `yarn`, `bunx`, `dlx`, a workflow's `run:`), a `$ ` prompt or a shell
+ * separator (`;`, `&`, `|`, `(`), followed by a lower-case word: `pnpm add -D pxsig
  * playwright` installs pxsig, and `pxsig • <scope>` is a title, not a command. A `# comment` in a
  * fenced block and Mermaid blocks are not read. `a|b` names alternatives; `<…>`, `[…]` and `…`
  * are placeholders.

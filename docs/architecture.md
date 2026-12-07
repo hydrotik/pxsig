@@ -160,7 +160,8 @@ runs it on every pull request and `main`, and the release runs it before publish
 ## Boundaries
 
 - **The engine never discovers anything.** It takes explicit paths (`--manifest`, `--png-dir`,
-  `--root`) and numbers, and reads only the environment variables named in step 1.
+  `--root`) and numbers, and reads only the environment variables named in step 1 (and, with no `PXSIG_THREADS` or `-j`,
+  rayon's own `RAYON_NUM_THREADS`).
 - **Integrity never writes a signature.** Its file writes go through a guard that refuses baseline
   files and the baselines folder. What it can do to a baseline goes around that guard: the
   engine's `attach` adds an image to a `.psig` that has none and checks its record and signature

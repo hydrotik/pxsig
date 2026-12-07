@@ -643,7 +643,7 @@ project can loosen the alarm but not turn it off; `integrity.severity` can raise
 
 These staleness keys are read by `pxsig doctor`, the dashboard and the server. `pxsig stale` and MCP
 `pxsig_stale` trace staleness on their own: they always walk `srcRoot` and the folders that select
-every entry (with `PXSIG_SOURCES` set, its folders), stop at 400 edited files (MCP `max_files`), and
+every entry (with `PXSIG_SOURCES` set, its folders), trace none and report the count instead when more than 400 files were edited (MCP `max_files`), and
 do not read `staleAfterSourceChange`, `sourceRoots` or `maxTracedFiles`.
 
 ### Advanced

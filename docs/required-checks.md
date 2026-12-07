@@ -12,8 +12,8 @@ carry-forward, reports). This page covers making it required, and running it in 
 | `pxsig approve verify` | every baseline matches its last logged approval                      | a baseline's bytes differ from its last logged approval (written outside the log); a baseline has no log line at all (strict, the default); with `--since`, the log was rewritten rather than appended to, or there is no merge base | setup error, or `--since` is not a commit                                                                 |
 | `pxsig doctor --ci`    | no error-severity integrity code                                     | an error-severity code                                                                                                                                                                                                               | setup error (no manifest, broken Storybook index, unknown project)                                        |
 
-None of these commands needs a person. The commands that write baselines without a review, such
-as `approve apply` and `check --full --update`, refuse to run in CI (`CI` set), when output is
+None of these commands needs a person. The commands that write baselines from a person's decision,
+such as `approve apply` and `check --full --update`, refuse to run in CI (`CI` set), when output is
 piped, or under a coding assistant's marker, and exit 3 (the full list is in
 [cli.md](cli.md#commands-that-need-a-person)). CI never approves a baseline. Two commands that write
 baselines can run there: `doctor --repair --apply` keeps each signature as it is (it adds a
