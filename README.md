@@ -20,6 +20,11 @@ including how approving from the dashboard works (the dashboard link and the top
 
 <img src="docs/product-shots/inspector.png" width="900" alt="The inspector reviewing a changed project card, first of six: the baseline render and the latest render side by side, the moved badge and buttons highlighted and boxed, the changed regions listed, and the metrics that failed the gate (SSIM 0.64 below 0.99, 50 detail tiles changed), with Reject and Approve.">
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/product-shots/workflow-dark.png">
+  <img src="docs/product-shots/workflow-light.png" width="900" alt="How a visual change is reviewed with pxsig, then how pxsig itself is released. Local, the only place a baseline is approved: edit a component, pxsig check --full, review and approve, commit the baselines. Pull Request / CI: the affected stories are checked; a pass merges, a change goes back to a person to approve locally. pxsig's Own Release: main's CI, a maintainer's tag, release approval, publish to npm.">
+</picture>
+
 - **Visual diff review.** `pxsig serve` opens a dashboard of everything that changed: side by
   side, as a swipe, an onion skin, a pixel diff or a heat map. Each entry is approved or rejected on
   its own.

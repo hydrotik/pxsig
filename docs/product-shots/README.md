@@ -33,14 +33,23 @@ baselines changed since the version `shots.json` names ([releasing.md](../releas
 `scripts/check-shots.mjs` fails the release otherwise. `--serve` keeps the mock dashboard running for shots
 by hand.
 
+`scripts/workflow-shot.mjs` draws the workflow infographic (`scripts/lib/workflow-graphic.mjs`:
+the three lanes; its header names the docs the labels come from) on the pinned design system's
+tokens, fonts and icons (`pnpm ds:fetch` first), and shoots it at 2x in both themes. It fails,
+leaving the images in place untouched, when a card is off whole pixels, overflows, or a connector
+or label crosses a card. It is not a dashboard shot: re-shoot it when the workflow it shows
+changes. `showcase-shots.mjs` keeps both images listed in `shots.json`, whose `by` names the script
+that makes each.
+
 `scripts/product-shots.mjs` shoots a real run instead: the `examples/single-package` project checked,
 changed and checked again (`--approve-manually` waits for a person to approve its first renders
 through the dashboard link, so the approval log is real too).
 
 ## Files
 
-| File            | What it shows                                                                                                                                                  |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `overview.png`  | The README hero: the Overview mid-review — status cards, Open Items, the Errors card with the safe repairs, the stale-entries heatmap, Changed Entries per Run |
-| `inspector.png` | The review's first change: a project card, baseline and latest render side by side, the changed regions boxed and listed, and the metrics that failed the gate |
-| `shots.json`    | The version the shots were taken at (`scripts/check-shots.mjs` reads it)                                                                                       |
+| File                                      | What it shows                                                                                                                                                  |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `overview.png`                            | The README hero: the Overview mid-review — status cards, Open Items, the Errors card with the safe repairs, the stale-entries heatmap, Changed Entries per Run |
+| `inspector.png`                           | The review's first change: a project card, baseline and latest render side by side, the changed regions boxed and listed, and the metrics that failed the gate |
+| `workflow-light.png`, `workflow-dark.png` | The README's workflow infographic: Local, Pull Request / CI and pxsig's Own Release, light and dark                                                            |
+| `shots.json`                              | The version the dashboard shots (by → showcase-shots.mjs) were taken at, and every README image a release needs (scripts/check-shots.mjs reads it)             |
