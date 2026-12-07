@@ -370,7 +370,7 @@
         },
         {
           "name": "strict-env",
-          "meaning": "Refuse (exit 2, nothing rendered) when a selected baseline was approved in a different render environment. Also config env.strict and PXSIG_STRICT_ENV=1. Without it, a difference is a warning. Not applied to --update. Beside a server that holds the store, refused instead of handed over."
+          "meaning": "Refuse (exit 2, nothing rendered) when a selected baseline was approved in a different render environment. Also config env.strict and PXSIG_STRICT_ENV=1. Without it, a difference is a warning. Not applied to --update. Beside a server that holds the store, refused instead of handed over (a note with the env gate on warn)."
         },
         {
           "name": "update",

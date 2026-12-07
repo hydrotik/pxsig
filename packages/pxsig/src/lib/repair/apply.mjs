@@ -144,7 +144,8 @@ export function defaultHooks(ctx, { serverUrl, root = null, timeoutMs = 15 * 60_
         const p = spawn(
           process.execPath,
           [checkJs, '--project', ctx.project.name, '--only', ids.join(','), '--retries', '1'],
-          // The hand-off marker: beside a server that holds the store, check.mjs drops --retries.
+          // Beside a server that holds the store, check.mjs hands the run to it and, under the
+          // hand-off marker, drops --retries there (lib/lock.mjs HANDOFF_ENV).
           { cwd: ctx.repoRoot, env: handoffEnv(), stdio: ['ignore', 'pipe', 'pipe'] }
         );
         let log = '';

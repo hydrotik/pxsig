@@ -164,12 +164,14 @@ export const actTools = /** @type {const} */ ([
           withRejections({ ...summarizeIds(C, queued, 'server', t0), ...extra }, queued)
         );
       }
+      // A server that holds the store but did not answer here (PXSIG_URL names another, or it was
+      // slow), or one that takes the lock before check.mjs reads it, gets the run from check.mjs:
+      // the hand-off marker (handoffEnv) lets it drop --retries there, as before 0.7.8.
       const args = [join(here, 'check.mjs'), '--project', C.P.name, '--retries', '1'];
       // Ids and stories together (both name entries to --only; new ones are registered there).
       if (sel.size || stories.length) args.push('--only', [...sel, ...stories].join(','));
       /** @type {{ code: number | null, log: string }} */
       const out = await new Promise((ok) => {
-        // The hand-off marker: beside a server that holds the store, check.mjs drops --retries.
         const p = spawn(process.execPath, args, {
           cwd: C.root,
           env: handoffEnv(),

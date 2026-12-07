@@ -21,36 +21,92 @@ import { fixture } from './fixture.mjs';
 
 /**
  * @param {Record<string, unknown>} flags
- * @param {{ suite?: string | null, strict?: boolean }} [o]
+ * @param {{ suite?: string | null, strict?: boolean, envGate?: string }} [o]
  */
-const S = (flags, { suite = null, strict = false } = {}) =>
-  /** @type {any} */ ({ flags, suite, P: { config: strict ? { env: { strict: true } } : {} } });
+const S = (flags, { suite = null, strict = false, envGate = 'enforce' } = {}) =>
+  /** @type {any} */ ({
+    flags,
+    suite,
+    P: { config: strict ? { env: { strict: true } } : {} },
+    enf: { gates: { env: envGate } },
+  });
+/** What is refused, and what to do instead. */
+const refusal = (/** @type {ReturnType<typeof besideServer>} */ r) => [r.refused, r.fix];
 
 test('check --full beside the server: each flag or setting it would drop refuses', () => {
-  assert.equal(besideServer(S({}), {}), null);
-  assert.equal(besideServer(S({ since: 'main', modes: 'dark', only: 'a' }), {}), null);
-  assert.equal(besideServer(S({ 'react-sarif': 'r.sarif', 'timeout-s': '9' }), {}), null);
-  assert.equal(besideServer(S({ update: true }), {}), '--update');
-  assert.equal(besideServer(S({}, { suite: 'matrix' }), {}), '--suite');
-  assert.equal(besideServer(S({ 'no-server': true }), {}), 'this check');
-  for (const f of ['out', 'sarif', 'retries', 'concurrency', 'link-base'])
-    assert.equal(besideServer(S({ [f]: 'x' }), {}), `--${f}`);
-  assert.equal(besideServer(S({ 'no-a11y': true }), {}), '--no-a11y');
-  assert.equal(besideServer(S({ sarif: 'a', out: 'b' }), {}), '--out, --sarif');
+  assert.deepEqual(besideServer(S({}), {}), { refused: null, fix: '', notes: [] });
+  for (const flags of [
+    { since: 'main', modes: 'dark', only: 'a' },
+    { 'react-sarif': 'r.sarif', 'timeout-s': '9', 'no-react': true },
+  ])
+    assert.equal(besideServer(S(flags), {}).refused, null, JSON.stringify(flags));
+  assert.deepEqual(refusal(besideServer(S({ update: true }), {})), [
+    '--update',
+    'Approve in the dashboard',
+  ]);
+  assert.equal(besideServer(S({}, { suite: 'matrix' }), {}).refused, '--suite');
+  assert.equal(besideServer(S({ 'no-server': true }), {}).refused, 'this check');
+  // From storybook-url on: the configuration every command takes as flags (flagLayer).
+  for (const f of 'out sarif retries concurrency link-base storybook-url storybook-static storybook-config grid min-cell-px settle-ms browser'.split(
+    ' '
+  ))
+    assert.deepEqual(refusal(besideServer(S({ [f]: 'x' }), {})), [`--${f}`, 'Run without it']);
+  for (const f of ['no-a11y', 'no-text'])
+    assert.equal(besideServer(S({ [f]: true }), {}).refused, `--${f}`);
+  assert.deepEqual(refusal(besideServer(S({ sarif: 'a', out: 'b' }), {})), [
+    '--out, --sarif',
+    'Run without them',
+  ]);
   // Strict env, from any of its three sources: never handed over without its check.
-  assert.equal(besideServer(S({ 'strict-env': true }), {}), '--strict-env');
-  assert.equal(besideServer(S({}, { strict: true }), {}), 'strict env (`env.strict`)');
-  assert.equal(besideServer(S({}), { PXSIG_STRICT_ENV: '1' }), 'strict env (`PXSIG_STRICT_ENV`)');
-  assert.equal(besideServer(S({}), { PXSIG_STRICT_ENV: '0' }), null);
+  assert.deepEqual(refusal(besideServer(S({ 'strict-env': true }), {})), [
+    '--strict-env',
+    'Run without it',
+  ]);
+  assert.deepEqual(refusal(besideServer(S({}, { strict: true }), {})), [
+    'strict env (`env.strict`)',
+    'Unset env.strict',
+  ]);
+  assert.deepEqual(refusal(besideServer(S({}), { PXSIG_STRICT_ENV: '1' })), [
+    'strict env (`PXSIG_STRICT_ENV`)',
+    'Unset PXSIG_STRICT_ENV',
+  ]);
+  assert.equal(besideServer(S({}), { PXSIG_STRICT_ENV: '0' }).refused, null);
 });
 
-test('a check pxsig started itself (the hand-off marker): its --retries is dropped, nothing else changes', () => {
+test('beside the server, what is not applied is said: strict env on warn, configuration from the environment', () => {
+  // With the env gate on warn, strict env is a warning here too: a note, not a refusal.
+  const warn = besideServer(S({ 'strict-env': true }, { envGate: 'warn' }), {});
+  assert.equal(warn.refused, null);
+  assert.deepEqual(warn.notes, [
+    "env (warn mode): --strict-env is not applied beside the server: the baselines' environments are not compared before rendering",
+  ]);
+  const env = besideServer(S({}), { PXSIG_BROWSER_WS: 'ws://x', PXSIG_GRID: '32' });
+  assert.equal(env.refused, null);
+  assert.deepEqual(env.notes, [
+    'not applied beside the server: PXSIG_GRID, PXSIG_BROWSER_WS (the server renders with the configuration it started with)',
+  ]);
+});
+
+test('a check pxsig started itself (the hand-off marker): its --retries is dropped, strict env from the config or the environment is a note, nothing else changes', () => {
   const h = { [HANDOFF_ENV]: '1' };
-  assert.equal(besideServer(S({ retries: '1' }), h), null);
-  assert.equal(besideServer(S({ update: true }), h), '--update');
-  assert.equal(besideServer(S({ retries: '1', sarif: 'a' }), h), '--sarif');
-  assert.equal(besideServer(S({}, { strict: true }), h), 'strict env (`env.strict`)');
-  assert.equal(besideServer(S({ retries: '1' }), { [HANDOFF_ENV]: 'yes' }), '--retries');
+  assert.deepEqual(besideServer(S({ retries: '1' }), h), { refused: null, fix: '', notes: [] });
+  const noted = (/** @type {string} */ what) => [
+    `env: ${what} is not applied beside the server: the baselines' environments are not compared before rendering`,
+  ];
+  const cfg = besideServer(S({ retries: '1' }, { strict: true }), h);
+  assert.deepEqual([cfg.refused, cfg.notes], [null, noted('strict env (`env.strict`)')]);
+  const env = besideServer(S({ retries: '1' }), { ...h, PXSIG_STRICT_ENV: '1' });
+  assert.deepEqual([env.refused, env.notes], [null, noted('strict env (`PXSIG_STRICT_ENV`)')]);
+  // Everything else refuses as without the marker.
+  assert.equal(besideServer(S({ 'strict-env': true }), h).refused, '--strict-env');
+  assert.equal(besideServer(S({ update: true }), h).refused, '--update');
+  assert.equal(besideServer(S({}, { suite: 'matrix' }), h).refused, '--suite');
+  assert.equal(besideServer(S({ 'no-server': true }), h).refused, 'this check');
+  assert.equal(besideServer(S({ retries: '1', sarif: 'a' }), h).refused, '--sarif');
+  for (const f of 'out concurrency link-base storybook-url grid settle-ms browser'.split(' '))
+    assert.equal(besideServer(S({ [f]: 'x' }), h).refused, `--${f}`);
+  // Only "1" is the marker.
+  assert.equal(besideServer(S({ retries: '1' }), { [HANDOFF_ENV]: 'yes' }).refused, '--retries');
 });
 
 test('the quick check sends a story id as a story and an entry id of another mode as an id', () => {

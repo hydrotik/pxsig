@@ -6,7 +6,7 @@
 import { resolve } from 'node:path';
 import { browserPool } from '../lib/capture.mjs';
 import { fetchStoryIndex, loadStoryIndex, resolveContext } from '../lib/integrity.mjs';
-import { describeLock, readLock, takeLock } from '../lib/lock.mjs';
+import { describeLock, serverHolds, takeLock } from '../lib/lock.mjs';
 import { harvestParameters } from '../lib/manifest.mjs';
 import { registerNamed } from '../lib/repair.mjs';
 import { ensureStorybook } from '../lib/static.mjs';
@@ -30,14 +30,15 @@ export async function prepare(S, sel) {
   /** @type {Die} */
   const die = S.die;
   // --- one writer per store: take the lock, or hand the run to the server that holds it ----------------
-  const held = readLock(P);
-  if (held && !held.stale && held.holder === 'serve' && !held.foreign) {
+  const held = serverHolds(P);
+  if (held) {
     // A flag or setting the server's check does not apply refuses here rather than being dropped.
-    const refused = besideServer(S);
-    if (refused)
+    const beside = besideServer(S);
+    if (beside.refused)
       die(
-        `${describeLock(P, held)}: ${refused} cannot run beside it. ${/^(--update|--suite|this check)$/.test(refused) ? 'Approve in the dashboard' : 'Run without it'}, or stop the server and run again.`
+        `${describeLock(P, held)}: ${beside.refused} cannot run beside it. ${beside.fix}, or stop the server and run again.`
       );
+    for (const n of beside.notes) console.log(`[check] ${n}`);
     await viaServer(S, held.url ?? P.serverUrl(), [...selected], unregistered);
   }
   let lock;

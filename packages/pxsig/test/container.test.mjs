@@ -489,9 +489,12 @@ test('the default image is this pxsig with the built Playwright of the projectâ€
       assert.equal(err.exit, 2);
       assert.match(
         err.message,
-        /no pxsig image is built for Playwright 1\.57 \(this project resolves 1\.57\.0\)/
+        /^pxsig \S+'s release images have no Playwright 1\.57 \(this project resolves 1\.57\.0\)/
       );
-      assert.match(err.message, /have Playwright 1\.58\.2, 1\.59\.0, 1\.59\.3\. .*--image <tag>/);
+      assert.match(
+        err.message,
+        /; they have Playwright 1\.58\.2, 1\.59\.0, 1\.59\.3\. .*--image <tag>/
+      );
       return true;
     }
   );

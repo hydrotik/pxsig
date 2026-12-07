@@ -1,14 +1,19 @@
 ### Behaviour changes
 
-- **`pxsig projects` and `pxsig setup --json` no longer print absolute paths.** The `projects`
-  heading and `workspace` in its `--json` (and in `pxsig_projects`) are the workspace folder's
-  name; `root` in `setup --json` is the repository relative to the current folder (`.` for it), or
-  its folder's name when it is outside. An absolute path names the user.
-  To update: a script that read an absolute path from these fields resolves the workspace itself
-  (for example with `git rev-parse --show-toplevel`).
+- **`pxsig projects`, `pxsig setup --json` and `pxsig manifest --json` no longer print absolute
+  paths.** The `projects` heading and `workspace` in its `--json` (and in `pxsig_projects`) are
+  the workspace folder's name; `root` in `setup --json` is the repository relative to the current
+  folder (`.` for it), or its folder's name when it is outside; `path` and `source.staticDir` in
+  `manifest --json` (and the paths in its heading) are relative to the workspace. An absolute path
+  names the user. The MCP recipes `setup` prints (its `files[].text`) still hold the absolute path
+  of `pxsig.mjs` for the assistants that start the server outside the repository, as before: the
+  assistant needs it to find the server.
+  To update: a script that read an absolute path from these fields resolves it from the workspace
+  root, the folder that holds `pxsig.workspace.json` (or, without one, `pxsig.config.json`).
 
 ### Fixed
 
 - **An unknown `--project` and `setup`'s "not installed" note name no absolute path.** The error
-  names the workspace file relative to the current folder (or the workspace folder's name), and
-  the note the repository's `node_modules` the same way.
+  names the workspace file relative to the current folder, or by its file name when that would
+  need `../`; with no workspace file, it names the workspace folder's name. The note names the
+  repository's `node_modules` relative to the current folder, or by its folder's name.

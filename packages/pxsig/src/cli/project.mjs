@@ -8,7 +8,7 @@ import { tools } from '../tools/index.mjs';
 import { buildManifest, describeConfig, detectStorybook, initProject } from '../lib/setup.mjs';
 import { CONFIG_FILE, findWorkspace, openProject } from '../lib/workspace.mjs';
 import { ask, emit, humanAtTerminal, progress, whyNotPerson } from '../lib/term.mjs';
-import { insidePath, relPath } from '../lib/paths.mjs';
+import { insidePath, relPath, shortPath } from '../lib/paths.mjs';
 import { resolveEnforcement } from '../lib/enforcement.mjs';
 import { doctorParts } from './doctor.mjs';
 import { WRITES_BASELINES } from '../lib/repair.mjs';
@@ -319,7 +319,7 @@ export function projectCommands(cli) {
       // Where the stories come from: the configured Storybook, or the static build served for it.
       const staticDir = sb.served ? P.storybook.staticDir : null;
       const from = staticDir
-        ? `${relPath(process.cwd(), staticDir) || '.'} (served at ${sb.url})`
+        ? `${shortPath(P.workspaceRoot, staticDir)} (served at ${sb.url})`
         : `${sb.url.replace(/\/$/, '')}/index.json`;
       // One writer per store (docs/architecture.md): the manifest is written under the store lock,
       // so beside a running server or check this refuses, naming the holder, and writes nothing.
@@ -347,7 +347,7 @@ export function projectCommands(cli) {
       emit(
         format,
         [
-          { h: 'Manifest', sub: `${relPath(process.cwd(), r.path)} · from ${from}` },
+          { h: 'Manifest', sub: `${shortPath(P.workspaceRoot, r.path)} · from ${from}` },
           ...r.warnings.map((w) => ({ note: `warning: ${w}`, tone: 'warn' })),
           {
             kv: [
@@ -359,8 +359,9 @@ export function projectCommands(cli) {
           },
         ],
         {
-          path: r.path,
-          source: { url: r.source, staticDir },
+          // Workspace-relative: an absolute path names the user.
+          path: shortPath(P.workspaceRoot, r.path),
+          source: { url: r.source, staticDir: staticDir && shortPath(P.workspaceRoot, staticDir) },
           added: r.added,
           removed: r.removed,
           skipped: r.skipped,

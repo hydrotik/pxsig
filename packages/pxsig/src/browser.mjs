@@ -127,7 +127,7 @@ export function defaultImage(playwright, built = builtPlaywrights()) {
   const same = built.filter((v) => mm(v) === mm(playwright));
   if (!same.length)
     throw setupError(
-      `no pxsig image is built for Playwright ${mm(playwright)} (this project resolves ${playwright}); pxsig ${PXSIG_VERSION}'s images have Playwright ${built.join(', ')}. Use one of those in the project, or pass --image <tag> (docs/container.md)`
+      `pxsig ${PXSIG_VERSION}'s release images have no Playwright ${mm(playwright)} (this project resolves ${playwright}); they have Playwright ${built.join(', ')}. Use one of those in the project, or pass --image <tag> (docs/container.md)`
     );
   const v = same.reduce((a, b) => (patchOf(b) > patchOf(a) ? b : a));
   return `${IMAGE_REPO}:${PXSIG_VERSION}-pw${v}`;

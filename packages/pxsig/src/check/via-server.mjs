@@ -49,34 +49,81 @@ export function comparedWith(S) {
 
 /**
  * The flags the server's check does not take: the run there renders, retries, checks a11y and
- * writes check.json and summary.md its own way, so each of these would be dropped without a word.
+ * writes check.json and summary.md its own way, with the configuration it started with, so each
+ * of these would be dropped without a word. From `storybook-url` on, the configuration every command
+ * takes as flags (lib/workspace/layers.mjs `flagLayer`), `--no-react` aside: it goes with the
+ * comparison (`react: false`).
  */
-const NOT_BESIDE = ['out', 'sarif', 'no-a11y', 'retries', 'concurrency', 'link-base'];
+const NOT_BESIDE = [
+  'out',
+  'sarif',
+  'no-a11y',
+  'retries',
+  'concurrency',
+  'link-base',
+  'storybook-url',
+  'storybook-static',
+  'storybook-config',
+  'grid',
+  'min-cell-px',
+  'settle-ms',
+  'browser',
+  'no-text',
+];
+/** The environment variables that set render configuration (lib/workspace/project.mjs `envLayer`). */
+const ENV_CONFIG = ['PXSIG_STORYBOOK_URL', 'PXSIG_GRID', 'PXSIG_BROWSER_WS'];
 
 /**
- * Why this check cannot be handed to the server that holds the store, or null when it can:
- * `--update`, `--suite`, `--no-server`, a flag the server's check does not take (NOT_BESIDE), or
- * strict env (`--strict-env`, `env.strict`, `PXSIG_STRICT_ENV`), whose refusal compares the
- * baselines with this machine's browser before rendering, which the server's run never does.
- * @param {Pick<CheckSetup, 'flags' | 'suite' | 'P'>} S
+ * Whether this check can be handed to the server that holds the store. `refused`: the words before
+ * "cannot run beside it", and `fix` what to do instead, for `--update`, `--suite`, `--no-server`,
+ * a flag the server's check does not take (NOT_BESIDE), or strict env (`--strict-env`,
+ * `env.strict`, `PXSIG_STRICT_ENV`): its refusal compares the selected baselines with the
+ * environment of this process's browser before rendering, and the server renders with its own
+ * browser (its `--browser` / PXSIG_BROWSER_WS and Playwright), whose environment this process
+ * cannot see. With the env gate on warn, strict env is a note instead, as the warning it would be
+ * here. `notes`: what is handed over but not applied, said rather than dropped (ENV_CONFIG set in
+ * this process's environment).
+ * @param {Pick<CheckSetup, 'flags' | 'suite' | 'P' | 'enf'>} S
  * @param {NodeJS.ProcessEnv} [env]
- * @returns {string | null} the words before "cannot run beside it"
+ * @returns {{ refused: string | null, fix: string, notes: string[] }}
  */
-export function besideServer({ flags, suite, P }, env = process.env) {
-  if (flags.update) return '--update';
-  if (suite) return '--suite';
-  if (flags['no-server']) return 'this check';
+export function besideServer({ flags, suite, P, enf }, env = process.env) {
+  /** @type {string[]} */
+  const notes = [];
+  /** @param {string} refused @param {string} fix */
+  const no = (refused, fix) => ({ refused, fix, notes });
+  if (flags.update) return no('--update', 'Approve in the dashboard');
+  if (suite) return no('--suite', 'Approve in the dashboard');
+  if (flags['no-server']) return no('this check', 'Approve in the dashboard');
   // The quick check or a repair's re-check started this process (lib/lock.mjs HANDOFF_ENV): the
-  // `--retries` it passed is dropped, as before 0.7.8. Nothing else is let through under it.
+  // `--retries` it passed is dropped and strict env from the config or the environment is a
+  // note, as before 0.7.8. Nothing else is let through under it.
   const handoff = env[HANDOFF_ENV] === '1';
   const given = NOT_BESIDE.filter(
     (f) => flags[f] !== undefined && !(handoff && f === 'retries')
   ).map((f) => `--${f}`);
-  if (given.length) return given.join(', ');
-  if (flags['strict-env'] === true) return '--strict-env';
-  if (envConfig(P.config).strict) return 'strict env (`env.strict`)';
-  if (strictFromEnv(env)) return 'strict env (`PXSIG_STRICT_ENV`)';
-  return null;
+  if (given.length)
+    return no(given.join(', '), given.length > 1 ? 'Run without them' : 'Run without it');
+  const strict =
+    flags['strict-env'] === true
+      ? ['--strict-env', 'Run without it']
+      : envConfig(P.config).strict
+        ? ['strict env (`env.strict`)', 'Unset env.strict']
+        : strictFromEnv(env)
+          ? ['strict env (`PXSIG_STRICT_ENV`)', 'Unset PXSIG_STRICT_ENV']
+          : null;
+  const noted = handoff && flags['strict-env'] !== true;
+  if (strict && enf?.gates.env !== 'warn' && !noted) return no(strict[0], strict[1]);
+  if (strict)
+    notes.push(
+      `env${enf?.gates.env === 'warn' ? ' (warn mode)' : ''}: ${strict[0]} is not applied beside the server: the baselines' environments are not compared before rendering`
+    );
+  const set = ENV_CONFIG.filter((k) => env[k]);
+  if (set.length)
+    notes.push(
+      `not applied beside the server: ${set.join(', ')} (the server renders with the configuration it started with)`
+    );
+  return { refused: null, fix: '', notes };
 }
 
 /**

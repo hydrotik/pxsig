@@ -345,3 +345,17 @@ test('projects names the workspace by its folder, in the heading and in --json',
   assert.equal(JSON.parse(json.stdout).workspace, f.repo.split(/[\\/]/).at(-1));
   noAbsolute(json.stdout, f.repo);
 });
+
+test('projects --json names a project it cannot open without an absolute path', () => {
+  const root = tempDir('projects-broken');
+  mkdirSync(join(root, '.git'));
+  mkdirSync(join(root, 'app'));
+  writeFileSync(
+    join(root, 'pxsig.workspace.json'),
+    JSON.stringify({ version: 1, projects: { app: 'app' } })
+  );
+  const r = pxsig(['projects', '--json'], root, tempDir('projects-broken-home'));
+  const p = JSON.parse(r.stdout);
+  assert.match(String(p.projects[0].error), /pxsig\.config\.json/, r.stdout + r.stderr);
+  noAbsolute(r.stdout, root);
+});

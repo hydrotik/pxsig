@@ -3,7 +3,7 @@
 // stand-in on a port this file starts, or a static build pxsig serves itself.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -120,7 +120,8 @@ test(
     const json = await run(['manifest', '--json'], root);
     assert.equal(json.status, 0, json.stderr);
     const r = JSON.parse(json.stdout);
-    assert.equal(r.source.staticDir, join(realpathSync(root), 'storybook-static'));
+    assert.equal(r.source.staticDir, 'storybook-static');
+    assert.equal(r.path, '.pxsig/manifest.json');
     assert.match(r.source.url, /^http:\/\/127\.0\.0\.1:\d+\/index\.json$/);
     const md = await run(['manifest'], root);
     assert.match(md.stdout, /· from storybook-static \(served at http:\/\/127\.0\.0\.1:\d+\)/);

@@ -14,7 +14,8 @@ pub struct SpecConfig {
     #[serde(rename = "alphaFlatten")]
     pub alpha_flatten: String,
     /// Keys this version does not know (a later version's), kept so writing the record back keeps
-    /// them, after the keys above (docs/spec.md, "Writing rules").
+    /// them, after the keys above (docs/spec.md, "Writing rules"). Their order is the order read
+    /// only with serde_json's `preserve_order` feature, which pxsig-cli enables.
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }

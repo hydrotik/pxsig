@@ -337,8 +337,8 @@ pub fn encode_png_pub(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Result<()
     encode_png(path, w, h, rgba)
 }
 
-/// Append `line` and its newline to the log at `path` in one write, so a forced stop leaves the
-/// whole line or none of it, and an appender beside it never lands inside it (docs/platforms.md).
+/// Append `line` and its newline to the log at `path` in one write call, so on a local filesystem
+/// a forced stop leaves the whole line or none of it (docs/platforms.md).
 pub fn append_line(path: &Path, line: &str) -> Result<()> {
     let mut f = OpenOptions::new().create(true).append(true).open(path)?;
     write_line(&mut f, line)?;

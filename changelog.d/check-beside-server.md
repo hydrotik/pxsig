@@ -1,15 +1,21 @@
-### Behaviour changes
+### Breaking changes
 
 - **`pxsig check --full` beside the server refuses what the server's check would drop.** When the
-  pxsig server holds the store, the full check hands the run to it. It used to drop `--out`,
-  `--sarif`, `--no-a11y`, `--retries`, `--concurrency` and `--link-base` without a word, and it
-  skipped strict env (`--strict-env`, `env.strict`, `PXSIG_STRICT_ENV`), whose refusal never ran.
-  Each of these now refuses (exit 2, nothing queued), as `--update` and `--suite` already did:
+  pxsig server holds the store, the full check hands the run to it, and that run used to drop,
+  without a word: `--out`, `--sarif`, `--no-a11y`, `--retries`, `--concurrency`, `--link-base`,
+  the configuration flags (`--storybook-url`, `--storybook-static`, `--storybook-config`,
+  `--grid`, `--min-cell-px`, `--settle-ms`, `--browser`, `--no-text`) and strict env
+  (`--strict-env`, `env.strict`, `PXSIG_STRICT_ENV`), whose refusal never ran. Each now refuses
+  (exit 2, nothing queued), as `--update` and `--suite` already did, for example
   `<the server>: --sarif cannot run beside it. Run without it, or stop the server and run again.`
+  With the env gate on warn, strict env is a note instead (`[check] env (warn mode): … is not
+  applied beside the server`), as it would be a warning without a server. `PXSIG_STORYBOOK_URL`,
+  `PXSIG_GRID` and `PXSIG_BROWSER_WS` set in the environment are named in a note (`[check] not
+  applied beside the server: …`): the server renders with the configuration it started with
   ([cli.md](../docs/cli.md#pxsig-check---full)).
   To update: a script that passes these flags with the server running stops the server first, or
   drops the flags; with `env.strict` or `PXSIG_STRICT_ENV` set, run the full check with the server
-  stopped.
+  stopped, or unset it.
 
 ### Fixed
 

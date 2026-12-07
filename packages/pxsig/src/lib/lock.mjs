@@ -102,6 +102,28 @@ export function readLock(P) {
   return raw == null ? null : judge(P, raw);
 }
 
+/**
+ * The environment variable pxsig sets, to `1`, only on the check.mjs it starts itself for the quick
+ * check (tools/act.mjs) and a repair's re-check (lib/repair/apply.mjs). Beside a server that holds
+ * the store, check.mjs then hands the run over as before 0.7.8: it drops the `--retries` pxsig
+ * passed and notes strict env from the config or the environment rather than refusing them
+ * (check/via-server.mjs `besideServer`). Nothing else changes under it.
+ */
+export const HANDOFF_ENV = 'PXSIG_CHECK_HANDOFF';
+/** The environment for such a check.mjs: this one, with HANDOFF_ENV set. */
+export const handoffEnv = () => ({ ...process.env, [HANDOFF_ENV]: '1' });
+
+/**
+ * The lock when this workspace's pxsig server holds it (live, not another machine's): a full check
+ * then hands its run to that server (check/prepare.mjs). Null otherwise.
+ * @param {LockProject} P
+ * @returns {LockState | null}
+ */
+export function serverHolds(P) {
+  const held = readLock(P);
+  return held && !held.stale && held.holder === 'serve' && !held.foreign ? held : null;
+}
+
 /** A token acquireLock wrote (32 hex digits); anything else is never used as a file name. */
 const TOKEN = /^[0-9a-f]{32}$/;
 
@@ -410,13 +432,3 @@ export async function withLock(P, opts, fn) {
     l.release();
   }
 }
-
-/**
- * The environment variable pxsig sets, to `1`, only on the check.mjs it starts itself for the quick
- * check (tools/act.mjs) and a repair's re-check (lib/repair/apply.mjs). Beside a server that holds
- * the store, check.mjs then drops the `--retries` pxsig passed, as 0.7.7 did, rather than refusing
- * it (check/via-server.mjs `besideServer`). Nothing else changes under it.
- */
-export const HANDOFF_ENV = 'PXSIG_CHECK_HANDOFF';
-/** The environment for such a check.mjs: this one, with HANDOFF_ENV set. */
-export const handoffEnv = () => ({ ...process.env, [HANDOFF_ENV]: '1' });

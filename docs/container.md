@@ -31,7 +31,7 @@ gh attestation verify oci://ghcr.io/hydrotik/pxsig:0.6.0-pw1.58.2 -R hydrotik/px
 ```
 
 After each pxsig release, an image is built for each Playwright version listed in
-`packages/pxsig/src/lib/playwright-versions.json` (today 1.58.2); the list ships in the npm
+`packages/pxsig/src/lib/playwright-versions.json`; the list ships in the npm
 package. A Playwright version can also be built for a published pxsig by hand (the workflow's
 dispatch). Images for older pairs stay published, unmaintained. The first image is pxsig 0.5.1's:
 there is none for 0.5.0 or earlier.
