@@ -17,7 +17,7 @@ export const INSPECTOR: Feature[] = [
       { action: 'Approve or reject (accept, in an accessibility session)', keys: 'A / R' },
       { action: 'Reject with the reason typed, or none; cancel the reason', keys: 'Enter / Esc' },
       { action: 'Edit reason, copy for an agent, dismiss an earlier reason' },
-      { action: 'Previous or next entry', keys: '← → (J / K)' },
+      { action: 'Previous or next entry', keys: '← → (K / J)' },
       { action: 'Switch mode or state of the same story' },
       { action: 'Close', keys: 'Esc' },
     ],

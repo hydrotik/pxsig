@@ -114,11 +114,11 @@ Files: `src/views/Overview`, `src/parts/Affordance`
 
 ### Open Items
 
-`overview.open-items` · What needs a decision, one row per kind (changed, new, rejected, render errors, coverage errors, accessibility, flaky), each with its action.
+`overview.open-items` · What needs a decision, one row per kind (changed, new, rejected, render errors, coverage errors, accessibility, flaky), each with its action; rows for entries blocked by masks, entries with masks over 25% and passing entries that differ from their baseline are added only while there is one.
 
 States:
 
-- **empty**: A line saying nothing is open; the rows stay, at zero.
+- **empty**: A line saying nothing is open; the seven rows stay, at zero.
 
 Interactions:
 
@@ -152,12 +152,13 @@ Interactions:
 
 - Open the render errors, or Coverage on a component, from a row
 - Run the safe repair
+- While a baseline record differs from its image (served page only): open Review Stories on the records to repair
 
 Components: `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`, `DataTable`, `Button`
 
-Copy: `overview.errors`, `coverage.banner`, `coverage.headline`
+Copy: `overview.errors`, `coverage.banner`, `coverage.headline`, `coverage.recordRepair`
 
-Files: `src/views/Overview`, `src/views/Integrity`, `src/views/coverage-findings`
+Files: `src/views/Overview`, `src/views/Integrity`, `src/views/coverage-findings`, `src/parts/RecordRepair`
 
 ### Changed Entries per Run
 
@@ -228,12 +229,13 @@ States:
 Interactions:
 
 - Search, filter, sort, group
+- Records to repair (served page only, while a baseline record differs from its image): the eligible entries, with a bar that repairs those on screen after a confirmation (it needs the dashboard link), then re-checks them
 
 Components: `Toolbar`, `ToolbarStart`, `ToolbarEnd`, `ToolbarField`, `ToolbarSummary`, `SearchField`, `Select`
 
-Copy: `review.fields`, `review.filters`, `review.sort`, `review.group`, `review.count`, `review.search`
+Copy: `review.fields`, `review.filters`, `review.sort`, `review.group`, `review.count`, `review.search`, `coverage.recordRepair`
 
-Files: `src/views/Stories`
+Files: `src/views/Stories`, `src/parts/RecordRepair`
 
 ### Story cards
 
@@ -435,7 +437,7 @@ Interactions:
 - Approve or reject (accept, in an accessibility session) (A / R)
 - Reject with the reason typed, or none; cancel the reason (Enter / Esc)
 - Edit reason, copy for an agent, dismiss an earlier reason
-- Previous or next entry (← → (J / K))
+- Previous or next entry (← → (K / J))
 - Switch mode or state of the same story
 - Close (Esc)
 
