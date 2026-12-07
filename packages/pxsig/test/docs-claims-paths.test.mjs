@@ -3,9 +3,12 @@
  * inline code span with no space that starts with one of the repository's folders (`packages/`,
  * `scripts/`, `docs/`, `schema/`, `.github/`, `crates/`, …), or a file with a known extension
  * under a package's folder name (`dashboard/src/ui/contract.ts`, from packages/). It exists when
- * it is there from the repository root or from a package's folder (docs/package.md describes the
- * package: `schema/project.json`), or, as written, it is build output the root .gitignore leaves
- * out (`packages/pxsig/dist/`, `packages/cli-dist/`): a page may name what a build writes.
+ * git tracks it (a file, or a folder holding one) from the repository root or from a package's
+ * folder (docs/package.md describes the package: `schema/project.json`), or, as written, it is in
+ * a folder the root .gitignore leaves out (`packages/pxsig/dist/`, `packages/cli-dist/`): a page may
+ * name what a build writes. The .gitignore's folder patterns are read in order, a `!` pattern
+ * taking a folder back in (`!packages/dashboard/.pxsig/`), so a path in a committed store is
+ * checked. Tracked, not on disk: a build's copy (packages/pxsig/docs/) does not make a path exist.
  *
  * `<placeholder>` segments and globs (`*`, `{a,b}`) stop the path: what comes before must exist.
  * A `#anchor` or `:line` is not part of it. Fenced blocks are commands and examples, not read.
@@ -13,7 +16,8 @@
  *   node --test packages/pxsig/test/docs-claims-paths.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, readdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { assertClean, codeOf, publicDocs, read, repo } from './docs-claims.mjs';
@@ -74,18 +78,77 @@ const ROOTS =
 const PACKAGES = readdirSync(join(repo, 'packages'));
 const EXT = /\.(?:mjs|cjs|js|ts|tsx|mts|d\.ts|rs|json|md|ya?ml|toml|sh)$/;
 
-/** The root .gitignore's folder patterns, as tests on a repository-relative path. */
-function ignoredDirs() {
-  return read(repo, '.gitignore')
+/**
+ * The root .gitignore's folder patterns, in order: each a test on a folder's repository-relative
+ * path (with its trailing `/`), and whether it takes the folder back in (`!`).
+ * @param {string} [text]
+ * @returns {{ re: RegExp, keep: boolean }[]}
+ */
+function folderPatterns(text = read(repo, '.gitignore')) {
+  return text
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l.endsWith('/') && !l.startsWith('#') && !l.startsWith('!'))
+    .filter((l) => l.endsWith('/') && !l.startsWith('#'))
     .map((l) => {
-      const body = l.replace(/^\//, '').slice(0, -1);
-      const re = body.replace(/[.+^$()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*');
+      const keep = l.startsWith('!');
+      const pat = l.slice(keep ? 1 : 0, -1);
+      const re = pat
+        .replace(/^\//, '')
+        .replace(/[.+^$()|[\]\\]/g, '\\$&')
+        .replace(/\*/g, '[^/]*');
       // A pattern with a slash is anchored at the root; one without matches any folder's name.
-      return new RegExp(l.slice(0, -1).includes('/') ? `^${re}/` : `(?:^|/)${re}/`);
+      return { re: new RegExp(pat.includes('/') ? `^${re}/$` : `(?:^|/)${re}/$`), keep };
     });
+}
+
+/**
+ * Whether a path is in a folder git ignores: some folder above it (or it) is matched last by a
+ * pattern that is not `!`. Git cannot take a path back in below an ignored folder, so the first
+ * ignored folder decides.
+ * @param {string} p
+ * @param {{ re: RegExp, keep: boolean }[]} patterns
+ */
+export function inIgnoredFolder(p, patterns) {
+  const parts = p.split('/');
+  for (let i = 1; i <= parts.length; i++) {
+    const dir = `${parts.slice(0, i).join('/')}/`;
+    const last = patterns.findLast((x) => x.re.test(dir));
+    if (last && !last.keep) return true;
+  }
+  return false;
+}
+
+/** What git tracks: every file and every folder above one, repository-relative. */
+function tracked() {
+  const files = execFileSync('git', ['ls-files', '-z'], { cwd: repo, encoding: 'utf8' })
+    .split('\0')
+    .filter(Boolean);
+  const out = new Set(files);
+  for (const f of files)
+    for (let i = f.indexOf('/'); i > 0; i = f.indexOf('/', i + 1)) out.add(f.slice(0, i));
+  return out;
+}
+
+/**
+ * The paths on the pages that git does not track and that are not in an ignored folder.
+ * @param {{ file: string, md: string }[]} docs
+ * @param {{ tracked?: Set<string>, gitignore?: string }} [o]
+ * @returns {Problem[]}
+ */
+export function pathProblems(docs, o = {}) {
+  const have = o.tracked ?? tracked();
+  const patterns = folderPatterns(o.gitignore);
+  const bases = ['', ...PACKAGES.map((p) => `packages/${p}/`), 'packages/'];
+  /** @param {string} p */
+  const found = (p) => bases.some((b) => have.has(b + p)) || inIgnoredFolder(p, patterns);
+  /** @type {Problem[]} */
+  const out = [];
+  for (const { file, md } of docs)
+    for (const { code, line, block } of codeOf(md)) {
+      const p = block ? null : pathOf(code);
+      if (p && !found(p)) out.push({ file, line, text: p, what: 'no such file or folder' });
+    }
+  return out;
 }
 
 /**
@@ -102,19 +165,34 @@ export function pathOf(code) {
 }
 
 test('every repository path a public page names exists, or is build output', () => {
-  const ignored = ignoredDirs();
-  const bases = ['', ...PACKAGES.map((p) => `packages/${p}/`), 'packages/'];
-  /** @param {string} p */
-  const found = (p) =>
-    bases.some((b) => existsSync(join(repo, b + p))) || ignored.some((re) => re.test(`${p}/`));
-  /** @type {Problem[]} */
-  const out = [];
-  for (const { file, md } of publicDocs())
-    for (const { code, line, block } of codeOf(md)) {
-      const p = block ? null : pathOf(code);
-      if (p && !found(p)) out.push({ file, line, text: p, what: 'no such file or folder' });
-    }
-  assertClean(out, EXCEPTIONS);
+  assertClean(pathProblems(publicDocs()), EXCEPTIONS);
+});
+
+test('the check finds a missing path, also in a committed store and beside a build copy', () => {
+  const md = [
+    '`packages/pxsig/src/nope.mjs`, `packages/dashboard/.pxsig/manifest.jsn`,',
+    '`packages/dashboard/.pxsig/manifest.json`, `packages/pxsig/dist/index.js`,',
+    '`packages/pxsig/docs/cli.md`, `docs/cli.md`, `docs/nope.md`',
+  ].join('\n');
+  assert.deepEqual(
+    pathProblems([{ file: 'x.md', md }]).map((p) => `${p.line} ${p.text}`),
+    ['1 packages/pxsig/src/nope.mjs', '1 packages/dashboard/.pxsig/manifest.jsn', '3 docs/nope.md']
+  );
+  // A path git does not track is missing, whatever is on disk (here: nothing tracked).
+  assert.deepEqual(
+    pathProblems([{ file: 'x.md', md: '`docs/cli.md`' }], { tracked: new Set() }).map(
+      (p) => p.text
+    ),
+    ['docs/cli.md']
+  );
+});
+
+test('the ignored-folder reader honours `!`', () => {
+  const pats = folderPatterns('.pxsig/\n!packages/dashboard/.pxsig/\ndist/\n# x/\n');
+  assert.ok(inIgnoredFolder('a/.pxsig/manifest.json', pats));
+  assert.ok(!inIgnoredFolder('packages/dashboard/.pxsig/manifest.json', pats));
+  assert.ok(inIgnoredFolder('packages/pxsig/dist/x.js', pats));
+  assert.ok(!inIgnoredFolder('docs/cli.md', pats));
 });
 
 test('the path reader', () => {

@@ -4,7 +4,9 @@
  * **Reject** buttons", "the panel's **Check story**", "tab **Review**") is a string of the
  * dashboard's packages/dashboard/src/copy/en.json, or of the Storybook panel's
  * packages/storybook-addon/manager.mjs (its labels are string literals there). A copy string's
- * `{placeholders}` match any text, and a label may carry a count: "Changed (3)", "3 changed".
+ * `{placeholders}` match any text, and a label may carry a count: "Changed (3)", "3 changed". A
+ * copy string with no word of its own once its placeholders are taken out ("{status} {count}")
+ * matches no label: it would match any.
  *
  * Only labels beside a noun are read: bold and quotes elsewhere are emphasis and quotations.
  *
@@ -58,11 +60,15 @@ export function labelsOf(line) {
 export function inCopy(label, strings) {
   const bare = label.replace(/ \(\d+\)$/, '').replace(/^\d+ /, '');
   const esc = (/** @type {string} */ s) => s.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
+  /** @param {string} s */
+  const ownWord = (s) => /[A-Za-z]{2,}/.test(s.replace(/\{[^}]+\}/g, ''));
   return strings.some(
     (s) =>
       s === label ||
       s === bare ||
-      (s.includes('{') && new RegExp(`^${esc(s).replace(/\{[^}]+\}/g, '.+')}$`).test(label))
+      (s.includes('{') &&
+        ownWord(s) &&
+        new RegExp(`^${esc(s).replace(/\{[^}]+\}/g, '.+')}$`).test(label))
   );
 }
 
@@ -91,4 +97,11 @@ test('the label reader', () => {
   assert.ok(inCopy('Approve 3', ['Approve {n}']));
   assert.ok(inCopy('Changed (3)', ['Changed']));
   assert.ok(!inCopy('Aprove', ['Approve']));
+  // Strings that are only placeholders match nothing; the real copy has them.
+  const filler = ['{status} {count}', '{name} {value}', '{title}: {count}'];
+  assert.ok(!inCopy('Totally Wrong Label', filler));
+  assert.ok(!inCopy('Aprove story', filler));
+  const strings = copyStrings();
+  assert.ok(!inCopy('Totally Wrong Label', strings));
+  assert.ok(!inCopy('Aprove story', strings));
 });

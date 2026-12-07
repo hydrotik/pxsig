@@ -100,52 +100,53 @@ function codeDefaults(key) {
   return out;
 }
 
-/** docs/configuration.md's Key/Default rows: the key, what the cell says, the line. */
-function docRows() {
+/**
+ * docs/configuration.md's Key/Default rows: the key, what the cell says, the line.
+ * @param {string} md
+ */
+function docRows(md) {
   const settings = helpSource().settings;
   /** @type {{ key: string, said: Said, line: number, text: string }[]} */
   const rows = [];
   let prefix = '';
   /** @type {string[] | null} */
   let head = null;
-  read(repo, 'docs', 'configuration.md')
-    .split('\n')
-    .forEach((l, i) => {
-      const h = l.match(/^#+ (.*)$/);
-      if (h) {
-        const k = h[1].match(/^`([\w.]+)`$/)?.[1];
-        prefix =
-          k && (settings[k] || Object.keys(settings).some((s) => s.startsWith(`${k}.`))) ? k : '';
-      }
-      if (!l.startsWith('|')) return void (head = null);
-      const cells = l
-        .slice(1, -1)
-        .split(/(?<!\\)\|/)
-        .map((c) => c.trim());
-      if (!head) return void (head = cells);
-      const [ki, di, mi] = ['Key', 'Default', 'Meaning'].map((c) =>
-        /** @type {string[]} */ (head).indexOf(c)
-      );
-      if (ki < 0 || di < 0 || /^-+$/.test(cells[0])) return;
-      const name = [...cells[ki].matchAll(/`([\w.]+)`/g)].map((m) => m[1]).join('.');
-      const key = prefix && !name.startsWith(`${prefix}.`) ? `${prefix}.${name}` : name;
-      const cell = cells[di];
-      if (/^see\b/.test(cell)) return;
-      const code = cell.match(/^`([^`]+)`$/)?.[1];
-      const list = mi >= 0 ? cells[mi].match(/Default:? ((?:`[^`]+`(?:, )?)+)\./)?.[1] : undefined;
-      /** @type {Said} */
-      const said =
-        code !== undefined
-          ? 'v' in parse(code)
-            ? parse(code)
-            : /^[\w.-]+$/.test(code)
-              ? { v: code }
-              : { p: code }
-          : list && list.includes(',')
-            ? { v: [...list.matchAll(/`([^`]+)`/g)].map((m) => m[1]) }
-            : { p: cell };
-      rows.push({ key, said, line: i + 1, text: `\`${name}\`: ${cell}` });
-    });
+  md.split('\n').forEach((l, i) => {
+    const h = l.match(/^#+ (.*)$/);
+    if (h) {
+      const k = h[1].match(/^`([\w.]+)`$/)?.[1];
+      prefix =
+        k && (settings[k] || Object.keys(settings).some((s) => s.startsWith(`${k}.`))) ? k : '';
+    }
+    if (!l.startsWith('|')) return void (head = null);
+    const cells = l
+      .slice(1, -1)
+      .split(/(?<!\\)\|/)
+      .map((c) => c.trim());
+    if (!head) return void (head = cells);
+    const [ki, di, mi] = ['Key', 'Default', 'Meaning'].map((c) =>
+      /** @type {string[]} */ (head).indexOf(c)
+    );
+    if (ki < 0 || di < 0 || /^-+$/.test(cells[0])) return;
+    const name = [...cells[ki].matchAll(/`([\w.]+)`/g)].map((m) => m[1]).join('.');
+    const key = prefix && !name.startsWith(`${prefix}.`) ? `${prefix}.${name}` : name;
+    const cell = cells[di];
+    if (/^see\b/.test(cell)) return;
+    const code = cell.match(/^`([^`]+)`$/)?.[1];
+    const list = mi >= 0 ? cells[mi].match(/Default:? ((?:`[^`]+`(?:, )?)+)\./)?.[1] : undefined;
+    /** @type {Said} */
+    const said =
+      code !== undefined
+        ? 'v' in parse(code)
+          ? parse(code)
+          : /^[\w.-]+$/.test(code)
+            ? { v: code }
+            : { p: code }
+        : list && list.includes(',')
+          ? { v: [...list.matchAll(/`([^`]+)`/g)].map((m) => m[1]) }
+          : { p: cell };
+    rows.push({ key, said, line: i + 1, text: `\`${name}\`: ${cell}` });
+  });
   return rows;
 }
 
@@ -161,14 +162,17 @@ test('every key: DEFAULTS, the schemas and settings.json state one default', () 
   assert.deepEqual(bad, []);
 });
 
-test("docs/configuration.md's Default column names real keys and agrees with the code", () => {
+/**
+ * The rows of a configuration page whose key is no setting or whose default disagrees with the code.
+ * @param {string} md
+ * @param {string} [file]
+ * @returns {Problem[]}
+ */
+export function configProblems(md, file = 'docs/configuration.md') {
   const settings = helpSource().settings;
-  const file = 'docs/configuration.md';
   /** @type {Problem[]} */
   const out = [];
-  const rows = docRows();
-  assert.ok(rows.length > 80, `read the key tables (${rows.length} rows)`);
-  for (const { key, said, line, text } of rows) {
+  for (const { key, said, line, text } of docRows(md)) {
     if (!settings[key] && !Object.keys(codeDefaults(key)).length) {
       out.push({ file, line, text, what: `"${key}" is not a setting` });
       continue;
@@ -176,7 +180,29 @@ test("docs/configuration.md's Default column names real keys and agrees with the
     for (const [src, x] of Object.entries(codeDefaults(key)))
       if (!agree(said, x)) out.push({ file, line, text, what: `${key}: ${src} says ${show(x)}` });
   }
-  assertClean(out, EXCEPTIONS);
+  return out;
+}
+
+test("docs/configuration.md's Default column names real keys and agrees with the code", () => {
+  const md = read(repo, 'docs', 'configuration.md');
+  const rows = docRows(md);
+  assert.ok(rows.length > 80, `read the key tables (${rows.length} rows)`);
+  assertClean(configProblems(md), EXCEPTIONS);
+});
+
+test('the check finds a wrong default and a key that is no setting', () => {
+  const md = [
+    '| Key | Default | Meaning |',
+    '| --- | --- | --- |',
+    '| `srcRoot` | `"lib"` | Where the stories are. |',
+    '| `noSuchKey` | `1` | Nothing. |',
+    '| `srcRoot` | `"src"` | Right. |',
+  ].join('\n');
+  assert.deepEqual(
+    // One problem per source that disagrees (DEFAULTS, the schema, settings.json): one per line here.
+    [...new Set(configProblems(md, 'x.md').map((p) => `${p.line} ${p.what.split(':')[0]}`))],
+    ['3 srcRoot', '4 "noSuchKey" is not a setting']
+  );
 });
 
 test('the comparison', () => {
