@@ -137,6 +137,12 @@ export function doctorParts(cli) {
         // A person at a terminal sends the CLI's token: only then does the server write baseline
         // files (restore-baseline-image, convert-legacy); without it those steps are blocked.
         const token = person ? readToken(ctx().P.workspaceRoot, viaServer, 'cli') : null;
+        // Without it the server would plan those steps blocked "for want of a person": say what
+        // is actually missing instead.
+        if (person && !token)
+          throw new Error(
+            `no token file from the pxsig server at ${viaServer} (it writes one when it starts): restart pxsig serve, then run this again`
+          );
         const res = await fetch(`${viaServer}/__pxsig/repair`, {
           method: 'POST',
           headers: {

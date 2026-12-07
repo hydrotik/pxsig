@@ -30,19 +30,19 @@ import { needLock } from './projects.mjs';
  * baseline files are planned blocked (the route refuses a request whose `only` names one).
  * @param {ServeContext} srv
  * @param {ProjectState} S
- * @param {{ apply?: boolean, only?: unknown, stale?: boolean, person?: boolean }} [opts] `only`:
+ * @param {{ apply?: boolean, only?: unknown, stale?: boolean, person?: boolean, personWhy?: string }} [opts] `only`:
  *   the request's, any JSON value
  */
 export async function repair(
   srv,
   S,
-  { apply = false, only: onlySteps, stale = false, person = true } = {}
+  { apply = false, only: onlySteps, stale = false, person = false, personWhy } = {}
 ) {
   const only = Array.isArray(onlySteps)
     ? onlySteps.filter((/** @type {unknown} */ a) => a !== 'prune')
     : undefined;
   const ledger = await reconcile(S.ctx, { affected: S.affected });
-  const plan = planRepairs(ledger, { ...DASHBOARD_PLAN, only, stale, person });
+  const plan = planRepairs(ledger, { ...DASHBOARD_PLAN, only, stale, person, personWhy });
   if (!apply) return { plan };
   needLock(srv, S);
   if (S.repairing) throw httpError(409, 'a repair is already running');
@@ -106,21 +106,27 @@ export const repairRoutes = [
         const named =
           Array.isArray(body.only) &&
           body.only.some((/** @type {unknown} */ a) => WRITES_BASELINES.includes(String(a)));
+        const browser = !!(req.headers.origin || req.headers['sec-fetch-site']);
+        // What a blocked step, or the refusal, tells the caller: a page gets the link's wording.
+        const personWhy = browser ? NEEDS_REPAIR_LINK : NEEDS_PERSON_REPAIR;
         if (apply && !person && named) {
-          const browser = !!(req.headers.origin || req.headers['sec-fetch-site']);
           console.error(`[serve] refused POST /__pxsig/repair: no person for a baseline write`);
           return json(
             res,
             403,
-            browser
-              ? { error: NEEDS_REPAIR_LINK, code: NEEDS_LINK_CODE }
-              : { error: NEEDS_PERSON_REPAIR }
+            browser ? { error: personWhy, code: NEEDS_LINK_CODE } : { error: personWhy }
           );
         }
         return json(
           res,
           200,
-          await repair(srv, S, { apply, only: body.only, stale: body.stale === true, person })
+          await repair(srv, S, {
+            apply,
+            only: body.only,
+            stale: body.stale === true,
+            person,
+            personWhy,
+          })
         );
       },
     },

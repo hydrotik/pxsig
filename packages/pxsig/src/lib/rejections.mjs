@@ -98,16 +98,23 @@ export const lead = (notes) => notes.find((n) => n.via !== 'mcp') ?? notes[0];
 export const byPerson = (r) => !!r && (r.person === true || r.via !== 'mcp');
 
 /**
- * The notes an open rejection keeps, newest first: the newest KEEP, but when a person's newest
- * note is older than those, it takes the last place, so it is never pushed out.
+ * The notes an open rejection keeps, newest first: the newest KEEP, but a person's newest note and
+ * a person's newest reason (a note with text: a re-reject may carry none) always stay. When they are
+ * older than those, they take the last places (at most two), so an assistant's notes never push
+ * them out.
  * @param {RejectionNote[]} notes newest first
  * @returns {RejectionNote[]}
  */
 export function keepNotes(notes) {
-  const kept = notes.slice(0, KEEP);
-  if (kept.some((n) => n.via !== 'mcp')) return kept;
   const person = notes.find((n) => n.via !== 'mcp');
-  return person ? [...kept.slice(0, KEEP - 1), person] : kept;
+  const reason = notes.find((n) => n.via !== 'mcp' && n.note);
+  const keep = new Set([person, reason].filter((n) => n !== undefined));
+  const kept = notes.slice(0, KEEP);
+  const missing = [...keep].filter((n) => !kept.includes(n));
+  if (!missing.length) return kept;
+  // Make room from the oldest end, never dropping a note that must stay; newest first throughout.
+  const rest = kept.filter((n) => !keep.has(n)).slice(0, KEEP - keep.size);
+  return notes.filter((n) => keep.has(n) || rest.includes(n));
 }
 
 /**

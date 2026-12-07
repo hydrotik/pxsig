@@ -3,9 +3,11 @@
  *
  * - On load, a ticket in the fragment is taken out of the address bar and traded once at
  *   `POST /__pxsig/session` for a cookie scripts cannot read; decisions then carry it.
- * - The Storybook panel's inspector is a frame inside another site, where that cookie is not sent.
- *   It decides through a small window of this server's own (`?decide=1`): the window has the
- *   cookie, takes the decision from its opener by message (this origin only), posts it and closes.
+ * - The Storybook panel's inspector is a frame inside Storybook's page; the browser sends that
+ *   cookie there only when Storybook is on the same site (another port of the same host). So in a
+ *   frame (`framed()`) it always decides through a small window of this server's own (`?decide=1`):
+ *   the window has the cookie, takes the decision from its opener by message (this origin only),
+ *   posts it and closes.
  */
 
 import React from 'react';

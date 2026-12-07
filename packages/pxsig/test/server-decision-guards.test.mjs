@@ -4,7 +4,7 @@
  * forged. An assistant (`via: mcp`) never overrides a person's decision: its notes never push a
  * person's reason out of an open rejection, so it can never clear that rejection, and it may not
  * reject over a person's approval or accept, which a later unreview of its rejection would erase.
- * An undo never overwrites a baseline changed since its approval. A repair that writes baseline
+ * An undo refuses a baseline changed since its logged approval. A repair that writes baseline
  * files needs a person. An approval's `kind` is one `pxsig approve apply` sends; a rule that is
  * not a rule id never means every rule. A person's own decisions work as before. Calls the
  * server's decision functions in process, as the routes do after the guard (lib/guard.mjs) has set
@@ -161,7 +161,7 @@ test("an assistant may not reject over a person's approval or accept; a person m
   }
 });
 
-test('an undo never overwrites a baseline changed since its approval: 409, the file kept', async (t) => {
+test('an undo refuses a baseline changed since its approval: 409, the file kept', async (t) => {
   const f = fixture({ t });
   const { app, srv, S, read } = await start(f);
   try {
@@ -219,6 +219,18 @@ test('a repair that writes baseline files needs a person: the link or the CLI to
     assert.deepEqual(
       steps.map((s) => [s.action, s.blocked]),
       [['restore-baseline-image', NEEDS_PERSON_REPAIR]]
+    );
+    // A page of the server's own without the link is told about the link.
+    const page = await post(
+      'repair',
+      { only: ['restore-baseline-image'] },
+      { origin: own, 'sec-fetch-site': 'same-origin' }
+    );
+    assert.deepEqual(
+      /** @type {{ plan: { steps: { blocked: string | null }[] } }} */ (
+        /** @type {unknown} */ (page.json())
+      ).plan.steps.map((s) => s.blocked),
+      [NEEDS_REPAIR_LINK]
     );
     // The CLI's token (a person at a terminal): it runs.
     const ok = await post('repair', body, cli);

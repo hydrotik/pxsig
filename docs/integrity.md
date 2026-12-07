@@ -306,8 +306,10 @@ It also shows the last check's [drift](#drift) (`Drift`; `--json` and `pxsig_doc
 check.json's `summary.drift`, or counted from its rows for a report from before 0.7.7).
 Information only, beside the `drift-high` setup warning: it never changes the exit.
 
-The MCP tool `pxsig_doctor` and the server's `POST /__pxsig/repair` run the same repairs. Neither
-can prune. `pxsig_doctor` with `repair: 'apply'` takes the store lock like the CLI (through the
+The MCP tool `pxsig_doctor` and the server's `POST /__pxsig/repair` run the same repairs, but for
+the ones that write baseline files ([above](#repairs)): `pxsig_doctor` plans `restore-baseline-image`
+and `convert-legacy` blocked, and the server runs them only for the dashboard link or the CLI's
+token. Neither can prune. `pxsig_doctor` with `repair: 'apply'` takes the store lock like the CLI (through the
 server when the server holds the store) and refuses, changing nothing, while another process holds
 it. `--repair --apply` needs one project and the store lock: when the server holds the
 store, the CLI asks the server to run the repairs (`POST /__pxsig/repair`) and reports the result;

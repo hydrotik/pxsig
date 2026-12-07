@@ -259,6 +259,21 @@ test("an assistant's notes never push a person's out; a person's rejection stays
   );
   assert.ok(byPerson(r));
 
+  // A person's re-reject with no reason: their reason stays too (two places at most).
+  openRejection(P, 'visual', id, { via: 'dashboard', note: null, ignored: true });
+  for (let i = 0; i < KEEP + 5; i++)
+    openRejection(P, 'visual', id, { via: 'mcp', note: `again ${i}`, ignored: true });
+  const again = readRejections(P).visual[id];
+  assert.equal(again.notes.length, KEEP);
+  assert.deepEqual(
+    again.notes.slice(-2).map((n) => [n.via, n.note]),
+    [
+      ['dashboard', null],
+      ['dashboard', 'too tight'],
+    ]
+  );
+  assert.equal(again.notes[0].note, `again ${KEEP + 4}`);
+
   // A record written before `person` existed: a person's when its leading reason is.
   const legacy = { ...r, person: undefined };
   assert.ok(byPerson(legacy));

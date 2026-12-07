@@ -51,7 +51,8 @@ export const agentMayClear = (meta, state, verb = 'clearing') => {
       403,
       state === 'approved'
         ? `${verb} an approval ${NEEDS_PERSON.slice('approving '.length)}`
-        : // Accepting has no terminal command: the dashboard only.
+        : // Accepting one entry's violations has no terminal command (`pxsig check --full --update`
+          // rewrites the accepted lists in bulk): the dashboard only.
           `${verb} an accept needs a person: use the dashboard`
     );
 };
@@ -162,15 +163,17 @@ export function unapprove(S, id, entry, via = 'dashboard') {
     ids: [id],
   });
   if (res.refused.length) throw httpError(409, `cannot undo ${id}: ${res.refused[0].why}`);
-  if (!res.restored.length && !res.removed.length)
+  if (!res.restored.length && !res.removed.length && !res.unchanged.length)
     throw httpError(409, `cannot undo ${id}: nothing in batch ${entry.batch} to restore`);
-  record(P, e, {
-    batch: `${entry.batch}-undo`,
-    via: 'undo',
-    undo: { in: 'dashboard', from: 'snapshot' },
-    before,
-    person: PERSON_VIA.has(via),
-  });
+  // Already the bytes before the approval (`unchanged`): nothing was written, so nothing is logged.
+  if (!res.unchanged.length)
+    record(P, e, {
+      batch: `${entry.batch}-undo`,
+      via: 'undo',
+      undo: { in: 'dashboard', from: 'snapshot' },
+      before,
+      person: PERSON_VIA.has(via),
+    });
   if ('a11yBefore' in entry) {
     const base = /** @type {A11yBaseline} */ (readJson(P.store.a11y, {}));
     if (entry.a11yBefore == null) delete base[id];

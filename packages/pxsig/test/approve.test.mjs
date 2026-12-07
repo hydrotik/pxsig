@@ -89,10 +89,13 @@ test('check --kind and --reason go with --update; a kind is one short word', () 
   r = node([join(src, 'check.mjs'), '--update', '--kind', 'Not A Kind']);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /--kind takes a short lower-case word/);
+  r = node([join(src, 'check.mjs'), '--update', '--kind', 'record-repair']);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /--kind record-repair is pxsig's own/);
 });
 
 test(
-  'snapshot + record + undo round-trip; verify catches an out-of-band write, which undo never overwrites',
+  'snapshot + record + undo round-trip; verify catches an out-of-band write, which undo refuses to overwrite',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   () => {
     const P = openProject({ cwd: repo, env: { PXSIG_BIN: rustBin } });
@@ -111,7 +114,7 @@ test(
     const outside = Buffer.concat([approved, Buffer.from([0])]);
     writeFileSync(sig(id), outside);
     assert.equal(verify(P, manifest).mismatched.length, 1);
-    // and undo never overwrites it
+    // and undo refuses to overwrite it
     const refused = undo(P, manifest, 'b1');
     assert.deepEqual(refused.restored, []);
     assert.deepEqual(refused.refused, [
@@ -158,7 +161,7 @@ test(
 );
 
 test(
-  'undo refuses a snapshot its batch never logged, unless it holds the bytes the log last approved',
+  'undo restores a snapshot its batch never logged only for an approval a crash cut short',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   () => {
     const P = openProject({ cwd: repo, env: { PXSIG_BIN: rustBin } });
@@ -166,21 +169,30 @@ test(
     const entry = { id, sig: `.pxsig/baselines/components/Alpha/${id}.psig` };
     const manifest = { stories: [entry] };
     const original = readFileSync(sig(id));
-    // A snapshot in a batch that logged nothing for the entry, of bytes no line approved.
-    const dir = join(P.store.history, 'n1');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, `${id}.psig`), Buffer.concat([original, Buffer.from([2])]));
-    const r = undo(P, manifest, 'n1', { git: false });
-    assert.deepEqual(r.restored, []);
-    assert.deepEqual(r.refused, [
-      { id, why: 'no approval was logged for it in this batch: not restoring it' },
-    ]);
-    assert.deepEqual(readFileSync(sig(id)), original, 'the baseline is left in place');
-    // An approval a crash cut short: its snapshot holds the bytes the log last approved.
-    const { before } = snapshot(P, entry, 'n2');
-    record(P, entry, { batch: 'n0', via: 'test', before });
-    writeFileSync(sig(id), readFileSync(sig('components-alpha--with-icon')));
-    assert.deepEqual(undo(P, manifest, 'n2', { git: false }).restored, [id]);
+    const icon = readFileSync(sig('components-alpha--with-icon'));
+    // The log approves the original bytes now; batches named as `newBatch` names them.
+    record(P, entry, { batch: 'n0', via: 'test', before: null });
+    const past = '2000-01-01T00-00-00-000Z-cli';
+    const future = '2099-01-01T00-00-00-000Z-cli';
+    const snap = (/** @type {string} */ batch, /** @type {Buffer} */ bytes) => {
+      mkdirSync(join(P.store.history, batch), { recursive: true });
+      writeFileSync(join(P.store.history, batch, `${id}.psig`), bytes);
+    };
+    const why = 'no approval was logged for it in this batch: not restoring it';
+    // A batch that started before the entry's last log line: a later approval (of the same
+    // bytes, say) followed it, and the file was edited since. Not an interrupted approval.
+    snap(past, original);
+    writeFileSync(sig(id), icon);
+    assert.deepEqual(undo(P, manifest, past, { git: false }).refused, [{ id, why }]);
+    // A snapshot of bytes the log did not approve, or a batch name with no time.
+    snap('n1', original);
+    assert.deepEqual(undo(P, manifest, 'n1', { git: false }).refused, [{ id, why }]);
+    snap(`${future}x`, Buffer.concat([original, Buffer.from([2])]));
+    assert.deepEqual(undo(P, manifest, `${future}x`, { git: false }).refused, [{ id, why }]);
+    assert.deepEqual(readFileSync(sig(id)), icon, 'the baseline is left in place');
+    // An approval a crash cut short: started after the last line, its snapshot holds those bytes.
+    snap(future, original);
+    assert.deepEqual(undo(P, manifest, future, { git: false }).restored, [id]);
     assert.deepEqual(readFileSync(sig(id)), original);
   }
 );

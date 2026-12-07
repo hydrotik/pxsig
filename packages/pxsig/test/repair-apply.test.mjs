@@ -105,6 +105,7 @@ test(
     const baselines = hashSignatures(join(f.px, 'baselines'));
     const led = await reconcile(f.ctx, { index: f.index, affected: f.affected });
     const plan = planRepairs(led, {
+      person: true,
       server: { up: true },
       only: ['register', 'recheck', 'restore-baseline-image'],
     });
@@ -191,8 +192,10 @@ test('without a person the repairs that write baseline files are blocked; pxsig_
   const f = fixture();
   const led = await reconcile(f.ctx, { index: f.index, affected: f.affected });
   const only = ['restore-baseline-image', 'convert-legacy'];
-  for (const s of planRepairs(led, { only }).steps) assert.equal(s.blocked, null, s.action);
-  const plan = planRepairs(led, { only, person: false });
+  for (const s of planRepairs(led, { only, person: true }).steps)
+    assert.equal(s.blocked, null, s.action);
+  // Fails closed: a caller that does not say it is a person is not one.
+  const plan = planRepairs(led, { only });
   const restore = plan.steps.find((s) => s.action === 'restore-baseline-image');
   assert.ok(restore?.ids.includes(f.ids.restorable));
   for (const s of plan.steps) assert.equal(s.blocked, NEEDS_PERSON_REPAIR, s.action);

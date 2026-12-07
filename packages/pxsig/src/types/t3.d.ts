@@ -379,8 +379,10 @@ export interface PlanOptions {
   prune?: boolean;
   server?: { up?: boolean } | null;
   stale?: boolean;
-  /** False: no person asked (an assistant, a script); the baseline-writing steps are blocked. */
+  /** True: a person asked; otherwise (the default) the baseline-writing steps are blocked. */
   person?: boolean;
+  /** Why they are blocked without a person (lib/guard.mjs NEEDS_PERSON_REPAIR by default). */
+  personWhy?: string;
 }
 
 /** What a re-check hook returns. */

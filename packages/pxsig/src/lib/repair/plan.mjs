@@ -41,17 +41,25 @@ const idsWith = (ledger, codes) =>
 /**
  * The repair plan for a ledger: ordered steps, each with the entries it covers, why, and — when
  * it cannot run here — why it is blocked. `only` limits to some actions; `prune` adds the prune step;
- * `person: false` (an assistant, a script) blocks the steps that write baseline files.
+ * without `person: true` (an assistant, a script) the steps that write baseline files are blocked,
+ * saying `personWhy` (fails closed: a caller that does not say is not a person).
  * @param {Ledger} ledger
  * @param {PlanOptions} [opts]
  * @returns {RepairPlan}
  */
 export function planRepairs(
   ledger,
-  { only, prune = false, server = null, stale = false, person = true } = {}
+  {
+    only,
+    prune = false,
+    server = null,
+    stale = false,
+    person = false,
+    personWhy = NEEDS_PERSON_REPAIR,
+  } = {}
 ) {
   /** A baseline-writing step's `blocked` without a person. */
-  const baselines = person ? null : NEEDS_PERSON_REPAIR;
+  const baselines = person ? null : personWhy;
   // prune and log-torn change the store's own records: planned only when asked for by name.
   /** @param {RepairAction} a */
   const want = (a) =>
