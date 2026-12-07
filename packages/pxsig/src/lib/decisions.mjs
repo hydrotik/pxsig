@@ -201,11 +201,13 @@ export function readReasons(P) {
  * rejection's reason, which the server says so in its answer).
  * @param {DecisionProject} P
  * @param {'Reason' | 'Note'} [what]
+ * @param {IgnoreState | null} [state] what `reportsState(P)` answered the caller
  */
-export function notKept(P, what = 'Reason') {
+export function notKept(P, what = 'Reason', state = null) {
   const reports = `${relPath(P.workspaceRoot, P.store.reports)}/`;
-  // What git said last for this store (reportsState, cached): an error is named, not taken for "not ignored".
-  const why = cached(where(P).dir)?.why;
+  // What git said: the caller's answer, else the last one for this store (cached 10 s). An error is
+  // named, never taken for "not ignored".
+  const why = (state ?? cached(where(P).dir))?.why;
   return why
     ? `${what} not kept: git could not say whether ${reports} is git-ignored (${why}). pxsig doctor shows the fix.`
     : `${what} not kept: ${reports} is not git-ignored. pxsig doctor shows the fix.`;

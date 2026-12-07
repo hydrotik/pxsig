@@ -251,7 +251,8 @@ export async function browserCommand({
     blocks.push({
       next: up
         ? [
-            [`${CMD} check --full --browser ${rec.ws}`, 'render there'],
+            [`${CMD} check --full --browser ${rec.ws}`, 'render there (with the server stopped)'],
+            [`PXSIG_BROWSER_WS=${rec.ws} ${CMD} serve`, 'or start the server rendering there'],
             [`${CMD} browser stop`, 'stop it'],
           ]
         : [[`${CMD} browser start`, 'start it again']],
@@ -438,8 +439,14 @@ export async function browserCommand({
     });
   blocks.push({
     next: [
-      [`${CMD} check --full --browser ${record.ws}`, 'a full check rendered there'],
-      [`PXSIG_BROWSER_WS=${record.ws} ${CMD} serve`, 'the dashboard re-checks there too'],
+      [
+        `${CMD} check --full --browser ${record.ws}`,
+        'a full check rendered there (with the server stopped)',
+      ],
+      [
+        `PXSIG_BROWSER_WS=${record.ws} ${CMD} serve`,
+        'or start the server rendering there (dashboard re-checks too)',
+      ],
       [`${CMD} browser stop`, 'stop it'],
     ],
   });

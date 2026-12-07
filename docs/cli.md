@@ -186,7 +186,7 @@ project (another package's Storybook on that port); `--json` lists them in `warn
 `--suite` writes `manifest.<suite>.json`; `--json` gives `path` and `source.staticDir` relative
 to the workspace. It writes under the store lock (`<store>/reports/.lock`), like the full check:
 while another writer (the pxsig server, a check) holds it, it names the holder, writes nothing and
-exits 2. A holder whose heartbeat stopped 10 minutes ago can be taken over by a person at a
+exits 2. A holder whose heartbeat stopped at least 10 minutes ago can be taken over by a person at a
 terminal typing `TAKE OVER`; without a person it exits 3, and when the phrase is not typed, 1.
 
 ### `pxsig migrate --from <dir> [--apply] [--no-verify]`
@@ -494,24 +494,25 @@ junit.xml or the `--sarif` file. `--no-react` (or `react: false`, `PXSIG_REACT=o
 it off; `--update` analyses nothing.
 
 **One writer per store.** The full check takes the store lock (`<store>/reports/.lock`). When the
-pxsig server holds it, because it serves this project, the selection is queued on the server
-(`POST /__pxsig/check`), the check waits for the queue to drain and reports the server's rows.
-The selection (`--only`, `--modes`, `--since` / `--changed`) goes with it, `--react-sarif` is
-written here, and `--warn` / `--enforce` apply to the rows the server wrote. `--update`,
-`--suite` and `--no-server` refuse instead (exit 2), and so do the flags the server's check does
-not take, rather than being dropped: `--out`, `--sarif`, `--no-a11y`, `--retries`,
-`--concurrency`, `--link-base`, and the configuration flags `--storybook-url`,
-`--storybook-static`, `--storybook-config`, `--grid`, `--min-cell-px`, `--settle-ms`, `--browser`
-and `--no-text` (the server renders with the configuration it started with). So does strict env
-(`--strict-env`, `env.strict` or `PXSIG_STRICT_ENV`): its refusal compares the selected baselines
-with the environment of this process's browser before rendering, and the server renders with its
-own browser (its `--browser` / `PXSIG_BROWSER_WS` and Playwright), whose environment this process
-cannot see. With the env gate on warn, strict env is a note instead (`[check] env (warn mode): …
-is not applied beside the server`). `PXSIG_STORYBOOK_URL`, `PXSIG_GRID` and `PXSIG_BROWSER_WS`
-set here are named in a note (`[check] not applied beside the server: …`). Run without them (or
-unset `env.strict` / `PXSIG_STRICT_ENV`), or stop the server and run again. When another check holds the lock, the check exits 2 and names it. A lock whose process
-is gone is stale and taken over; a live holder whose heartbeat stopped 10 minutes ago can be
-taken over by a person typing `TAKE OVER` ([monorepo.md](monorepo.md#store-layout)).
+pxsig server holds it, because it serves this project, the selection is queued on the server (`POST
+/__pxsig/check`), the check waits for the queue to drain and reports the server's rows. The
+selection (`--only`, `--modes`, `--since` / `--changed`) goes with it, `--react-sarif` is written
+here, and `--warn` / `--enforce` apply to the rows the server wrote. `--update`, `--suite` and
+`--no-server` refuse instead (exit 2), and so do the flags the server's check does not take, rather
+than being dropped: `--out`, `--sarif`, `--no-a11y`, `--retries`, `--concurrency`, `--link-base`,
+and the configuration flags `--storybook-url`, `--storybook-static`, `--storybook-config`, `--grid`,
+`--min-cell-px`, `--settle-ms`, `--browser` and `--no-text` (the server renders with the
+configuration it started with). So does strict env (`--strict-env`, `env.strict` or
+`PXSIG_STRICT_ENV`): its refusal compares the selected baselines with the environment of this
+process's browser before rendering, and the server renders with its own browser (its `--browser` /
+`PXSIG_BROWSER_WS` and Playwright), whose environment this process cannot see. With the env gate on
+warn, strict env is a note instead (`[check] env (warn mode): … is not applied beside the server`).
+`PXSIG_STORYBOOK_URL`, `PXSIG_GRID` and `PXSIG_BROWSER_WS` set here are named in a note (`[check]
+not applied beside the server: …`). Run without them (or unset `env.strict` / `PXSIG_STRICT_ENV`),
+or stop the server and run again. When another check holds the lock, the check exits 2 and names it.
+A lock whose process is gone is stale and taken over; a live holder whose heartbeat stopped at least
+10 minutes ago can be taken over by a person typing `TAKE OVER`
+([monorepo.md](monorepo.md#store-layout)).
 
 **Storybook.** When `storybook.url` does not answer and `storybook.staticDir` holds a Storybook build
 (`index.json` and `iframe.html`), the check serves that folder itself on a free 127.0.0.1 port. A

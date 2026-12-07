@@ -177,3 +177,14 @@ apart without starting PowerShell.
 **Why.** A story gate is a judgement written next to the one story it is about; a variable or a flag
 is a blunt instrument for a whole run. Letting the run-wide value win would silently loosen (or
 tighten) every story someone had tuned.
+
+## Names in entry ids are checked: a warning first, then an error
+
+**Decision.** A state name or mode name that is not lower-case letters, digits and hyphens, and a
+state's `action` that pxsig does not perform, are a warning in 0.7.8 (`pxsig manifest`, and
+`name-invalid` in `pxsig doctor`) and an error from 0.8.0 (owner decision, 2026-12-06).
+
+**Why.** Such a name makes entry ids that the tools which check ids refuse, and an unknown action
+captures the state with no interaction, so the baseline is not what the story asked for. Refusing
+at once would stop projects that have these names today; a release of warnings first lets them
+rename, and renaming changes entry ids, which a person then approves.

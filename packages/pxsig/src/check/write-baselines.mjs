@@ -9,7 +9,7 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { newBatch, record, snapshot } from '../lib/approvals.mjs';
-import { reportsIgnored } from '../lib/decisions.mjs';
+import { reportsState } from '../lib/decisions.mjs';
 import { byId } from '../lib/env.mjs';
 /** @import { ManifestEntry, Project } from '../types.js' */
 /** @import { EnvRecord } from '../types/env.js' */
@@ -99,7 +99,8 @@ export function writeBaselines({
   const res = /** @type {BaselineResult} */ (JSON.parse(out));
   // Only what was written is logged as approved.
   const written = ids.filter((x) => !(res.failedIds ?? []).some((f) => f === x));
-  const ignored = reason ? reportsIgnored(P) : false;
+  const state = reason ? reportsState(P) : null;
+  const ignored = state?.ignored ?? false;
   /** @type {Map<string, BaselineResult['masksChanged'][number]>} */
   const masked = new Map((res.masksChanged ?? []).map((m) => [m.id, m]));
   for (const id of written)
@@ -114,5 +115,5 @@ export function writeBaselines({
       before: before.get(id),
       gitHead,
     });
-  return { res, written, batch, ignored };
+  return { res, written, batch, ignored, state };
 }

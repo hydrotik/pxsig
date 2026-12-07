@@ -183,6 +183,11 @@ test('notKept: one line with the store-relative reports/ and no absolute path', 
     'Reason not kept: .pxsig/reports/ is not git-ignored. pxsig doctor shows the fix.'
   );
   assert.ok(!m.includes(P.workspaceRoot) && !m.includes('\n'));
+  // The caller's answer wins over the cache: a git error is never called "not git-ignored".
+  assert.equal(
+    notKept(P, 'Note', { ignored: false, why: 'git did not start' }),
+    'Note not kept: git could not say whether .pxsig/reports/ is git-ignored (git did not start). pxsig doctor shows the fix.'
+  );
 });
 
 test('route(): the undo field, and an old line whose reason ends "(dashboard)"', () => {

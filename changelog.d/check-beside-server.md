@@ -19,9 +19,9 @@
 
 ### Fixed
 
-- **The quick `pxsig check <story id>` through the server checks every mode of the story.** It
-  used to queue only the entry whose id is the story id (the default mode); a story id now goes to
-  the server as a story, as it does without a server. An entry id of another mode still checks
-  that one entry.
+- **The quick check (`pxsig check <story id>`, `pxsig_check`) through the server checks every
+  mode of a story id.** It used to queue only the entry whose id is the story id (the default
+  mode); a story id now goes to the server as a story, as it does without a server. An entry id of
+  another mode still checks that one entry.
 - **Stories the CLI's quick check registers through the server are logged as `cli`.** They were
   logged as `mcp`; `pxsig_check` still logs `mcp`.

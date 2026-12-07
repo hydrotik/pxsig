@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { blockedSay, maskChange } from '../lib/mask-words.mjs';
 import { newBatch, paths, sha256 } from '../lib/approvals.mjs';
-import { notKept, reportsIgnored } from '../lib/decisions.mjs';
+import { notKept, reportsState } from '../lib/decisions.mjs';
 import { readToken, TOKEN_HEADER } from '../lib/guard.mjs';
 import { readImage } from '../lib/psig.mjs';
 import { classify } from '../lib/shape.mjs';
@@ -162,7 +162,7 @@ export async function planCommand(cx) {
     createdAt: new Date().toISOString(),
     project: P.name,
     // The plan sits in reports/: it holds the reason only where git leaves reports/ out.
-    reason: reportsIgnored(P) ? reason : null,
+    reason: reportsState(P).ignored ? reason : null,
     entries,
   };
   writeJson(planPath, plan, { pretty: true });
@@ -302,7 +302,8 @@ export async function applyCommand(cx) {
     `\nApprove ${ok.length} baselines (${ok.length - shape.length - first.length - masked.length} colour only, ${shape.length} shape changes allowed by name, ${masked.length} masks changes allowed by name, ${first.length} first baselines).\nReason: ${plan.reason ?? NOT_KEPT}\n`
   );
   // The server keeps it beside each line's ref when reports/ is git-ignored (lib/decisions.mjs).
-  if (!plan.reason || !reportsIgnored(P)) process.stderr.write(`${notKept(P)}\n`);
+  const state = reportsState(P);
+  if (!plan.reason || !state.ignored) process.stderr.write(`${notKept(P, 'Reason', state)}\n`);
   if (first.length)
     process.stdout.write(
       `First baselines (nothing to compare them with): ${first.map((e) => e.id).join(', ')}\n`
