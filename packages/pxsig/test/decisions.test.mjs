@@ -15,6 +15,8 @@ import { test } from 'node:test';
 import { route } from '../src/lib/approvals.mjs';
 import {
   decisionsFile,
+  forgetIgnored,
+  ignoreState,
   keepReason,
   notKept,
   readReasons,
@@ -22,6 +24,7 @@ import {
   REASON_MAX,
   reportsIgnored,
   reportsIgnoredAsync,
+  reportsState,
 } from '../src/lib/decisions.mjs';
 import { sanitizeNote } from '../src/lib/rejections.mjs';
 import { tempDir } from './fixture.mjs';
@@ -62,6 +65,70 @@ test(
     assert.deepEqual(await both(tracked), [false, false], 'a tracked file is never ignored');
     // Outside a repository nothing can be committed. tempDir's parents are no repository.
     assert.deepEqual(await both(store(t, { git: false })), [true, true], 'no repository');
+  }
+);
+
+test('ignoreState: kept only when git says ignored, or outside any repository; a git error fails closed', (t) => {
+  const outside = tempDir('decisions-outside', t);
+  const inside = tempDir('decisions-inside', t);
+  mkdirSync(join(inside, '.git'));
+  writeFileSync(join(inside, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  mkdirSync(join(inside, 'a', 'b'), { recursive: true });
+  assert.deepEqual(ignoreState(outside, 0, ''), { ignored: true, why: null });
+  assert.deepEqual(ignoreState(outside, 1, ''), { ignored: false, why: null });
+  const notRepo = 'fatal: not a git repository (or any of the parent directories): .git\n';
+  assert.deepEqual(ignoreState(outside, 128, notRepo), { ignored: true, why: null });
+  // An empty .git folder is no repository to git either.
+  const empty = tempDir('decisions-empty-git', t);
+  mkdirSync(join(empty, '.git'));
+  assert.deepEqual(ignoreState(empty, 128, notRepo), { ignored: true, why: null });
+  // "not a git repository" with a .git above (a broken gitdir): an error, not "no repository".
+  assert.deepEqual(ignoreState(join(inside, 'a', 'b'), 128, notRepo), {
+    ignored: false,
+    why: 'git check-ignore exited 128',
+  });
+  assert.deepEqual(
+    ignoreState(outside, 128, "fatal: detected dubious ownership in repository at '/x/y'\n"),
+    {
+      ignored: false,
+      why: 'git does not trust the repository: dubious ownership, see git config safe.directory',
+    }
+  );
+  assert.deepEqual(ignoreState(outside, 128, 'fatal: index file smaller than expected\n'), {
+    ignored: false,
+    why: 'git check-ignore exited 128',
+  });
+  assert.deepEqual(ignoreState(outside, null, '', true), {
+    ignored: false,
+    why: 'git did not start',
+  });
+});
+
+test(
+  'a git error in a repository keeps no reason, sync and async, and notKept says why',
+  { skip },
+  async (t) => {
+    const P = store(t, { ignore: 'reports/\n' });
+    // A broken index: git check-ignore fails (exit 128) inside a real repository.
+    writeFileSync(join(P.workspaceRoot, '.git', 'index'), 'not an index');
+    forgetIgnored();
+    assert.deepEqual(reportsState(P), { ignored: false, why: 'git check-ignore exited 128' });
+    forgetIgnored();
+    assert.equal(await reportsIgnoredAsync(P), false);
+    const m = notKept(P);
+    assert.equal(
+      m,
+      'Reason not kept: git could not say whether .pxsig/reports/ is git-ignored (git check-ignore exited 128). pxsig doctor shows the fix.'
+    );
+    assert.equal(
+      keepReason(
+        P,
+        { ref: 'r1', log: 'approvals', id: 'a--b', via: 'cli', reason: 'why' },
+        reportsIgnored(P)
+      ).kept,
+      false
+    );
+    forgetIgnored();
   }
 );
 

@@ -541,8 +541,9 @@ own. A record repair is logged with `kind: "record-repair"` ([Record repairs](#r
 `<store>/history/<batch>/`. A reason (`plan --reason`, `check --update --reason`) never goes on the
 line: it stays on the machine, in `<store>/reports/decisions.ndjson` beside the line's `ref`, and
 only when `reports/` is git-ignored (every store `pxsig init` made); otherwise the command prints
-`Reason not kept: <store>/reports/ is not git-ignored. pxsig doctor shows the fix.` and the
-approval goes through all the same ([decisions.md](decisions.md#reasons-stay-on-the-machine)).
+`Reason not kept: <store>/reports/ is not git-ignored. pxsig doctor shows the fix.` (or, when git
+fails, `Reason not kept: git could not say whether <store>/reports/ is git-ignored (<why>). …`) and
+the approval goes through all the same ([decisions.md](decisions.md#reasons-stay-on-the-machine)).
 
 Approvals are a person's: in the dashboard, or with `pxsig approve` in a terminal. The server
 refuses an agent or a script posting to it (see [server.md](server.md#guards)). Who must review a

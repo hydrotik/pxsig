@@ -46,8 +46,8 @@ const tell = (srv, S, kind, id, record) =>
 export const hasNote = (meta) => sanitizeNote(meta.note) != null;
 
 /**
- * A reject: its reason (sanitized) opens the rejection, or is added to the open one; while the
- * store's reports/ is not git-ignored the rejection opens with no note and the decision says so
+ * A reject: its reason (sanitized) opens the rejection, or is added to the open one; while git does
+ * not say the store's reports/ is ignored the rejection opens with no note and the decision says so
  * (`noteKept: false`, and one line in the server's log). Answers the decision the review file
  * keeps: the leading reason's, so an assistant's note on a person's rejection leaves the person's
  * decision in place.

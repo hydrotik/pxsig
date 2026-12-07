@@ -105,7 +105,7 @@ store's git-ignored `reports/rejected/<id>/` ([configuration.md](configuration.m
 Images are file references by default. `images: "crops"` returns each crop inline under a label
 ("`<id>` region 1 of 3, 412,88 36×16: baseline"), and `full` also the packet's `baseline.png`,
 `current.png` and `mask.png`: at most 18 images per call and 1.5 MB each, the rest as paths.
-Reasons are kept only while the store's `reports/` is git-ignored, so they are never committed.
+Reasons are kept only while git says the store's `reports/` is ignored (or the store is in no repository), so they are never committed; a git error keeps none.
 pxsig sends nothing anywhere: a reason or an image reaches a model only through the MCP client
 the person runs.
 

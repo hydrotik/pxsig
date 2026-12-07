@@ -1,7 +1,7 @@
 /** Setup and environment problems the ledger reports (integrity.mjs). */
 import { conflictedStoreFiles } from '../approvals.mjs';
 import { enforcementProblems, readinessTally, resolveEnforcement } from '../enforcement.mjs';
-import { reportsIgnored } from '../decisions.mjs';
+import { reportsState } from '../decisions.mjs';
 import { relPath } from '../paths.mjs';
 import { readJson, readLines } from '../files.mjs';
 import { existsSync, readFileSync } from 'node:fs';
@@ -228,12 +228,15 @@ export function decisionProblems(ctx) {
       ...(count ? { count } : {}),
       reason,
     });
-  if (!reportsIgnored(P)) {
+  const ign = reportsState(P);
+  if (!ign.ignored) {
     const store = relPath(P.workspaceRoot, P.store.root) || '.';
     add(
       'reports-not-ignored',
       'warn',
-      `${store}/reports/ is not git-ignored: reasons given with a decision, rejection notes and rejection packets are not kept, so none can be committed. Add \`reports/\` to ${store}/.gitignore (pxsig init writes it)`
+      ign.why
+        ? `git could not say whether ${store}/reports/ is git-ignored (${ign.why}): reasons given with a decision, rejection notes and rejection packets are not kept until it can. Fix git here, and keep \`reports/\` in ${store}/.gitignore (pxsig init writes it)`
+        : `${store}/reports/ is not git-ignored: reasons given with a decision, rejection notes and rejection packets are not kept, so none can be committed. Add \`reports/\` to ${store}/.gitignore (pxsig init writes it)`
     );
   }
   const identity = P.config.approvals?.identity;
