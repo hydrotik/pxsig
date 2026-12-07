@@ -2,8 +2,8 @@
 //! (`<stem>.{baseline,current,diff}.png` + `<stem>.diff.html`, and the batch
 //! `index.html` gallery).
 
-use std::fs::{self, File};
-use std::io::BufWriter;
+use std::fs::{self, File, OpenOptions};
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -337,10 +337,52 @@ pub fn encode_png_pub(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Result<()
     encode_png(path, w, h, rgba)
 }
 
+/// Append `line` and its newline to the log at `path` in one write, so a forced stop leaves the
+/// whole line or none of it, and an appender beside it never lands inside it (docs/platforms.md).
+pub fn append_line(path: &Path, line: &str) -> Result<()> {
+    let mut f = OpenOptions::new().create(true).append(true).open(path)?;
+    write_line(&mut f, line)?;
+    Ok(())
+}
+
+/// `line` and `\n` as one buffer, given to one `write_all` (a `writeln!` of a `Display` value
+/// writes it in pieces).
+pub fn write_line(w: &mut impl Write, line: &str) -> std::io::Result<()> {
+    let mut buf = String::with_capacity(line.len() + 1);
+    buf.push_str(line);
+    buf.push('\n');
+    w.write_all(buf.as_bytes())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::to_slash;
+    use super::{to_slash, write_line};
     use std::path::Path;
+
+    /// Counts the `write` calls it gets, and takes every byte each time.
+    struct Calls(Vec<Vec<u8>>);
+    impl std::io::Write for Calls {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.push(b.to_vec());
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_log_line_is_one_write() {
+        let line = serde_json::json!({ "at": "t", "rows": { "a": [1, 0.99, 0, 0] } }).to_string();
+        let mut w = Calls(Vec::new());
+        write_line(&mut w, &line).unwrap();
+        assert_eq!(w.0, vec![format!("{line}\n").into_bytes()]);
+        // What it replaces: `writeln!` of the JSON value reaches the writer in many pieces.
+        let mut pieces = Calls(Vec::new());
+        let v: serde_json::Value = serde_json::from_str(&line).unwrap();
+        std::io::Write::write_fmt(&mut pieces, format_args!("{v}\n")).unwrap();
+        assert!(pieces.0.len() > 1, "{}", pieces.0.len());
+    }
 
     #[test]
     fn printed_paths_use_forward_slashes() {

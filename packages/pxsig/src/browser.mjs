@@ -17,9 +17,9 @@
  * machine: arm64 natively on Apple silicon, whose renders can differ slightly from CI's x64 ones.
  * `--platform linux/amd64` runs the amd64 variant (emulated there), as CI renders.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from './lib/spawn.mjs';
+import { writeAtomic } from './lib/files.mjs';
 import { browserFile, PXSIG_VERSION, resolvePeer } from './lib/workspace.mjs';
 /** @import { Flags, PeerBase, Project } from './types.js' */
 /** @import { Block, BrowserRecordFile, Docker, DockerResult } from './types/t4.js' */
@@ -384,8 +384,8 @@ export async function browserCommand({
     platform,
     startedAt: new Date().toISOString(),
   };
-  mkdirSync(dirname(browserFile(root)), { recursive: true });
-  writeFileSync(browserFile(root), JSON.stringify(record, null, 2) + '\n');
+  // Whole or not at all: a reader (a check starting) never sees half a record.
+  writeAtomic(browserFile(root), JSON.stringify(record, null, 2) + '\n');
   /** @type {Block[]} */
   const blocks = [
     { h: 'Browser', sub: 'started' },
