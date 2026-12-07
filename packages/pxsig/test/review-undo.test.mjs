@@ -15,6 +15,7 @@ import { fixture } from './fixture.mjs';
 /** @import { Manifest } from '../src/types.js' */
 
 test('undoing a review batch restores nothing and voids the review', (t) => {
+  // gitHead given: record() then runs no `git`, so the test starts no process.
   const f = fixture({ withSigs: false, t });
   const P = openProject({ cwd: f.repo });
   /** @type {Manifest} */
@@ -26,7 +27,7 @@ test('undoing a review batch restores nothing and voids the review', (t) => {
   const hash = String(sha256(f.sig(id)));
   const bytes = readFileSync(f.sig(id));
   const batch = '2026-12-06T00-00-00-000Z-dashboard';
-  record(P, entry, { batch, via: 'dashboard', kind: 'review', before: hash });
+  record(P, entry, { batch, via: 'dashboard', kind: 'review', before: hash, gitHead: 'abc1234' });
   assert.equal(
     reviewState(
       readLog(P).filter((l) => l.id === id),
@@ -49,6 +50,7 @@ test('undoing a review batch restores nothing and voids the review', (t) => {
     kind: 'review',
     undo: { in: 'terminal', from: 'none' },
     before: hash,
+    gitHead: 'abc1234',
   });
   const lines = readLog(P).filter((l) => l.id === id);
   assert.equal(reviewState(lines, hash).reviewed, false);

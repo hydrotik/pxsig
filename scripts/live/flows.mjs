@@ -10,7 +10,8 @@
  * A step's actions: `{ click }` and `{ press }` as in fixtures/screens.json, and the live ones:
  * `{ type: 'text' }` type into the focused field (the reason's) · `{ pair: id }` make that baseline a
  * record and an image from two renders, logged by migrate only (scripts/live/pair.mjs) ·
- * `{ link: '#hash' }` open a fresh dashboard link (the ticket traded by the page) · `{ cli: [...] }`
+ * `{ link: '#hash' }` open a fresh dashboard link (the ticket traded by the page) on a tab
+ * (`#overview`) or an entry (`#inspect=<id>`) · `{ cli: [...] }`
  * run the pxsig CLI in the staged folder, against this server · `{ change: true }` the scripted
  * change (Badge.jsx written, Storybook swapped for the "after" build) · `{ react: true }` the
  * scripted React change (Badge reads a ref during render: the compiler skips it, nothing drawn
