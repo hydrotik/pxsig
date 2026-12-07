@@ -20,6 +20,7 @@ import { expandEntries, harvestParameters } from './manifest.mjs';
 import { CONFIG_FILE, entryConfig, SetupError, WORKSPACE_FILE } from './workspace.mjs';
 import { shortPath, toPosix } from './paths.mjs';
 import { writeJson } from './files.mjs';
+import { badNameLines, invalidNames } from './names.mjs';
 /** @import { ManifestEntry, Project, WorkspaceFile } from '../types.js' */
 /** @import { BuiltManifest, DescribedConfig, InitConfig } from '../types/t6.js' */
 export {
@@ -254,6 +255,8 @@ export async function buildManifest(P, { suite = null, write = true } = {}) {
     skipped,
   };
   if (write) writeJsonAtomic(ctx.manifestPath, manifest, { pretty: true });
+  // State and mode names and actions not of their form: warned, written all the same (lib/names.mjs).
+  warnings.push(...badNameLines(invalidNames({ entries, modes: Object.keys(P.modes ?? {}) })));
   return {
     manifest,
     path: ctx.manifestPath,

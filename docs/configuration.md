@@ -249,7 +249,9 @@ A mode is a set of render settings. Every story is rendered once per mode it use
 | `browser`     | `chromium` (default), `firefox` or `webkit`. Each needs its Playwright browser installed.                                                                                                                            |
 | `extends`     | Another mode's name. Its resolved keys are copied first, then this mode's. Chains of any length resolve (`mobile` extends `brand` extends `dark`); a cycle or an unknown name is a setup error that names the chain. |
 
-A story renders in `modesByDefault`, plus its `addModes`, or exactly its `modes` when it sets them.
+A story renders in `modesByDefault`, plus its `addModes`, or exactly its `modes` when it sets them. A mode's name is
+lower-case letters, digits and hyphens (it becomes `@<mode>` in entry ids); another name is the
+`name-invalid` warning (see [Story parameters](#story-parameters)).
 
 ### `suites`
 
@@ -706,18 +708,25 @@ export const Menu = {
 
 Each item in `states`:
 
-| Key        | Meaning                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------- |
-| `name`     | State name; the entry id gets `__<name>`. Lowercase letters, digits and hyphens.        |
-| `action`   | `hover`, `focus`, `click`, `rightclick` or `press`.                                     |
-| `target`   | Selector of the element to act on. Default: the first element inside `capture.target`.  |
-| `key`      | For `press`: a key name or an array of them. Default `Tab`.                             |
-| `waitFor`  | Selector to wait for after the action.                                                  |
-| `fullPage` | Capture the viewport instead of the target, for popups rendered outside the story root. |
+| Key        | Meaning                                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------------------------- |
+| `name`     | State name; the entry id gets `__<name>`. Lowercase letters, digits and hyphens.                            |
+| `action`   | `hover`, `focus`, `click`, `rightclick` or `press`. Any other value captures the state with no interaction. |
+| `target`   | Selector of the element to act on. Default: the first element inside `capture.target`.                      |
+| `key`      | For `press`: a key name or an array of them. Default `Tab`.                                                 |
+| `waitFor`  | Selector to wait for after the action.                                                                      |
+| `fullPage` | Capture the viewport instead of the target, for popups rendered outside the story root.                     |
 
 A key above with a value of the wrong type (`grid: '96'`, `ignore: '.live'`, a state with no `name`)
 is a setup error (exit 2) that names the story and the key, in `pxsig manifest` and when a repair
 registers the story.
+
+A state name or mode name that is not lower-case letters, digits and hyphens, or an `action` not in
+the list above, is a warning: `pxsig manifest` prints one line for each (`warning: …`, in
+`warnings` with `--json`) and still writes the manifest, and `pxsig doctor` reports them as the
+setup problem `name-invalid` ([integrity.md](integrity.md#setup-problems)). Such a name makes entry
+ids that `pxsig_entry`, `pxsig_review` and rejection packets refuse (the form is in
+[spec.md](spec.md#entry-id)).
 
 ## Renders
 

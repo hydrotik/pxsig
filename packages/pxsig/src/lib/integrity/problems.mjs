@@ -10,6 +10,7 @@ import { iso } from './context.mjs';
 import { driftProblems } from '../drift.mjs';
 import { dashboardProblems } from './dashboard.mjs';
 import { SCREENS } from '../source.mjs';
+import { badNameLines, invalidNames } from '../names.mjs';
 /** @import { EnvSummary, Project, StoryIndex, TornLine } from '../../types.js' */
 /** @import { IntegrityReport, IntegrityRow, LedgerSetup } from '../../types/t3.js' */
 /** @import { IntegrityContext } from './context.mjs' */
@@ -253,6 +254,39 @@ export function decisionProblems(ctx) {
     );
   return out;
 }
+
+/**
+ * `name-invalid`: state names, mode names (the config's and the manifest's) and actions not of
+ * their form (lib/names.mjs). A warning; `integrity.severity` overrides it.
+ * @param {IntegrityContext} ctx
+ * @returns {LedgerSetup[]}
+ */
+export function nameProblems(ctx) {
+  const m = /** @type {{ stories?: Parameters<typeof invalidNames>[0]['entries'] } | null} */ (
+    readJson(ctx.manifestPath, null)
+  );
+  const bad = invalidNames({
+    entries: m?.stories ?? [],
+    modes: Object.keys(ctx.project?.modes ?? {}),
+  });
+  if (!bad.length) return [];
+  const lines = badNameLines(bad);
+  return [
+    {
+      code: 'name-invalid',
+      severity: ctx.integrity?.severity?.['name-invalid'] ?? 'warn',
+      count: bad.length,
+      reason: `${bad.length} names are not of the form pxsig expects: ${lines.slice(0, 3).join('; ')}${bad.length > 3 ? '; …' : ''}`,
+    },
+  ];
+}
+
+/**
+ * What the config, the manifest and the logs say ({@link decisionProblems}, {@link nameProblems}).
+ * @param {IntegrityContext} ctx
+ * @returns {LedgerSetup[]}
+ */
+export const configProblems = (ctx) => [...decisionProblems(ctx), ...nameProblems(ctx)];
 
 /**
  * The files that set `approvals.identity`, by name: the project's config, the workspace file's
