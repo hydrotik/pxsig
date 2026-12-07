@@ -313,6 +313,8 @@ export interface LockOptions {
 export interface SarifRule {
   id: string;
   shortDescription: { text: string };
+  /** The longer description: a masks rule whose short one leaves the causes out. */
+  fullDescription?: { text: string };
   helpUri: string;
   properties: { tags: string[] };
 }
