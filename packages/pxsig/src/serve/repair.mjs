@@ -3,7 +3,12 @@
  * plan applied, its re-checks going through the server's own queue.
  */
 import { reconcile, writeLedger } from '../lib/integrity.mjs';
-import { NEEDS_LINK, NEEDS_LINK_CODE, NEEDS_PERSON_REPAIR, personVia } from '../lib/guard.mjs';
+import {
+  NEEDS_LINK_CODE,
+  NEEDS_PERSON_REPAIR,
+  NEEDS_REPAIR_LINK,
+  personVia,
+} from '../lib/guard.mjs';
 import {
   applyRepairs,
   DASHBOARD_PLAN,
@@ -95,6 +100,7 @@ export const repairRoutes = [
           tokens: srv.tokens,
           links: srv.links,
           port: /** @type {AddressInfo} */ (srv.server.address()).port,
+          ownOrigin: `http://${req.headers.host}`,
         });
         const apply = body.apply === true;
         const named =
@@ -106,7 +112,9 @@ export const repairRoutes = [
           return json(
             res,
             403,
-            browser ? { error: NEEDS_LINK, code: NEEDS_LINK_CODE } : { error: NEEDS_PERSON_REPAIR }
+            browser
+              ? { error: NEEDS_REPAIR_LINK, code: NEEDS_LINK_CODE }
+              : { error: NEEDS_PERSON_REPAIR }
           );
         }
         return json(

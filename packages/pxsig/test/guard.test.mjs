@@ -14,6 +14,7 @@ import {
   AGENT_DECISIONS,
   CLI_ONLY,
   cookieValue,
+  hasLink,
   DECISIONS,
   linkCookie,
   linkSetCookie,
@@ -25,6 +26,7 @@ import {
   NEEDS_TERMINAL_PRUNE,
   pageHeaders,
   personVia,
+  STORYBOOK_WRITES,
   TICKET_MS,
 } from '../src/lib/guard.mjs';
 import {
@@ -135,13 +137,26 @@ test("pruning accepted rules is the terminal's; a person is the link's cookie or
   assert.deepEqual([...CLI_ONLY], ['a11y-prune']);
   assert.equal(viaOf('a11y-prune', { 'x-pxsig-token': 'xyz' }), 'cli');
   /** @param {Record<string, string>} headers */
-  const person = (headers) => personVia({ headers, tokens, links, port: 6070 });
+  const person = (headers) => personVia({ headers, tokens, links, port: 6070, ownOrigin: own });
   assert.equal(person(dashboard), 'dashboard');
   assert.equal(person({ 'x-pxsig-token': 'xyz' }), 'cli');
   assert.equal(person({ 'x-pxsig-token': 'mmm' }), null, "the MCP's token is not a person");
   assert.equal(person({ 'x-pxsig-token': 'xyz', origin: own }), null, 'nor a browser with a token');
   assert.equal(person({ origin: 'http://localhost:6006', 'sec-fetch-site': 'cross-site' }), null);
   assert.equal(person({}), null);
+  // A Storybook on another port of the same host is the same site: the browser sends it the
+  // cookie. It is still another origin, so the cookie does not count.
+  const sb = 'http://localhost:6006';
+  for (const h of [
+    { ...dashboard, origin: sb, 'sec-fetch-site': 'same-site' },
+    { ...dashboard, origin: sb },
+    { ...dashboard, 'sec-fetch-site': 'same-site' },
+  ]) {
+    assert.equal(person(h), null, JSON.stringify(h));
+    assert.equal(hasLink(h, links, 6070, own), false, JSON.stringify(h));
+  }
+  assert.equal(hasLink(dashboard, links, 6070, own), true);
+  assert.equal(hasLink({ cookie: dashboard.cookie }, links, 6070, own), false, 'not a browser');
 });
 
 test("the MCP's token rejects and clears rejections, nothing that approves or accepts", () => {
@@ -192,6 +207,14 @@ test('a decision from another origin is refused even with the token; a Storybook
   );
   assert.equal(refuse('check', {}), null, 'the CLI and the MCP');
   assert.equal(refuse('repair', {}), null);
+  assert.deepEqual([...STORYBOOK_WRITES], ['check']);
+  // Any other write from the Storybook is refused, with the link's cookie or without it.
+  for (const action of ['repair', 'check/cancel', 'react/analyse', 'gate-report/self-check'])
+    for (const h of [
+      { origin: 'http://localhost:6006', 'sec-fetch-site': 'same-site' },
+      { ...dashboard, origin: 'http://localhost:6006', 'sec-fetch-site': 'same-site' },
+    ])
+      assert.deepEqual(refuse(action, h), { status: 403, error: 'cross-origin' }, action);
   assert.equal(
     /** @type {Refusal} */ (refuse('check', { origin: 'http://evil.example' })).status,
     403

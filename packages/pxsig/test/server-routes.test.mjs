@@ -100,9 +100,10 @@ test(
       const cross = await post({ id: f.ids.ok }, { origin: 'http://elsewhere.test' });
       assert.equal(cross.status, 403);
       assert.equal(cross.json().error, 'cross-origin');
-      // A project's Storybook may post what is not a decision: on to the same 404.
+      // A project's Storybook may post a check only (lib/guard.mjs STORYBOOK_WRITES).
       const sb = await post({ id: f.ids.ok }, { origin: STORYBOOK });
-      assert.equal(sb.status, 404);
+      assert.equal(sb.status, 403);
+      assert.equal(sb.json().error, 'cross-origin');
       // The project is picked from the body before the id is read.
       const other = await post({ project: 'zz' });
       assert.equal(other.status, 404);

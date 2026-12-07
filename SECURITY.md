@@ -29,8 +29,9 @@ Storybook.
 
 - **The server binds to `127.0.0.1` only.** It is not reachable from other machines.
 - **It refuses cross-origin writes.** A POST that carries an `Origin` header is accepted only from
-  the server's own origin or from a served project's Storybook origin. A page on any other site
-  cannot approve, reject or start checks. CORS headers are sent only to those Storybook origins,
+  the server's own origin or, for a check only, from a served project's Storybook origin. A page on
+  any other site cannot approve, reject or start checks, and a Storybook page can only start
+  checks: the dashboard link's cookie counts only on a request from the server's own origin. CORS headers are sent only to those Storybook origins,
   and only on the routes the Storybook addon uses (the statuses, the event stream, a check): a
   Storybook page cannot read the reviewers' reasons.
 - **Decisions through the server need the dashboard link or a token.** Approve, reject, unreview

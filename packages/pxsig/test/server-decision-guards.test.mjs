@@ -21,7 +21,12 @@ import { findWorkspace } from '../src/lib/workspace.mjs';
 import { a11yReview } from '../src/serve/a11y.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
-import { NEEDS_LINK, NEEDS_LINK_CODE, NEEDS_PERSON_REPAIR } from '../src/lib/guard.mjs';
+import {
+  linkCookie,
+  NEEDS_LINK_CODE,
+  NEEDS_PERSON_REPAIR,
+  NEEDS_REPAIR_LINK,
+} from '../src/lib/guard.mjs';
 import { fixture } from './fixture.mjs';
 import { raw } from './guard-helpers.mjs';
 
@@ -56,7 +61,11 @@ async function start(f) {
   // The server made both tokens when it started.
   const cli = { 'x-pxsig-token': /** @type {string} */ (srv.tokens.cli) };
   const mcp = { 'x-pxsig-token': /** @type {string} */ (srv.tokens.mcp) };
-  return { app, srv, S, read, post, cli, mcp };
+  // A page opened with the dashboard link: the cookie its ticket was traded for.
+  const cookie = `${linkCookie(port)}=${srv.links.redeem(srv.links.mint())}`;
+  const own = `http://127.0.0.1:${port}`;
+  const dashboard = { origin: own, 'sec-fetch-site': 'same-origin', cookie };
+  return { app, srv, S, read, post, cli, mcp, port, cookie, dashboard };
 }
 
 /**
@@ -135,7 +144,7 @@ test("an assistant may not reject over a person's approval or accept; a person m
     assert.equal(accepted.state, 'accepted');
     await refused(
       a11yReview(srv, S, 'a11y-reject', a, { via: 'mcp' }),
-      /^rejecting an accept needs a person: /
+      /^rejecting an accept needs a person: use the dashboard$/
     );
     assert.deepEqual(
       read('reports/a11y-review.json')[a],
@@ -177,10 +186,11 @@ test('an undo never overwrites a baseline changed since its approval: 409, the f
 
 test('a repair that writes baseline files needs a person: the link or the CLI token', async (t) => {
   const f = fixture({ t });
-  const { app, post, cli, mcp } = await start(f);
+  const { app, post, cli, mcp, port } = await start(f);
   try {
     const id = f.ids.restorable;
     const body = { apply: true, only: ['restore-baseline-image'] };
+    const own = `http://127.0.0.1:${port}`;
     for (const [
       headers,
       error,
@@ -188,9 +198,10 @@ test('a repair that writes baseline files needs a person: the link or the CLI to
       [{}, { error: NEEDS_PERSON_REPAIR }],
       [mcp, { error: NEEDS_PERSON_REPAIR }],
       [
-        { origin: 'http://127.0.0.1:1', 'sec-fetch-site': 'same-site' },
-        { error: NEEDS_LINK, code: NEEDS_LINK_CODE },
+        { origin: own, 'sec-fetch-site': 'same-origin' },
+        { error: NEEDS_REPAIR_LINK, code: NEEDS_LINK_CODE },
       ],
+      [{ origin: 'http://127.0.0.1:1', 'sec-fetch-site': 'same-site' }, { error: 'cross-origin' }],
     ])) {
       const r = await post('repair', body, headers);
       assert.equal(r.status, 403, r.text);
@@ -253,6 +264,31 @@ test("an approval's kind is one `pxsig approve apply` sends; an unaccept's rule 
     const one = await post('a11y-unaccept', { id: a, rule: 'color-contrast' }, cli);
     assert.equal(one.status, 200, one.text);
     assert.deepEqual(read('a11y.json')[a], []);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("a project's Storybook origin, even with the link's cookie, may only ask for a check", async (t) => {
+  const f = fixture({ t });
+  const { app, post, cookie, dashboard } = await start(f);
+  try {
+    const id = f.ids.restorable;
+    // 127.0.0.1:1 is the fixture's Storybook: the same site as the server, so its pages get the cookie.
+    const sb = { origin: 'http://127.0.0.1:1', 'sec-fetch-site': 'same-site', cookie };
+    const repair = await post('repair', { apply: true, only: ['restore-baseline-image'] }, sb);
+    assert.equal(repair.status, 403, repair.text);
+    assert.ok(!f.hasBaseImage(id), 'nothing written');
+    for (const action of ['react/analyse', 'check/cancel', 'approve']) {
+      const r = await post(action, { id: f.ids.changed }, sb);
+      assert.equal(r.status, 403, `${action}: ${r.text}`);
+    }
+    const check = await post('check', { ids: [f.ids.ok] }, sb);
+    assert.equal(check.status, 202, check.text);
+    // The dashboard's own page with the cookie: a person.
+    const ok = await post('repair', { apply: true, only: ['restore-baseline-image'] }, dashboard);
+    assert.equal(ok.status, 200, ok.text);
+    assert.ok(f.hasBaseImage(id), 'restored');
   } finally {
     await app.stop();
   }

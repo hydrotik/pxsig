@@ -34,7 +34,7 @@ export interface Rejection {
   via: string;
   note: string | null;
   /**
-   * Set once a person (not `mcp`) gives a reason, and kept: an assistant may not close it.
+   * Set once a person (not `mcp`) rejects, with or without a reason, and kept: an assistant may not close it.
    * Absent on a record written before the field existed, which is a person's when `via` is not `mcp`.
    */
   person?: true;

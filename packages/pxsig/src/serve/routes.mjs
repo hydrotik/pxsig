@@ -4,7 +4,8 @@
  *
  * GET takes `?project=`, POST a `project` field; either may be left out when the workspace has one
  * project, or when the id / story names its project unambiguously (the Storybook addon sends only
- * ids). Writes are same-origin, or (checks and repairs only) a project's Storybook; a repair that
+ * ids). Writes are same-origin, or (a check only) a project's Storybook: the CLI and the MCP use
+ * checks and repairs, the Storybook addon only `check`; none of them approves. A repair that
  * writes baseline files needs a person, as a decision does (serve/repair.mjs). Decisions
  * (approve, approve-story, reject, unreview, a11y-*, rejection-dismiss, record-repair) also need the dashboard link's cookie (a page
  * opened with the link this server prints) or the CLI's token (`x-pxsig-token`, `pxsig approve
@@ -418,8 +419,9 @@ async function decide({ srv, res, action, body, S, auth }) {
   if (kind !== undefined && !APPROVE_KINDS.has(/** @type {string} */ (kind)))
     return json(res, 400, { error: `kind is ${[...APPROVE_KINDS].join(', ')} or none` });
   // A rule given is one rule: one that is not a rule id refuses, never "every rule".
-  const rule = body.rule == null ? undefined : s(body.rule, 80)?.replace(/[^\w-]/g, '');
-  if (body.rule != null && !rule) return json(res, 400, { error: 'bad rule' });
+  const given = action === 'a11y-unaccept' && body.rule != null;
+  const rule = given ? s(body.rule, 80)?.replace(/[^\w-]/g, '') : undefined;
+  if (given && !rule) return json(res, 400, { error: 'bad rule' });
   const meta = {
     // pxsig's own batch name (`pxsig approve apply` sends one per plan), else the server's.
     batch: ownBatch(body.batch) ?? undefined,
@@ -461,7 +463,7 @@ export async function dispatch(srv, req, res, action, q) {
   if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
   const post = route?.methods === 'POST' ? route : undefined;
   if (post?.stage === 'pre-auth') return post.run(/** @type {RouteContext} */ (cx));
-  // Same-origin, or a project's Storybook (the addon, checks only): a page on any other site must
+  // Same-origin, or a project's Storybook (the addon: `check` only): a page on any other origin must
   // not write. Decisions need more: the link's cookie or the CLI's token (top of this file).
   const auth = authorize({
     action,

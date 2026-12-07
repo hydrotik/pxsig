@@ -49,7 +49,10 @@ export const agentMayClear = (meta, state, verb = 'clearing') => {
   if (meta.via === 'mcp' && (state === 'approved' || state === 'accepted'))
     throw httpError(
       403,
-      `${verb} an ${state === 'approved' ? 'approval' : 'accept'} ${NEEDS_PERSON.slice('approving '.length)}`
+      state === 'approved'
+        ? `${verb} an approval ${NEEDS_PERSON.slice('approving '.length)}`
+        : // Accepting has no terminal command: the dashboard only.
+          `${verb} an accept needs a person: use the dashboard`
     );
 };
 

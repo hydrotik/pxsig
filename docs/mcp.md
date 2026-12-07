@@ -161,12 +161,14 @@ cannot approve at all.
   reject on an entry a person rejected keeps the person's decision and reason, however many times
   it is repeated: the person's newest reason is always kept. A `reject` or `a11y-reject` of an
   entry a person approved or accepted is refused (403, "rejecting an approval needs a person: …",
-  "rejecting an accept needs a person: …"): it would replace the person's decision, and an
-  unreview of the rejection would then erase it. `pxsig_review` sends each id once, in order, and
+  "rejecting an accept needs a person: use the dashboard"): its rejection would replace the
+  person's record in `review.json` (or `a11y-review.json`), and an unreview of it would then remove
+  that record. The baseline, the accepted list and the logs would stay, but the entry would wait for
+  a decision again and lose its one-click undo. `pxsig_review` sends each id once, in order, and
   stops at the first refusal, naming the id and the ids done before it.
 - `pxsig_doctor` writes no baseline file: its `restore-baseline-image` and `convert-legacy` steps
   are planned blocked, and naming one with `apply` is refused. The server applies the same rule to
-  the MCP's token (planned blocked; 403 when named).
+  the MCP's token (planned blocked; 403 when named with `apply`).
 - `a11y-unaccept` is a person's too, although it makes the report stricter: it edits the accepted
   list a person set.
 - `pxsig_review` refuses unless `confirm: true`, and its description tells the model to pass it

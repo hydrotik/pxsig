@@ -113,6 +113,19 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
         continue;
       }
     }
+    // A snapshot with no log line in this batch: restored only as an approval a crash cut short
+    // before its line (the snapshot holds the bytes the log last approved, as `verify` reports
+    // `interrupted`), or when the baseline is gone. Nothing else says what the file should hold.
+    if (snaps.has(id) && !l && existsSync(file)) {
+      const lastAfter = log.findLast((x) => x.id === id)?.after;
+      if (!lastAfter || sha256(join(dir, `${id}.psig`)) !== lastAfter) {
+        out.refused.push({
+          id,
+          why: 'no approval was logged for it in this batch: not restoring it',
+        });
+        continue;
+      }
+    }
     if (snaps.has(id)) {
       writeAtomic(file, readFileSync(join(dir, `${id}.psig`)));
       out.restored.push(id);

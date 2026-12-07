@@ -157,6 +157,34 @@ test(
   }
 );
 
+test(
+  'undo refuses a snapshot its batch never logged, unless it holds the bytes the log last approved',
+  { skip: skipUnless(hasRust, 'Rust binary not built') },
+  () => {
+    const P = openProject({ cwd: repo, env: { PXSIG_BIN: rustBin } });
+    const id = 'components-alpha--default';
+    const entry = { id, sig: `.pxsig/baselines/components/Alpha/${id}.psig` };
+    const manifest = { stories: [entry] };
+    const original = readFileSync(sig(id));
+    // A snapshot in a batch that logged nothing for the entry, of bytes no line approved.
+    const dir = join(P.store.history, 'n1');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, `${id}.psig`), Buffer.concat([original, Buffer.from([2])]));
+    const r = undo(P, manifest, 'n1', { git: false });
+    assert.deepEqual(r.restored, []);
+    assert.deepEqual(r.refused, [
+      { id, why: 'no approval was logged for it in this batch: not restoring it' },
+    ]);
+    assert.deepEqual(readFileSync(sig(id)), original, 'the baseline is left in place');
+    // An approval a crash cut short: its snapshot holds the bytes the log last approved.
+    const { before } = snapshot(P, entry, 'n2');
+    record(P, entry, { batch: 'n0', via: 'test', before });
+    writeFileSync(sig(id), readFileSync(sig('components-alpha--with-icon')));
+    assert.deepEqual(undo(P, manifest, 'n2', { git: false }).restored, [id]);
+    assert.deepEqual(readFileSync(sig(id)), original);
+  }
+);
+
 test('approve apply refuses a plan naming an entry the manifest no longer has, writing nothing', () => {
   const P = openProject({ cwd: repo, env: { PXSIG_BIN: rustBin } });
   const real = {
