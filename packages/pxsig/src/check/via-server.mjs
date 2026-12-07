@@ -9,7 +9,9 @@ import { spawnSync } from '../lib/spawn.mjs';
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { relPath } from '../lib/paths.mjs';
+import { HANDOFF_ENV } from '../lib/lock.mjs';
 import { reactConfig } from '../lib/react/config.mjs';
+import { envConfig, strictFromEnv } from '../lib/env.mjs';
 import { reactLines, reactSarif } from './react.mjs';
 import {
   appendReadiness,
@@ -43,6 +45,38 @@ export function comparedWith(S) {
     .filter(Boolean)
     .map((f) => (isAbsolute(f) ? relPath(P.workspaceRoot, f) : f));
   return { changed: files, ...off };
+}
+
+/**
+ * The flags the server's check does not take: the run there renders, retries, checks a11y and
+ * writes check.json and summary.md its own way, so each of these would be dropped without a word.
+ */
+const NOT_BESIDE = ['out', 'sarif', 'no-a11y', 'retries', 'concurrency', 'link-base'];
+
+/**
+ * Why this check cannot be handed to the server that holds the store, or null when it can:
+ * `--update`, `--suite`, `--no-server`, a flag the server's check does not take (NOT_BESIDE), or
+ * strict env (`--strict-env`, `env.strict`, `PXSIG_STRICT_ENV`), whose refusal compares the
+ * baselines with this machine's browser before rendering, which the server's run never does.
+ * @param {Pick<CheckSetup, 'flags' | 'suite' | 'P'>} S
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {string | null} the words before "cannot run beside it"
+ */
+export function besideServer({ flags, suite, P }, env = process.env) {
+  if (flags.update) return '--update';
+  if (suite) return '--suite';
+  if (flags['no-server']) return 'this check';
+  // The quick check or a repair's re-check started this process (lib/lock.mjs HANDOFF_ENV): the
+  // `--retries` it passed is dropped, as before 0.7.8. Nothing else is let through under it.
+  const handoff = env[HANDOFF_ENV] === '1';
+  const given = NOT_BESIDE.filter(
+    (f) => flags[f] !== undefined && !(handoff && f === 'retries')
+  ).map((f) => `--${f}`);
+  if (given.length) return given.join(', ');
+  if (flags['strict-env'] === true) return '--strict-env';
+  if (envConfig(P.config).strict) return 'strict env (`env.strict`)';
+  if (strictFromEnv(env)) return 'strict env (`PXSIG_STRICT_ENV`)';
+  return null;
 }
 
 /**

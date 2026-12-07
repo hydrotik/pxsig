@@ -80,7 +80,7 @@ test(
 );
 
 test(
-  'beside a server holding the store, --no-server and --suite refuse; nothing is queued',
+  'beside a server holding the store, --no-server, --suite and a flag it would drop refuse; nothing is queued',
   { skip: rust },
   async (t) => {
     const f = fixture({ t });
@@ -101,6 +101,10 @@ test(
     const s = await check(f, ['--only', f.ids.ok, '--suite', 'matrix']);
     assert.equal(s.code, 2);
     assert.match(s.err, /: --suite cannot run beside it\./);
+    // A flag the server's check would drop refuses too (the full list: check-beside-server.test.mjs).
+    const x = await check(f, ['--only', f.ids.ok, '--strict-env', '--sarif', 'a.sarif']);
+    assert.equal(x.code, 2);
+    assert.match(x.err, /: --sarif cannot run beside it\. Run without it, or stop the server/);
   }
 );
 

@@ -12,7 +12,7 @@ import { registerNamed } from '../lib/repair.mjs';
 import { ensureStorybook } from '../lib/static.mjs';
 import { PXSIG_VERSION, writeRunManifest } from '../lib/workspace.mjs';
 import { envConfig, strictEnvCheck, strictFromEnv } from '../lib/env.mjs';
-import { viaServer } from './via-server.mjs';
+import { besideServer, viaServer } from './via-server.mjs';
 import { browserReady, storybookReady } from './steps.mjs';
 /** @import { CheckSetup, Die } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
@@ -25,16 +25,18 @@ import { browserReady, storybookReady } from './steps.mjs';
  * @param {Selection} sel
  */
 export async function prepare(S, sel) {
-  const { P, flags, suite, manifest, manifestPath, rust, enf } = S;
+  const { P, flags, manifest, manifestPath, rust, enf } = S;
   const { entries, selected, unregistered, only, modes } = sel;
   /** @type {Die} */
   const die = S.die;
   // --- one writer per store: take the lock, or hand the run to the server that holds it ----------------
   const held = readLock(P);
   if (held && !held.stale && held.holder === 'serve' && !held.foreign) {
-    if (flags.update || suite || flags['no-server'])
+    // A flag or setting the server's check does not apply refuses here rather than being dropped.
+    const refused = besideServer(S);
+    if (refused)
       die(
-        `${describeLock(P, held)}: ${flags.update ? '--update' : suite ? '--suite' : 'this check'} cannot run beside it. Approve in the dashboard, or stop the server and run again.`
+        `${describeLock(P, held)}: ${refused} cannot run beside it. ${/^(--update|--suite|this check)$/.test(refused) ? 'Approve in the dashboard' : 'Run without it'}, or stop the server and run again.`
       );
     await viaServer(S, held.url ?? P.serverUrl(), [...selected], unregistered);
   }

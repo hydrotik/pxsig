@@ -410,3 +410,13 @@ export async function withLock(P, opts, fn) {
     l.release();
   }
 }
+
+/**
+ * The environment variable pxsig sets, to `1`, only on the check.mjs it starts itself for the quick
+ * check (tools/act.mjs) and a repair's re-check (lib/repair/apply.mjs). Beside a server that holds
+ * the store, check.mjs then drops the `--retries` pxsig passed, as 0.7.7 did, rather than refusing
+ * it (check/via-server.mjs `besideServer`). Nothing else changes under it.
+ */
+export const HANDOFF_ENV = 'PXSIG_CHECK_HANDOFF';
+/** The environment for such a check.mjs: this one, with HANDOFF_ENV set. */
+export const handoffEnv = () => ({ ...process.env, [HANDOFF_ENV]: '1' });
