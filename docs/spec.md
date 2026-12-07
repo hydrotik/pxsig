@@ -283,16 +283,24 @@ A reader must:
 5. require a `sig` section, and check that it matches the record (`grid * grid * 3` bytes).
 
 Putting the `sig` bytes back into the record as base64 gives the exact spec v1 record the
-container was packed from. `pxsig pack` checks that by reading every file back after writing it.
+container was packed from. `pxsig pack` checks that by reading every file back after writing it
+and comparing the record with its source file, key for key.
 
 ### Writing rules
 
 - A `.psig` is written to a temporary file and renamed into place.
 - `pxsig attach` adds an image to a container that has none. It refuses a container that already
-  has one, and verifies that the record and signature bytes are unchanged afterwards. It keeps
+  has one, and verifies that the record and signature bytes are unchanged before it writes. It keeps
   every top-level header key it does not write itself (`env`, and any key a later version adds),
   and every section other than `sig` and `image` as stored: its table entry and its bytes, never
-  inflated and deflated again. Decoding a file and writing back what was read gives the same bytes.
+  inflated and deflated again. It compares the stored record with the one it read, key for key.
+  Decoding a file and writing back what was read gives the same bytes for a file pxsig wrote; a
+  key this version does not know is kept as the next rule says.
+- A key in the record, its `config` or its `detail` that this version does not know (a later
+  version's) is kept when the record is written back: after the keys this version knows, in the
+  order read. So a record whose unknown keys come after the known ones in each object is written
+  back byte for byte for a file pxsig wrote, and one with an unknown key between known ones keeps
+  every key and value but not that order.
 - `pxsig baseline --env @file` writes each entry's render environment as `env`. The file is
   `{ "envs": { "<envId>": env }, "byId": { "<entryId>": "<envId>" } }`; an entry it does not name
   gets no `env`.

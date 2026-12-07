@@ -98,12 +98,16 @@ fn pack_one(it: &PackItem) -> Result<Value> {
         None,
         &[],
     )?;
-    // Read it back: the packed record and image must equal their sources exactly.
+    // Read it back: the packed record and image must equal their sources exactly. The record is
+    // compared with the source file as JSON, so a key the typed record would drop fails here
+    // (`"detail": null` is the one way to write no detail).
     let back =
         pxsig_core::psig::decode(&std::fs::read(&it.out)?).map_err(|e| anyhow::anyhow!(e))?;
-    if serde_json::to_string(&back.record)? != serde_json::to_string(&record)?
-        || back.image != image
-    {
+    let mut source: Value = serde_json::from_slice(&raw)?;
+    if source.get("detail") == Some(&Value::Null) {
+        source.as_object_mut().map(|o| o.remove("detail"));
+    }
+    if serde_json::to_value(&back.record)? != source || back.image != image {
         bail!("{}: read-back differs from its sources", it.out.display());
     }
     Ok(
@@ -175,6 +179,48 @@ pub(super) fn cmd_pack(
     Ok(if errors.is_empty() { 0 } else { 2 })
 }
 
+/// The stored record, to compare key for key (`"detail": null` is no detail, as in `pack`).
+fn stored_record(header: &Value) -> Option<Value> {
+    let mut r = header.get("record")?.clone();
+    if r.get("detail") == Some(&Value::Null) {
+        r.as_object_mut().map(|o| o.remove("detail"));
+    }
+    Some(r)
+}
+
+/// Attach `img` to `p` and write it to `psig`: checked in memory first, then written through a
+/// temporary name, so a failed check leaves the file as it was.
+fn attach_to(psig: &Path, p: &pxsig_core::psig::Psig, img: &[u8]) -> Result<()> {
+    // Every top-level key this version does not own (`env`, or one a later version added) is kept,
+    // and every section other than `sig` and `image` (`boxes`, or one a later version added).
+    let extra = pxsig_core::psig::extras(&p.header);
+    let bytes = pxsig_core::psig::encode(
+        &p.record,
+        Some(img),
+        p.header.get("entry"),
+        Some(&extra),
+        &p.sections,
+    )
+    .map_err(|e| anyhow::anyhow!(e))?;
+    let back = pxsig_core::psig::decode(&bytes).map_err(|e| anyhow::anyhow!(e))?;
+    if back.sig != p.sig {
+        bail!("{}: signature changed on attach", psig.display());
+    }
+    // The record as stored, key for key (not the typed record, which would hide a dropped key).
+    if stored_record(&back.header) != stored_record(&p.header) {
+        bail!("{}: record changed on attach", psig.display());
+    }
+    if pxsig_core::psig::extras(&back.header) != extra {
+        bail!("{}: header keys changed on attach", psig.display());
+    }
+    if back.sections != p.sections {
+        bail!("{}: sections changed on attach", psig.display());
+    }
+    let tmp = psig.with_extension(format!("tmp{}", std::process::id()));
+    std::fs::write(&tmp, &bytes).with_context(|| format!("writing {}", tmp.display()))?;
+    std::fs::rename(&tmp, psig).with_context(|| format!("writing {}", psig.display()))
+}
+
 pub(super) fn cmd_attach(psig: &Path, png: &Path, as_json: bool) -> Result<u8> {
     let p = pxsig_core::psig::decode(
         &std::fs::read(psig).with_context(|| format!("reading {}", psig.display()))?,
@@ -188,29 +234,7 @@ pub(super) fn cmd_attach(psig: &Path, png: &Path, as_json: bool) -> Result<u8> {
     }
     let img = std::fs::read(png).with_context(|| format!("reading {}", png.display()))?;
     io::decode_png_bytes(&img, png)?; // must be a readable PNG
-                                      // Every top-level key this version does not own (`env`, or one a later version added) is kept,
-                                      // and every section other than `sig` and `image` (`boxes`, or one a later version added).
-    let extra = pxsig_core::psig::extras(&p.header);
-    io::write_baseline(
-        psig,
-        &p.record,
-        Some(&img),
-        p.header.get("entry"),
-        Some(&extra),
-        &p.sections,
-    )?;
-    let back = pxsig_core::psig::decode(&std::fs::read(psig)?).map_err(|e| anyhow::anyhow!(e))?;
-    if back.sig != p.sig
-        || serde_json::to_string(&back.record)? != serde_json::to_string(&p.record)?
-    {
-        bail!("{}: signature changed on attach", psig.display());
-    }
-    if pxsig_core::psig::extras(&back.header) != extra {
-        bail!("{}: header keys changed on attach", psig.display());
-    }
-    if back.sections != p.sections {
-        bail!("{}: sections changed on attach", psig.display());
-    }
+    attach_to(psig, &p, &img)?;
     if as_json {
         println!("{}", json!({ "attached": psig, "bytes": img.len() }));
     } else {
@@ -375,6 +399,89 @@ mod tests {
             .unwrap()
             .iter()
             .any(|s| s["name"] == json!("image")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn pack_and_attach_keep_record_keys_a_later_version_added() {
+        let d = std::env::temp_dir().join(format!("pxsig-attach-rec-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let png = d.join("a.png");
+        let px: Vec<u8> = (0..64 * 64)
+            .flat_map(|i| [((i * 7) % 251) as u8, (i % 64) as u8, 90, 255])
+            .collect();
+        io::encode_png_pub(&png, 64, 64, &px).unwrap();
+        let rec =
+            batch::capture_png(&png, &d.join("tmp.pxsig.json"), 16, true, None, None).unwrap();
+        // The record with a key this version does not know at each level it models.
+        let mut v = serde_json::to_value(&rec).unwrap();
+        assert!(v["detail"].is_object(), "a record with a detail channel");
+        v["later"] = json!({ "k": 1 });
+        v["config"]["laterConfig"] = json!("x");
+        v["detail"]["laterDetail"] = json!([1, 2]);
+        let src = d.join("later.pxsig.json");
+        std::fs::write(&src, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+        let out = d.join("a.psig");
+        let item = PackItem {
+            sig: src,
+            out: out.clone(),
+            image: None,
+            entry: None,
+        };
+        pack_one(&item).unwrap();
+        let packed = pxsig_core::psig::header(&std::fs::read(&out).unwrap()).unwrap();
+        assert_eq!(packed["record"]["later"], json!({ "k": 1 }));
+        assert_eq!(packed["record"]["config"]["laterConfig"], json!("x"));
+        assert_eq!(packed["record"]["detail"]["laterDetail"], json!([1, 2]));
+        cmd_attach(&out, &png, true).unwrap();
+        let bytes = std::fs::read(&out).unwrap();
+        let p = pxsig_core::psig::decode(&bytes).unwrap();
+        assert!(p.image.is_some());
+        assert_eq!(
+            p.header["record"], packed["record"],
+            "attach kept the record as packed"
+        );
+        // Writing back what was read gives the same bytes, the unknown keys included.
+        let extra = pxsig_core::psig::extras(&p.header);
+        let again = pxsig_core::psig::encode(
+            &p.record,
+            p.image.as_deref(),
+            p.header.get("entry"),
+            Some(&extra),
+            &p.sections,
+        )
+        .unwrap();
+        assert!(again == bytes, "re-encodes differently");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn attach_takes_a_null_detail_and_leaves_the_file_when_a_check_fails() {
+        let d = std::env::temp_dir().join(format!("pxsig-attach-null-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let png = d.join("a.png");
+        let px: Vec<u8> = (0..256)
+            .flat_map(|i| [(i % 251) as u8, 40, 70, 255])
+            .collect();
+        io::encode_png_pub(&png, 16, 16, &px).unwrap();
+        let rec = batch::capture_png(&png, &d.join("t.pxsig.json"), 16, false, None, None).unwrap();
+        let (sig, img) = (d.join("b.psig"), std::fs::read(&png).unwrap());
+        // A stored `"detail": null` is no detail, as pack reads it.
+        io::write_baseline(&sig, &rec, None, None, None, &[]).unwrap();
+        let mut p = pxsig_core::psig::decode(&std::fs::read(&sig).unwrap()).unwrap();
+        p.header["record"]["detail"] = Value::Null;
+        attach_to(&sig, &p, &img).unwrap();
+        // A record that would not come back as stored (a key the typed record lacks) fails before
+        // anything is written: the file is as it was.
+        io::write_baseline(&sig, &rec, None, None, None, &[]).unwrap();
+        let before = std::fs::read(&sig).unwrap();
+        let mut p = pxsig_core::psig::decode(&before).unwrap();
+        p.header["record"]["forced"] = json!(1);
+        let err = attach_to(&sig, &p, &img).unwrap_err().to_string();
+        assert!(err.ends_with("record changed on attach"), "{err}");
+        assert_eq!(std::fs::read(&sig).unwrap(), before);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

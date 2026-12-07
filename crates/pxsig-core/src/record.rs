@@ -2,6 +2,7 @@
 //! `.pxsig.json`. Field names and shapes are fixed by docs/spec.md.
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 pub const SPEC_VERSION: u32 = 1;
 
@@ -12,6 +13,10 @@ pub struct SpecConfig {
     pub encoding: String,
     #[serde(rename = "alphaFlatten")]
     pub alpha_flatten: String,
+    /// Keys this version does not know (a later version's), kept so writing the record back keeps
+    /// them, after the keys above (docs/spec.md, "Writing rules").
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
 
 impl SpecConfig {
@@ -21,6 +26,7 @@ impl SpecConfig {
             channels: 3,
             encoding: "base64-rgb-row-major".to_string(),
             alpha_flatten: "white".to_string(),
+            extra: Map::new(),
         }
     }
 }
@@ -46,6 +52,9 @@ pub struct PxsigRecord {
     /// byte-identical to plain spec v1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<crate::detail::DetailRecord>,
+    /// Keys this version does not know, kept after the keys above (see [`SpecConfig::extra`]).
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
 }
 
 impl PxsigRecord {
@@ -85,6 +94,7 @@ impl PxsigRecord {
             created_at: created_at.to_string(),
             sig: crate::signature::encode_sig(&s.sig),
             detail: None,
+            extra: Map::new(),
         }
     }
 
