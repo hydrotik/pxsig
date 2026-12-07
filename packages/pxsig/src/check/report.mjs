@@ -16,7 +16,7 @@ import { appendedSince, changedByRoute } from '../lib/approvals.mjs';
 import { reportsIgnored } from '../lib/decisions.mjs';
 import { afterCheck } from '../lib/rejections.mjs';
 import { engineDiff, refreshPackets } from '../lib/rejections/packet.mjs';
-import { buildRow, stampRenders, summarize } from '../lib/rows.mjs';
+import { buildRow, stampRenders, summarize, withGate } from '../lib/rows.mjs';
 import { writeJson } from '../lib/files.mjs';
 import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { FONTS_USED, fontsOf, NEW_TEXT_FALLBACK } from '../lib/fonts-used.mjs';
@@ -212,8 +212,8 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
     project: P.name,
     suite,
     manifest: {
-      grid: manifest.grid,
-      gate: manifest.gate,
+      // The gate and whether new baselines get a detail channel, for Help › Gate.
+      ...withGate(manifest, { grid: manifest.grid }),
       modes: manifest.modes,
       defaultMode: manifest.defaultMode,
     },

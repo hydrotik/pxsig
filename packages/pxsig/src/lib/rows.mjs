@@ -173,3 +173,20 @@ export function stampRenders(row, old, at) {
  * @param {number} total
  */
 export const storybookBroken = (errors, total) => errors >= Math.max(3, total / 2);
+
+/**
+ * check.json's `manifest` with the gate keys Help › Gate reads: the project's gate, and
+ * `detail: false` when the project writes no detail channel into new baselines (absent otherwise).
+ * Both the CLI check (check/report.mjs) and the server's checks (serve/report-rows.mjs) record
+ * them; the other keys of `prev` are kept.
+ * @param {{ gate?: unknown, detail?: boolean }} manifest the run manifest the check ran with
+ * @param {Record<string, unknown>} [prev] the `manifest` block to add them to
+ * @returns {Record<string, unknown>}
+ */
+export function withGate(manifest, prev = {}) {
+  /** @type {Record<string, unknown>} */
+  const out = { ...prev, gate: manifest.gate };
+  if (manifest.detail === false) out.detail = false;
+  else delete out.detail;
+  return out;
+}

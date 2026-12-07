@@ -1,7 +1,7 @@
 // buildRow: what a render error and an engine error leave in a check row. No Rust, no server.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildRow, dropStaleRows, storybookBroken, summarize } from '../src/lib/rows.mjs';
+import { buildRow, dropStaleRows, storybookBroken, summarize, withGate } from '../src/lib/rows.mjs';
 
 const entry = { id: 'a-b--c', story: 'a-b--c', mode: 'dark' };
 const manifest = { defaultMode: 'dark' };
@@ -126,4 +126,18 @@ test('Storybook is broken only when many renders hit its error page, not when on
   assert.equal(storybookBroken(3, 3), true);
   assert.equal(storybookBroken(3, 10), false);
   assert.equal(storybookBroken(6, 10), true);
+});
+
+test("withGate: the project's gate, detail: false only when the project writes no detail channel", () => {
+  const gate = { threshold: 40 };
+  assert.deepEqual(withGate({ gate, detail: false }, { grid: 64 }), {
+    grid: 64,
+    gate,
+    detail: false,
+  });
+  assert.deepEqual(withGate({ gate, detail: true }, { grid: 64, detail: false }), {
+    grid: 64,
+    gate,
+  });
+  assert.deepEqual(withGate({ gate }), { gate });
 });

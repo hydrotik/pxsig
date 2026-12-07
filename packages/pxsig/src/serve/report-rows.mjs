@@ -3,7 +3,7 @@
  * merged in and recounted, and rows of entries no longer in the manifest dropped.
  */
 import { readJson, writeJson } from '../lib/files.mjs';
-import { dropStaleRows, summarize } from '../lib/rows.mjs';
+import { dropStaleRows, summarize, withGate } from '../lib/rows.mjs';
 import { envSummary } from '../lib/env.mjs';
 import { driftSummary, warnAt } from '../lib/drift.mjs';
 /** @import { CheckRow, EnvRecord } from '../types.js' */
@@ -30,16 +30,26 @@ export function updateCheckRows(
   envs = null,
   keys = null
 ) {
-  // check.json is this server's (or a CLI check's) own file.
+  // Whether the project's run manifest loaded (one that failed holds only `stories`).
+  const M = S.manifest;
+  const loaded = M.gate !== undefined;
+  // check.json is this server's (or a CLI check's) own file; one the server creates gets the
+  // manifest keys check/report.mjs writes, but the gate (below).
   const check = /** @type {CheckReport | null} */ (readJson(S.checkPath, null)) ?? {
     generatedAt: new Date().toISOString(),
     project: S.name,
+    ...(loaded ? { manifest: { grid: M.grid, modes: M.modes, defaultMode: M.defaultMode } } : {}),
     summary: {},
     rows: [],
   };
   // Every environment a row names (lib/env.mjs), by id: the fresh rows' and their baselines'.
   if (envs) check.envs = { ...check.envs, ...envs };
   if (keys) Object.assign(check, keys);
+  // A check of every entry (`timing` is set only then) records the gate it ran with (Help › Gate
+  // reads it). A partial server re-check or a decision leaves it; the CLI check records it on every
+  // run. Not when the project's manifest did not load.
+  if (timing && loaded)
+    check.manifest = withGate(M, /** @type {Record<string, unknown>} */ (check.manifest ?? {}));
   const seen = new Set(check.rows.map((r) => r.id));
   check.rows = check.rows.map((r) => mut(r) ?? r);
   // Entries added after the last full check have no row yet: append them, or their verdicts are

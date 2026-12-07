@@ -33,6 +33,15 @@ with the error, and has no entries.
 The flags of [configuration.md](configuration.md#layers) (`--storybook-url`, `--storybook-static`,
 `--grid`, …) apply to every project the server opens.
 
+The server reads each project's `pxsig.config.json`, the workspace file's `defaults`, the `PXSIG_*`
+variables and its flags ([layers](configuration.md#layers)) once, when it starts: a change to them,
+the gate included, applies after a restart. It re-reads the manifest before every check, with each
+story's `parameters.pxsig` as `pxsig manifest` last recorded it. A `pxsig check` run without a
+server, and a server check of every entry, record the project's gate in `check.json`
+(`manifest.gate`), which Help › Gate shows; a story's gate, the `PXSIG_*` gate variables and the
+binary's gate flags can override it for a run or a story. A server check of some entries leaves it
+as it was.
+
 **One writer per store.** The server takes each served project's store lock
 (`<store>/reports/.lock`, with its pid, start time and URL) and holds it until it stops; every
 write for that project (approve, reject, re-check, repair) runs in the server's queue. A CLI
