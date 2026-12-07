@@ -19,7 +19,8 @@ import { notKept } from '../src/lib/decisions.mjs';
 import { herePath, machinePath } from '../src/lib/machine.mjs';
 import { reconcile } from '../src/lib/integrity/reconcile.mjs';
 import { ensureStorybook } from '../src/lib/static.mjs';
-import { findWorkspace, loadProject, openProject } from '../src/lib/workspace.mjs';
+import { findWorkspace, loadProject, openProject, pickProject } from '../src/lib/workspace.mjs';
+import { setupCommand } from '../src/setup.mjs';
 import { readJsonFile } from '../src/lib/workspace/core.mjs';
 import { fixture, hasRust, rustBin, tempDir, testEnv, testHome } from './fixture.mjs';
 import { startServer } from './server-proc.mjs';
@@ -308,3 +309,39 @@ test(
     }
   }
 );
+
+test('an unknown --project names the workspace file without its absolute path', () => {
+  const f = fixture({ withSigs: false });
+  const W = findWorkspace({ cwd: f.repo, env: {} });
+  for (const cwd of [f.repo, tmpdir()])
+    assert.throws(
+      () => pickProject(W, { project: 'nope', cwd }),
+      (e) => {
+        assert.match(String(e), /no project "nope" in .+ \(projects: fixture\)/);
+        noAbsolute(String(e), f.repo);
+        return true;
+      }
+    );
+});
+
+test('setup --json gives the repository from the current folder, and its notes no path', async () => {
+  const root = tempDir('setup-root');
+  const r = await setupCommand({ root, flags: { assistant: 'vscode', print: true } });
+  assert.ok(!isAbsolute(String(r.data.root)), String(r.data.root));
+  noAbsolute(String(r.data.root), root);
+  // The "pxsig is not installed" note (no node_modules here).
+  const notes = r.blocks.map((b) => ('note' in b ? String(b.note) : '')).join('\n');
+  assert.match(notes, /pxsig is not installed in .*node_modules: /);
+  noAbsolute(notes, root);
+});
+
+test('projects names the workspace by its folder, in the heading and in --json', () => {
+  const f = fixture({ withSigs: false });
+  const home = tempDir('projects-home');
+  const plain = pxsig(['projects', '--plain'], f.repo, home);
+  assert.equal(plain.status, 0, plain.stderr);
+  noAbsolute(plain.stdout, f.repo);
+  const json = pxsig(['projects', '--json'], f.repo, home);
+  assert.equal(JSON.parse(json.stdout).workspace, f.repo.split(/[\\/]/).at(-1));
+  noAbsolute(json.stdout, f.repo);
+});

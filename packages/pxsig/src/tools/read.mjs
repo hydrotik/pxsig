@@ -1,7 +1,7 @@
 /**
  * tools/read.mjs — the read tools: pxsig_projects, pxsig_status, pxsig_list, pxsig_entry.
  */
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { resolveContext } from '../lib/integrity.mjs';
 import { unreviewedSummary } from '../lib/integrity/unreviewed.mjs';
 import { findWorkspace } from '../lib/workspace.mjs';
@@ -40,7 +40,8 @@ export const readTools = /** @type {const} */ ([
     async run() {
       const ws = findWorkspace({});
       return {
-        workspace: ws.root,
+        // The workspace folder's name: its path names the user (docs/mcp.md).
+        workspace: basename(ws.root),
         projects: ws.projects.map((ref) => {
           try {
             const C = ctxOf(ref.name);

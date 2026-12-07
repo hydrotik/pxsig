@@ -21,7 +21,7 @@ import { dirname, join } from 'node:path';
 import { ADAPTER_SNIPPET, ASSISTANTS, assistant, SCRIPT } from './lib/assistants.mjs';
 import { uiOf } from './lib/dashboard-dir.mjs';
 import { findWorkspace } from './lib/workspace.mjs';
-import { toPosix } from './lib/paths.mjs';
+import { shortPath, toPosix } from './lib/paths.mjs';
 
 /** @import { Assistant } from './types.js' */
 /** @import { Block, SetupFile } from './types/t6.js' */
@@ -161,7 +161,7 @@ export async function setupCommand({
   if (!files.length) blocks.push({ note: 'Nothing to set up for an assistant.', tone: 'ok' });
   if (files.length && !existsSync(join(root, SCRIPT)))
     blocks.push({
-      note: `pxsig is not installed in ${repo}/node_modules: add it as a dev dependency of the repository root, or the server will not start.`,
+      note: `pxsig is not installed in ${shortPath(process.cwd(), join(root, 'node_modules'))}: add it as a dev dependency of the repository root, or the server will not start.`,
       tone: 'warn',
     });
 
@@ -218,7 +218,8 @@ export async function setupCommand({
     blocks,
     data: {
       assistant: a.id,
-      root: repo,
+      // Relative to the current folder ('.' for it), else the folder's name: a path names the user.
+      root: shortPath(process.cwd(), root),
       print,
       files: files.map(({ role, file, scope, lang, text, state }) => ({
         role,

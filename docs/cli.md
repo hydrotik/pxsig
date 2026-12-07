@@ -144,7 +144,8 @@ pxsig manifest && pxsig check --full
 
 ### `pxsig projects`
 
-The projects in the workspace: name, folder, entry count, integrity headline.
+The projects in the workspace: name, folder, entry count, integrity headline. The heading, and
+`workspace` in `--json`, name the workspace by its folder's name, never its path.
 
 ### `pxsig config`
 
@@ -169,7 +170,8 @@ tool's CLI is started.
 
 `--print` prints and writes nothing; so does every run in CI, piped or under an assistant, where
 `setup` asks nothing (without `--assistant` it lists the names). `--json` prints the recipe as
-data and writes nothing.
+data and writes nothing; its `root` is the repository relative to the current folder (`.` for
+it), or the folder's name when it is outside.
 
 ### `pxsig manifest [--suite name]`
 
