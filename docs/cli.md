@@ -175,19 +175,19 @@ it), or the folder's name when it is outside.
 
 ### `pxsig manifest [--suite name]`
 
-Rebuild the project's manifest from the running Storybook (or, when `storybook.url` does not
-answer, from the build in `storybook.staticDir`, served on a free port): every story under `srcRoot` times its
-modes times its interaction states, with `parameters.pxsig` read from the stories. Existing entries
-keep their baseline paths; new entries have none. Prints where the stories came from (`from
-<storybook.url>/index.json`, or `from <staticDir> (served at …)`) and the counts of new, removed
-and skipped entries; `--json` has the same as `source: { url, staticDir }`. It warns, without
-changing the exit code, when `srcRoot` does not exist or when no story in the index is under the
-project (another package's Storybook on that port); `--json` lists them in `warnings`.
-`--suite` writes `manifest.<suite>.json`; `--json` gives `path` and `source.staticDir` relative
-to the workspace. It writes under the store lock (`<store>/reports/.lock`), like the full check:
-while another writer (the pxsig server, a check) holds it, it names the holder, writes nothing and
-exits 2. A holder whose heartbeat stopped at least 10 minutes ago can be taken over by a person at a
-terminal typing `TAKE OVER`; without a person it exits 3, and when the phrase is not typed, 1.
+Rebuild the project's manifest from the running Storybook (or, when `storybook.url` does not answer,
+from the build in `storybook.staticDir`, served on a free port): every story under `srcRoot` times
+its modes times its interaction states, with `parameters.pxsig` read from the stories. Existing
+entries keep their baseline paths; new entries have none. Prints where the stories came from (`from
+<storybook.url>/index.json`, or `from <staticDir> (served at …)`) and the counts of new, removed and
+skipped entries; `--json` has the same as `source: { url, staticDir }`. It warns, without changing
+the exit code, when `srcRoot` does not exist or when no story in the index is under the project
+(another package's Storybook on that port); `--json` lists them in `warnings`. `--suite` writes
+`manifest.<suite>.json`; `--json` gives `path` and `source.staticDir` relative to the workspace. It
+writes under the store lock (`<store>/reports/.lock`), like the full check: while another writer
+(the pxsig server, a check) holds it, it names the holder, writes nothing and exits 2. A holder
+whose heartbeat stopped more than 10 minutes ago can be taken over by a person at a terminal typing
+`TAKE OVER`; without a person it exits 3, and when the phrase is not typed, 1.
 
 ### `pxsig migrate --from <dir> [--apply] [--no-verify]`
 
@@ -510,8 +510,8 @@ warn, strict env is a note instead (`[check] env (warn mode): … is not applied
 `PXSIG_STORYBOOK_URL`, `PXSIG_GRID` and `PXSIG_BROWSER_WS` set here are named in a note (`[check]
 not applied beside the server: …`). Run without them (or unset `env.strict` / `PXSIG_STRICT_ENV`),
 or stop the server and run again. When another check holds the lock, the check exits 2 and names it.
-A lock whose process is gone is stale and taken over; a live holder whose heartbeat stopped at least
-10 minutes ago can be taken over by a person typing `TAKE OVER`
+A lock whose process is gone is stale and taken over; a live holder whose heartbeat stopped more
+than 10 minutes ago can be taken over by a person typing `TAKE OVER`
 ([monorepo.md](monorepo.md#store-layout)).
 
 **Storybook.** When `storybook.url` does not answer and `storybook.staticDir` holds a Storybook build
@@ -563,8 +563,10 @@ baseline change in a pull request is set by the code host: see [codeowners.md](c
 | `repair-records [--dry-run \| --yes]`                                   | Baselines whose record and image come from different renders (`baseline-pair-mismatch` in `pxsig doctor`): lists the entries whose record may be written again from their own image, each with why it qualifies, and the others, each with every condition it fails ([Record repairs](#record-repairs)). The list is kept as `<store>/reports/record-repair-plan.json`. Without `--yes` (or with `--dry-run`) it writes no baseline: anyone, assistants included. `--yes`: a person at a terminal, from a list printed in the last 24 hours; takes the store lock, lists again, and writes only the listed entries still eligible with the bytes they had. Approves no change. Exits 1 when a listed entry was not written.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 `--reason` needs at least eight characters. The plan file holds it only when `reports/` is
-git-ignored (otherwise `Reason: not kept (reports/ is not git-ignored)`). `apply` prints it and
-sends each entry to the server, which writes it (a NEW entry gets its first baseline, logged with
+git-ignored (otherwise `Reason: not kept (reports/ is not git-ignored)`, or the git error when git
+could not say). `apply` prints it, or, for a plan without one, `none in the plan (not kept when it was made)` once
+`reports/` is git-ignored; it prints the "Reason not kept" line only while `reports/` is not
+git-ignored (or git cannot say), and sends each entry to the server, which writes it (a NEW entry gets its first baseline, logged with
 `before: null`) and keeps the reason beside the line's `ref`. `log` shows a batch's reason from the
 local file (any of its lines' `ref`), else the reason a line written before 0.7.6 carries, else
 nothing: a clean clone shows none. An undo line carries `undo: { in: "terminal" | "dashboard",

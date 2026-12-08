@@ -4,10 +4,10 @@
  *   <store>/reports/.lock           { pid, startedAt, host, holder, command, url?, nonce, generation, heartbeatAt, token }
  *   <store>/reports/.lock-<token>   held open by the holder: the proof that it still holds the lock (lock/token.mjs)
  *
- * Every command that writes a store's baselines, manifest or report takes the lock first: a full
- * check (`check --full`, `--update`), `approve undo` / `verify --adopt`, `migrate --apply`,
- * `doctor --repair --apply`, and the server for every project it serves (it holds the lock for as
- * long as it runs; its writes are queued inside it). The file is created whole and only when it does
+ * The commands that write baselines, logs or the manifest take the lock first (the list, and the
+ * writers in reports/ that do not, is in docs/decisions.md "One writer per store"), and the server
+ * for every project it serves (it holds the lock for as long as it runs; its writes are queued
+ * inside it). The file is created whole and only when it does
  * not exist, and a stale one is replaced through a claim only one taker can make (lock/replace.mjs),
  * so two processes cannot both take it.
  *

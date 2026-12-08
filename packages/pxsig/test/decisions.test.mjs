@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { route } from '../src/lib/approvals.mjs';
+import { applyReasonNote } from '../src/approve/plan.mjs';
 import {
   decisionsFile,
   forgetIgnored,
@@ -205,4 +206,17 @@ test('route(): the undo field, and an old line whose reason ends "(dashboard)"',
     [{ via: 'cli' }, 'terminal'],
   ];
   for (const [l, want] of cases) assert.equal(route(l), want, JSON.stringify(l));
+});
+
+test('approve apply: the "not kept" line only while reports/ is not git-ignored', (t) => {
+  const P = store(t, { git: false });
+  assert.equal(applyReasonNote(P, { ignored: true, why: null }), null);
+  assert.equal(
+    applyReasonNote(P, { ignored: false, why: null }),
+    'Reason not kept: .pxsig/reports/ is not git-ignored. pxsig doctor shows the fix.'
+  );
+  assert.match(
+    String(applyReasonNote(P, { ignored: false, why: 'git did not start' })),
+    /^Reason not kept: git could not say whether .+ \(git did not start\)/
+  );
 });

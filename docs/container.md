@@ -80,7 +80,7 @@ host, and the screenshots come from the container's browser.
 ```bash
 pxsig browser start                    # the image for this pxsig and the project's Playwright minor
 pxsig browser start --platform linux/amd64   # on an arm64 machine: render as CI does
-pxsig check --full --browser ws://127.0.0.1:3000/
+pxsig check --full --browser ws://127.0.0.1:3000/   # with the server stopped (beside it, --browser refuses)
 PXSIG_BROWSER_WS=ws://127.0.0.1:3000/ pxsig serve   # dashboard re-checks render there too
 pxsig browser status
 pxsig browser stop
