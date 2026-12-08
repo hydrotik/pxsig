@@ -259,8 +259,8 @@ export function decisionProblems(ctx) {
 }
 
 /**
- * `name-invalid`: state names, mode names (the config's and the manifest's) and actions not of
- * their form (lib/names.mjs). A warning; `integrity.severity` overrides it.
+ * `name-invalid`: state names, the names of modes in entry ids (any mode an entry uses, except the
+ * default mode) and actions not of their form (lib/names.mjs). A warning; `integrity.severity` overrides it.
  * @param {IntegrityContext} ctx
  * @returns {LedgerSetup[]}
  */
@@ -270,7 +270,9 @@ export function nameProblems(ctx) {
   );
   const bad = invalidNames({
     entries: m?.stories ?? [],
-    modes: Object.keys(ctx.project?.modes ?? {}),
+    // The project's default mode now: the manifest records none, so one written before
+    // `defaultMode` changed is judged by the new one until the next `pxsig manifest` rewrites it.
+    defaultMode: ctx.project?.defaultMode ?? null,
   });
   if (!bad.length) return [];
   const lines = badNameLines(bad);
@@ -279,7 +281,7 @@ export function nameProblems(ctx) {
       code: 'name-invalid',
       severity: ctx.integrity?.severity?.['name-invalid'] ?? 'warn',
       count: bad.length,
-      reason: `${bad.length} names are not of the form pxsig expects: ${lines.slice(0, 3).join('; ')}${bad.length > 3 ? '; …' : ''}`,
+      reason: `${bad.length} ${bad.length === 1 ? 'name is' : 'names are'} not of the form pxsig expects: ${lines.slice(0, 3).join('; ')}${bad.length > 3 ? '; …' : ''}`,
     },
   ];
 }

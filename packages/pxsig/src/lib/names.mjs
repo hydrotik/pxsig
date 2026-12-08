@@ -13,25 +13,26 @@ export const NAME_RE = /^[a-z0-9-]+$/;
 export const ACTIONS = ['hover', 'focus', 'click', 'rightclick', 'press'];
 
 /**
- * @typedef {{ what: 'state' | 'mode' | 'action', name: string, story: string | null }} BadName
+ * @typedef {{ what: 'state' | 'mode' | 'action', name: string, story: string }} BadName
  */
 
 /**
- * Each state name, mode name and action not of its form, once per kind and name (with the first
- * story that uses it; none for a mode of the config).
- * @param {{ entries?: { id: string, story?: string | null, state?: string | null, mode?: string | null, interaction?: { action?: unknown } | null }[], modes?: string[] }} input
+ * Each state name, mode name and action not of its form, once per kind and name, with the first
+ * story that uses it. A mode counts only when it is in an entry id: any mode an entry uses, except
+ * the default mode, which is never in one (lib/manifest.mjs `keyOf`).
+ * @param {{ entries?: { id: string, story?: string | null, state?: string | null, mode?: string | null, interaction?: { action?: unknown } | null }[], defaultMode?: string | null }} input
  * @returns {BadName[]}
  */
-export function invalidNames({ entries = [], modes = [] }) {
+export function invalidNames({ entries = [], defaultMode = null }) {
   /** @type {Map<string, BadName>} */
   const bad = new Map();
   /** @param {BadName} b */
   const add = (b) => bad.has(`${b.what} ${b.name}`) || bad.set(`${b.what} ${b.name}`, b);
-  for (const m of modes) if (!NAME_RE.test(m)) add({ what: 'mode', name: m, story: null });
   for (const e of entries) {
     const story = e.story ?? e.id;
     if (e.state != null && !NAME_RE.test(e.state)) add({ what: 'state', name: e.state, story });
-    if (e.mode != null && !NAME_RE.test(e.mode)) add({ what: 'mode', name: e.mode, story });
+    if (e.mode != null && e.mode !== defaultMode && !NAME_RE.test(e.mode))
+      add({ what: 'mode', name: e.mode, story });
     const action = e.interaction?.action;
     if (action !== undefined && !ACTIONS.includes(/** @type {string} */ (action)))
       add({
@@ -50,7 +51,7 @@ export function invalidNames({ entries = [], modes = [] }) {
  */
 export const badNameLines = (bad) =>
   bad.map((b) => {
-    const at = b.story ? ` (${b.story})` : ' (modes in the config)';
+    const at = ` (${b.story})`;
     return b.what === 'action'
       ? `action "${b.name}"${at} is not one pxsig performs, so the state is captured with no interaction: use ${ACTIONS.join(', ')}`
       : `${b.what} name "${b.name}"${at} is not lower-case letters, digits and hyphens, so its entry ids are not of the form pxsig_entry, pxsig_review and rejection packets take`;

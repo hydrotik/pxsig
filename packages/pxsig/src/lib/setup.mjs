@@ -256,7 +256,7 @@ export async function buildManifest(P, { suite = null, write = true } = {}) {
   };
   if (write) writeJsonAtomic(ctx.manifestPath, manifest, { pretty: true });
   // State and mode names and actions not of their form: warned, written all the same (lib/names.mjs).
-  warnings.push(...badNameLines(invalidNames({ entries, modes: Object.keys(P.modes ?? {}) })));
+  warnings.push(...badNameLines(invalidNames({ entries, defaultMode: P.defaultMode })));
   return {
     manifest,
     path: ctx.manifestPath,
