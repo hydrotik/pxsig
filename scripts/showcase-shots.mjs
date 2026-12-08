@@ -34,6 +34,7 @@ import { isDashboardBuild } from '../packages/pxsig/src/dashboard-check.mjs';
 import { scenarioServer } from '../packages/pxsig/src/dashboard-check/server.mjs';
 import { sampleSignatures } from '../packages/pxsig/src/dashboard-check/signatures.mjs';
 import { FIRST_CHANGE, LABEL, showcaseData } from './lib/showcase-data.mjs';
+import { WORKFLOW_SHOTS } from './lib/workflow-graphic.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 const argv = process.argv.slice(2);
@@ -88,14 +89,23 @@ try {
   const { version } = /** @type {{ version: string }} */ (
     JSON.parse(readFileSync(join(repo, 'packages', 'pxsig', 'package.json'), 'utf8'))
   );
+  // The README's other images, made by another script, are listed beside these and named by it.
   const record = {
     version,
-    files: ['overview.png', 'inspector.png'],
-    by: 'scripts/showcase-shots.mjs',
+    files: ['overview.png', 'inspector.png', ...WORKFLOW_SHOTS],
+    by: {
+      'scripts/showcase-shots.mjs': ['overview.png', 'inspector.png'],
+      'scripts/workflow-shot.mjs': WORKFLOW_SHOTS,
+    },
   };
   // One line per key, as the formatter (oxfmt) keeps it.
-  const lines = Object.entries(record).map(
-    ([k, v]) => `  ${JSON.stringify(k)}: ${JSON.stringify(v).replaceAll('","', '", "')}`
+  const one = (/** @type {unknown} */ v) => JSON.stringify(v).replaceAll('","', '", "');
+  const lines = Object.entries(record).map(([k, v]) =>
+    Array.isArray(v) || typeof v !== 'object'
+      ? `  ${one(k)}: ${one(v)}`
+      : `  ${one(k)}: {\n${Object.entries(v)
+          .map(([f, l]) => `    ${one(f)}: ${one(l)}`)
+          .join(',\n')}\n  }`
   );
   writeFileSync(join(out, 'shots.json'), `{\n${lines.join(',\n')}\n}\n`);
   log(`shots.json: version ${version}`);

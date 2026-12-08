@@ -1,5 +1,8 @@
 {
   "version": "0.7.7",
-  "files": ["overview.png", "inspector.png"],
-  "by": "scripts/showcase-shots.mjs"
+  "files": ["overview.png", "inspector.png", "workflow-light.png", "workflow-dark.png"],
+  "by": {
+    "scripts/showcase-shots.mjs": ["overview.png", "inspector.png"],
+    "scripts/workflow-shot.mjs": ["workflow-light.png", "workflow-dark.png"]
+  }
 }
