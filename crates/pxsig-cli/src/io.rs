@@ -114,10 +114,50 @@ pub fn write_baseline(
     } else {
         (serde_json::to_string_pretty(record)? + "\n").into_bytes()
     };
-    // Write then rename, so a reader never sees half a baseline.
-    let tmp = out.with_extension(format!("tmp{}", std::process::id()));
-    fs::write(&tmp, bytes).with_context(|| format!("writing {}", tmp.display()))?;
-    fs::rename(&tmp, out).with_context(|| format!("writing {}", out.display()))
+    write_replacing(out, &bytes)
+}
+
+/// The number in the next temporary name `write_replacing` makes.
+static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Write `bytes` to `out` through a temporary name beside it (synced, then renamed), so a reader
+/// never sees half a file. The name is new for each call (the pid and a counter; created only if it
+/// does not exist), and on a failed write or rename this call's temporary file is removed.
+pub fn write_replacing(out: &Path, bytes: &[u8]) -> Result<()> {
+    write_replacing_with(out, bytes, &TMP_SEQ)
+}
+
+/// `write_replacing` numbering its temporary names from `seq` (a test passes its own counter).
+fn write_replacing_with(
+    out: &Path,
+    bytes: &[u8],
+    seq: &std::sync::atomic::AtomicU64,
+) -> Result<()> {
+    use std::sync::atomic::Ordering;
+    // A name another writer left (a crashed run with this pid): the next number, a few times.
+    let (tmp, mut f) = {
+        let mut tries = 0;
+        loop {
+            let n = seq.fetch_add(1, Ordering::Relaxed);
+            let tmp = out.with_extension(format!("tmp{}-{n}", std::process::id()));
+            match OpenOptions::new().write(true).create_new(true).open(&tmp) {
+                Ok(f) => break (tmp, f),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && tries < 8 => tries += 1,
+                Err(e) => {
+                    return Err(e).with_context(|| format!("writing {}", tmp.display()));
+                }
+            }
+        }
+    };
+    let written = f
+        .write_all(bytes)
+        .and_then(|()| f.sync_all())
+        .with_context(|| format!("writing {}", tmp.display()))
+        .and_then(|()| fs::rename(&tmp, out).with_context(|| format!("writing {}", out.display())));
+    if written.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    written
 }
 
 /// `foo.png` → `foo.psig` (the default when `--out` is omitted).
@@ -356,6 +396,48 @@ pub fn write_line(w: &mut impl Write, line: &str) -> std::io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn write_replacing_leaves_no_temporary_file_when_the_rename_fails() {
+        use super::write_replacing;
+        use std::fs;
+        let d = std::env::temp_dir().join(format!("pxsig-replace-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        // A folder with a file in it where the file goes: the rename fails.
+        let out = d.join("a.psig");
+        fs::create_dir_all(out.join("in-the-way")).unwrap();
+        assert!(write_replacing(&out, b"bytes").is_err());
+        let left: Vec<_> = fs::read_dir(&d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(left, ["a.psig"], "{left:?}");
+        write_replacing(&d.join("b.psig"), b"bytes").unwrap();
+        // The next two temporary names already taken (another writer left them), counted from a
+        // counter of the test's own: the third, and the files in the way stay.
+        let seq = std::sync::atomic::AtomicU64::new(0);
+        let taken = |n: u64| d.join(format!("c.tmp{}-{n}", std::process::id()));
+        for n in 0..2 {
+            fs::write(taken(n), b"not ours").unwrap();
+        }
+        super::write_replacing_with(&d.join("c.psig"), b"ours", &seq).unwrap();
+        assert_eq!(fs::read(d.join("c.psig")).unwrap(), b"ours");
+        for n in 0..2 {
+            assert_eq!(fs::read(taken(n)).unwrap(), b"not ours");
+        }
+        assert_eq!(seq.load(std::sync::atomic::Ordering::Relaxed), 3);
+        assert!(!taken(2).exists());
+        // Every name it tries taken: an error, and no file written.
+        let seq = std::sync::atomic::AtomicU64::new(0);
+        let busy = |n: u64| d.join(format!("e.tmp{}-{n}", std::process::id()));
+        for n in 0..9 {
+            fs::write(busy(n), b"not ours").unwrap();
+        }
+        assert!(super::write_replacing_with(&d.join("e.psig"), b"ours", &seq).is_err());
+        assert!(!d.join("e.psig").exists());
+        assert_eq!(fs::read(d.join("b.psig")).unwrap(), b"bytes");
+        let _ = fs::remove_dir_all(&d);
+    }
+
     use super::{to_slash, write_line};
     use std::path::Path;
 

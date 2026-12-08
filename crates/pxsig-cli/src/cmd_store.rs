@@ -100,12 +100,14 @@ fn pack_one(it: &PackItem) -> Result<Value> {
     )?;
     // Read it back: the packed record and image must equal their sources exactly. The record is
     // compared with the source file as JSON, so a key the typed record would drop fails here
-    // (`"detail": null` is the one way to write no detail).
+    // (`"detail": null` reads as no detail, as an absent key does, so it is dropped before comparing).
     let back =
         pxsig_core::psig::decode(&std::fs::read(&it.out)?).map_err(|e| anyhow::anyhow!(e))?;
     let mut source: Value = serde_json::from_slice(&raw)?;
     if source.get("detail") == Some(&Value::Null) {
-        source.as_object_mut().map(|o| o.remove("detail"));
+        if let Some(o) = source.as_object_mut() {
+            o.remove("detail");
+        }
     }
     if serde_json::to_value(&back.record)? != source || back.image != image {
         bail!("{}: read-back differs from its sources", it.out.display());
@@ -183,7 +185,9 @@ pub(super) fn cmd_pack(
 fn stored_record(header: &Value) -> Option<Value> {
     let mut r = header.get("record")?.clone();
     if r.get("detail") == Some(&Value::Null) {
-        r.as_object_mut().map(|o| o.remove("detail"));
+        if let Some(o) = r.as_object_mut() {
+            o.remove("detail");
+        }
     }
     Some(r)
 }
@@ -216,9 +220,7 @@ fn attach_to(psig: &Path, p: &pxsig_core::psig::Psig, img: &[u8]) -> Result<()> 
     if back.sections != p.sections {
         bail!("{}: sections changed on attach", psig.display());
     }
-    let tmp = psig.with_extension(format!("tmp{}", std::process::id()));
-    std::fs::write(&tmp, &bytes).with_context(|| format!("writing {}", tmp.display()))?;
-    std::fs::rename(&tmp, psig).with_context(|| format!("writing {}", psig.display()))
+    io::write_replacing(psig, &bytes)
 }
 
 pub(super) fn cmd_attach(psig: &Path, png: &Path, as_json: bool) -> Result<u8> {
@@ -473,8 +475,8 @@ mod tests {
         let mut p = pxsig_core::psig::decode(&std::fs::read(&sig).unwrap()).unwrap();
         p.header["record"]["detail"] = Value::Null;
         attach_to(&sig, &p, &img).unwrap();
-        // A record that would not come back as stored (a key the typed record lacks) fails before
-        // anything is written: the file is as it was.
+        // A record that differs from the stored one (tampered here: decode keeps unknown keys)
+        // fails before anything is written: the file is as it was.
         io::write_baseline(&sig, &rec, None, None, None, &[]).unwrap();
         let before = std::fs::read(&sig).unwrap();
         let mut p = pxsig_core::psig::decode(&before).unwrap();
