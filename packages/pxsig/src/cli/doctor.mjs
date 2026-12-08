@@ -7,6 +7,7 @@ import { CODES } from '../lib/integrity.mjs';
 import { describeLock, readLock, takeLock } from '../lib/lock.mjs';
 import { ask, humanAtTerminal, progress, stateCell } from '../lib/term.mjs';
 import { readToken, TOKEN_HEADER } from '../lib/guard.mjs';
+import { WRITES_BASELINES } from '../lib/repair.mjs';
 import { describeAgent } from '../lib/agents.mjs';
 import { preflightReport } from './preflight.mjs';
 import { textSuffix } from '../lib/text/say.mjs';
@@ -139,7 +140,7 @@ export function doctorParts(cli) {
         const token = person ? readToken(ctx().P.workspaceRoot, viaServer, 'cli') : null;
         // Without it the server would plan those steps blocked "for want of a person": say what
         // is actually missing instead.
-        if (person && !token)
+        if (person && !token && (!only.length || only.some((a) => WRITES_BASELINES.includes(a))))
           throw new Error(
             `no token file from the pxsig server at ${viaServer} (it writes one when it starts): restart pxsig serve, then run this again`
           );

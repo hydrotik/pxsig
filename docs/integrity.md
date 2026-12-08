@@ -289,12 +289,12 @@ pxsig doctor [--project x] [--component name] [--status code,code] [--limit 40]
 | `--prune`     | With `--repair --apply`: also move orphans to `trash/`. A person at a terminal only.                                                                                                                                                                                                                         |
 | `--stale`     | With `--repair`: also re-check entries whose verdict is stale.                                                                                                                                                                                                                                               |
 
-| Exit | Meaning                                                                                                                                                    |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | No entry at or above the `--fail-on` severity (for `info`: no info finding)                                                                                |
-| 1    | At least one entry at or above it                                                                                                                          |
-| 2    | Setup error (no manifest, broken Storybook index, unknown project, bad flag)                                                                               |
-| 3    | `--prune` or `--only log-torn --apply` was used where no person is at a terminal, or the store lock's holder went quiet and only a person may take it over |
+| Exit | Meaning                                                                                                                                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | No entry at or above the `--fail-on` severity (for `info`: no info finding)                                                                                                                                         |
+| 1    | At least one entry at or above it                                                                                                                                                                                   |
+| 2    | Setup error (no manifest, broken Storybook index, unknown project, bad flag)                                                                                                                                        |
+| 3    | `--prune`, or `log-torn`, `restore-baseline-image` or `convert-legacy` named in `--only` with `--apply`, where no person is at a terminal, or the store lock's holder went quiet and only a person may take it over |
 
 The report also lists the masks in force ([configuration.md](configuration.md#masks)): every
 `[data-volatile]` element is masked wherever it renders (a component sets it, so it is not listed

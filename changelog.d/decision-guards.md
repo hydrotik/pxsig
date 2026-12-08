@@ -17,8 +17,8 @@
 - **An assistant's reject of an entry a person approved or accepted is refused** (403, "rejecting
   an approval needs a person: use the dashboard", "rejecting an accept needs a person: use the
   dashboard"; see Security).
-  To update: ask the person to reject it in the dashboard (an unreview there undoes the approval
-  and restores the old baseline).
+  To update: ask the person to undo the approval in the dashboard (Undo restores the old
+  baseline), and to reject the change too if it should stay flagged.
 - **`pxsig approve undo` and the dashboard's undo refuse a baseline changed since.** An entry whose
   baseline file is neither the bytes the batch approved nor the ones it replaced (written since,
   outside pxsig) is refused ("the baseline changed after this batch: not restoring it"; the
@@ -27,6 +27,12 @@
   short (what `pxsig approve verify` lists as interrupted), or when the baseline file is gone; the
   bytes that crash wrote are not recorded, so an edit made after it is not detected.
   To update: restore the approved bytes (or approve the current ones) before undoing.
+- **`pxsig doctor --repair --apply` at a terminal stops when the server left no token file.**
+  Through a running server, a person at a terminal sends the server's CLI token so the repairs
+  that write baseline files can run; when that file is missing and the run could include one of
+  them (`--only` empty or naming one), it now stops (exit 2) with "no token file from the pxsig
+  server at <url> (it writes one when it starts): restart pxsig serve, then run this again".
+  To update: restart pxsig serve, then run it again.
 - **A project's Storybook may post only a check.** From a served project's Storybook origin the
   server now accepts `POST /__pxsig/check` and refuses every other write (403, "cross-origin"), and
   the dashboard link's cookie counts only on a request from the server's own origin (see Security).
@@ -58,7 +64,7 @@
 ### Behaviour changes
 
 - **`pxsig_review` sends a repeated id once, and its error names the id.** `pxsig_review`'s error
-  now reads `<id>: <the server's refusal>; done before it: <ids>`.
+  now reads `<id>: <the server's refusal>` (with `; done before it: <ids>` when any were).
   To update: nothing to do: the ids it stops at and the refusal are the same, only named.
 - **An open rejection records `person: true` once a person rejects** (with or without a reason, in
   the store's `reports/rejections.json`). A record written before it has no such field and is read

@@ -33,8 +33,8 @@ export const NOTE_MAX = 280;
 /** @type {readonly RejectionKind[]} */
 export const REJECTION_KINDS = ['visual', 'a11y'];
 /**
- * Notes and checks kept per open rejection. A person's newest note is always among the notes kept
- * (`keepNotes`), so an assistant's notes never push it out.
+ * Notes and checks kept per open rejection. A person's newest note and newest reason are always
+ * among the notes kept (`keepNotes`), so an assistant's notes never push them out.
  */
 export const KEEP = 20;
 

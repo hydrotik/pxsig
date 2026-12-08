@@ -257,7 +257,7 @@ export function authorize({
   if (!DECISIONS.has(action)) return { ok: true, via: null };
   const person = personVia({ headers, tokens, links, port, ownOrigin });
   // `pxsig a11y --prune` is the terminal's: the person confirmed the plan there.
-  if (person && CLI_ONLY.has(action) && person !== 'cli')
+  if (CLI_ONLY.has(action) && person !== 'cli')
     return { ok: false, status: 403, error: NEEDS_TERMINAL_PRUNE };
   if (person) return { ok: true, via: person };
   // The file tokens never come from a browser: a browser request carrying one is refused.

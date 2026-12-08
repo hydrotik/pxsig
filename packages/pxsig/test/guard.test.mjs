@@ -45,19 +45,24 @@ import {
 
 test('a decision without the dashboard link or a token is refused, with the way a person does it', () => {
   for (const action of DECISIONS) {
+    if (CLI_ONLY.has(action)) {
+      // The terminal's only: anything but the CLI's token is told so, the MCP's token included.
+      for (const h of [
+        {},
+        { 'x-pxsig-token': 'mmm' },
+        dashboard,
+        { origin: own, 'sec-fetch-site': 'same-origin' },
+      ])
+        assert.deepEqual(refuse(action, h), { status: 403, error: NEEDS_TERMINAL_PRUNE }, action);
+      continue;
+    }
     assert.deepEqual(refuse(action, {}), { status: 403, error: NEEDS_PERSON }, action);
     assert.equal(
       refuse(action, { 'x-pxsig-token': 'abd' })?.status,
       403,
       `${action}: a wrong token`
     );
-    if (CLI_ONLY.has(action))
-      assert.deepEqual(
-        refuse(action, dashboard),
-        { status: 403, error: NEEDS_TERMINAL_PRUNE },
-        `${action}: the terminal's only`
-      );
-    else assert.equal(refuse(action, dashboard), null, `${action}: the dashboard`);
+    assert.equal(refuse(action, dashboard), null, `${action}: the dashboard`);
     assert.deepEqual(
       refuse(action, { origin: own, 'sec-fetch-site': 'same-origin' }),
       { status: 403, error: NEEDS_LINK, code: NEEDS_LINK_CODE },

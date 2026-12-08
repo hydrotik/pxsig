@@ -38,7 +38,7 @@ export const CODES = {
     severity: 'warn',
     rank: 4.5,
     title: 'Legacy baseline format',
-    help: 'A pre-0.2 `.pxsig.json` baseline: it holds the signature but cannot hold the baseline image. `pxsig doctor --repair` (a person at a terminal, or the dashboard) converts it to `.psig` when its latest render passes the gate; `pxsig migrate` moves a whole legacy store.',
+    help: 'A pre-0.2 `.pxsig.json` baseline: it holds the signature but cannot hold the baseline image. `pxsig doctor --repair --apply` (a person at a terminal) or Run safe repairs in the dashboard converts it to `.psig` when its latest render passes the gate; `pxsig migrate` moves a whole legacy store.',
   },
   unbaselined: {
     severity: 'warn',
