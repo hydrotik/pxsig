@@ -175,13 +175,7 @@ export async function planCommand(cx) {
       { h: 'Approval plan', sub: `${ok.length} ready · ${entries.length - ok.length} blocked` },
       {
         kv: [
-          [
-            'Reason',
-            plan.reason ??
-              (ignore.why
-                ? `not kept (git could not say whether reports/ is git-ignored: ${ignore.why})`
-                : NOT_KEPT),
-          ],
+          ['Reason', plan.reason ?? notKeptText(ignore)],
           ['Colour only', String(n('colour'))],
           ['Shape changes', String(n('shape'))],
           ['Mask changes', String(n('masks'))],
@@ -245,6 +239,27 @@ export async function planCommand(cx) {
   );
   return;
 }
+
+/**
+ * The plan's Reason when it holds none: why it was not kept, naming a git error when git could not
+ * say whether reports/ is ignored.
+ * @param {import('../lib/decisions.mjs').IgnoreState} state
+ * @returns {string}
+ */
+const notKeptText = (state) =>
+  state.why
+    ? `not kept (git could not say whether reports/ is git-ignored: ${state.why})`
+    : NOT_KEPT;
+
+/**
+ * The `Reason:` value `approve apply` prints: the plan's reason; while reports/ is ignored, a plan
+ * without one was made before it was; otherwise why it is not kept (`approve plan`'s words).
+ * @param {string | null} reason the plan's
+ * @param {import('../lib/decisions.mjs').IgnoreState} state
+ * @returns {string}
+ */
+export const applyReasonText = (reason, state) =>
+  reason ?? (state.ignored ? 'none in the plan (not kept when it was made)' : notKeptText(state));
 
 /**
  * The line `approve apply` prints about the reason: the server keeps one beside each line's ref
@@ -314,13 +329,15 @@ export async function applyCommand(cx) {
     fail(
       `no token from the pxsig server at ${serverUrl} (it writes one when it starts): restart \`${CMD} serve\` with this version`
     );
+  // What git says about reports/, once: the Reason line and the note below agree.
+  const ignore = reportsState(P);
   const shape = ok.filter((e) => e.kind === 'shape' && !e.first);
   const first = ok.filter((e) => e.first);
   const masked = ok.filter((e) => e.kind === 'masks');
   process.stdout.write(
-    `\nApprove ${ok.length} baselines (${ok.length - shape.length - first.length - masked.length} colour only, ${shape.length} shape changes allowed by name, ${masked.length} masks changes allowed by name, ${first.length} first baselines).\nReason: ${plan.reason ?? (reportsState(P).ignored ? 'none in the plan (not kept when it was made)' : NOT_KEPT)}\n`
+    `\nApprove ${ok.length} baselines (${ok.length - shape.length - first.length - masked.length} colour only, ${shape.length} shape changes allowed by name, ${masked.length} masks changes allowed by name, ${first.length} first baselines).\nReason: ${applyReasonText(plan.reason, ignore)}\n`
   );
-  const note = applyReasonNote(P);
+  const note = applyReasonNote(P, ignore);
   if (note) process.stderr.write(`${note}\n`);
   if (first.length)
     process.stdout.write(

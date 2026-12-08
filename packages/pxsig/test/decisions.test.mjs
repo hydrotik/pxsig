@@ -13,7 +13,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { route } from '../src/lib/approvals.mjs';
-import { applyReasonNote } from '../src/approve/plan.mjs';
+import { applyReasonNote, applyReasonText } from '../src/approve/plan.mjs';
 import {
   decisionsFile,
   forgetIgnored,
@@ -218,5 +218,21 @@ test('approve apply: the "not kept" line only while reports/ is not git-ignored'
   assert.match(
     String(applyReasonNote(P, { ignored: false, why: 'git did not start' })),
     /^Reason not kept: git could not say whether .+ \(git did not start\)/
+  );
+});
+
+test('approve apply: the Reason line names a git error, as approve plan does', () => {
+  assert.equal(applyReasonText('why', { ignored: false, why: 'git did not start' }), 'why');
+  assert.equal(
+    applyReasonText(null, { ignored: true, why: null }),
+    'none in the plan (not kept when it was made)'
+  );
+  assert.equal(
+    applyReasonText(null, { ignored: false, why: null }),
+    'not kept (reports/ is not git-ignored)'
+  );
+  assert.equal(
+    applyReasonText(null, { ignored: false, why: 'git check-ignore exited 128' }),
+    'not kept (git could not say whether reports/ is git-ignored: git check-ignore exited 128)'
   );
 });
