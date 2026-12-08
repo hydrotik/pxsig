@@ -35,7 +35,7 @@ including how approving from the dashboard works (the dashboard link and the top
   - `doctor` reports what a passing check doesn't cover.
 - **Approvals with a trail.** Every approval is logged with the file's hash before and after, and
   can be undone. A reason given stays on that machine (`reports/decisions.ndjson`, unless git reports
-  the store's `reports/` as not ignored), never in the committed log. In bulk, approvals are planned first, then
+  that file as not ignored), never in the committed log. In bulk, approvals are planned first, then
   applied by a person.
 - **Stable comparisons.** Coarse pixel signatures ignore anti-aliasing and font noise, while a
   detail channel still catches thin borders and icons, and a color rule a small area's color
