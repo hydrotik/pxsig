@@ -12,7 +12,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { execFile, spawnSync } from './spawn.mjs';
 import { appendLine, readLines } from './files.mjs';
 import { stamp } from './approvals/core.mjs';
-import { relPath, toPosix } from './paths.mjs';
+import { shortPath, toPosix } from './paths.mjs';
 
 /** An approve or prune reason's limit, in characters. */
 export const REASON_MAX = 500;
@@ -226,7 +226,8 @@ export function readReasons(P) {
  * @param {IgnoreState | null} [state] what `reportsState(P)` answered the caller
  */
 export function notKept(P, what = 'Reason', state = null) {
-  const reports = `${relPath(P.workspaceRoot, P.store.reports)}/`;
+  // The folder's name when the store is outside the workspace: never a ../ or absolute path.
+  const reports = `${shortPath(P.workspaceRoot, P.store.reports)}/`;
   // What git said: the caller's answer, else the last one for this store (cached 10 s). An error is
   // named, never taken for "not ignored".
   const why = (state ?? cached(where(P).dir))?.why;

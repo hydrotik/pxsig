@@ -2,7 +2,7 @@
 import { conflictedStoreFiles } from '../approvals.mjs';
 import { enforcementProblems, readinessTally, resolveEnforcement } from '../enforcement.mjs';
 import { reportsState } from '../decisions.mjs';
-import { relPath } from '../paths.mjs';
+import { shortPath } from '../paths.mjs';
 import { readJson, readLines } from '../files.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -230,7 +230,8 @@ export function decisionProblems(ctx) {
     });
   const ign = reportsState(P);
   if (!ign.ignored) {
-    const store = relPath(P.workspaceRoot, P.store.root) || '.';
+    // The folder's name when the store is outside the workspace: never a ../ or absolute path.
+    const store = shortPath(P.workspaceRoot, P.store.root);
     add(
       'reports-not-ignored',
       'warn',

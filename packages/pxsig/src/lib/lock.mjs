@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import { writeAtomic } from './files.mjs';
 import { createExclusive, readRaw, replaceStale } from './lock/replace.mjs';
 import { holdToken, tokenHeld, tokenPath } from './lock/token.mjs';
-import { relPath } from './paths.mjs';
+import { shortPath } from './paths.mjs';
 import { ask, humanAtTerminal, whyNotPerson } from './term.mjs';
 /** @import { LockBody, LockHandle, LockOptions, LockState } from '../types.js' */
 
@@ -209,13 +209,24 @@ const ago = (ms) => (ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(
 export function describeLock(P, l) {
   // readLock could not parse the file: it names no holder.
   if (l.why === UNREADABLE)
-    return `an unreadable lock file (${relPath(P.workspaceRoot, lockPath(P))})`;
+    return `an unreadable lock file (${shortPath(P.workspaceRoot, lockPath(P))})`;
+  // Only what 0.7.8 writes (`pxsig <holder>`, no path): a lock an earlier version wrote holds the
+  // command line as run (`/…/pxsig.mjs manifest`), and a path names the user. Then the holder's
+  // name, when it is one.
+  /** @param {unknown} v @param {RegExp} form */
+  const named = (v, form) =>
+    typeof v === 'string' && form.test(v) && !/[\\/~]/.test(v) ? v : null;
+  const holder = named(l.holder, /^[a-z][\w .-]*$/i);
+  const command = named(l.command, /^pxsig[ :]/) ?? (holder ? `pxsig ${holder}` : null);
   const what =
     l.holder === 'serve'
       ? `the pxsig server${l.url ? ` at ${l.url}` : ''}`
-      : `\`${l.command ?? `pxsig ${l.holder}`}\``;
+      : command
+        ? `\`${command}\``
+        : 'another pxsig process';
   const beat = l.heartbeatAgeMs != null ? `, last heartbeat ${ago(l.heartbeatAgeMs)} ago` : '';
-  return `${what} (pid ${l.pid}${l.foreign ? ` on ${l.host}` : ''}, since ${l.startedAt}${beat}) holds the store ${relPath(P.workspaceRoot, P.store.root) || '.'}`;
+  // Another machine's name can name its user: never said, here or in what the server answers.
+  return `${what} (pid ${l.pid}${l.foreign ? ' on another machine' : ''}, since ${l.startedAt}${beat}) holds the store ${shortPath(P.workspaceRoot, P.store.root)}`;
 }
 
 /**
@@ -266,7 +277,7 @@ function verdict(P, found, takeOver) {
  */
 export function acquireLock(
   P,
-  { holder, command = process.argv.slice(1).join(' '), url = null, takeOver = null } = {}
+  { holder, command = `pxsig ${holder}`, url = null, takeOver = null } = {}
 ) {
   const p = lockPath(P);
   const first = readRaw(p);
@@ -324,7 +335,7 @@ export function acquireLock(
     throw e;
   }
   proof.release();
-  throw new LockError(`could not take the store lock at ${relPath(P.workspaceRoot, p)}`, null);
+  throw new LockError(`could not take the store lock at ${shortPath(P.workspaceRoot, p)}`, null);
 }
 
 /**

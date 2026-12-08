@@ -17,3 +17,12 @@
   names the workspace file relative to the current folder, or by its file name when that would
   need `../`; with no workspace file, it names the workspace folder's name. The note names the
   repository's `node_modules` relative to the current folder, or by its folder's name.
+- **A held store lock names its holder with no absolute path.** The lock recorded the command line
+  as run (`/…/node_modules/pxsig/pxsig.mjs manifest`), and the "… holds the store" message printed
+  it whole. A lock now records the command's name (`pxsig manifest`, `pxsig check --update`, `pxsig
+  serve`), without its arguments, and one written by an earlier version that holds a path is named
+  by its holder instead. The message names a store outside the workspace by its folder's name, and
+  another machine's lock as "on another machine", without its host name.
+- **"Reason not kept" and `reports-not-ignored` name a store outside the workspace by its
+  folder's name.** They gave its path relative to the workspace (`../../…`), which can name the
+  user, and the server sends the line in its answer to a reject.

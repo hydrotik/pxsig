@@ -15,7 +15,9 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { builtText } from '../src/dashboard.mjs';
-import { notKept } from '../src/lib/decisions.mjs';
+import { forgetIgnored, notKept } from '../src/lib/decisions.mjs';
+import { decisionProblems } from '../src/lib/integrity/problems.mjs';
+import { acquireLock, describeLock, lockPath, readLock } from '../src/lib/lock.mjs';
 import { herePath, machinePath } from '../src/lib/machine.mjs';
 import { reconcile } from '../src/lib/integrity/reconcile.mjs';
 import { ensureStorybook } from '../src/lib/static.mjs';
@@ -358,4 +360,119 @@ test('projects --json names a project it cannot open without an absolute path', 
   const p = JSON.parse(r.stdout);
   assert.match(String(p.projects[0].error), /pxsig\.config\.json/, r.stdout + r.stderr);
   noAbsolute(r.stdout, root);
+});
+
+test('a lock names its holder with no absolute path or host: manifest, check, the server, a lock from 0.7.7, a store outside', () => {
+  const root = tempDir('lock-paths');
+  const P = {
+    workspaceRoot: root,
+    store: { root: join(root, '.pxsig'), reports: join(root, '.pxsig', 'reports') },
+  };
+  /** @param {string} said */
+  const noPath = (said) => {
+    assert.ok(!said.includes(root), said);
+    assert.ok(!said.includes(process.argv[1]), said);
+    for (const w of said.split(/[\s`(),]+/)) assert.ok(!isAbsolute(w), `${w} in ${said}`);
+  };
+  // The holders the commands pass (cli/project.mjs, check/prepare.mjs, serve/projects.mjs).
+  for (const [opts, named] of /** @type {const} */ ([
+    [{ holder: 'manifest' }, '`pxsig manifest`'],
+    [{ holder: 'check' }, '`pxsig check`'],
+    [
+      { holder: 'serve', command: 'pxsig serve', url: 'http://127.0.0.1:6070' },
+      'the pxsig server at http://127.0.0.1:6070',
+    ],
+  ])) {
+    const lock = acquireLock(P, opts);
+    try {
+      const held = /** @type {NonNullable<ReturnType<typeof readLock>>} */ (readLock(P));
+      assert.ok(!isAbsolute(String(held.command).split(' ')[0]), String(held.command));
+      const said = describeLock(P, held);
+      assert.ok(said.startsWith(named), said);
+      noPath(said);
+    } finally {
+      lock.release();
+    }
+  }
+  // A lock 0.7.7 wrote holds the command line as run: named by its holder instead.
+  mkdirSync(P.store.reports, { recursive: true });
+  writeFileSync(
+    lockPath(P),
+    JSON.stringify({
+      pid: process.pid,
+      startedAt: new Date().toISOString(),
+      host: 'elsewhere',
+      holder: 'manifest',
+      command: `${join(root, 'node_modules', 'pxsig', 'pxsig.mjs')} manifest`,
+    })
+  );
+  const old = describeLock(
+    P,
+    /** @type {NonNullable<ReturnType<typeof readLock>>} */ (readLock(P))
+  );
+  assert.ok(old.startsWith('`pxsig manifest`'), old);
+  noPath(old);
+  // Another machine's lock (`host: 'elsewhere'` above) names no host.
+  assert.match(old, / on another machine,/);
+  assert.ok(!old.includes('elsewhere'), old);
+  // Any other stored command: a Windows path, a UNC path, ~/, a number, a holder that is a path.
+  /** @type {[unknown, unknown, string][]} */
+  const odd = [
+    ['C:\\Users\\alice\\pxsig\\pxsig.mjs manifest', 'manifest', '`pxsig manifest`'],
+    ['\\\\host\\share\\pxsig.mjs check', 'check', '`pxsig check`'],
+    ['pxsig ~/work/check', 'check', '`pxsig check`'],
+    [42, 'migrate', '`pxsig migrate`'],
+    [null, '/Users/alice/x', 'another pxsig process'],
+  ];
+  for (const [command, holder, named] of odd) {
+    const said = describeLock(
+      P,
+      /** @type {any} */ ({ pid: 1, startedAt: 'then', holder, command })
+    );
+    assert.ok(said.startsWith(named), said);
+    assert.ok(!/alice|share|~|[\\/]Users/.test(said), said);
+  }
+  // A store outside the workspace is named by its folder, never by a ../ path.
+  const away = tempDir('lock-away');
+  const Q = {
+    workspaceRoot: root,
+    store: { root: join(away, 'store'), reports: join(away, 'store', 'reports') },
+  };
+  const said = describeLock(Q, /** @type {any} */ ({ pid: 1, startedAt: 'then', holder: 'check' }));
+  assert.ok(said.endsWith('holds the store store'), said);
+  noPath(said);
+  assert.ok(!said.includes('..'), said);
+});
+
+test('a store outside the workspace: "not kept" and reports-not-ignored name its folder, no ../', (t) => {
+  const root = tempDir('ws-near');
+  const away = tempDir('store-away');
+  spawnSync('git', ['init', '-q', away]);
+  const store = join(away, 'store');
+  mkdirSync(join(store, 'reports'), { recursive: true });
+  const P = /** @type {any} */ ({
+    workspaceRoot: root,
+    config: {},
+    store: { root: store, reports: join(store, 'reports') },
+  });
+  forgetIgnored();
+  t.after(forgetIgnored);
+  /** @param {string} said */
+  const noPath = (said) => {
+    assert.ok(!said.includes('..'), said);
+    assert.ok(!said.includes(away) && !said.includes(root), said);
+  };
+  const note = notKept(P, 'Note', { ignored: false, why: null });
+  assert.equal(note, 'Note not kept: reports/ is not git-ignored. pxsig doctor shows the fix.');
+  noPath(notKept(P, 'Reason', { ignored: false, why: 'git check-ignore exited 128' }));
+  const problems = decisionProblems(
+    /** @type {any} */ ({
+      project: P,
+      files: { approvals: join(store, 'approvals.ndjson'), a11y: join(store, 'a11y.json') },
+    })
+  );
+  const r = problems.find((p) => p.code === 'reports-not-ignored');
+  assert.ok(r, JSON.stringify(problems));
+  assert.match(r.reason, /^store\/reports\/ is not git-ignored/);
+  noPath(r.reason);
 });
