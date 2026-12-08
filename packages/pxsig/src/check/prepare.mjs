@@ -3,6 +3,7 @@
  * it), a Storybook that answers with a healthy index, the `--only` names registered, the render
  * environments and `--strict-env`.
  */
+import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { browserPool } from '../lib/capture.mjs';
 import { fetchStoryIndex, loadStoryIndex, resolveContext } from '../lib/integrity.mjs';
@@ -49,6 +50,22 @@ export async function prepare(S, sel) {
     console.error(`[check] ${/** @type {Error & { exit?: number }} */ (e).message}`);
     process.exit(/** @type {Error & { exit?: number }} */ (e).exit ?? 2);
   }
+  // The run manifest went to a temporary folder while another process held the lock (setup.mjs):
+  // now that this check holds it, it goes to .run/, where the engine and the rest of the run read it.
+  if (S.runDir) {
+    let run;
+    try {
+      run = writeRunManifest(P, manifestPath);
+    } catch (e) {
+      // writeRunManifest throws an Error that says what is wrong.
+      die(/** @type {Error} */ (e).message);
+    }
+    S.runPath = run.path;
+    Object.assign(manifest, run.manifest);
+    rmSync(S.runDir, { recursive: true, force: true });
+    S.runDir = null;
+    for (const [ev, fn] of S.runDirListeners) process.off(ev, fn);
+  }
   /** Before each batch of store writes: stop if the lock was taken over meanwhile. */
   const fence = () => {
     try {
@@ -87,7 +104,16 @@ export async function prepare(S, sel) {
       console.log(
         `[check] registered ${reg.stories.join(', ')}: ${reg.added.length} NEW entries (no signature: a person approves their first render)`
       );
-      Object.assign(manifest, writeRunManifest(P, manifestPath).manifest);
+      // Where the rest of the run reads it (S.runPath: .run/, this check holds the lock).
+      let run;
+      try {
+        run = writeRunManifest(P, manifestPath);
+      } catch (e) {
+        // writeRunManifest throws an Error that says what is wrong.
+        die(/** @type {Error} */ (e).message);
+      }
+      S.runPath = run.path;
+      Object.assign(manifest, run.manifest);
       for (const e of manifest.stories)
         if (
           reg.added.includes(e.id) &&

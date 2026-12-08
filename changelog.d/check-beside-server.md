@@ -50,3 +50,17 @@
   logged as `mcp`; `pxsig_check` still logs `mcp`. When the server does not answer where the quick
   check looks and the full check runs it instead, a story registered then is logged as `check`,
   as before.
+- **A full check and the tools that trace edited files no longer overwrite the server's run
+  manifest.** `pxsig check --full` wrote `reports/.run/manifest.json` with its own flags and
+  environment before it took the store lock or handed the run over, so beside the server it replaced
+  the file the server's engine reads (for checks, `affected`, React analysis and gate reports), even
+  when it then refused; `pxsig_affected` and the tools that trace edited files (`pxsig_check` with
+  `changed_files` or `since`, `pxsig_stale`, `pxsig_status`, `pxsig a11y --prune` and `pxsig_a11y`
+  with `prune_plan`, and the CLI commands that run them) wrote it without the lock too. While
+  another live process holds the lock, they now write it to a temporary folder instead, removed when
+  they finish (a check also on a signal); a full check that takes the lock after all writes it to
+  `.run/` then and runs on that.
+- **`check --update` counts an entry as written only when the engine wrote it.** An entry its run
+  manifest lacked was skipped by the engine without a word, yet logged as approved (the step said
+  `Wrote 0 baselines` and the run exited 0); such an entry is now named `<id>: not written` and the
+  run exits 2.

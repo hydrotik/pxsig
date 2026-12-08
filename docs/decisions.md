@@ -168,16 +168,20 @@ not take it: `pxsig report` (its static site, and a gate report in `reports/gate
 `pxsig_gate_report`), `approve plan` (`reports/approval-plan.json`), `approve apply` (it marks
 `reports/approval-plan.json` applied; the server writes the approvals, under its lock), `approve
 repair-records` without `--yes` (`reports/record-repair-plan.json`), `pxsig doctor` / `pxsig_doctor`
-without `--apply` (the ledger), and `pxsig react` / `pxsig_react` with `run: true` (`reports/.run/`
-and `reports/react.json`). None of them changes a baseline, a log or the manifest. `pxsig react`
-reads the lock and, while a live holder has it, writes to a temporary folder instead and saves
-nothing; it takes no lock, so its write is not guarded by it: a holder that takes the lock just
-after it looked can write the same files. The site, the gate reports and the approval plan are files
-no locked writer writes; the record-repair plan, the ledger, `.run/` and `react.json` are also
-rewritten by locked writers (the record-repair plan by `approve repair-records --yes`; the ledger by
-a check, a repair and the server; `.run/` by a check; `react.json` by a check with `--since` or
-`--changed` and the server), each time whole (a temporary file, then a rename), so the last one
-written stands and is read whole.
+without `--apply` (the ledger), `pxsig react` / `pxsig_react` with `run: true` (`reports/.run/` and
+`reports/react.json`), the tools that trace edited files to entries (`pxsig_affected`, `pxsig_check`
+with `changed_files` or `since`, `pxsig_stale`, `pxsig_status`, `pxsig a11y --prune` and
+`pxsig_a11y` with `prune_plan`, and the CLI commands that run them: `reports/.run/`), and a full
+check before it takes the lock (`reports/.run/`). None of them changes a baseline, a log or the
+manifest. `pxsig react`, the tracing tools and the full check read the lock and, while another live
+process holds it, write `.run/` (and `react.json`) to a temporary folder instead (`pxsig react` then
+saves nothing); they take no lock for it, so those writes are not guarded by it: a holder that takes
+the lock just after one looked can write the same files. The site, the gate reports and the approval
+plan are files no locked writer writes; the record-repair plan, the ledger, `.run/` and `react.json`
+are also rewritten by locked writers (the record-repair plan by `approve repair-records --yes`; the
+ledger by a check, a repair and the server; `.run/` by a check, a repair and the server;
+`react.json` by a check with `--since` or `--changed` and the server), each time whole (a temporary
+file, then a rename), so the last one written stands and is read whole.
 
 **Why.** Two writers (a full check and a dashboard approval, two checks in two terminals) would
 interleave renders and reports, and an approval could land on a render another process was
