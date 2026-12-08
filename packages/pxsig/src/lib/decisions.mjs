@@ -52,6 +52,13 @@ function where(P) {
   return { dir, args: ['-C', dir, 'check-ignore', '-q', toPosix(relative(dir, decisionsFile(P)))] };
 }
 /**
+ * git's environment for `check-ignore`: this one, in the C locale, so its errors are in English
+ * (ignoreState reads "not a git repository" and "dubious ownership" from them).
+ * @returns {NodeJS.ProcessEnv}
+ */
+const gitEnv = () => ({ ...process.env, LC_ALL: 'C', LANGUAGE: 'C' });
+
+/**
  * Whether `dir` or a folder above it looks like a repository: a `.git` folder with a `HEAD`, or a
  * `.git` file (a worktree's or a submodule's pointer). An empty `.git` folder is none to git either.
  * @param {string} dir
@@ -121,7 +128,11 @@ export function reportsState(P) {
   const c = cached(dir);
   if (c != null) return c;
   try {
-    const r = spawnSync('git', args, { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8' });
+    const r = spawnSync('git', args, {
+      stdio: ['ignore', 'ignore', 'pipe'],
+      encoding: 'utf8',
+      env: gitEnv(),
+    });
     const missing = /** @type {{ code?: unknown } | undefined} */ (r.error)?.code === 'ENOENT';
     return remember(dir, ignoreState(dir, r.status, String(r.stderr ?? ''), missing || !!r.error));
   } catch {
@@ -148,7 +159,7 @@ export function reportsIgnoredAsync(P) {
   if (c != null) return Promise.resolve(c.ignored);
   return new Promise((ok) => {
     try {
-      execFile('git', args, { encoding: 'utf8' }, (err, _out, stderr) => {
+      execFile('git', args, { encoding: 'utf8', env: gitEnv() }, (err, _out, stderr) => {
         const code = /** @type {{ code?: unknown } | null} */ (err)?.code;
         const status = !err ? 0 : typeof code === 'number' ? code : null;
         ok(remember(dir, ignoreState(dir, status, String(stderr ?? ''), status == null)).ignored);

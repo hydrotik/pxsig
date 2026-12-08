@@ -9,8 +9,8 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { route } from '../src/lib/approvals.mjs';
 import { applyReasonNote, applyReasonText } from '../src/approve/plan.mjs';
@@ -52,6 +52,37 @@ function store(t, { git = true, ignore } = {}) {
 }
 /** @param {ReturnType<typeof store>} P */
 const both = async (P) => [reportsIgnored(P), await reportsIgnoredAsync(P)];
+
+test(
+  'outside a repository, git is asked in the C locale, so its error is read in any language',
+  { skip: process.platform === 'win32' && 'a shell script stands in for git' },
+  async (t) => {
+    // A stand-in git: git's "not a git repository" in English only in the C locale.
+    const bin = tempDir('fake-git', t);
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh\nif [ "$LC_ALL" = C ] && [ "$LANGUAGE" = C ]; then\n  echo 'fatal: not a git repository (or any of the parent directories): .git' >&2\nelse\n  echo 'fatal: Kein Git-Repository (oder irgendeines der Elternverzeichnisse): .git' >&2\nfi\nexit 128\n`
+    );
+    chmodSync(join(bin, 'git'), 0o755);
+    const saved = { PATH: process.env.PATH, LANG: process.env.LANG, LC_ALL: process.env.LC_ALL };
+    Object.assign(process.env, {
+      PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
+      LANG: 'de_DE.UTF-8',
+      LC_ALL: 'de_DE.UTF-8',
+    });
+    t.after(() => {
+      for (const [k, v] of Object.entries(saved))
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      forgetIgnored();
+    });
+    const P = store(t, { git: false });
+    forgetIgnored();
+    assert.deepEqual(reportsState(P), { ignored: true, why: null });
+    forgetIgnored();
+    assert.equal(await reportsIgnoredAsync(P), true);
+  }
+);
 
 test(
   'reportsIgnored: ignored, no .gitignore, a tracked file, no repository',
