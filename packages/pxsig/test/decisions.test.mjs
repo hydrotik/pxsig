@@ -26,6 +26,7 @@ import {
   reportsIgnored,
   reportsIgnoredAsync,
   reportsState,
+  reportsStateAsync,
 } from '../src/lib/decisions.mjs';
 import { sanitizeNote } from '../src/lib/rejections.mjs';
 import { tempDir } from './fixture.mjs';
@@ -81,6 +82,44 @@ test(
     assert.deepEqual(reportsState(P), { ignored: true, why: null });
     forgetIgnored();
     assert.equal(await reportsIgnoredAsync(P), true);
+  }
+);
+
+test(
+  'a git killed before it answers: "exited without a status", sync and async; no git, or one that may not run: "did not start"',
+  { skip: process.platform === 'win32' && 'a shell script stands in for git' },
+  async (t) => {
+    const bin = tempDir('killed-git', t);
+    writeFileSync(join(bin, 'git'), '#!/bin/sh\nkill -9 $$\n');
+    chmodSync(join(bin, 'git'), 0o755);
+    const saved = process.env.PATH;
+    t.after(() => {
+      process.env.PATH = saved;
+      forgetIgnored();
+    });
+    const P = store(t, { git: false });
+    const killed = { ignored: false, why: 'git check-ignore exited without a status' };
+    process.env.PATH = `${bin}${delimiter}${saved ?? ''}`;
+    forgetIgnored();
+    assert.deepEqual(reportsState(P), killed);
+    forgetIgnored();
+    assert.deepEqual(await reportsStateAsync(P), killed);
+    // No git on PATH at all: it did not start.
+    process.env.PATH = tempDir('no-git', t);
+    const none = { ignored: false, why: 'git did not start' };
+    forgetIgnored();
+    assert.deepEqual(reportsState(P), none);
+    forgetIgnored();
+    assert.deepEqual(await reportsStateAsync(P), none);
+    // A git that may not be run (EACCES): it did not start either.
+    const locked = tempDir('locked-git', t);
+    writeFileSync(join(locked, 'git'), '#!/bin/sh\nexit 0\n');
+    chmodSync(join(locked, 'git'), 0o644);
+    process.env.PATH = locked;
+    forgetIgnored();
+    assert.deepEqual(reportsState(P), none);
+    forgetIgnored();
+    assert.deepEqual(await reportsStateAsync(P), none);
   }
 );
 

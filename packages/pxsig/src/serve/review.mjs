@@ -17,7 +17,7 @@ import {
   snapshot,
   undo,
 } from '../lib/approvals.mjs';
-import { reportsIgnoredAsync } from '../lib/decisions.mjs';
+import { reportsIgnoredAsync, reportsStateAsync } from '../lib/decisions.mjs';
 import { BY_STORY_OFF, byStory, storySkip } from '../lib/approvals/story.mjs';
 import { readJson, writeJson } from '../lib/files.mjs';
 import { blockedSay } from '../lib/mask-words.mjs';
@@ -234,7 +234,7 @@ async function decide(srv, S, action, id, meta) {
   needLock(srv, S);
   if (action !== 'unreview') refuseBlocked(S, id);
   // Asked before anything is read, and only for a reject with a note: no spawn otherwise.
-  const ignored = action === 'reject' && hasNote(meta) ? await reportsIgnoredAsync(S.P) : false;
+  const ignore = action === 'reject' && hasNote(meta) ? await reportsStateAsync(S.P) : null;
   // review.json is this server's own file.
   const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
   /** @type {Written | null} */
@@ -255,7 +255,7 @@ async function decide(srv, S, action, id, meta) {
     closeAfter(srv, S, 'visual', id, 'approved', { via: meta.via ?? 'dashboard', ref: rv[id].ref });
   } else if (action === 'reject') {
     agentMayClear(meta, rv[id]?.state, 'rejecting');
-    rv[id] = rejectWithNote(srv, S, 'visual', id, meta, ignored);
+    rv[id] = rejectWithNote(srv, S, 'visual', id, meta, ignore);
   } else if (action === 'unreview') {
     agentMayClear(meta, rv[id]?.state);
     agentMayClearRejection(S, meta, 'visual', id, rv[id]);

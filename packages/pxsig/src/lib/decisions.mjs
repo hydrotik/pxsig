@@ -133,8 +133,9 @@ export function reportsState(P) {
       encoding: 'utf8',
       env: gitEnv(),
     });
-    const missing = /** @type {{ code?: unknown } | undefined} */ (r.error)?.code === 'ENOENT';
-    return remember(dir, ignoreState(dir, r.status, String(r.stderr ?? ''), missing || !!r.error));
+    // A spawn error (`r.error`: ENOENT, EACCES, …) is "git did not start"; a git killed by a
+    // signal has no status.
+    return remember(dir, ignoreState(dir, r.status, String(r.stderr ?? ''), !!r.error));
   } catch {
     // git refused to start: fail closed
     return remember(dir, ignoreState(dir, null, '', true));
@@ -149,26 +150,36 @@ export function reportsState(P) {
 export const reportsIgnored = (P) => reportsState(P).ignored;
 
 /**
- * `reportsIgnored` without blocking the event loop (the server).
+ * `reportsState` without blocking the event loop (the server).
  * @param {DecisionProject} P
- * @returns {Promise<boolean>}
+ * @returns {Promise<IgnoreState>}
  */
-export function reportsIgnoredAsync(P) {
+export function reportsStateAsync(P) {
   const { dir, args } = where(P);
   const c = cached(dir);
-  if (c != null) return Promise.resolve(c.ignored);
+  if (c != null) return Promise.resolve(c);
   return new Promise((ok) => {
     try {
       execFile('git', args, { encoding: 'utf8', env: gitEnv() }, (err, _out, stderr) => {
         const code = /** @type {{ code?: unknown } | null} */ (err)?.code;
         const status = !err ? 0 : typeof code === 'number' ? code : null;
-        ok(remember(dir, ignoreState(dir, status, String(stderr ?? ''), status == null)).ignored);
+        // A spawn error (an errno code: ENOENT, EACCES, E2BIG, …) is "git did not start", as any
+        // `r.error` is in the sync path; a git killed by a signal has no status.
+        const spawnError = typeof code === 'string' && /^E[A-Z0-9]+$/.test(code);
+        ok(remember(dir, ignoreState(dir, status, String(stderr ?? ''), spawnError)));
       });
     } catch {
-      ok(remember(dir, ignoreState(dir, null, '', true)).ignored);
+      ok(remember(dir, ignoreState(dir, null, '', true)));
     }
   });
 }
+
+/**
+ * `reportsIgnored` without blocking the event loop (the server).
+ * @param {DecisionProject} P
+ * @returns {Promise<boolean>}
+ */
+export const reportsIgnoredAsync = async (P) => (await reportsStateAsync(P)).ignored;
 
 /**
  * Keep a decision's reason beside its reference, when there is one and reports/ is git-ignored.
