@@ -1073,7 +1073,7 @@
       "exits": {
         "0": "Written",
         "1": "A person was offered a quiet holder's lock and did not type TAKE OVER",
-        "2": "Storybook unreachable, usage or setup error, or another writer (the server, a check) holds the store lock",
+        "2": "Storybook unreachable, usage or setup error, another writer (the server, a check) holds the store lock, or its lock was taken over while it read the stories",
         "3": "The holder is quiet, but no person is at a terminal to take it over"
       },
       "examples": [

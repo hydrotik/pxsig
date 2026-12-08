@@ -333,7 +333,11 @@ export function projectCommands(cli) {
       const spin = progress(format, `reading stories from ${from}`);
       let r;
       try {
-        r = await buildManifest(P, { suite: typeof flags.suite === 'string' ? flags.suite : null });
+        r = await buildManifest(P, {
+          suite: typeof flags.suite === 'string' ? flags.suite : null,
+          // Reading the stories takes a while: stop if the lock was taken over meanwhile.
+          beforeWrite: () => lock.check(),
+        });
       } catch (e) {
         spin.done(/** @type {Error} */ (e).message, false);
         fail(/** @type {Error} */ (e).message, 2);

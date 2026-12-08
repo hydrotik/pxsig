@@ -188,7 +188,8 @@ folder's name when it is outside it). It writes under the store lock (`<store>/r
 the full check: while another writer (the pxsig server, a check) holds it, it names the holder,
 writes nothing and exits 2. A holder whose heartbeat stopped more than 10 minutes ago can be taken
 over by a person at a terminal typing `TAKE OVER`; without a person it exits 3, and when the phrase
-is not typed, 1.
+is not typed, 1. When its own lock is taken over while it reads the stories, it writes nothing and
+exits 2.
 
 ### `pxsig migrate --from <dir> [--apply] [--no-verify]`
 

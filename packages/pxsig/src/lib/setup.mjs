@@ -205,12 +205,13 @@ export function manifestWarnings(P, stories, from) {
 /**
  * Build (or rebuild) a manifest from the running Storybook. Existing entries keep their baseline
  * path; new ones get the layout's path and no baseline. Returns { manifest, added, removed,
- * skipped }, the index it read (`source`) and `manifestWarnings`.
+ * skipped }, the index it read (`source`) and `manifestWarnings`. `beforeWrite` runs just before the
+ * manifest is written (the store lock's `check`: it throws when the lock was taken over).
  * @param {Project} P
- * @param {{ suite?: string | null, write?: boolean }} [opts]
+ * @param {{ suite?: string | null, write?: boolean, beforeWrite?: () => void }} [opts]
  * @returns {Promise<BuiltManifest>}
  */
-export async function buildManifest(P, { suite = null, write = true } = {}) {
+export async function buildManifest(P, { suite = null, write = true, beforeWrite } = {}) {
   const ctx = resolveContext(P, { manifestPath: P.manifestPath(suite) });
   const idx = await loadStoryIndex(ctx);
   if (idx.source !== 'storybook')
@@ -254,7 +255,10 @@ export async function buildManifest(P, { suite = null, write = true } = {}) {
     stories: entries,
     skipped,
   };
-  if (write) writeJsonAtomic(ctx.manifestPath, manifest, { pretty: true });
+  if (write) {
+    beforeWrite?.();
+    writeJsonAtomic(ctx.manifestPath, manifest, { pretty: true });
+  }
   // State and mode names and actions not of their form: warned, written all the same (lib/names.mjs).
   warnings.push(...badNameLines(invalidNames({ entries, defaultMode: P.defaultMode })));
   return {
