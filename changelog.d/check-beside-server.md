@@ -24,4 +24,6 @@
   mode); a story id now goes to the server as a story, as it does without a server. An entry id of
   another mode still checks that one entry.
 - **Stories the CLI's quick check registers through the server are logged as `cli`.** They were
-  logged as `mcp`; `pxsig_check` still logs `mcp`.
+  logged as `mcp`; `pxsig_check` still logs `mcp`. When the server does not answer where the quick
+  check looks and the full check runs it instead, a story registered then is logged as `check`,
+  as before.

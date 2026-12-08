@@ -183,11 +183,12 @@ entries keep their baseline paths; new entries have none. Prints where the stori
 skipped entries; `--json` has the same as `source: { url, staticDir }`. It warns, without changing
 the exit code, when `srcRoot` does not exist or when no story in the index is under the project
 (another package's Storybook on that port); `--json` lists them in `warnings`. `--suite` writes
-`manifest.<suite>.json`; `--json` gives `path` and `source.staticDir` relative to the workspace. It
-writes under the store lock (`<store>/reports/.lock`), like the full check: while another writer
-(the pxsig server, a check) holds it, it names the holder, writes nothing and exits 2. A holder
-whose heartbeat stopped more than 10 minutes ago can be taken over by a person at a terminal typing
-`TAKE OVER`; without a person it exits 3, and when the phrase is not typed, 1.
+`manifest.<suite>.json`; `--json` gives `path` and `source.staticDir` relative to the workspace (the
+folder's name when it is outside it). It writes under the store lock (`<store>/reports/.lock`), like
+the full check: while another writer (the pxsig server, a check) holds it, it names the holder,
+writes nothing and exits 2. A holder whose heartbeat stopped more than 10 minutes ago can be taken
+over by a person at a terminal typing `TAKE OVER`; without a person it exits 3, and when the phrase
+is not typed, 1.
 
 ### `pxsig migrate --from <dir> [--apply] [--no-verify]`
 
@@ -397,7 +398,10 @@ otherwise runs the full check for just those entries. Never writes baselines. Ex
 re-checked entry has a problem; exit 2 when every name was skipped. A story id checks every mode of
 that story, with the server or without; an entry id of another mode (`button--primary@dark`)
 checks that entry. A story the server registers for this check is logged in `repairs.ndjson` as
-`via: "cli"`; one it registers for `pxsig_check`, as `via: "mcp"`.
+`via: "cli"`; one it registers for `pxsig_check`, as `via: "mcp"`. When the server does not answer
+where the quick check looks (for example, `PXSIG_URL` names another address), the full check runs
+it instead, and a story registered then is logged as `via: "check"`, by the server that holds the
+store or by the check itself.
 
 A story (or entry) id the manifest does not have yet is registered first when Storybook is
 healthy, then checked: its entries arrive NEW, with no signature, for a person to approve. A name

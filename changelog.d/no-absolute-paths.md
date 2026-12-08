@@ -4,10 +4,10 @@
   paths.** The `projects` heading and `workspace` in its `--json` (and in `pxsig_projects`) are
   the workspace folder's name; `root` in `setup --json` is the repository relative to the current
   folder (`.` for it), or its folder's name when it is outside; `path` and `source.staticDir` in
-  `manifest --json` (and the paths in its heading) are relative to the workspace. An absolute path
-  names the user. The MCP recipes `setup` prints (its `files[].text`) still hold an absolute path:
-  of `pxsig.mjs` for Windsurf and Cline, and of the repository as Codex's `cwd`, as before: the
-  assistant needs it to find the server.
+  `manifest --json` (and the paths in its heading) are relative to the workspace (the folder's
+  name when it is outside it). An absolute path names the user. The MCP recipes `setup` prints
+  (its `files[].text`) still hold an absolute path: of `pxsig.mjs` for Windsurf and Cline, and of
+  the repository as Codex's `cwd`, as before: the assistant needs it to find the server.
   To update: a script that read an absolute path from these fields resolves it from the workspace
   root, the folder that holds `pxsig.workspace.json` (or, without one, `pxsig.config.json`).
 
