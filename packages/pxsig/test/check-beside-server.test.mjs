@@ -11,7 +11,7 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { besideServer } from '../src/check/via-server.mjs';
+import { besideServer, gateValue } from '../src/check/via-server.mjs';
 import { HANDOFF_ENV } from '../src/lib/lock.mjs';
 import { splitNames } from '../src/tools/act.mjs';
 import { tools } from '../src/tools/index.mjs';
@@ -85,9 +85,69 @@ test('beside the server, what is not applied is said: strict env on warn, config
   assert.deepEqual(env.notes, [
     'not applied beside the server: PXSIG_GRID, PXSIG_BROWSER_WS (the server renders with the configuration it started with)',
   ]);
+  // PXSIG_TEXT=off turns text capture off here (as --no-text, which refuses): said, not dropped.
+  assert.deepEqual(besideServer(S({}), { PXSIG_TEXT: 'off' }).notes, [
+    'not applied beside the server: PXSIG_TEXT (the server renders with the configuration it started with)',
+  ]);
+  // A PXSIG_TEXT that turns nothing off: no note.
+  assert.deepEqual(besideServer(S({}), { PXSIG_TEXT: 'on' }).notes, []);
+  // PXSIG_PLAYWRIGHT: the server loads the Playwright it started with.
+  assert.deepEqual(besideServer(S({}), { PXSIG_PLAYWRIGHT: '/opt/pw' }).notes, [
+    'not applied beside the server: PXSIG_PLAYWRIGHT (the server renders with the configuration it started with)',
+  ]);
+  // React off here: the server counts renders as its own configuration says, and turns off only
+  // a comparison's compiler analysis: a note, never a refusal.
+  const react = (/** @type {string} */ why, /** @type {boolean} */ compared) => [
+    `not applied beside the server: React off (${why}): render counting follows the server's configuration${compared ? "; only this comparison's compiler analysis is turned off" : ''}`,
+  ];
+  for (const [flags, env, why] of /** @type {const} */ ([
+    [{ 'no-react': true }, {}, '--no-react'],
+    [{}, { PXSIG_REACT: 'off' }, 'PXSIG_REACT=off'],
+  ])) {
+    const r = besideServer(S(flags), env);
+    assert.deepEqual([r.refused, r.notes], [null, react(why, false)], why);
+    for (const cmp of [{ since: 'main' }, { changed: 'a.tsx' }]) {
+      const c = besideServer(S({ ...flags, ...cmp }), env);
+      assert.deepEqual(
+        [c.refused, c.notes],
+        [null, react(why, true)],
+        `${why} ${JSON.stringify(cmp)}`
+      );
+    }
+  }
+  // `react: false` in the config is the server's too: nothing to say.
+  assert.deepEqual(besideServer({ ...S({}), P: { config: { react: false } } }, {}).notes, []);
 });
 
-test('a check pxsig started itself (the hand-off marker): its --retries is dropped, strict env from the config or the environment is a note, nothing else changes', () => {
+test('beside the server, the gate variables refuse: the server engine gates with its own environment', () => {
+  assert.deepEqual(refusal(besideServer(S({}), { PXSIG_THRESHOLD: '40' })), [
+    'PXSIG_THRESHOLD',
+    'Unset PXSIG_THRESHOLD',
+  ]);
+  assert.deepEqual(
+    refusal(
+      besideServer(S({}), {
+        PXSIG_THRESHOLD: '40',
+        PXSIG_MIN_SSIM: '0.98',
+        PXSIG_MAX_CHANGED_PCT: '1.5',
+        PXSIG_MAX_EDGE_PCT: '2',
+        PXSIG_MIN_CELLS: '3',
+      })
+    ),
+    [
+      'PXSIG_THRESHOLD, PXSIG_MIN_SSIM, PXSIG_MAX_CHANGED_PCT, PXSIG_MAX_EDGE_PCT, PXSIG_MIN_CELLS',
+      'Unset PXSIG_THRESHOLD, PXSIG_MIN_SSIM, PXSIG_MAX_CHANGED_PCT, PXSIG_MAX_EDGE_PCT, PXSIG_MIN_CELLS',
+    ]
+  );
+  // A value the engine ignores (empty, not a number, a fraction of cells) changes nothing.
+  assert.equal(
+    besideServer(S({}), { PXSIG_THRESHOLD: '', PXSIG_MIN_SSIM: 'high', PXSIG_MIN_CELLS: '2.5' })
+      .refused,
+    null
+  );
+});
+
+test('a check pxsig started itself (the hand-off marker): its --retries is dropped, strict env from the config or the environment and the gate variables are notes; everything else refuses as without it', () => {
   const h = { [HANDOFF_ENV]: '1' };
   assert.deepEqual(besideServer(S({ retries: '1' }), h), { refused: null, fix: '', notes: [] });
   const noted = (/** @type {string} */ what) => [
@@ -97,6 +157,14 @@ test('a check pxsig started itself (the hand-off marker): its --retries is dropp
   assert.deepEqual([cfg.refused, cfg.notes], [null, noted('strict env (`env.strict`)')]);
   const env = besideServer(S({ retries: '1' }), { ...h, PXSIG_STRICT_ENV: '1' });
   assert.deepEqual([env.refused, env.notes], [null, noted('strict env (`PXSIG_STRICT_ENV`)')]);
+  // A gate variable: a note.
+  assert.deepEqual(besideServer(S({ retries: '1' }), { ...h, PXSIG_MIN_SSIM: '0.9' }), {
+    refused: null,
+    fix: '',
+    notes: [
+      "not applied beside the server: PXSIG_MIN_SSIM (the server's engine gates with the environment it started with)",
+    ],
+  });
   // Everything else refuses as without the marker.
   assert.equal(besideServer(S({ 'strict-env': true }), h).refused, '--strict-env');
   assert.equal(besideServer(S({ update: true }), h).refused, '--update');
@@ -107,6 +175,85 @@ test('a check pxsig started itself (the hand-off marker): its --retries is dropp
     assert.equal(besideServer(S({ [f]: 'x' }), h).refused, `--${f}`);
   // Only "1" is the marker.
   assert.equal(besideServer(S({ retries: '1' }), { [HANDOFF_ENV]: 'yes' }).refused, '--retries');
+});
+
+test('a gate variable counts exactly when the engine takes it (Rust f64 / usize parse after str::trim)', () => {
+  // What `v.trim().parse::<f64>()` gives, from a Rust probe: taken (true) or ignored (false).
+  /** @type {[string, boolean][]} */
+  const float = [
+    ['40', true],
+    [' 40 ', true],
+    ['inf', true],
+    ['-inf', true],
+    ['Infinity', true],
+    ['INFINITY', true],
+    ['NaN', true],
+    ['+nan', true],
+    ['1e400', true],
+    ['1.', true],
+    ['.5', true],
+    ['+.5e-3', true],
+    ['1e+5', true],
+    ['\u0085' + '40', true],
+    ['\u3000' + '40\u00a0', true],
+    ['0x10', false],
+    ['0b11', false],
+    ['.', false],
+    ['1e', false],
+    ['1_0', false],
+    ['infinit', false],
+    ['\ufeff40', false],
+    ['', false],
+    ['  ', false],
+  ];
+  for (const [v, ok] of float) assert.equal(gateValue('PXSIG_THRESHOLD', v), ok, JSON.stringify(v));
+  // `parse::<usize>()` on a 64-bit build.
+  /** @type {[string, boolean][]} */
+  const cells = [
+    ['3', true],
+    ['+3', true],
+    [' 3', true],
+    ['18446744073709551615', true],
+    ['18446744073709551616', false],
+    ['-0', false],
+    ['2.5', false],
+    ['\ufeff3', false],
+  ];
+  for (const [v, ok] of cells) assert.equal(gateValue('PXSIG_MIN_CELLS', v), ok, JSON.stringify(v));
+  assert.equal(besideServer(S({}), { PXSIG_THRESHOLD: 'inf' }).refused, 'PXSIG_THRESHOLD');
+  assert.equal(besideServer(S({}), { PXSIG_MIN_SSIM: 'NaN' }).refused, 'PXSIG_MIN_SSIM');
+  assert.equal(
+    besideServer(S({}), {
+      PXSIG_THRESHOLD: '0x10',
+      PXSIG_MIN_SSIM: '\ufeff0.9',
+      PXSIG_MIN_CELLS: '18446744073709551616',
+    }).refused,
+    null
+  );
+});
+
+test('beside the server, every refusal is named at once, each with what to do', () => {
+  assert.deepEqual(
+    refusal(besideServer(S({ sarif: 'a', out: 'b' }, { strict: true }), { PXSIG_THRESHOLD: '40' })),
+    [
+      '--out, --sarif, PXSIG_THRESHOLD, strict env (`env.strict`)',
+      'Run without --out, --sarif; unset PXSIG_THRESHOLD; unset env.strict',
+    ]
+  );
+  // --update, --suite and --no-server are named alone, as before: no flag fix helps them.
+  for (const [flags, suite, what] of /** @type {const} */ ([
+    [{ update: true }, null, '--update'],
+    [{}, 'matrix', '--suite'],
+    [{ 'no-server': true }, null, 'this check'],
+  ]))
+    assert.deepEqual(
+      refusal(
+        besideServer(S({ ...flags, sarif: 'a', 'strict-env': true }, { suite }), {
+          PXSIG_THRESHOLD: '40',
+        })
+      ),
+      [what, 'Approve in the dashboard']
+    );
 });
 
 test('the quick check sends a story id as a story and an entry id of another mode as an id', () => {
@@ -123,7 +270,7 @@ test('the quick check sends a story id as a story and an entry id of another mod
 
 test('the quick check through the server: via cli from the CLI, mcp from MCP', async (t) => {
   const f = fixture({ withSigs: false, t });
-  // A second mode of one story: checking the story by name must queue both.
+  // A second mode of one story: the story is posted as a story (the server expands it to every mode).
   const story = 'components-alpha--default';
   const manifest = join(f.px, 'manifest.json');
   const m = JSON.parse(readFileSync(manifest, 'utf8'));

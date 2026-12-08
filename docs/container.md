@@ -59,7 +59,10 @@ On an arm64 machine add `--platform linux/amd64` after `docker run` to render as
 ([architecture](#architecture)). Build Storybook first (`storybook build`); the check serves the
 static build itself. Renders, `check.json` and diffs land in the mounted store. `pxsig serve` on
 the host then reviews them, and an approval writes the render's environment into the baseline, not
-the host's.
+the host's. If you run `pxsig check --full` with `docker exec` in a container where `pxsig serve`
+holds the store, the check is handed to that server: it notes `PXSIG_PLAYWRIGHT` (the image sets it
+for both) and refuses a gate variable (`PXSIG_THRESHOLD`, …) set in its environment, even one the
+server has too ([cli.md](cli.md#pxsig-check---full)).
 
 On Linux, bind-mounted files are created as the container's user; pass your own so they stay
 yours:

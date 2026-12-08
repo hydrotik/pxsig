@@ -28,13 +28,30 @@ import { skipUnless } from './strict.mjs';
  * Run `pxsig_check` (or a repair's re-check, `repair`) on one entry with a stand-in server that
  * holds the store. `when`: the lock is there before the tool looks (`before`), or written as the
  * tool starts check.mjs (`spawn`: the tool saw no holder, check.mjs finds one). `strict`: strict
- * env from PXSIG_STRICT_ENV=1 (`env`) or `env.strict` in the config (`config`).
+ * env from PXSIG_STRICT_ENV=1 (`env`) or `env.strict` in the config (`config`). `many`: the
+ * server's rows hold 30 more changed entries and it names 8 it did not check, so the log runs
+ * past the 25 lines `log` keeps.
  * @param {import('node:test').TestContext} t
  * @param {'before' | 'spawn'} when
- * @param {{ strict?: 'env' | 'config' | null, repair?: boolean }} [o]
+ * @param {{ strict?: 'env' | 'config' | null, repair?: boolean, many?: boolean }} [o]
  */
-async function heldCheck(t, when, { strict = null, repair = false } = {}) {
+async function heldCheck(t, when, { strict = null, repair = false, many = false } = {}) {
   const f = fixture({ t });
+  const extra = many ? Array.from({ length: 30 }, (_, n) => `extra-${n}--story`) : [];
+  if (many) {
+    const path = join(f.px, 'reports', 'check.json');
+    const report = JSON.parse(readFileSync(path, 'utf8'));
+    report.rows.push(
+      ...extra.map((id) => ({
+        ...report.rows[0],
+        id,
+        story: id,
+        pass: false,
+        reasons: ['changed'],
+      }))
+    );
+    writeFileSync(path, JSON.stringify(report));
+  }
   if (strict === 'config') {
     const cfg = join(f.repo, 'pxsig.config.json');
     writeFileSync(
@@ -52,7 +69,11 @@ async function heldCheck(t, when, { strict = null, repair = false } = {}) {
       if (req.url === '/__pxsig/check') {
         const b = JSON.parse(body);
         posted.push(b);
-        return res.end(JSON.stringify({ queued: b.ids }));
+        // With `many`, also names some it did not check: more lines between note and tail.
+        const skipped = extra
+          .slice(0, many ? 8 : 0)
+          .map((name) => ({ name, why: 'not in the index' }));
+        return res.end(JSON.stringify({ queued: [...b.ids, ...extra], skipped }));
       }
       res.end(JSON.stringify({ running: false, queued: 0 }));
     });
@@ -116,6 +137,8 @@ async function heldCheck(t, when, { strict = null, repair = false } = {}) {
     };
     if (strict) assert.ok(log.includes(said[strict]), log);
     else assert.doesNotMatch(log, /\[check\] env:/);
+    // Past the cut: the note is printed again after the result lines.
+    if (many) assert.equal((log.match(/ {2}CHANGED /g) ?? []).length, 20, log);
   }
   assert.equal(posted.length, 1, JSON.stringify(out));
   assert.deepEqual(posted[0].ids, [f.ids.ok]);
@@ -135,6 +158,10 @@ for (const strict of /** @type {const} */ ([null, 'env', 'config'])) {
     { skip },
     (t) => heldCheck(t, 'spawn', { strict })
   );
+  if (strict)
+    test(`the note stays in the log's last lines after many changed entries${env}`, { skip }, (t) =>
+      heldCheck(t, 'before', { strict, many: true })
+    );
   test(
     `a repair's re-check hands the run to the server that holds the store${env}`,
     { skip },

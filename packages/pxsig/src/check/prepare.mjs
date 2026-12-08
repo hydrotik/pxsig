@@ -39,7 +39,7 @@ export async function prepare(S, sel) {
         `${describeLock(P, held)}: ${beside.refused} cannot run beside it. ${beside.fix}, or stop the server and run again.`
       );
     for (const n of beside.notes) console.log(`[check] ${n}`);
-    await viaServer(S, held.url ?? P.serverUrl(), [...selected], unregistered);
+    await viaServer(S, held.url ?? P.serverUrl(), [...selected], unregistered, beside.notes);
   }
   let lock;
   try {

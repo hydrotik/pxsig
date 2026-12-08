@@ -420,7 +420,7 @@
       "exits": {
         "0": "Every checked entry passed, or warn mode: only gates on warn would have failed (advisoryExit, default 0; the ADVISORY lines say what)",
         "1": "At least one entry changed, is new or failed to render",
-        "2": "Usage or setup error, Storybook unreachable, the store locked, or (--strict-env) baselines from a different render environment",
+        "2": "Usage or setup error, Storybook unreachable, the store locked, beside a server that holds the store a flag or setting its check would drop (--out, --sarif, a configuration flag, strict env, a gate variable, …), or (--strict-env) baselines from a different render environment",
         "3": "--update without a person at a terminal"
       },
       "examples": [

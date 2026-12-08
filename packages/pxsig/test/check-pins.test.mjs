@@ -101,10 +101,14 @@ test(
     const s = await check(f, ['--only', f.ids.ok, '--suite', 'matrix']);
     assert.equal(s.code, 2);
     assert.match(s.err, /: --suite cannot run beside it\./);
-    // A flag the server's check would drop refuses too (the full list: check-beside-server.test.mjs).
+    // A flag the server's check would drop refuses too (the full list: check-beside-server.test.mjs),
+    // and every refusal is named at once, each with what to do.
     const x = await check(f, ['--only', f.ids.ok, '--strict-env', '--sarif', 'a.sarif']);
     assert.equal(x.code, 2);
-    assert.match(x.err, /: --sarif cannot run beside it\. Run without it, or stop the server/);
+    assert.match(
+      x.err,
+      /: --sarif, --strict-env cannot run beside it\. Run without --sarif; run without --strict-env, or stop the server and run again\.\n$/
+    );
   }
 );
 
