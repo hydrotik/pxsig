@@ -73,14 +73,69 @@
   To update: nothing to do: an old record is read as before.
 - **An assistant's refusals name the dashboard where no terminal command does it.** "clearing a
   person's rejection", "rejecting an approval", "clearing an accept" and "rejecting an accept" now
-  end "needs a person: use the dashboard": no terminal command rejects, clears a rejection, or
-  accepts one entry's violations (`pxsig check --full --update` rewrites the accepted lists in
-  bulk). "clearing an approval" still names `pxsig approve` too.
+  end "needs a person: use the dashboard": no terminal command rejects or clears a rejection, and
+  no terminal command accepts one entry's violations alone (`pxsig check --update --only <id>`
+  also writes its baseline). "clearing an approval" still names `pxsig approve` too.
   To update: nothing to do: the refusal text only.
+- **A re-check keeps a person's approval or accept while its bytes are unchanged and the render
+  still passes** (see Security). After an approval, a re-check that passes now leaves the entry
+  **Approved**, with its Undo, where it used to read **Pass**: `/__pxsig/status`, `pxsig_list` and
+  the dashboard say `approved`, also where the row drifts (it passes while its pixels differ), and
+  the Storybook sidebar shows success, as it does for a passing or drifting row. An approval goes
+  when the render fails, is flaky (passed on a retry) or errors; an accept goes when the render
+  errors or has a violation off its list; a check without accessibility results leaves it. An accept
+  a pxsig before this one recorded has no `after` and goes at its next check, as before. An approval
+  a pxsig before this one recorded with an accessibility list goes at its next check, as before.
+  To update: nothing to do: a re-check that does not keep a decision drops it as before; read a
+  drifting entry's drift from the check's counts or `pxsig doctor` while it stays approved.
+- **Undoing an approval a re-check kept queues one more check of the entry.** The last check
+  compared the render with the approved baseline, which the undo replaced. The re-check needs a
+  reachable Storybook; until it runs, the entry's row still shows the result against the approved
+  baseline, and until it finishes, approving the entry again answers 409 ("being re-checked"). The
+  undo puts back the accepted list from before the approval only while `a11y.json` still holds
+  exactly the list the approval wrote: any change since (an accept, an unaccept, a prune) stays, and
+  the answer's `notice` says so (a record from an earlier pxsig, without that list, restores as
+  before).
+  To update: nothing to do; with Storybook down, re-check the entry once it is up, then approve it
+  again if needed.
+- **A server check waits for the decisions already under way.** A check starts rendering once the
+  decisions sent before it have finished (an approval awaiting its capture, the undo that queued
+  it), so the render is judged against the baseline they leave.
+  To update: nothing to do: a check may start a moment later while a decision is being recorded.
+- **An accept's undo recounts its row, and leaves a list changed since.** Undoing an accept restores
+  the previous accepted list and now also recounts the entry's new violations in `check.json`
+  against it, only while `a11y.json` still holds exactly the list the accept wrote: any change since
+  (an unaccept, a prune, an approval) stays, and the answer's `notice` says so (a record from an
+  earlier pxsig, without that list, restores as before).
+  To update: nothing to do: the row's count matches the restored list at once instead of at the next
+  check.
+- **An open rejection keeps a person's newest note and newest reason past the newest 20.** A
+  rejection keeps 20 reasons, newest first; a person's newest note and newest reason now stay among
+  them however many an assistant adds (see Security).
+  To update: nothing to do: a rejection with 20 or fewer reasons reads as before.
+- **A check without axe results leaves every accessibility decision.** `pxsig check --no-a11y`
+  (or a render axe did not run on) checks no accessibility, so it now leaves the entry's
+  accessibility decision, an accept or a rejection, as it leaves an entry it did not render; a
+  render error still drops it. Before, any check of the entry dropped it.
+  To update: nothing to do; to clear an accessibility decision with a check, run one with axe (the
+  default).
+- **`pxsig check` keeps the decisions on the entries it did not render.** It used to delete
+  `review.json` and `a11y-review.json` whole, so `pxsig check --only <id>` (which the MCP's
+  `pxsig_check` runs when no server serves the workspace) dropped every entry's decision. Now it
+  applies the re-check's rule to the entries it rendered, leaves the others' decisions with their
+  carried rows, and drops those of entries gone from the manifest (not with `--suite <name> --out
+  check`, whose manifest is not the main one: there it also leaves every open rejection outside the
+  suite).
+  To update: nothing to do: a full check renders every entry, so only the kept approvals and accepts
+  differ.
 
 ### Fixed
 
 - **An undo could overwrite a baseline changed since its approval** (see Breaking changes).
+- **A decision made during a server check could bring back a record the check dropped.** The
+  check's write of `review.json` and `a11y-review.json` now waits for the decisions before it, as
+  the decisions do for each other; an approval of another entry awaiting its capture wrote back the
+  records it had read.
 
 ### Security
 
@@ -91,10 +146,26 @@
   rejection a person made stays a person's, so the MCP's unreview of it is refused (403).
 - **An assistant could replace a person's approval or accept with its rejection, then remove it.**
   The MCP's `reject` replaced the entry's approval record in `review.json` (and `a11y-reject` an
-  accept's record in `a11y-review.json`, with the `before` list the accept's undo restores), and
-  its unreview then removed that record: the baseline, `a11y.json` and the approval log were
-  untouched, but the entry showed as waiting for a decision again and lost its one-click undo.
-  Both rejects are now refused.
+  accept's record in `a11y-review.json`, with the `before` list the accept's undo restores), and its
+  unreview then removed that record: the baseline, `a11y.json` and the approval log were untouched,
+  but the entry showed as waiting for a decision again and lost its one-click undo. Both rejects are
+  now refused, and a re-check (which needs no token: the MCP's `pxsig_check`, a project's Storybook
+  page, `pxsig check`) no longer deletes the record first: it keeps a person's approval while the
+  entry's baseline still holds the approved bytes (the record's `after`, their sha256) and the new
+  render passes against them, and an accept while `a11y.json` holds its list (the record's new
+  `after`) and axe found nothing off it. An approval goes when the render fails, is flaky (passed on
+  a retry) or errors; an accept goes when the render errors or has a violation off its list; a check
+  without accessibility results leaves it. Every other decision on the entries a check renders goes,
+  as before; an accessibility decision only where the check has axe results or a render error
+  (`--no-a11y` leaves every accessibility decision, a rejection included). Approvals and accepts are
+  a person's only, so a re-check never keeps an assistant's decision. A re-check that drops the
+  record (for an approval a failing, flaky or erroring render; for an accept a render error or a
+  violation off its list) can be caused by the MCP: a check, the MCP's `pxsig_check` included,
+  renders `storybook.staticDir` when nothing answers at `storybook.url`, and that build may be
+  stale; a story may also render differently between runs. After that the MCP's reject is accepted.
+  The baseline, `a11y.json` and the approval log stay; `pxsig approve undo <batch>` restores the old
+  baseline (with the server stopped: it takes the store's lock), and an accept's list stays until a
+  person changes it (the dashboard's unaccept, `pxsig a11y --prune`).
 - **A Storybook page could run writes as the dashboard.** A served project's Storybook origin
   could post any write that is not a decision (repairs, React runs, Measure renders, Cancel), and
   the browser sends the dashboard link's cookie to another port of the same host (the same site),

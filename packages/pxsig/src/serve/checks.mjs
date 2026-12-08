@@ -9,7 +9,8 @@ import { join } from 'node:path';
 import { browserPool, renderStories, STORYBOOK_ERROR } from '../lib/capture.mjs';
 import { fontsOf } from '../lib/fonts-used.mjs';
 import { annotateRow, byId, envConfig } from '../lib/env.mjs';
-import { readJson, writeJson } from '../lib/files.mjs';
+import { readJson } from '../lib/files.mjs';
+import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { envPlan } from '../lib/text/env-plan.mjs';
 import { fetchStoryIndex, loadStoryIndex } from '../lib/integrity.mjs';
 import { defaultHooks, registerNamed } from '../lib/repair.mjs';
@@ -17,14 +18,15 @@ import { buildRow, stampRenders, storybookBroken } from '../lib/rows.mjs';
 import { PXSIG_VERSION } from '../lib/workspace.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
 import { needLock } from './projects.mjs';
+import { serialise } from './serialise.mjs';
 import { rejectionsAfterCheck } from './rejections.mjs';
 import { updateCheckRows } from './report-rows.mjs';
 import { compareKeys, queueBatch, startCompare, takeBatch } from './check-compare.mjs';
 import { historyExtra } from '../check/react.mjs';
 /**
- * @import { A11yBaseline, A11yReviewFile, CheckReport, Enqueued, RequestBody, ReviewFile, SetupError
- * } from '../types/t5.js'
+ * @import { A11yBaseline, CheckReport, Enqueued, RequestBody, SetupError } from '../types/t5.js'
  */
+/** @import { CheckRow } from '../types.js' */
 /** @import { ServeContext } from '../types/serve.js' */
 /** @import { ProjectState } from './projects.mjs' */
 /** @import { Compare } from './check-compare.mjs' */
@@ -57,6 +59,11 @@ export async function runChecks(srv, S) {
       ...(renders ? { renders: true } : {}),
     });
     try {
+      // After the decisions already in the project's chain (serve/serialise.mjs): an approval
+      // whose capture is under way, or the undo that queued this check, finishes before anything
+      // renders, so the render is judged against the baseline it leaves. A decision sent after
+      // this point waits its turn: an approval of an entry being checked is refused (409).
+      await serialise(S.reviewPath, () => Promise.resolve());
       S.reload();
       // The manifest stopped loading since these ids were queued: say why, render nothing.
       // Rejected rather than thrown: it lands after `S.running` is set, so `finally` clears it.
@@ -173,12 +180,6 @@ export async function runChecks(srv, S) {
       const at = new Date().toISOString();
       const byRender = new Map(results.map((r) => [r.id, r]));
       const a11yBase = /** @type {A11yBaseline | null} */ (readJson(P.store.a11y, null));
-      const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
-      for (const id of ids) delete rv[id]; // a fresh verdict replaces a decision on the old one
-      writeJson(S.reviewPath, rv, { pretty: true });
-      const av = /** @type {A11yReviewFile} */ (readJson(S.a11yReviewPath, {}));
-      for (const id of ids) delete av[id];
-      writeJson(S.a11yReviewPath, av, { pretty: true });
       const envs = { ...res.baselineEnvs, ...byId(current) };
       const fresh = new Map(
         entries
@@ -196,6 +197,11 @@ export async function runChecks(srv, S) {
               at
             ),
           ])
+      );
+      await keepDecisions(
+        S,
+        entries,
+        ids.map((id) => [id, fresh.get(id)])
       );
       const full = !cancelled && entries.length === manifest.stories.length;
       const timing = full
@@ -215,7 +221,7 @@ export async function runChecks(srv, S) {
           ? { affected: null, react: undefined }
           : null;
       updateCheckRows(S, (r) => fresh.get(r.id), fresh, timing, envs, keys);
-      // Open rejections outlive the decisions cleared above: a pass closes one, else it gains the check.
+      // Open rejections outlive the decisions dropped above: a pass closes one, else it gains the check.
       rejectionsAfterCheck(srv, S, fresh.values());
       const failed = [...fresh.values()].filter((r) => !r.pass).length;
       console.log(
@@ -257,6 +263,26 @@ export async function runChecks(srv, S) {
   })();
   return S.running;
 }
+
+/**
+ * The review files after a check, after the project's decisions before it (serve/serialise.mjs):
+ * the decisions it keeps on the entries it rendered (lib/kept-decisions.mjs). Read and written in
+ * the chain, so a decision under way (an approval awaiting its capture) cannot write back a record
+ * the check dropped.
+ * @param {ProjectState} S
+ * @param {{ id: string, sig: string }[]} entries the entries the check rendered
+ * @param {[string, CheckRow | undefined][]} rows entry id → its new row
+ */
+export const keepDecisions = (S, entries, rows) =>
+  serialise(S.reviewPath, () =>
+    Promise.resolve().then(() =>
+      keepOnDisk(
+        { reports: S.P.store.reports, a11y: S.P.store.a11y, root: S.P.workspaceRoot },
+        entries,
+        rows
+      )
+    )
+  );
 
 /**
  * Queue a check. Names (ids or stories) the manifest does not have are registered first when

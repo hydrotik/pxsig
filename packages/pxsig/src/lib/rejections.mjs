@@ -2,11 +2,12 @@
  * lib/rejections.mjs — open rejections: the reason a reviewer gives on Reject (the note), kept past
  * the entry's next check, so whoever fixes the entry still has it.
  *
- * A re-check clears the decision itself (review.json, a11y-review.json), as it always has: the
- * entry waits for a person again. The open rejection stays in `reports/rejections.json` until it
- * closes: the entry passes a check (`passed`), a person approves it or accepts its violations
- * (`approved`, `accepted`), the rejection is undone (`undone`), a person dismisses the reason
- * (`dismissed`), or the entry leaves the manifest (`removed`). `reports/rejections.ndjson` keeps
+ * A re-check drops the decision itself (review.json, a11y-review.json): the entry waits for a person
+ * again (a person's approval or accept whose bytes are unchanged stays: lib/kept-decisions.mjs).
+ * The open rejection stays in `reports/rejections.json` until it closes: the entry passes a check
+ * (`passed`), a person approves it or accepts its violations (`approved`, `accepted`), the
+ * rejection is undone (`undone`), a person dismisses the reason (`dismissed`), or the entry leaves
+ * the manifest (`removed`). `reports/rejections.ndjson` keeps
  * every event (`rejected`, `note`, `checked`, `closed`), so a reason outlives its rejection.
  *
  * Both files sit in the store's `reports/`, which the store's .gitignore leaves out: the reason is

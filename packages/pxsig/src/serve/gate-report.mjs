@@ -41,7 +41,7 @@ const safe = (S, id, s) =>
 /**
  * The self-check: a dry re-render. The entry is rendered into a temporary folder and judged by
  * the engine against its baseline, as a check judges it, but nothing of the store changes: not
- * its render, not check.json, not the history, and never a person's decision (a re-check clears
+ * its render, not check.json, not the history, and never a person's decision (a re-check may drop
  * one; a report must not).
  * @param {ServeContext} srv
  * @param {ProjectState} S

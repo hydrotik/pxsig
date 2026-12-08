@@ -152,19 +152,31 @@ cannot approve at all.
   and clear a rejection: a rejection only asks for attention, and never writes a baseline or an
   accepted list.
 - The server enforces this, not only the tool. The MCP server sends the server's MCP token
-  (`serve-<port>.mcp.token` beside the CLI's, see [server.md](server.md#guards)), which the
-  server accepts on `reject`, `unreview`, `a11y-reject` and `a11y-unreview` only, logged as
-  `via: "mcp"`. An `unreview` or `a11y-unreview` of a person's approval or accept is refused
-  (403, "clearing an approval needs a person: …"): clearing one would restore the old baseline or
-  accepted list, overriding the person. So is one of a rejection a person made, or gave a reason
-  for (403, "clearing a person's rejection needs a person: use the dashboard"): the reason would go with it. A
-  reject on an entry a person rejected keeps the person's decision and reason, however many times
-  it is repeated: the person's newest reason is always kept. A `reject` or `a11y-reject` of an
-  entry a person approved or accepted is refused (403, "rejecting an approval needs a person: use the dashboard",
-  "rejecting an accept needs a person: use the dashboard"): its rejection would replace the
-  person's record in `review.json` (or `a11y-review.json`), and an unreview of it would then remove
-  that record. The baseline, the accepted list and the logs would stay, but the entry would wait for
-  a decision again and lose its one-click undo. `pxsig_review` sends each id once, in order, and
+  (`serve-<port>.mcp.token` beside the CLI's, see [server.md](server.md#guards)), which the server
+  accepts on `reject`, `unreview`, `a11y-reject` and `a11y-unreview` only, logged as `via: "mcp"`.
+  An `unreview` or `a11y-unreview` of a person's approval or accept is refused (403, "clearing an
+  approval needs a person: …"): clearing one would restore the old baseline or accepted list,
+  overriding the person. So is one of a rejection a person made, or gave a reason for (403,
+  "clearing a person's rejection needs a person: use the dashboard"): the reason would go with it. A
+  reject on an entry a person rejected keeps the person's decision and reason, however many times it
+  is repeated: the person's newest reason is always kept. A `reject` or `a11y-reject` of an entry a
+  person approved or accepted is refused (403, "rejecting an approval needs a person: use the
+  dashboard", "rejecting an accept needs a person: use the dashboard"): its rejection would replace
+  the person's record in `review.json` (or `a11y-review.json`), and an unreview of it would then
+  remove that record. The baseline, the accepted list and the logs would stay, but the entry would
+  wait for a decision again and lose its one-click undo. A `pxsig_check` does not lift the refusal
+  while the entry's baseline still holds the approved bytes and the new render passes against them
+  (for an accept: `a11y.json` holds its list and axe found nothing off it, whether or not the render
+  passes). An approval goes when the render fails, is flaky (passed on a retry) or errors; an accept
+  goes when the render errors or has a violation off its list; a check without accessibility results
+  leaves it ([server.md](server.md#guards)). A re-check that drops the record (for an approval a
+  failing, flaky or erroring render; for an accept a render error or a violation off its list) can
+  be caused by the MCP: a check, the MCP's `pxsig_check` included, renders `storybook.staticDir`
+  when nothing answers at `storybook.url`, and that build may be stale; a story may also render
+  differently between runs. After that the MCP's reject is accepted. The baseline, `a11y.json` and
+  the approval log stay; `pxsig approve undo <batch>` restores the old baseline (with the server
+  stopped: it takes the store's lock), and an accept's list stays until a person changes it (the
+  dashboard's unaccept, `pxsig a11y --prune`). `pxsig_review` sends each id once, in order, and
   stops at the first refusal, naming the id and the ids done before it.
 - `pxsig_doctor` writes no baseline file: its `restore-baseline-image` and `convert-legacy` steps
   are planned blocked, and naming one with `apply` is refused. The server applies the same rule to

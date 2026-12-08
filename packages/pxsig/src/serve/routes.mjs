@@ -431,13 +431,14 @@ async function decide({ srv, res, action, body, S, auth }) {
     rule,
     // Cut to one line of 280 characters where it is stored (lib/rejections.mjs `sanitizeNote`).
     note: s(body.note, 4096),
+    notices: /** @type {string[]} */ ([]),
   };
   const entry = action.startsWith('a11y-')
     ? await a11yReview(srv, S, action, id, meta)
     : await review(srv, S, action, id, meta);
-  // A reject's note not kept (reports/ is not git-ignored): the answer says so, store-relative.
-  const notice = entry?.noteKept === false ? { notice: notKept(S.P, 'Note') } : {};
-  json(res, 200, { ok: true, project: S.name, id, entry, ...notice });
+  // A reject's note not kept (reports/ not git-ignored), an undo's list left: the answer says so.
+  const said = entry?.noteKept === false ? [notKept(S.P, 'Note')] : meta.notices;
+  json(res, 200, { ok: true, project: S.name, id, entry, ...(said[0] ? { notice: said[0] } : {}) });
 }
 
 /**

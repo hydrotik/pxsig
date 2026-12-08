@@ -141,8 +141,8 @@ line and the server is used.
 | `POST /__pxsig/a11y-reject {id, note?}`                    | Marks the entry's violations for a fix, with an optional reason as `reject`; the accepted list is unchanged. From the MCP's token, one over a person's accept is refused (403, "rejecting an accept needs a person: use the dashboard").                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `POST /__pxsig/a11y-unaccept {id, rule?}`                  | Takes `rule` (or every rule) off the entry's accepted list and marks its row's violations new in `check.json` at once; logged. 409 when the rule is not on the list. A `rule` sent is one rule id: letters, digits, `_` and `-` are kept, and one with nothing left (or not a string) is refused (400, "bad rule"); with no `rule`, every rule goes.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `POST /__pxsig/a11y-prune {plan, batch, reason?}`          | `pxsig a11y --prune` after the person typed the phrase: takes the plan's rules off the accepted lists, logs one `action: "prune"` line per entry, updates the report rows, and tells the dashboard. A `batch` not in pxsig's own shape is replaced by the server's (`<time>-prune`); the answer's `batch` is the one logged. The CLI's token only. 409 when `a11y.json` changed since the plan was made; 400 for a malformed plan.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `POST /__pxsig/a11y-unreview {id}`                         | Clears the accessibility decision and closes its open rejection; after an accept it restores the previous accepted list (logged). Accessibility decisions live in `reports/a11y-review.json` and, like visual ones, end at the entry's next check.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `POST /__pxsig/unreview {id}`                              | Clears the decision and closes the entry's open rejection. For an approval it also restores the previous baseline from that approval's snapshot (a first baseline moves to trash/) and its a11y baseline, logged as an undo; 409 when the baseline file is neither the approved bytes nor the old ones (written since, outside pxsig): it is left as it is.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `POST /__pxsig/a11y-unreview {id}`                         | Clears the accessibility decision and closes its open rejection; after an accept it restores the previous accepted list (logged) and recounts its row's new violations against the restored list, while `a11y.json` still holds exactly the list the accept wrote; otherwise it leaves the list, and the answer's `notice` says so (a record from an earlier pxsig, without that list, restores as before). Accessibility decisions live in `reports/a11y-review.json`; like visual ones, the entry's next check drops them, except an accept while `a11y.json` still holds the list it wrote and the render has no violation off it ([Guards](#guards)).                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `POST /__pxsig/unreview {id}`                              | Clears the decision and closes the entry's open rejection. For an approval it also restores the previous baseline from that approval's snapshot (a first baseline moves to trash/) and its a11y baseline (while `a11y.json` still holds exactly the list the approval wrote; otherwise the answer's `notice` says it was left; a record from an earlier pxsig, without that list, restores as before), logged as an undo; 409 when the baseline file is neither the approved bytes nor the old ones (written since, outside pxsig): it is left as it is.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `POST /__pxsig/check {ids? \| story? \| stories? \| all?}` | Queues renders and engine checks; answers 202 with the queued ids. Results merge into `check.json`, and its `generatedAt` moves (`fullCheckAt` keeps when every entry was last checked together). A name the manifest does not have is registered first when Storybook is healthy (no signature: NEW, logged in `repairs.ndjson`); the answer lists those entries in `registered`, and each name that could not be registered in `skipped` with why. Without a project, the check is split across the projects that own the ids.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `POST /__pxsig/check {ids, since? \| changed?, react?}`    | The check compared with a git ref (`since`) or workspace-relative files (`changed`), as `pxsig check --since` / `--changed` hands it over: while the entries render, the server runs the React Compiler analysis against the merge base (not with `react: false`) and writes `affected`, `react` and the history line's `react` counts as the check without a server does. The ref must be a commit in the workspace's repository and may not start with `-` or hold spaces or control characters; files must be relative paths inside the workspace. Otherwise 400, and nothing is queued. Queued checks are batched by what they compare with: each run takes the checks queued with one ref (or one set of files), or with neither, so it compares with the ref they asked for.                                                                                                                                                                                                                                                                                                                            |
 | `POST /__pxsig/check {ids, renders: true}`                 | Measure renders: the same check, counting React renders in that run, also with `react.renders` off (never when React is off). Needs the dashboard link (below). The rows rendered carry `renders` with `at` (when) and `prev` (the counts of the row they replaced).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -154,33 +154,36 @@ line and the server is used.
 | `POST /__pxsig/record-repair {items}`                      | Repair baseline records: `items` is `[{ id, file }]`, the eligible entries the page listed with their `file` sha256. A decision: the dashboard link's cookie (or the CLI's token), never the MCP's. Lists again and writes only the items still eligible with the same bytes, each snapshotted and logged with `kind: "record-repair"`; answers `batch`, `repaired` (ids) and `notWritten` (`{ id, why }`). 400 for a malformed item, 409 while a check or repair runs or when the server does not hold the store lock.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `POST /__pxsig/repair {apply?, only?, stale?}`             | The safe repairs: the plan, or with `apply: true` the result. Never prunes. `stale: true` also re-checks stale verdicts. The steps that write baseline files (`restore-baseline-image`, `convert-legacy`) need a person, as a decision does: the dashboard link's cookie or the CLI's token. Without one they are planned with `blocked` saying so, and the other steps run; a request with `apply: true` whose `only` names one of them is refused (403, "repairs that write baseline files need a person: …"; a page of the server's own without the link gets "repairs that write baseline files need the dashboard link: …", `code: "needs-dashboard-link"`). The MCP's token is not a person. A Storybook origin may not post it at all (see Origin below).                                                                                                                                                                                                                                                                                                                                              |
 
-A new verdict for an entry clears its review decision. A rejection's reason stays: the entry's
-**open rejection** (`<store>/reports/rejections.json`, `visual` and `a11y` by entry id: when it
-opened, the reasons, newest first (at most 20, always with a person's newest), `person: true` once a
-person rejected it, and the checks since) lasts until the entry passes a check (or,
-for accessibility, has no new violations), a person approves it or accepts its violations, the
-rejection is undone (`unreview`), a person dismisses the reason (`rejection-dismiss`), or the entry
-leaves the manifest. While it is open it has a **rejection packet**, `<store>/reports/rejected/<id>/`
-(`<id>.a11y/` for accessibility; [configuration.md](configuration.md#rejections)): written after
-the reject's answer, refreshed after each check of the entry, removed when the rejection closes and,
-for any left over, at the server's start. When it is written, a `rejection` event carries the
-record with `packet` (store-relative); while `reports/` is not git-ignored none is, and the record's
+A new verdict for an entry drops its review decision, except a person's approval or accept whose
+bytes are unchanged and whose render still passes ([Guards](#guards)). A rejection's reason stays:
+the entry's **open rejection** (`<store>/reports/rejections.json`, `visual` and `a11y` by entry id:
+when it opened, the reasons, newest first (at most 20, always with a person's newest), `person:
+true` once a person rejected it, and the checks since) lasts until the entry passes a check (or, for
+accessibility, has no new violations), a person approves it or accepts its violations, the rejection
+is undone (`unreview`), a person dismisses the reason (`rejection-dismiss`), or the entry leaves the
+manifest. While it is open it has a **rejection packet**, `<store>/reports/rejected/<id>/`
+(`<id>.a11y/` for accessibility; [configuration.md](configuration.md#rejections)): written after the
+reject's answer, refreshed after each check of the entry, removed when the rejection closes and, for
+any left over, at the server's start. When it is written, a `rejection` event carries the record
+with `packet` (store-relative); while `reports/` is not git-ignored none is, and the record's
 `packetError` says why. `<store>/reports/rejections.ndjson` logs each event (`rejected`, `note`,
 `checked`, `closed` with how). Both files are in the store's git-ignored `reports/`: the reason is
-never committed. A note is kept only when git leaves `reports/` out (asked only for a reject with
-a note, never blocking); otherwise the rejection opens all the same with `note: null`. Each decision also carries an opaque reference (`ref`: random, with no time, host,
-user or entry in it), kept in the decision files and in `approvals.ndjson` and
-`a11y-decisions.ndjson` lines; nothing sends it anywhere. Those two logs are committed and carry no
-reason: a `reason` sent with `approve`, `approve-story`, `a11y-accept` or `a11y-prune` (one line,
-at most 500 characters) goes to `<store>/reports/decisions.ndjson`, one line per `ref`, and only
-when the store's `reports/` is git-ignored; otherwise it is not kept and the decision goes through
-all the same. The server asks git only for a decision with a reason (the dashboard sends none), and
-never blocks on it. An undo through `unreview` logs `undo: { in: "dashboard", from: "snapshot" }`.
+never committed. A note is kept only when git leaves `reports/` out (asked only for a reject with a
+note, never blocking); otherwise the rejection opens all the same with `note: null`. Each decision
+also carries an opaque reference (`ref`: random, with no time, host, user or entry in it), kept in
+the decision files and in `approvals.ndjson` and `a11y-decisions.ndjson` lines; nothing sends it
+anywhere. Those two logs are committed and carry no reason: a `reason` sent with `approve`,
+`approve-story`, `a11y-accept` or `a11y-prune` (one line, at most 500 characters) goes to
+`<store>/reports/decisions.ndjson`, one line per `ref`, and only when the store's `reports/` is
+git-ignored; otherwise it is not kept and the decision goes through all the same. The server asks
+git only for a decision with a reason (the dashboard sends none), and never blocks on it. An undo
+through `unreview` logs `undo: { in: "dashboard", from: "snapshot" }`.
 
-A new verdict for an entry clears its review decision. An approval marks the entry's row in
-`check.json` (`approved: { at, batch }`) until then, so `summary.failed` leaves it out; an undo
-clears the mark. `summary.changed` counts only real changes waiting for a decision. Ids must match the entry id pattern in
-[spec.md](spec.md#entry-id); others get 400.
+A new verdict for an entry drops its review decision, except a person's approval or accept whose
+bytes are unchanged and whose render still passes ([Guards](#guards)). An approval marks the entry's
+row in `check.json` (`approved: { at, batch }`) until then, so `summary.failed` leaves it out; an
+undo clears the mark. `summary.changed` counts only real changes waiting for a decision. Ids must
+match the entry id pattern in [spec.md](spec.md#entry-id); others get 400.
 
 ### Guards
 
@@ -216,28 +219,56 @@ clears the mark. `summary.changed` counts only real changes waiting for a decisi
   frame inside Storybook's page; the browser sends the cookie there only when Storybook is on the
   same site (another port of the same host), so its decisions always go through a small window of
   the server's own (`/report/?decide=1`), which posts the decision with the cookie and closes.
-- **File tokens.** The server makes two at random each time it starts. The CLI's goes into `node_modules/.cache/pxsig/serve-<port>.token`
-  (mode 0600, removed on exit; on Windows into the user's own
-  `%LOCALAPPDATA%\pxsig\tokens\<workspace>\`, see [platforms.md](platforms.md#what-pxsig-keeps-on-this-machine)), which `pxsig approve apply` reads after its person-at-a-terminal
-  check. The MCP's goes into `serve-<port>.mcp.token` (also 0600) and is accepted only on `reject`,
-  `unreview`, `a11y-reject` and `a11y-unreview`. Its unreview of an approval, an accept or a
-  rejection a person made (or gave a reason for) is refused (403), and so is its reject or
-  a11y-reject of an entry a person approved or accepted (403, "rejecting an approval needs a
-  person: use the dashboard", "rejecting an accept needs a person: use the dashboard"): an agent may ask for attention, add its
-  own reason (kept as `via: mcp`, an assistant's) and clear its own rejections, never accept, undo
-  a person's acceptance, put its rejection in place of a person's approval or accept, or clear a
-  person's rejection. Its reasons never push a person's out of an open rejection (the person's
-  newest reason is always among the 20 kept), so a rejection a person made stays a person's. A
-  re-check, which needs no token, still clears the checked entries' records in `review.json` and
-  `a11y-review.json`, a person's included, as it always has (a new verdict waits for a decision):
-  it writes no baseline, accepted list or log line, and an open rejection stays until the entry
-  passes. A
+- **File tokens.** The server makes two at random each time it starts. The CLI's goes into
+  `node_modules/.cache/pxsig/serve-<port>.token` (mode 0600, removed on exit; on Windows into the
+  user's own `%LOCALAPPDATA%\pxsig\tokens\<workspace>\`, see
+  [platforms.md](platforms.md#what-pxsig-keeps-on-this-machine)), which `pxsig approve apply` reads
+  after its person-at-a-terminal check. The MCP's goes into `serve-<port>.mcp.token` (also 0600) and
+  is accepted only on `reject`, `unreview`, `a11y-reject` and `a11y-unreview`. Its unreview of an
+  approval, an accept or a rejection a person made (or gave a reason for) is refused (403), and so
+  is its reject or a11y-reject of an entry a person approved or accepted (403, "rejecting an
+  approval needs a person: use the dashboard", "rejecting an accept needs a person: use the
+  dashboard"): an agent may ask for attention, add its own reason (kept as `via: mcp`, an
+  assistant's) and clear its own rejections, never accept, undo a person's acceptance, put its
+  rejection in place of a person's approval or accept, or clear a person's rejection. Its reasons
+  never push a person's out of an open rejection (the person's newest reason is always among the 20
+  kept), so a rejection a person made stays a person's. A re-check, which needs no token, keeps a
+  person's approval in `review.json` while the entry's baseline still holds the approved bytes (the
+  record's `after`, their sha256) and the new render passes against them, and an accept in
+  `a11y-review.json` while `a11y.json` holds its list (its `after`) and axe found nothing off it. An
+  approval goes when the render fails, is flaky (passed on a retry) or errors; an accept goes when
+  the render errors or has a violation off its list; a check without accessibility results leaves
+  it. A drifting render passes, so it keeps an approval. A re-check that drops the record (for an
+  approval a failing, flaky or erroring render; for an accept a render error or a violation off its
+  list) can be caused by the MCP: a check, the MCP's `pxsig_check` included, renders
+  `storybook.staticDir` when nothing answers at `storybook.url`, and that build may be stale; a
+  story may also render differently between runs. After that the MCP's reject is accepted. The
+  baseline, `a11y.json` and the approval log stay; `pxsig approve undo <batch>` restores the old
+  baseline (with the server stopped: it takes the store's lock), and an accept's list stays until a
+  person changes it (the dashboard's unaccept, `pxsig a11y --prune`). A later write of
+  byte-identical bytes by a different decision keeps the record. Every other decision on the entries
+  a check renders goes, as before (a rejection, an accept an earlier pxsig recorded without
+  `after`); an accessibility decision only where the check has axe results or a render error
+  (`--no-a11y` leaves every accessibility decision, a rejection included). That entry's new verdict
+  waits for a decision. `pxsig check` applies the same rule to the entries it renders and leaves the
+  others' records; it also drops the records of entries no longer in the manifest (not with
+  `--suite`, whose manifest is not the main one), which the server's check leaves. A check (the
+  server's, or `pxsig check` without `--update`) writes no baseline and no accepted list, and adds
+  no line to `approvals.ndjson` or `a11y-decisions.ndjson`; an open rejection stays until the entry
+  passes. A server check starts rendering once the decisions already under way have finished (an
+  approval awaiting its capture), and writes the review files after them. An undo after a re-check
+  that kept the approval queues one more check of the entry, against the baseline it restored; until
+  it finishes, approving the entry again answers 409. The re-check needs a reachable Storybook;
+  until it runs, the entry's row still shows the result against the approved baseline. That undo
+  puts back the accepted list from before the approval only while `a11y.json` still holds exactly
+  the list the approval wrote: any change since (an accept, an unaccept, a prune) stays, and the
+  answer's `notice` says so; an accept's undo does the same with the list the accept wrote. A
   request carrying a file token with browser headers (`Origin`, `Sec-Fetch-Site`) is refused. An
   agent posting to the server with `curl` or `fetch` has none of them. The token decides `via` in
   `approvals.ndjson`, `a11y-decisions.ndjson` and on rejections in `review.json` /
-  `a11y-review.json` (`dashboard` for the link, `cli` or `mcp`); a `via` in the body is ignored. `check` needs no token, nor
-  do the repairs that write no baseline file: the CLI and the MCP use them, the Storybook addon
-  only `check`; none of them approves.
+  `a11y-review.json` (`dashboard` for the link, `cli` or `mcp`); a `via` in the body is ignored.
+  `check` needs no token, nor do the repairs that write no baseline file: the CLI and the MCP use
+  them, the Storybook addon only `check`; none of them approves.
 - **Origin.** A POST with an `Origin` header is refused (403) unless it is the server's own origin
   or, for `check` only, the origin of a served project's Storybook (with `localhost` and
   `127.0.0.1` both accepted): every other write from a Storybook is refused (403,

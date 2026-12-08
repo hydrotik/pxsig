@@ -3,7 +3,8 @@
  * makes them: this checkout's engine compares the renders in the store's renders/latest with their
  * baselines (lib/screens-verdict.mjs), and the store's reports/check.json, summary.md and
  * junit.xml are written from its rows, with the earlier verdict of any screen `--only` left out.
- * Review decisions belong to the run they were made on, so review.json and a11y-review.json go.
+ * Unlike `pxsig check`, which keeps a person's approval or accept whose bytes are unchanged
+ * (lib/kept-decisions.mjs), a screens run drops review.json and a11y-review.json whole.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -156,7 +157,7 @@ export function engineVerdicts({
     envs: Object.fromEntries(Object.entries(envs).filter(([id]) => used.has(id))),
     rows: out,
   });
-  // Review decisions belong to the run they were made on: a new run starts clean.
+  // A screens run drops the review files whole (see the header), unlike `pxsig check`.
   for (const f of ['review.json', 'a11y-review.json']) rmSync(join(reports, f), { force: true });
   for (const [format, file] of [
     ['markdown', 'summary.md'],

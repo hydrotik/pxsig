@@ -4,7 +4,7 @@ import { type Refusal, withProject } from './request';
 
 /**
  * A decision's answer (server.md): `notice` says what was not kept (a reject's reason, while the
- * store's reports/ is not git-ignored).
+ * store's reports/ is not git-ignored) or not restored (an undo's accepted list, changed since).
  */
 export interface DecisionAnswer {
   notice?: string;
