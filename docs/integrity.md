@@ -214,11 +214,12 @@ their entries in queue order, and each entry's detail says what wrote it and its
 `restore-baseline-image` and `convert-legacy` write baseline files, so they need a person: the
 dashboard's **Run safe repairs** (with the dashboard link), or `pxsig doctor --repair --apply` run
 by a person at a terminal (stdin and stdout a terminal, `CI` not set, no assistant's marker).
-Anywhere else (an assistant, CI, a script, the MCP's `pxsig_doctor`) they are planned blocked, with
-the reason, and the other steps run. Naming one in `--only` with `--apply` exits 3 in the CLI; the
-MCP's `pxsig_doctor` refuses it with an error. Through a running server, the CLI at a terminal
-sends the CLI's token. For a caller with neither the dashboard link nor the CLI's token the server
-plans them blocked, and refuses (403) a request with `apply: true` whose `only` names one.
+Anywhere else (an assistant, CI, a script without the CLI's token, the MCP's `pxsig_doctor`) they
+are planned blocked, with the reason, and the other steps run. Naming one in `--only` with
+`--apply` exits 3 in the CLI; the MCP's `pxsig_doctor` refuses it with an error. Through a running
+server, the CLI at a terminal sends the CLI's token. For a caller with neither the dashboard link
+nor the CLI's token the server plans them blocked, and refuses (403) a request with `apply: true`
+whose `only` names one.
 
 | Action                   | For                                                                                                                                                                                      | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

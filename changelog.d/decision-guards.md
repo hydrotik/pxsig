@@ -4,10 +4,10 @@
   `convert-legacy` write `.psig` files, so they now run only for the dashboard's **Run safe
   repairs** (with the dashboard link) or `pxsig doctor --repair --apply` run by a person at a
   terminal (stdin and stdout a terminal, `CI` not set, no assistant's marker). Anywhere else (the
-  MCP's `pxsig_doctor`, CI, a script, `POST /__pxsig/repair` without the link's cookie or the CLI's
-  token) they are planned blocked with the reason, and the other steps run. Naming one in `--only`
-  with `--apply` exits 3 in the CLI, and `pxsig_doctor` refuses it with an error; the server
-  answers 403 to a request with `apply: true` whose `only` names one
+  MCP's `pxsig_doctor`, CI, a script without the CLI's token, `POST /__pxsig/repair` without the
+  link's cookie or the CLI's token) they are planned blocked with the reason, and the other steps
+  run. Naming one in `--only` with `--apply` exits 3 in the CLI, and `pxsig_doctor` refuses it
+  with an error; the server answers 403 to a request with `apply: true` whose `only` names one
   ([integrity.md](../docs/integrity.md#repairs)).
   To update: run `pxsig doctor --repair --apply` yourself in a terminal, or use Run safe repairs in
   the dashboard, for missing baseline images and legacy baselines. Until a person does,
@@ -26,7 +26,8 @@
   A snapshot whose batch logged no line for the entry is restored only for an approval a crash cut
   short (what `pxsig approve verify` lists as interrupted), or when the baseline file is gone; the
   bytes that crash wrote are not recorded, so an edit made after it is not detected.
-  To update: restore the approved bytes (or approve the current ones) before undoing.
+  To update: put the approved bytes back (for example git checkout the .psig) and undo again, or
+  keep the current file and approve it instead of undoing.
 - **`pxsig doctor --repair --apply` at a terminal stops when the server left no token file.**
   Through a running server, a person at a terminal sends the server's CLI token so the repairs
   that write baseline files can run; when that file is missing and the run could include one of

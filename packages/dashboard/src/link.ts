@@ -39,7 +39,10 @@ async function takeTicket(): Promise<void> {
   }).catch(() => undefined);
 }
 
-/** In a frame (the Storybook panel): the dashboard link's cookie is not sent there. */
+/**
+ * In a frame (the Storybook panel): decisions go through the small window, since the cookie reaches
+ * the frame only when Storybook is on the same site.
+ */
 const framed = () => typeof window !== 'undefined' && window.top !== window.self;
 
 /**
