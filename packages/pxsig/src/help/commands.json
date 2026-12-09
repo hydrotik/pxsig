@@ -370,7 +370,7 @@
         },
         {
           "name": "strict-env",
-          "meaning": "Refuse (exit 2, nothing rendered) when a selected baseline was approved in a different render environment. Also config env.strict and PXSIG_STRICT_ENV=1. Without it, a difference is a warning. Not applied to --update."
+          "meaning": "Refuse (exit 2, nothing rendered) when a selected baseline was approved in a different render environment. Also config env.strict and PXSIG_STRICT_ENV=1. Without it, a difference is a warning. Not applied to --update. Beside a server that holds the store, refused instead of handed over (a note with the env gate on warn)."
         },
         {
           "name": "update",
@@ -420,7 +420,7 @@
       "exits": {
         "0": "Every checked entry passed, or warn mode: only gates on warn would have failed (advisoryExit, default 0; the ADVISORY lines say what)",
         "1": "At least one entry changed, is new or failed to render",
-        "2": "Usage or setup error, Storybook unreachable, the store locked, or (--strict-env) baselines from a different render environment",
+        "2": "Usage or setup error, Storybook unreachable, the store locked, beside a server that holds the store a flag or setting its check would drop (--out, --sarif, a configuration flag, strict env, a gate variable, …), or (--strict-env) baselines from a different render environment",
         "3": "--update without a person at a terminal"
       },
       "examples": [
@@ -1072,7 +1072,9 @@
       "effects": ["writes-store"],
       "exits": {
         "0": "Written",
-        "2": "Storybook unreachable, usage or setup error"
+        "1": "A person was offered a quiet holder's lock and did not type TAKE OVER",
+        "2": "Storybook unreachable, usage or setup error, another writer (the server, a check) holds the store lock, or its lock was taken over while it read the stories",
+        "3": "The holder is quiet, but no person is at a terminal to take it over"
       },
       "examples": [
         {
@@ -1421,13 +1423,13 @@
       "usage": ["pxsig browser start|stop|status"],
       "subcommands": {
         "start": {
-          "summary": "Run `playwright run-server` in the image, published on 127.0.0.1 only, and record its endpoint, image and digest in node_modules/.cache/pxsig/browser.json. Then pass --browser <endpoint> (or set PXSIG_BROWSER_WS) to render there.",
+          "summary": "Run `playwright run-server` in the image, published on 127.0.0.1 only, and record its endpoint, image and digest in node_modules/.cache/pxsig/browser.json. Then render there (`--browser <endpoint>` with the server stopped, or start the server with PXSIG_BROWSER_WS).",
           "usage": ["pxsig browser start [--image tag] [--port 3000] [--platform linux/amd64]"],
           "flags": [
             {
               "name": "image",
               "value": "tag",
-              "default": "ghcr.io/hydrotik/pxsig:<this pxsig>-pw<the project's Playwright>",
+              "default": "ghcr.io/hydrotik/pxsig:<this pxsig>-pw<the built Playwright with the project's major.minor, highest patch>",
               "meaning": "The image to run; pin it with tag@sha256:… ."
             },
             {
@@ -1447,7 +1449,7 @@
           "effects": ["starts-docker", "writes-files"],
           "exits": {
             "0": "Started, or already running with the same image and port",
-            "2": "No docker CLI, its daemon not answering, no Playwright to name the image, a --platform other than linux/amd64 or linux/arm64, a local copy of the image for another platform (remove it with docker image rm), or the server did not start"
+            "2": "No docker CLI, its daemon not answering, no Playwright to name the image, a --platform other than linux/amd64 or linux/arm64, a local copy of the image for another platform (remove it with docker image rm), the server did not start, or no release image has the project's Playwright major.minor (pass --image)"
           },
           "examples": [
             {

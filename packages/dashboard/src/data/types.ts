@@ -268,7 +268,7 @@ export interface ReviewEntry {
   sha256?: string;
   /** A reject's reason: one line, at most 280 characters. */
   note?: string;
-  /** False: the reason was not kept, the store's reports/ is not git-ignored. */
+  /** False: the reason was not kept (reports/ not git-ignored, or git could not say). */
   noteKept?: false;
 }
 /** An accessibility decision (a11y-review.json). */

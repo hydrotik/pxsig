@@ -15,7 +15,6 @@
  * the first render becomes its baseline, logged with `before: null`.
  */
 import { ownBatch } from '../lib/approvals.mjs';
-import { notKept } from '../lib/decisions.mjs';
 import { readJson } from '../lib/files.mjs';
 import { drifts } from '../lib/drift.mjs';
 import { filterLedger } from '../lib/integrity.mjs';
@@ -436,8 +435,8 @@ async function decide({ srv, res, action, body, S, auth }) {
   const entry = action.startsWith('a11y-')
     ? await a11yReview(srv, S, action, id, meta)
     : await review(srv, S, action, id, meta);
-  // A reject's note not kept (reports/ not git-ignored), an undo's list left: the answer says so.
-  const said = entry?.noteKept === false ? [notKept(S.P, 'Note')] : meta.notices;
+  // A reject's note not kept, an undo's list left (meta.notices): the answer says so.
+  const said = meta.notices;
   json(res, 200, { ok: true, project: S.name, id, entry, ...(said[0] ? { notice: said[0] } : {}) });
 }
 

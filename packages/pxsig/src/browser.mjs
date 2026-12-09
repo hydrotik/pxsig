@@ -17,9 +17,9 @@
  * machine: arm64 natively on Apple silicon, whose renders can differ slightly from CI's x64 ones.
  * `--platform linux/amd64` runs the amd64 variant (emulated there), as CI renders.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from './lib/spawn.mjs';
+import { writeAtomic } from './lib/files.mjs';
 import { browserFile, PXSIG_VERSION, resolvePeer } from './lib/workspace.mjs';
 /** @import { Flags, PeerBase, Project } from './types.js' */
 /** @import { Block, BrowserRecordFile, Docker, DockerResult } from './types/t4.js' */
@@ -101,9 +101,37 @@ export function projectPlaywright(P) {
   }
 }
 
-/** The image for this pxsig and the project's Playwright: `ghcr.io/hydrotik/pxsig:<pxsig>-pw<playwright>`. */
-export const defaultImage = (/** @type {string | null} */ playwright) =>
-  playwright ? `${IMAGE_REPO}:${PXSIG_VERSION}-pw${playwright}` : null;
+/**
+ * The Playwright versions an image is built for with each pxsig release (lib/playwright-versions.json,
+ * which the image workflow reads and the npm package ships).
+ * @returns {string[]}
+ */
+export const builtPlaywrights = () =>
+  /** @type {{ versions: string[] }} */ (
+    JSON.parse(readFileSync(new URL('./lib/playwright-versions.json', import.meta.url), 'utf8'))
+  ).versions;
+
+/** @param {string} v */
+const patchOf = (v) => Number(v.split('.')[2]) || 0;
+
+/**
+ * The image for this pxsig and the project's Playwright: `ghcr.io/hydrotik/pxsig:<pxsig>-pw<built>`,
+ * where `<built>` is the built version with the project's major.minor (Playwright needs only that
+ * to match a browser server), the highest patch when several. Null without a Playwright; a setup
+ * error when no built version has its major.minor.
+ * @param {string | null} playwright the project's
+ * @param {string[]} [built]
+ */
+export function defaultImage(playwright, built = builtPlaywrights()) {
+  if (!playwright) return null;
+  const same = built.filter((v) => mm(v) === mm(playwright));
+  if (!same.length)
+    throw setupError(
+      `pxsig ${PXSIG_VERSION}'s release images have no Playwright ${mm(playwright)} (this project resolves ${playwright}); they have Playwright ${built.join(', ')}. Use one of those in the project, or pass --image <tag> (docs/container.md)`
+    );
+  const v = same.reduce((a, b) => (patchOf(b) > patchOf(a) ? b : a));
+  return `${IMAGE_REPO}:${PXSIG_VERSION}-pw${v}`;
+}
 
 /**
  * @param {string} root
@@ -223,7 +251,8 @@ export async function browserCommand({
     blocks.push({
       next: up
         ? [
-            [`${CMD} check --full --browser ${rec.ws}`, 'render there'],
+            [`${CMD} check --full --browser ${rec.ws}`, 'render there (with the server stopped)'],
+            [`PXSIG_BROWSER_WS=${rec.ws} ${CMD} serve`, 'or start the server rendering there'],
             [`${CMD} browser stop`, 'stop it'],
           ]
         : [[`${CMD} browser start`, 'start it again']],
@@ -384,8 +413,8 @@ export async function browserCommand({
     platform,
     startedAt: new Date().toISOString(),
   };
-  mkdirSync(dirname(browserFile(root)), { recursive: true });
-  writeFileSync(browserFile(root), JSON.stringify(record, null, 2) + '\n');
+  // Whole or not at all: a reader (a check starting) never sees half a record.
+  writeAtomic(browserFile(root), JSON.stringify(record, null, 2) + '\n');
   /** @type {Block[]} */
   const blocks = [
     { h: 'Browser', sub: 'started' },
@@ -410,8 +439,14 @@ export async function browserCommand({
     });
   blocks.push({
     next: [
-      [`${CMD} check --full --browser ${record.ws}`, 'a full check rendered there'],
-      [`PXSIG_BROWSER_WS=${record.ws} ${CMD} serve`, 'the dashboard re-checks there too'],
+      [
+        `${CMD} check --full --browser ${record.ws}`,
+        'a full check rendered there (with the server stopped)',
+      ],
+      [
+        `PXSIG_BROWSER_WS=${record.ws} ${CMD} serve`,
+        'or start the server rendering there (dashboard re-checks too)',
+      ],
       [`${CMD} browser stop`, 'stop it'],
     ],
   });

@@ -6,6 +6,7 @@
  */
 import { decisionRef } from '../lib/approvals.mjs';
 import { notKept, reportsIgnoredAsync } from '../lib/decisions.mjs';
+/** @import { IgnoreState } from '../lib/decisions.mjs' */
 import { readJson } from '../lib/files.mjs';
 import {
   afterCheck,
@@ -46,8 +47,8 @@ const tell = (srv, S, kind, id, record) =>
 export const hasNote = (meta) => sanitizeNote(meta.note) != null;
 
 /**
- * A reject: its reason (sanitized) opens the rejection, or is added to the open one; while the
- * store's reports/ is not git-ignored the rejection opens with no note and the decision says so
+ * A reject: its reason (sanitized) opens the rejection, or is added to the open one; while git does
+ * not say the store's reports/ is ignored the rejection opens with no note and the decision says so
  * (`noteKept: false`, and one line in the server's log). Answers the decision the review file
  * keeps: the leading reason's, so an assistant's note on a person's rejection leaves the person's
  * decision in place.
@@ -56,10 +57,12 @@ export const hasNote = (meta) => sanitizeNote(meta.note) != null;
  * @param {RejectionKind} kind
  * @param {string} id
  * @param {DecisionMeta} meta
- * @param {boolean} ignored `reportsIgnoredAsync(S.P)`, asked when `hasNote(meta)`
+ * @param {IgnoreState | null} ignore `reportsStateAsync(S.P)`, asked when `hasNote(meta)`: a note
+ *   not kept is said in the log line and in `meta.notices`, the answer's notice (serve/routes.mjs)
  * @returns {{ state: 'rejected', at: string, via: string, ref: string, note?: string, noteKept?: false }}
  */
-export function rejectWithNote(srv, S, kind, id, meta, ignored) {
+export function rejectWithNote(srv, S, kind, id, meta, ignore) {
+  const ignored = ignore?.ignored ?? false;
   const note = sanitizeNote(meta.note);
   const r = openRejection(S.P, kind, id, { via: meta.via ?? 'dashboard', note, ignored });
   tell(srv, S, kind, id, r);
@@ -71,7 +74,11 @@ export function rejectWithNote(srv, S, kind, id, meta, ignored) {
     ],
     note ? ignored : null
   );
-  if (note && !ignored) console.error(`[serve] ${S.name}: ${notKept(S.P, 'Note')}`);
+  if (note && !ignored) {
+    const said = notKept(S.P, 'Note', ignore);
+    meta.notices?.unshift(said);
+    console.error(`[serve] ${S.name}: ${said}`);
+  }
   const n = lead(r.notes);
   return {
     state: 'rejected',

@@ -576,6 +576,10 @@
         "title": "Different render environment",
         "help": "Entries were rendered in a different environment than their baseline (browser, fonts, GPU, timezone or locale): a change can be the machine, not the code."
       },
+      "name-invalid": {
+        "title": "Names not of their form",
+        "help": "A state name or mode name is not lower-case letters, digits and hyphens, or a state's action is not one pxsig performs (hover, focus, click, rightclick, press). Such an entry id is refused by the tools that check ids, and an unknown action captures with no interaction."
+      },
       "gate-color-off": {
         "title": "Color rule off",
         "help": "Entries were checked with the color rule off, or loosened past its limits: a color change in a small area, such as a badge tint or a status color, passes them."
@@ -630,7 +634,7 @@
       },
       "reports-not-ignored": {
         "title": "Reports folder not ignored",
-        "help": "The store's reports/ folder is not git-ignored, so decision reasons, rejection notes and rejection packets are not kept."
+        "help": "The store's reports/ folder is not git-ignored, or git could not say, so decision reasons, rejection notes and rejection packets are not kept."
       },
       "approvals-identity": {
         "title": "Unused identity setting",
@@ -1681,7 +1685,7 @@
       "dismiss": "Dismiss reason",
       "dismissTitle": "Close the earlier rejection with no decision. The reason stays in the store's log.",
       "dismissed": "Reason dismissed. The store's log keeps it.",
-      "notKept": "Note not kept: {folder}/ is not git-ignored. pxsig doctor shows the fix.",
+      "notKept": "Note not kept: {folder}/ is not git-ignored, or git could not say. pxsig doctor shows why and the fix.",
       "packetError": "Rejection packet {why}.",
       "packetFailed": "Rejection packet not written: {why}."
     },
