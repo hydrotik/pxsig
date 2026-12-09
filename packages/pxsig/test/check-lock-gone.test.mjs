@@ -11,7 +11,9 @@
  *
  * Needs the Rust binary and Chromium.
  */
-// test-layer: process — the lock is read in setup and taken in prepare, in the check's process.
+// test-layer: browser — the lock is read in setup and taken in prepare, in the check's process, and
+// what follows is the engine's run: registering a story reads it in a browser, and the checks and
+// the --update render it, on the run manifest the check switched to.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
