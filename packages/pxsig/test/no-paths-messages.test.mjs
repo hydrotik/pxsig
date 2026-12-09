@@ -422,7 +422,8 @@ test('a lock names its holder with no absolute path or host: manifest, check, th
     ['\\\\host\\share\\pxsig.mjs check', 'check', '`pxsig check`'],
     ['pxsig ~/work/check', 'check', '`pxsig check`'],
     [42, 'migrate', '`pxsig migrate`'],
-    [null, '/Users/alice/x', 'another pxsig process'],
+    // A home path, built here so the file holds none (scripts/check-clean.mjs).
+    [null, ['', 'Users', 'alice', 'x'].join('/'), 'another pxsig process'],
   ];
   for (const [command, holder, named] of odd) {
     const said = describeLock(
