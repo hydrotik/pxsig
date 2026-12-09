@@ -587,7 +587,7 @@ Files: `src/App`, `src/inspector/Inspector`, `src/inspector/controls`, `src/insp
 
 ### Decision window
 
-`embed.decide` · The small window the Storybook panel's Approve, Reject and Accept go through: the panel is a frame on another site, where the dashboard link is not sent, so the window (this server's own page) takes the decision from the panel, posts it and closes. Without the dashboard link it stays open and says to open the link first; a tab without it shows the same instruction under the inspector's header.
+`embed.decide` · The small window the Storybook panel's Approve, Reject and Accept go through: the panel is a frame inside Storybook's page, where the browser sends the dashboard link's cookie only when Storybook is on the same site (another port of the same host), so the window (this server's own page) always takes the decision from the panel, posts it and closes. Without the dashboard link it stays open and says to open the link first; a tab without it shows the same instruction under the inspector's header.
 
 States:
 

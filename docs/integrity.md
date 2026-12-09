@@ -211,6 +211,16 @@ their entries in queue order, and each entry's detail says what wrote it and its
 
 `pxsig doctor --repair` prints a plan. `--apply` runs it. `--only` limits it to some actions.
 
+`restore-baseline-image` and `convert-legacy` write baseline files, so they need a person: the
+dashboard's **Run safe repairs** (with the dashboard link), or `pxsig doctor --repair --apply` run
+by a person at a terminal (stdin and stdout a terminal, `CI` not set, no assistant's marker).
+Anywhere else (an assistant, CI, a script without the CLI's token, the MCP's `pxsig_doctor`) they
+are planned blocked, with the reason, and the other steps run. Naming one in `--only` with
+`--apply` exits 3 in the CLI; the MCP's `pxsig_doctor` refuses it with an error. Through a running
+server, the CLI at a terminal sends the CLI's token. For a caller with neither the dashboard link
+nor the CLI's token the server plans them blocked, and refuses (403) a request with `apply: true`
+whose `only` names one.
+
 | Action                   | For                                                                                                                                                                                      | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `register`               | `unregistered`                                                                                                                                                                           | Adds the stories to the manifest, with modes and states from `parameters.pxsig`, and **no signature**. They show as new and wait for a person to approve their first render. The entries it adds are rendered by the `recheck` step of the same run, so a new story takes one run. A story whose parameters cannot be read is reported and left out; the rest go on. An existing signature at a new entry's path (a story renamed back) is adopted as it is, and logged. Needs a running, healthy Storybook. The previous manifest is kept in `<store>/reports/manifest-history/`. |
@@ -280,12 +290,12 @@ pxsig doctor [--project x] [--component name] [--status code,code] [--limit 40]
 | `--prune`     | With `--repair --apply`: also move orphans to `trash/`. A person at a terminal only.                                                                                                                                                                                                                         |
 | `--stale`     | With `--repair`: also re-check entries whose verdict is stale.                                                                                                                                                                                                                                               |
 
-| Exit | Meaning                                                                                                                                                    |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | No entry at or above the `--fail-on` severity (for `info`: no info finding)                                                                                |
-| 1    | At least one entry at or above it                                                                                                                          |
-| 2    | Setup error (no manifest, broken Storybook index, unknown project, bad flag)                                                                               |
-| 3    | `--prune` or `--only log-torn --apply` was used where no person is at a terminal, or the store lock's holder went quiet and only a person may take it over |
+| Exit | Meaning                                                                                                                                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | No entry at or above the `--fail-on` severity (for `info`: no info finding)                                                                                                                                         |
+| 1    | At least one entry at or above it                                                                                                                                                                                   |
+| 2    | Setup error (no manifest, broken Storybook index, unknown project, bad flag)                                                                                                                                        |
+| 3    | `--prune`, or `log-torn`, `restore-baseline-image` or `convert-legacy` named in `--only` with `--apply`, where no person is at a terminal, or the store lock's holder went quiet and only a person may take it over |
 
 The report also lists the masks in force ([configuration.md](configuration.md#masks)): every
 `[data-volatile]` element is masked wherever it renders (a component sets it, so it is not listed
@@ -297,8 +307,10 @@ It also shows the last check's [drift](#drift) (`Drift`; `--json` and `pxsig_doc
 check.json's `summary.drift`, or counted from its rows for a report from before 0.7.7).
 Information only, beside the `drift-high` setup warning: it never changes the exit.
 
-The MCP tool `pxsig_doctor` and the server's `POST /__pxsig/repair` run the same repairs. Neither
-can prune. `pxsig_doctor` with `repair: 'apply'` takes the store lock like the CLI (through the
+The MCP tool `pxsig_doctor` and the server's `POST /__pxsig/repair` run the same repairs, but for
+the ones that write baseline files ([above](#repairs)): `pxsig_doctor` plans `restore-baseline-image`
+and `convert-legacy` blocked, and the server runs them only for the dashboard link or the CLI's
+token. Neither can prune. `pxsig_doctor` with `repair: 'apply'` takes the store lock like the CLI (through the
 server when the server holds the store) and refuses, changing nothing, while another process holds
 it. `--repair --apply` needs one project and the store lock: when the server holds the
 store, the CLI asks the server to run the repairs (`POST /__pxsig/repair`) and reports the result;

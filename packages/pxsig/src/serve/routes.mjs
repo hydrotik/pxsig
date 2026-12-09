@@ -4,7 +4,9 @@
  *
  * GET takes `?project=`, POST a `project` field; either may be left out when the workspace has one
  * project, or when the id / story names its project unambiguously (the Storybook addon sends only
- * ids). Writes are same-origin, or (checks and repairs only) a project's Storybook. Decisions
+ * ids). Writes are same-origin, or (a check only) a project's Storybook: the CLI and the MCP use
+ * checks and repairs, the Storybook addon only `check`; none of them approves. A repair that
+ * writes baseline files needs a person, as a decision does (serve/repair.mjs). Decisions
  * (approve, approve-story, reject, unreview, a11y-*, rejection-dismiss, record-repair) also need the dashboard link's cookie (a page
  * opened with the link this server prints) or the CLI's token (`x-pxsig-token`, `pxsig approve
  * apply`): an agent or a script posting to the server, or reading the page, is refused with 403
@@ -35,13 +37,13 @@ import { enqueue } from './checks.mjs';
 import { compareOf } from './check-compare.mjs';
 /** @import { Compare } from './check-compare.mjs' */
 import { gateReportRoutes } from './gate-report.mjs';
-import { json, readBody } from './http.mjs';
+import { json, otherOrigin, readBody } from './http.mjs';
 import { runIntegrity, storyIntegrity } from './integrity.mjs';
 import { projectsList, stateFor } from './projects.mjs';
 import { linked, liveOf, reactRoutes } from './react.mjs';
 import { rejectionRoutes } from './rejections.mjs';
 import { recordRepairRoutes } from './record-repair.mjs';
-import { repair } from './repair.mjs';
+import { repairRoutes } from './repair.mjs';
 import { approveStory, review } from './review.mjs';
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 /** @import { AddressInfo } from 'node:net' */
@@ -128,6 +130,9 @@ const table = [
           connection: 'keep-alive',
         });
         res.write('event: hello\ndata: {}\n\n');
+        // A Storybook's addon (CORS lets it read this stream): the events without reasons.
+        const origin = req.headers.origin;
+        if (origin && origin !== `http://${req.headers.host}`) otherOrigin.add(res);
         srv.clients.add(res);
         req.on('close', () => srv.clients.delete(res));
       },
@@ -331,25 +336,6 @@ const table = [
       },
     },
   ],
-  // POST /__pxsig/repair {apply?, only?, stale?}: the safe repairs, planned or applied (never prunes)
-  [
-    'repair',
-    {
-      methods: 'POST',
-      stage: 'authorized',
-      project: 'body',
-      run: async ({ srv, res, body, S }) =>
-        json(
-          res,
-          200,
-          await repair(srv, S, {
-            apply: body.apply === true,
-            only: body.only,
-            stale: body.stale === true,
-          })
-        ),
-    },
-  ],
   // POST /__pxsig/a11y-prune {plan, batch, reason?}: `pxsig a11y --prune`, the CLI's token only
   [
     'a11y-prune',
@@ -399,9 +385,14 @@ const table = [
   ...gateReportRoutes,
   // record-repair-plan, record-repair (serve/record-repair.mjs)
   ...recordRepairRoutes,
+  // repair (serve/repair.mjs)
+  ...repairRoutes,
 ];
 /** The routes by action: `create.mjs` copies them into `srv.routes`. */
 export const routes = new Map(table);
+
+/** The kinds an approval may carry: `pxsig approve apply`'s classes (approve/plan.mjs). */
+export const APPROVE_KINDS = new Set(['colour', 'shape', 'masks']);
 
 /**
  * Every other POST: a decision on one entry, by its id.
@@ -422,22 +413,32 @@ async function decide({ srv, res, action, body, S, auth }) {
    * @param {number} max
    */
   const s = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
+  // An approval's kind is the one `pxsig approve apply` classified (approve/plan.mjs), or none:
+  // never one of pxsig's own (`record-repair`, `environment`), which change how the line counts.
+  const kind = action === 'approve' ? (body.kind ?? undefined) : undefined;
+  if (kind !== undefined && !APPROVE_KINDS.has(/** @type {string} */ (kind)))
+    return json(res, 400, { error: `kind is ${[...APPROVE_KINDS].join(', ')} or none` });
+  // A rule given is one rule: one that is not a rule id refuses, never "every rule".
+  const given = action === 'a11y-unaccept' && body.rule != null;
+  const rule = given ? s(body.rule, 80)?.replace(/[^\w-]/g, '') : undefined;
+  if (given && !rule) return json(res, 400, { error: 'bad rule' });
   const meta = {
     // pxsig's own batch name (`pxsig approve apply` sends one per plan), else the server's.
     batch: ownBatch(body.batch) ?? undefined,
     via: auth.via,
     reason: s(body.reason, 500),
-    kind: s(body.kind, 16),
-    rule: s(body.rule, 80)?.replace(/[^\w-]/g, ''),
+    kind: /** @type {string | undefined} */ (kind),
+    rule,
     // Cut to one line of 280 characters where it is stored (lib/rejections.mjs `sanitizeNote`).
     note: s(body.note, 4096),
+    notices: /** @type {string[]} */ ([]),
   };
   const entry = action.startsWith('a11y-')
     ? await a11yReview(srv, S, action, id, meta)
     : await review(srv, S, action, id, meta);
-  // A reject's note not kept (reports/ is not git-ignored): the answer says so, store-relative.
-  const notice = entry?.noteKept === false ? { notice: notKept(S.P, 'Note') } : {};
-  json(res, 200, { ok: true, project: S.name, id, entry, ...notice });
+  // A reject's note not kept (reports/ not git-ignored), an undo's list left: the answer says so.
+  const said = entry?.noteKept === false ? [notKept(S.P, 'Note')] : meta.notices;
+  json(res, 200, { ok: true, project: S.name, id, entry, ...(said[0] ? { notice: said[0] } : {}) });
 }
 
 /**
@@ -463,7 +464,7 @@ export async function dispatch(srv, req, res, action, q) {
   if (req.method !== 'POST') return json(res, 405, { error: 'POST only' });
   const post = route?.methods === 'POST' ? route : undefined;
   if (post?.stage === 'pre-auth') return post.run(/** @type {RouteContext} */ (cx));
-  // Same-origin, or a project's Storybook (the addon, checks only): a page on any other site must
+  // Same-origin, or a project's Storybook (the addon: `check` only): a page on any other origin must
   // not write. Decisions need more: the link's cookie or the CLI's token (top of this file).
   const auth = authorize({
     action,

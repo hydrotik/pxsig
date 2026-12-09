@@ -29,20 +29,36 @@ Storybook.
 
 - **The server binds to `127.0.0.1` only.** It is not reachable from other machines.
 - **It refuses cross-origin writes.** A POST that carries an `Origin` header is accepted only from
-  the server's own origin or from a served project's Storybook origin. A page on any other site
-  cannot approve, reject or start checks. CORS headers are sent only to those Storybook origins.
-- **Decisions through the server need the dashboard link or a token.** Approve, reject, unreview
-  and the accessibility decisions need either the dashboard link (a one-time link `pxsig serve`
-  prints for a person at a terminal, traded by the page for a cookie scripts cannot read; no token
-  is ever in a page) or one of the random tokens the server makes when it starts, in a file only
-  your user can read
-  (`node_modules/.cache/pxsig/serve-<port>.token`; on Windows in the user's own
+  the server's own origin or, for a check only, from a served project's Storybook origin. A page on
+  any other site cannot approve, reject or start checks, and a Storybook page can only start
+  checks: the dashboard link's cookie counts only on a request from the server's own origin. CORS
+  headers are sent only to those Storybook origins, and only on the routes the Storybook addon uses
+  (the statuses, the event stream, a check): a Storybook page cannot read the reviewers' reasons.
+- **Decisions through the server need the dashboard link or a token.** Approve, reject, unreview and
+  the accessibility decisions need either the dashboard link (a one-time link `pxsig serve` prints
+  for a person at a terminal, traded by the page for a cookie scripts cannot read; no token is ever
+  in a page) or one of the random tokens the server makes when it starts, in a file only your user
+  can read (`node_modules/.cache/pxsig/serve-<port>.token`; on Windows in the user's own
   `%LOCALAPPDATA%\pxsig\`, with no permission change), which `pxsig approve apply` reads after its
-  person-at-a-terminal check. An agent or a script posting to the server is refused. The token
-  used, not the request, sets `via` in the approval log. A third file token lets the MCP server
-  reject entries and clear rejections, nothing else. This is a
-  guard, not authentication: a process running as you can read that file, as it could edit the
-  baselines directly. Checks and repairs need no token.
+  person-at-a-terminal check. An agent or a script posting to the server is refused. The token used,
+  not the request, sets `via` in the approval log. A third file token lets the MCP server reject
+  entries and clear rejections, nothing else: never a rejection a person made or gave a reason for,
+  and never a reject over a person's approval or accept on record. A re-check, which needs no token,
+  keeps that record while the entry's baseline still holds the approved bytes and the new render
+  passes against them (for an accept: `a11y.json` holds its list and axe found nothing off it). An
+  approval goes when the render fails, is flaky (passed on a retry) or errors; an accept goes when
+  the render errors or has a violation off its list; a check without accessibility results leaves
+  it. A re-check that drops the record (for an approval a failing, flaky or erroring render; for an
+  accept a render error or a violation off its list) can be caused by the MCP: a check, the MCP's
+  `pxsig_check` included, renders `storybook.staticDir` when nothing answers at `storybook.url`, and
+  that build may be stale; a story may also render differently between runs. After that the MCP's
+  reject is accepted. The baseline, `a11y.json` and the approval log stay; `pxsig approve undo
+  <batch>` restores the old baseline (with the server stopped: it takes the store's lock), and an
+  accept's list stays until a person changes it (the dashboard's unaccept, `pxsig a11y --prune`).
+  This is a guard, not authentication: a process running as you can read that file, as it could edit
+  the baselines directly. Checks need no token, nor do the repairs that write no baseline file; the
+  repairs that write one (restoring a missing baseline image, converting a legacy baseline) need the
+  dashboard link or the CLI's token.
 - **A record repair approves no change, and needs a person.** `pxsig approve repair-records --yes`
   (a person at a terminal) or the dashboard's record repair (Repair on Review Stories' Records to repair, with the dashboard
   link) writes a
@@ -55,8 +71,8 @@ Storybook.
 - **Requests from another site are refused, and so are hosts that are not loopback.** A POST whose
   `Sec-Fetch-Site` is not `same-origin` is treated like a foreign `Origin`, and a request whose
   `Host` is not 127.0.0.1, localhost or [::1] is refused (DNS rebinding).
-- **Requests without an `Origin` header can check and repair.** Any process on the same machine
-  can start checks, as it could run them directly.
+- **Requests without an `Origin` header can check, and run the repairs that write no baseline
+  file.** Any process on the same machine can start checks, as it could run them directly.
 - **Approvals need a person.** Bulk approval, `check --full --update` and `a11y --prune` are refused when output is
   piped, in CI, or under a coding assistant's marker ([docs/agents.md](docs/agents.md)), and ask
   for a typed phrase. A marker is a hint, not proof: some assistants set none, and any process can
@@ -64,9 +80,9 @@ Storybook.
   log line written under a marker names the assistant (`agent`). No MCP tool can approve or
   accept a baseline or an accessibility violation: `pxsig_status`, `pxsig_projects`, `pxsig_list`,
   `pxsig_entry`, `pxsig_rejected`, `pxsig_history`, `pxsig_a11y`, `pxsig_affected`, `pxsig_stale`, `pxsig_help`
-  read; `pxsig_react` reads, or runs the React Compiler analysis (no browser, alerts only); `pxsig_check` re-renders; `pxsig_doctor` runs the safe repairs, which never change a
-  baseline's signature or the log (one adds a missing image to a `.psig` only when it passes that
-  signature's gate), and never repair a baseline record; `pxsig_review` marks rejections only, and refuses even those without `confirm: true`. Every
+  read; `pxsig_react` reads, or runs the React Compiler analysis (no browser, alerts only); `pxsig_check` re-renders; `pxsig_doctor` runs the safe repairs that write no baseline file
+  (registering stories, re-checks: the ones that add a missing image to a `.psig` or convert a
+  legacy baseline are left to a person), and never repairs a baseline record; `pxsig_review` marks rejections only, and refuses even those without `confirm: true`. Every
   approval is logged with hashes and the pxsig version, and can be undone. The approval log is not
   signed, and holds no personal data (since 0.7.6 `approvals.identity` is no longer read):
   the commit that adds a line and the pull request say who approved (`pxsig approve log --trace`

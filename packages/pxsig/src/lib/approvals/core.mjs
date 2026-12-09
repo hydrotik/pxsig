@@ -104,6 +104,15 @@ export const BATCH_RE = new RegExp(
 );
 /** @param {string} via */
 export const newBatch = (via) => `${new Date().toISOString().replace(/[:.]/g, '-')}-${via}`;
+
+/**
+ * When a batch started, from its name (`newBatch`: an ISO time with `-` for `:` and `.`); else null.
+ * @param {string} batch
+ */
+export function batchTime(batch) {
+  const m = /^(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)-(\d{3})Z/.exec(batch);
+  return m ? Date.parse(`${m[1]}:${m[2]}:${m[3]}.${m[4]}Z`) : null;
+}
 /** @param {string} at the migration's ISO time */
 export const migrateBatch = (at) => `migrate-${at.replace(/[:.]/g, '-')}`;
 /**

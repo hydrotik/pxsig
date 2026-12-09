@@ -11,6 +11,7 @@ import { ask, emit, humanAtTerminal, progress, whyNotPerson } from '../lib/term.
 import { insidePath, relPath } from '../lib/paths.mjs';
 import { resolveEnforcement } from '../lib/enforcement.mjs';
 import { doctorParts } from './doctor.mjs';
+import { WRITES_BASELINES } from '../lib/repair.mjs';
 import { maskTable } from '../lib/capture/doctor.mjs';
 
 /** @import { Manifest } from '../types.js' */
@@ -41,6 +42,12 @@ export function projectCommands(cli) {
       if (only.includes('log-torn') && repair === 'apply' && !humanAtTerminal())
         fail(
           `--only log-torn rewrites the approval log: run it yourself in a terminal (${whyNotPerson()})`,
+          3
+        );
+      const writes = only.filter((a) => WRITES_BASELINES.includes(a));
+      if (writes.length && repair === 'apply' && !humanAtTerminal())
+        fail(
+          `--only ${writes.join(', ')} writes baseline files: run it yourself in a terminal (${whyNotPerson()})`,
           3
         );
       const bad = only.filter((a) => !ACTIONS.includes(a));

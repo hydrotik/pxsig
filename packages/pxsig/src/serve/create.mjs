@@ -24,7 +24,7 @@ import { ensureStorybook } from '../lib/static.mjs';
 import { humanAtTerminal } from '../lib/term.mjs';
 import { rustBinary, serverFile } from '../lib/workspace.mjs';
 import { startEngine } from './engine.mjs';
-import { cors, json } from './http.mjs';
+import { cors, forOtherOrigin, json, otherOrigin } from './http.mjs';
 import { runIntegrity } from './integrity.mjs';
 import { startReact } from './react.mjs';
 import { projectFile, reportFile } from './pages.mjs';
@@ -82,7 +82,10 @@ export function createPxsigServer({
    * @param {Record<string, unknown>} [data]
    */
   const broadcast = (event, data = {}) => {
-    for (const res of clients) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    for (const res of clients) {
+      const d = otherOrigin.has(res) ? forOtherOrigin(event, data) : data;
+      if (d) res.write(`event: ${event}\ndata: ${JSON.stringify(d)}\n\n`);
+    }
   };
   /** @type {Map<string, ProjectState>} */
   const states = new Map();
@@ -95,11 +98,11 @@ export function createPxsigServer({
       // A Host that is not loopback is a DNS-rebinding page posing as same-origin.
       if (!loopbackHost(req.headers.host, /** @type {AddressInfo} */ (server.address()).port))
         return json(res, 403, { error: 'unknown host' });
-      cors(allowedOrigins, req, res);
-      if (req.method === 'OPTIONS') return res.writeHead(204).end();
       // A request the server received always has its URL (only a client's request lacks one).
       const u = new URL(/** @type {string} */ (req.url), 'http://localhost');
       const path = decodeURIComponent(u.pathname);
+      cors(allowedOrigins, req, res, path);
+      if (req.method === 'OPTIONS') return res.writeHead(204).end();
       if (path === '/') return res.writeHead(302, { location: '/report/' }).end();
       if (path.startsWith('/__pxsig/'))
         return await dispatch(srv, req, res, path.slice(9), u.searchParams);

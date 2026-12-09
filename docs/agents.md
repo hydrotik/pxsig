@@ -46,7 +46,8 @@ the shell it uses.
   person at a terminal: refused under copilot (AI_AGENT=github_copilot_vscode_agent)`. These are
   `approve apply`, `approve undo`, `approve verify --adopt`, `approve repair-records --yes`, `check --full --update`, `a11y
   --prune` (its `--dry-run` is anyone's), `doctor --repair --apply --prune`, `doctor --repair
-  --only log-torn --apply` and `serve --link`
+  --only log-torn --apply`, `doctor --repair --only restore-baseline-image|convert-legacy --apply`
+  and `serve --link`
   ([cli.md](cli.md#commands-that-need-a-person)). A real terminal does not change this: several
   assistants run commands in one.
 - **Output is plain Markdown**, even in a real terminal ([cli.md](cli.md#output-formats)).
@@ -147,8 +148,25 @@ and a packet of full-size crops of the changed regions, in the store's git-ignor
 5. **Never approve.** The person reviews the result in the dashboard.
 
 An assistant may reject on the person's instruction (`pxsig_review` with `confirm: true`), with a
-`note` in the person's words, and may clear only a rejection it made: clearing a person's
-rejection is refused ([mcp.md](mcp.md#the-approval-guard)).
+`note` in the person's words, and may clear only a rejection that no person made or gave a reason
+for: clearing a person's rejection is refused, however many reasons the assistant added. It may not
+reject an entry a person approved or accepted either: that is refused too, since its rejection would
+replace the person's review record and clearing it afterwards would remove that record (the entry
+would wait for a decision again, without its one-click undo; the baseline stays)
+([mcp.md](mcp.md#the-approval-guard)). A re-check does not lift the refusal while the entry's
+baseline still holds the approved bytes and the new render passes against them (for an accept:
+`a11y.json` holds its list and axe found nothing off it). An approval goes when the render fails, is
+flaky (passed on a retry) or errors; an accept goes when the render errors or has a violation off
+its list; a check without accessibility results leaves it. A re-check that drops the record (for an
+approval a failing, flaky or erroring render; for an accept a render error or a violation off its
+list) can be caused by the MCP: a check, the MCP's `pxsig_check` included, renders
+`storybook.staticDir` when nothing answers at `storybook.url`, and that build may be stale; a story
+may also render differently between runs. After that the MCP's reject is accepted. The baseline,
+`a11y.json` and the approval log stay; `pxsig approve undo <batch>` restores the old baseline (with
+the server stopped: it takes the store's lock), and an accept's list stays until a person changes it
+(the dashboard's unaccept, `pxsig a11y --prune`). Nor does `pxsig_doctor` write baseline files: the
+repairs that would are the person's (the dashboard, or `pxsig doctor --repair --apply` in a
+terminal).
 
 ### A session that starts with the open reasons
 

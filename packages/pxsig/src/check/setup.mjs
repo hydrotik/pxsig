@@ -69,6 +69,11 @@ export function openCheck(argv) {
     die(
       `--kind takes a short lower-case word (up to 16 characters, e.g. environment); got "${kind}"`
     );
+  // pxsig's own kind for a record repair, which is not a review (lib/integrity/unreviewed.mjs).
+  if (kind === 'record-repair')
+    die(
+      "--kind record-repair is pxsig's own (record repairs, which are not a review): use another word"
+    );
   if ((kind != null || str('reason') != null || flags['allow-masks'] != null) && !flags.update)
     die('--kind, --reason and --allow-masks go with --update');
   if (flags.update && !humanAtTerminal())

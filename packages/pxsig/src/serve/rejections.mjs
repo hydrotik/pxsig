@@ -6,7 +6,6 @@
  */
 import { decisionRef } from '../lib/approvals.mjs';
 import { notKept, reportsIgnoredAsync } from '../lib/decisions.mjs';
-import { NEEDS_PERSON } from '../lib/guard.mjs';
 import { readJson } from '../lib/files.mjs';
 import {
   afterCheck,
@@ -101,7 +100,8 @@ export function agentMayClearRejection(S, meta, kind, id, decision) {
   if (person)
     throw httpError(
       403,
-      `clearing a person's rejection ${NEEDS_PERSON.slice('approving '.length)}`
+      // No terminal command rejects or clears a rejection: the dashboard only.
+      "clearing a person's rejection needs a person: use the dashboard"
     );
 }
 

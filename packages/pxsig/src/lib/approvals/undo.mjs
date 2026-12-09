@@ -4,7 +4,7 @@ import { spawnSync } from '../spawn.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAtomic } from '../files.mjs';
-import { gitShow, paths, readLog, sha256 } from './core.mjs';
+import { batchTime, gitShow, paths, readLog, sha256 } from './core.mjs';
 /** @import { ApprovalLine, Project } from '../../types.js' */
 /** @import { EntryPaths, UndoResult } from '../../types/t2.js' */
 
@@ -28,7 +28,7 @@ function candidateRevs(file, gitHead) {
 
 /**
  * Restore every entry a batch approved (or only `ids` of them) to the baseline it replaced. Returns
- * `{ restored: [id], removed: [id], refused: [{ id, why }], source }`; `source` is `history` (the
+ * `{ restored: [id], removed: [id], unchanged: [id], refused: [{ id, why }], source }`; `source` is `history` (the
  * local snapshot) or `git`. With neither available for an entry, it is refused, never guessed.
  * @param {Project} P
  * @param {{ stories: readonly EntryPaths[] }} manifest
@@ -48,7 +48,13 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
   if (!local && !git) throw new Error(`no snapshot for batch ${batch} on this machine`);
   const byId = new Map(manifest.stories.map((s) => [s.id, s]));
   /** @type {UndoResult} */
-  const out = { restored: [], removed: [], refused: [], source: local ? 'history' : 'git' };
+  const out = {
+    restored: [],
+    removed: [],
+    unchanged: [],
+    refused: [],
+    source: local ? 'history' : 'git',
+  };
   const trashDir = join(P.store.trash, `undo-${batch}`);
   /**
    * @param {string} file
@@ -103,6 +109,40 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
         why: `approved again in batch ${newer.batch} after this one: undo that batch first`,
       });
       continue;
+    }
+    // A baseline written since the logged approval, outside pxsig (an edit, a checkout): refused.
+    // Still the batch's bytes, or already the old ones (undone before): restored.
+    if (l?.after && l.before != null && existsSync(file)) {
+      const now = sha256(file);
+      if (now !== l.after && now !== l.before) {
+        out.refused.push({ id, why: 'the baseline changed after this batch: not restoring it' });
+        continue;
+      }
+    }
+    // A snapshot with no log line in this batch: restored only for an approval a crash cut short
+    // before its line, what `verify` lists as `interrupted` (lib/approvals.mjs): the batch started
+    // at or after the entry's last log line, and its snapshot holds the bytes that line logged. The
+    // bytes the crash wrote are not recorded, so an edit made after it cannot be told apart.
+    if (snaps.has(id) && !l && existsSync(file)) {
+      const last = log.findLast((x) => x.id === id);
+      const t = batchTime(batch);
+      if (
+        !last?.after ||
+        t == null ||
+        !(t >= Date.parse(last.at)) ||
+        sha256(join(dir, `${id}.psig`)) !== last.after
+      ) {
+        out.refused.push({
+          id,
+          why: 'no approval was logged for it in this batch: not restoring it',
+        });
+        continue;
+      }
+      if (sha256(file) === last.after) {
+        // Already the bytes the log last approved: nothing to write, nothing to log.
+        out.unchanged.push(id);
+        continue;
+      }
     }
     if (snaps.has(id)) {
       writeAtomic(file, readFileSync(join(dir, `${id}.psig`)));
