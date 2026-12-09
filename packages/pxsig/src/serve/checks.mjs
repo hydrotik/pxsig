@@ -18,7 +18,7 @@ import { buildRow, failedText, failingRows, stampRenders, storybookBroken } from
 import { PXSIG_VERSION } from '../lib/workspace.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
 import { needLock } from './projects.mjs';
-import { serialise } from './serialise.mjs';
+import { busy, serialise } from './serialise.mjs';
 import { rejectionsAfterCheck } from './rejections.mjs';
 import { updateCheckRows } from './report-rows.mjs';
 import { compareKeys, queueBatch, startCompare, takeBatch } from './check-compare.mjs';
@@ -59,12 +59,17 @@ export async function runChecks(srv, S) {
       ...(renders ? { renders: true } : {}),
     });
     try {
+      // The manifest as the check starts, before the route answers 202 (as a check always read it).
+      S.reload();
       // After the decisions already in the project's chain (serve/serialise.mjs): an approval
       // whose capture is under way, or the undo that queued this check, finishes before anything
-      // renders, so the render is judged against the baseline it leaves. A decision sent after
-      // this point waits its turn: an approval of an entry being checked is refused (409).
-      await serialise(S.reviewPath, () => Promise.resolve());
-      S.reload();
+      // renders, so the render is judged against the baseline it leaves; then the manifest again,
+      // as that decision left it. A decision sent after this point does not wait for the render; an
+      // approval of an entry being checked is refused (409).
+      if (busy(S.reviewPath)) {
+        await serialise(S.reviewPath, () => Promise.resolve());
+        S.reload();
+      }
       // The manifest stopped loading since these ids were queued: say why, render nothing.
       // Rejected rather than thrown: it lands after `S.running` is set, so `finally` clears it.
       if (!S.runPath)
