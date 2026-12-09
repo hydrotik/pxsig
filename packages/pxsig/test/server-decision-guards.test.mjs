@@ -6,7 +6,9 @@
  * reject over a person's approval or accept, which a later unreview of its rejection would erase.
  * An undo refuses a baseline changed since its logged approval. A repair that writes baseline
  * files needs a person. An approval's `kind` is one `pxsig approve apply` sends; a rule that is
- * not a rule id never means every rule. A person's own decisions work as before. Calls the
+ * not a rule id never means every rule. A project's Storybook reads an event stream without
+ * rejections or a review's entry, and pxsig_review decides an id given twice once. A person's own
+ * decisions work as before. Calls the
  * server's decision functions in process, as the routes do after the guard (lib/guard.mjs) has set
  * `via`, and the routes over HTTP where the request's own fields are the subject.
  *
@@ -14,6 +16,7 @@
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KEEP } from '../src/lib/rejections.mjs';
@@ -21,6 +24,7 @@ import { findWorkspace } from '../src/lib/workspace.mjs';
 import { a11yReview } from '../src/serve/a11y.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
+import { tools } from '../src/tools/index.mjs';
 import {
   linkCookie,
   NEEDS_LINK_CODE,
@@ -302,6 +306,98 @@ test("a project's Storybook origin, even with the link's cookie, may only ask fo
     assert.equal(ok.status, 200, ok.text);
     assert.ok(f.hasBaseImage(id), 'restored');
   } finally {
+    await app.stop();
+  }
+});
+
+/**
+ * `GET /__pxsig/events` as a page on `origin` reads it (none: the dashboard's own page):
+ * `events()` is what has arrived so far, parsed.
+ * @param {number} port
+ * @param {string | null} origin
+ * @returns {Promise<{ events: () => { event: string, data: Record<string, unknown> }[], close: () => void }>}
+ */
+const listen = (port, origin) =>
+  new Promise((ok, no) => {
+    const headers = origin ? { origin } : {};
+    const req = request({ host: '127.0.0.1', port, path: '/__pxsig/events', headers }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => (text += d));
+      const events = () =>
+        text
+          .split('\n\n')
+          .filter(Boolean)
+          .map((b) => ({
+            event: /^event: (.*)$/m.exec(b)?.[1] ?? '',
+            data: JSON.parse(/^data: (.*)$/m.exec(b)?.[1] ?? 'null'),
+          }));
+      ok({ events, close: () => req.destroy() });
+    });
+    req.on('error', no);
+    req.end();
+  });
+
+test("a project's Storybook reads the event stream without rejections or a review's entry", async (t) => {
+  const f = fixture({ t });
+  const { app, srv, S, port } = await start(f);
+  const own = await listen(port, null);
+  // 127.0.0.1:1 is the fixture's Storybook (one of the server's allowed origins).
+  const sb = await listen(port, 'http://127.0.0.1:1');
+  try {
+    const id = f.ids.changed;
+    await review(srv, S, 'reject', id, { via: 'dashboard', note: 'too tight' });
+    // Every event before this one has reached a stream once this one has.
+    srv.broadcast('marker', {});
+    const has = (/** @type {typeof own} */ s) => s.events().some((e) => e.event === 'marker');
+    for (let i = 0; i < 100 && !(has(own) && has(sb)); i++)
+      await new Promise((r) => setTimeout(r, 20));
+    const names = (/** @type {typeof own} */ s) => s.events().map((e) => e.event);
+    assert.ok(names(own).includes('rejection'), `the dashboard gets it: ${names(own).join(' ')}`);
+    assert.ok(
+      names(sb).includes('marker') && !names(sb).includes('rejection'),
+      names(sb).join(' ')
+    );
+    const reviews = sb.events().filter((e) => e.event === 'review');
+    assert.ok(reviews.length, 'the review event is sent');
+    for (const e of reviews) assert.deepEqual(e.data, { project: S.name, id });
+    const full = own.events().find((e) => e.event === 'review');
+    assert.ok(full && 'entry' in full.data, "the dashboard's review event carries the entry");
+  } finally {
+    own.close();
+    sb.close();
+    await app.stop();
+  }
+});
+
+test('pxsig_review decides an id given twice once', async (t) => {
+  const f = fixture({ t });
+  const { app, srv, read } = await start(f);
+  const was = { url: process.env.PXSIG_URL, ws: process.env.PXSIG_WORKSPACE };
+  process.env.PXSIG_URL = /** @type {string} */ (srv.url);
+  process.env.PXSIG_WORKSPACE = f.repo;
+  try {
+    const id = f.ids.changed;
+    const tool = /** @type {{ run: (a: object) => Promise<{ done: { id: string }[] }> }} */ (
+      tools.find((x) => x.name === 'pxsig_review')
+    );
+    const r = await tool.run({ action: 'reject', ids: [id, id], confirm: true, note: 'off' });
+    assert.deepEqual(
+      r.done.map((d) => d.id),
+      [id]
+    );
+    const logged = readFileSync(join(f.px, 'reports', 'rejections.ndjson'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l))
+      .filter((l) => l.id === id);
+    assert.equal(logged.length, 1, JSON.stringify(logged));
+    assert.equal(read('reports/rejections.json').visual[id].notes.length, 1);
+  } finally {
+    if (was.url === undefined) delete process.env.PXSIG_URL;
+    else process.env.PXSIG_URL = was.url;
+    if (was.ws === undefined) delete process.env.PXSIG_WORKSPACE;
+    else process.env.PXSIG_WORKSPACE = was.ws;
     await app.stop();
   }
 });

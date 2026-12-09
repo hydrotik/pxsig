@@ -45,7 +45,7 @@ test("CORS answers a project's Storybook on the addon's routes only", () => {
   assert.deepEqual(headersFor('http://elsewhere.test', '/__pxsig/status'), {});
 });
 
-test("another origin's event stream carries no reasons", () => {
+test("another origin's events: no rejection, a review as its project and id, others as they are", () => {
   const record = { note: 'too tight', notes: [{ note: 'too tight' }] };
   assert.equal(forOtherOrigin('rejection', { project: 'p', id: 'a--b', record }), null);
   assert.deepEqual(
