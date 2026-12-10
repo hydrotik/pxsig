@@ -412,8 +412,8 @@ async function decide({ srv, res, action, body, S, auth }) {
     rule,
     // Cut to one line of 280 characters where it is stored (lib/rejections.mjs `sanitizeNote`).
     note: s(body.note, 4096),
-    // Mark reviewed's: checked where it is used (serve/review.mjs `markReviewed`).
-    sha256: s(body.sha256, 64),
+    // Mark reviewed's, checked in serve/review.mjs `markReviewed`; 65 so a longer one fails.
+    sha256: s(body.sha256, 65),
     notices: /** @type {string[]} */ ([]),
   };
   const entry = action.startsWith('a11y-')
