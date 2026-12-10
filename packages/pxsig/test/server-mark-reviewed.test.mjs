@@ -393,3 +393,24 @@ test('refused over another decision: the rejection stays, open and in review.jso
     await app.stop();
   }
 });
+
+test('a pass only on a retry is refused: its render is the failed first one', async (t) => {
+  const { f, app, srv, S, hash, lines } = await started(t);
+  try {
+    const id = f.ids.ok;
+    const report = JSON.parse(readFileSync(S.checkPath, 'utf8'));
+    Object.assign(
+      report.rows.find((/** @type {{ id: string }} */ r) => r.id === id),
+      { flaky: true, retry: { attempt: 1 } }
+    );
+    writeFileSync(S.checkPath, JSON.stringify(report));
+    await refused(
+      review(srv, S, 'mark-reviewed', id, { via: 'dashboard', sha256: hash(id) }),
+      409,
+      new RegExp(`^${id} passed only on a retry: re-check it first$`)
+    );
+    assert.equal(lines(id).length, 0);
+  } finally {
+    await app.stop();
+  }
+});

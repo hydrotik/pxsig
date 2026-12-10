@@ -265,7 +265,15 @@ export function useInspectorActions({
   const marked = !a11yMode && !!row && data.review[row.id]?.state === 'reviewed';
   const sha = unreviewed?.sha256;
   const markable =
-    !a11yMode && !!row && !!sha && row.pass && !row.error && !row.changed && !data.review[row.id];
+    !a11yMode &&
+    !!row &&
+    !!sha &&
+    row.pass &&
+    // A pass on a retry shows its failed first render; a check keeps no review on it.
+    !row.flaky &&
+    !row.error &&
+    !row.changed &&
+    !data.review[row.id];
   const markOne = useStableCallback(async () => {
     // Not twice before the server's data says so; another decision made here (a reject since
     // dropped by a check) does not stop it.

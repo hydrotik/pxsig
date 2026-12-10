@@ -197,3 +197,21 @@ test('after a reject here, the entry fixed and unreviewed, Mark reviewed still p
     await page.close();
   }
 });
+
+test('a pass only on a retry offers no Mark reviewed', async (t) => {
+  if (skip) return t.skip(skip);
+  const d = unreviewed();
+  d.check.rows[0] = { ...d.check.rows[0], flaky: true, retry: { attempt: 1 } };
+  const { page, posts } = await open(d, {
+    hash: `#inspect=${ID}`,
+    images: true,
+    approving: linked,
+  });
+  try {
+    await button(page, 'Approve').waitFor();
+    assert.equal(await button(page, 'Mark reviewed').count(), 0);
+    assert.equal(posts.length, 0);
+  } finally {
+    await page.close();
+  }
+});

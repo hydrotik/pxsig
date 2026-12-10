@@ -67,8 +67,7 @@ export const agentMayClear = (meta, state, verb = 'clearing') => {
 };
 
 /**
- * Mid-check, latest/ holds renders not yet trimmed or verified and check.json a verdict about to be
- * replaced: a decision now would bake in what the check is replacing.
+ * Mid-check, latest/ and check.json are being replaced: a decision now would bake in the old.
  * @param {ProjectState} S
  * @param {string} id
  * @param {string} verb what the person does once the check finishes
@@ -235,8 +234,7 @@ async function markReviewed(S, id, meta) {
   const { P, manifest } = S;
   const e = manifest.stories.find((s) => s.id === id);
   if (!e) throw httpError(404, `unknown entry ${id}`);
-  // Asked first: from here to the log line nothing yields, so no write (a repair, an edit outside
-  // pxsig) lands between the bytes checked and the bytes logged.
+  // First: from here to the log line nothing yields, so the bytes checked are the bytes logged.
   const gitHead = await headOf(P.workspaceRoot);
   refuseChecking(S, id, 'mark');
   const hash = sha256(paths(P, e).sig);
@@ -252,6 +250,8 @@ async function markReviewed(S, id, meta) {
       409,
       `${id} does not pass its last check: approve or reject its render instead`
     );
+  // A pass on a retry shows the failed first render, and a check keeps no review on it.
+  if (row.flaky) throw httpError(409, `${id} passed only on a retry: re-check it first`);
   if (row.baselineSha256 !== hash)
     throw httpError(
       409,
