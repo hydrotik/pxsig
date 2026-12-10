@@ -87,7 +87,7 @@ phrase (`approve repair-records --yes` takes `--yes` as its confirmation of the 
 `serve --link` asks for none: it prints the link, and with `--open` or `--copy` also opens or copies it).
 These are: `check --update` (any selection), `approve apply`, `approve undo`, `approve verify --adopt`,
 `approve repair-records --yes`, `a11y --prune`, `doctor --repair --apply --prune`, `doctor --repair --only log-torn
---apply` and `serve --link`. A refusal exits 3 and says why: "refused under copilot
+--apply`, `doctor --repair --only restore-baseline-image|convert-legacy --apply` and `serve --link`. A refusal exits 3 and says why: "refused under copilot
 (AI_AGENT=github_copilot_vscode_agent)", "refused in CI (CI is set)", "refused: output is piped" or "refused: input is not a terminal".
 `doctor --repair --apply` writes baseline files (its `restore-baseline-image` and `convert-legacy`
 steps) only under the same conditions, with no phrase: otherwise those steps are planned blocked
