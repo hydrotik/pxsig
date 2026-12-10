@@ -275,9 +275,10 @@ export function useInspectorActions({
     !row.changed &&
     !data.review[row.id];
   const markOne = useStableCallback(async () => {
-    // Not twice before the server's data says so; another decision made here (a reject since
-    // dropped by a check) does not stop it.
-    if (!row || !sha || decidedHere.current.get(key(false, row.id)) === 'mark-reviewed') return;
+    // Not the same bytes twice before the server's data says so. Another decision made here (a
+    // reject since dropped by a check), or other bytes (a review a baseline change dropped), go on.
+    if (!row || !sha || decidedHere.current.get(key(false, row.id)) === `mark-reviewed:${sha}`)
+      return;
     setBusy(true);
     setNotice(null);
     setNote(null);
@@ -285,7 +286,7 @@ export function useInspectorActions({
     await attempt(
       async () => {
         await markReviewed(row.id, sha);
-        decidedHere.current.set(key(false, row.id), 'mark-reviewed');
+        decidedHere.current.set(key(false, row.id), `mark-reviewed:${sha}`);
       },
       (e) => refused(e, t('inspector.review.markReviewed'))
     );

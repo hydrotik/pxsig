@@ -215,3 +215,44 @@ test('a pass only on a retry offers no Mark reviewed', async (t) => {
     await page.close();
   }
 });
+
+test('marked here, then its baseline rewritten and unreviewed: Mark reviewed posts the new bytes', async (t) => {
+  if (skip) return t.skip(skip);
+  // Before, the earlier Mark reviewed made a second click do nothing until the inspector remounted.
+  const d = unreviewed();
+  let rewritten = false;
+  const NEW = 'b'.repeat(64);
+  const { page, posts } = await open(d, {
+    hash: `#inspect=${ID}`,
+    images: true,
+    approving: linked,
+    answers: { 'mark-reviewed': { ok: true, project: 'demo', id: ID, entry: null } },
+    // The stream reconnects every 200 ms; once rewritten, each connection says the data changed.
+    routes: (p) =>
+      p.route('**/__pxsig/events', (route) =>
+        route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+          body: `retry: 200\nevent: hello\ndata: {}\n\n${rewritten ? 'event: data\ndata: {}\n\n' : ''}`,
+        })
+      ),
+  });
+  try {
+    const mark = button(page, 'Mark reviewed');
+    await mark.waitFor();
+    await Promise.all([page.waitForRequest('**/__pxsig/mark-reviewed'), mark.click()]);
+    // A git pull wrote other bytes; a check compared them and dropped the review: unreviewed again.
+    const fresh = unreviewed();
+    fresh.integrity.entries[0].unreviewed.sha256 = NEW;
+    Object.assign(d, fresh, { review: {} });
+    rewritten = true;
+    await page.waitForTimeout(800);
+    await Promise.all([page.waitForRequest('**/__pxsig/mark-reviewed'), mark.click()]);
+    assert.deepEqual(
+      posts.filter((p) => p.name === 'mark-reviewed').map((p) => p.body.sha256),
+      [SHA, NEW]
+    );
+  } finally {
+    await page.close();
+  }
+});
