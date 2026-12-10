@@ -363,13 +363,13 @@ test('a baseline written while the review is under way is not logged as reviewed
     await new Promise((ok) => setImmediate(ok));
     const sig = f.sig(id);
     writeFileSync(sig, Buffer.concat([readFileSync(sig), Buffer.from([0])]));
-    const done = await p.then(
-      (entry) => ({ entry }),
-      (/** @type {Error & { status?: number }} */ e) => ({ e })
+    const status = await p.then(
+      () => 200,
+      (/** @type {Error & { status?: number }} */ e) => e.status
     );
     // Logged only over the bytes the page showed, or refused: never over the bytes written since.
     for (const l of lines(id)) assert.equal(l.after, shown, 'a review of bytes nobody saw');
-    assert.equal(done.e?.status, 409, 'refused: its baseline changed since it was shown');
+    assert.equal(status, 409, 'refused: its baseline changed since it was shown');
   } finally {
     await app.stop();
   }
