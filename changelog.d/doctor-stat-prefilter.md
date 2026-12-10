@@ -1,6 +1,6 @@
 ### Fixed
 
-- **`pxsig doctor` and `check` are faster on large stores.** The integrity pair check no longer
+- **`pxsig doctor` and `check` no longer re-hash unchanged baselines.** The integrity pair check no longer
   reads and hashes every `.psig` on each run: its cache in the store's `cache/` folder also keeps
   each baseline's size, mtime, ctime and inode with the sha256 its bytes hashed to, and reuses that
   sha256 while all four are unchanged. The engine's answer is still kept by the content's sha256,

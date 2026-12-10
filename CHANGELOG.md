@@ -7,6 +7,12 @@ semantic versioning.
 
 ## 0.7.7 - 2026-11-28
 
+*Corrected 2026-12-10:* these notes first said the dashboard was compiled with the React Compiler
+(that came in 0.7.8), and described intermediate states of the badges, stat cards, top-bar count
+and plain screens that 0.7.7 did not ship. Those lines now say what 0.7.7 shipped; R4's entry
+notes that contracts 1.6.0 and 1.8.0 relaxed it, and two lines no longer call development builds
+"0.7.7". Nothing else changed.
+
 The masks and gate release. A mask is treated as an exclusion to review, not a convenience: every
 baseline records its masks, `data-volatile` marks only the leaf that shows a varying value and
 needs a reason, a mask covers every whole pixel its box touches, content that paints outside its
@@ -562,7 +568,7 @@ with every screen on whole pixels.
 - **pxsig's dashboard: stat cards show their tone as an edge again, as well as the value.** In the
   bundled dashboard (the hydrotik reference adapter), a stat card in `success`, `warning` or
   `danger` has its design system's 2px accent edge on its start side again, as in 0.7.6, and its
-  value keeps the tone's colour, as in 0.7.7. `info` and untoned cards have no edge, as before. UI
+  value keeps the tone's colour. `info` and untoned cards have no edge, as before. UI
   contract 1.8.0 allows it: region rule R4 lets a `StatGroup` item draw a start edge in its tone's
   own colour, its value in the same colour, the label, background and other borders neutral. `pxsig
   dashboard check` passes such an edge and still fails one in another tone's colour, one beside a
@@ -737,11 +743,10 @@ with every screen on whole pixels.
   and that the helpers load without Storybook. Run it from a project with
   `node --test "node_modules/pxsig/test/installed/*.test.mjs"` (or the addon's folder). The
   install smoke test now packs and installs the addon too and runs all three self-tests.
-- **The bundled dashboard shows a tone one way.** pxsig's own dashboard (the reference adapter)
-  now keeps region rule R4: a badge draws its text in the tone's colour over a neutral wash and
-  border (it was a tinted wash and border), a stat card colours its value (it was a coloured start
-  edge with the value in the text colour), and a top-bar count that asks for action draws its
-  digits in the accent on a neutral pill (it was an accent fill). Every tone meets WCAG AA as text
+- **The bundled dashboard shows a tone as its design system draws it.** pxsig's own dashboard
+  (the reference adapter) draws a badge in the design system's tinted variant, a stat card's value
+  in the tone's colour with a start edge for `success`, `warning` and `danger`, and the top-bar
+  count that asks for action as hydrotik's subtle attention count. Every tone meets WCAG AA as text
   on its background in both themes. `pxsig dashboard check` on it now reports no region-rule
   finding.
 - **The plain adapter's top-bar counts take their tone.** A count that asks for action ("Review
@@ -767,8 +772,7 @@ with every screen on whole pixels.
   colour as the design system draws it; stat cards draw their own corner arrow, keep their accent
   edge for `success`, `warning` and `danger`, and their widths land on whole pixels. Hover fades
   take the design system's 100ms (`motion.fast`, 120ms before). The top bar's count that asks for
-  action keeps its look (a neutral wash with digits in the primary colour) until the design
-  system's subtle count is pinned. The design system is pinned at a newer commit.
+  action is hydrotik's subtle attention count. The design system is pinned at a newer commit.
 - **UI contract 1.10.0:** a `StatGroup` item takes `affordance` (`filter` | `link`), for a design
   system whose stat card draws its own corner arrow; the dashboard passes it beside `icon`. An
   adapter written for 1.9.0 or earlier keeps drawing `icon`
@@ -786,7 +790,8 @@ with every screen on whole pixels.
   the Review list follows its search through a deferred value and keeps the cards still listed.
   On a 48-entry demo project with the reference adapter, the next entry (J) renders 2,454 -> 540
   components, opening the inspector 2,023 -> 613 and closing it 949 -> 2. Every dashboard
-  component now compiles with the React Compiler, with no bail-out. Screens do not change.
+  component passes the React Compiler with no bail-out (the build did not use the compiler until
+  0.7.8). Screens do not change.
 - **The dashboard takes hydrotik's own base styles for its components.** The reference adapter
   used a reset of its own for the design system's elements; it now calls the design system's scoped
   base stylesheet (`applyBaseStyles` on its `ds-` classes, without the heading rule, so the
@@ -894,9 +899,9 @@ with every screen on whole pixels.
 - **The panel's status line and "Checking…" are live regions,** so a screen reader reads them when
   they change. The panel draws its own background, so its text keeps its contrast in any host, and
   "Open dashboard" opens the dashboard with `noopener`.
-- **`pxsig doctor` and every other command start as fast as in 0.7.6 again.** 0.7.7 read each
-  baseline up to four times in `doctor` (for the image check, the unreviewed-baseline hash, the
-  text count and the mask count); it is now read once. Every command also loaded the capture
+- **`pxsig doctor` and every other command start as fast as in 0.7.6 again.** `pxsig doctor`
+  reads each baseline once (development builds read it up to four times: for the image check, the
+  unreviewed-baseline hash, the text count and the mask count). Every command also loaded the capture
   pipeline, the gate report and pngjs at start-up; they now load when a command uses them. Output
   is unchanged.
 - **`pxsig dashboard check` sweeps the top bar's scenarios side by side.** The top-bar sweep (four
@@ -1038,7 +1043,8 @@ with every screen on whole pixels.
   headers, headings and labels in the case of pxsig's copy, never re-cased by the adapter, stat
   labels in capitals (R3); and one way to show a tone, as the plain adapter draws it: the
   value of a stat card, the text of a badge and the glyph of a status badge take the tone's
-  colour, while borders, edges and washes stay neutral (R4). "Region rules" in build-adapter.md is
+  colour, while borders, edges and washes stay neutral (R4; later relaxed by contracts 1.6.0 and
+  1.8.0, above). "Region rules" in build-adapter.md is
   the layout map; "What a faithful adapter keeps" and the `TopNav`, `Button`, `CardTitle`,
   `StatGroup`, `DataTable`, `StatusBadge`, `Badge` and `Toolbar` sections say the same. No
   component or prop changes, so the contract version stays 1.5.0.
@@ -1066,8 +1072,8 @@ with every screen on whole pixels.
   on its `className`. docs/ui/features.md lists the top bar's wide, narrow and compact states.
 - **The plain adapter is checked in pxsig on every change.** [Building a UI adapter](docs/ui/build-adapter.md#verify)
   says that the plain adapter, the shape an adapter starts from, is rendered on every change in
-  both themes, strict and twice. For now the check is advisory: it reports plain's findings
-  without failing, until they are fixed and its first baselines are approved.
+  both themes, strict and twice. It fails the run on a plain screen to review, as the reference
+  screens do.
 - **The spec says what changes a format's version.** `docs/spec.md` gains "Versioning": each
   format's version (the spec v1 record, the `.psig` container, the manifest), what is additive at
   the same version (a new optional key or `.psig` section, which readers ignore or skip), what needs

@@ -44,11 +44,12 @@ the shell it uses.
 
 - **Commands that need a person are refused** (exit 3), with the reason: `approve apply needs a
   person at a terminal: refused under copilot (AI_AGENT=github_copilot_vscode_agent)`. These are
-  `approve apply`, `approve undo`, `approve verify --adopt`, `approve repair-records --yes`, `check --full --update`, `a11y
+  `approve apply`, `approve undo`, `approve verify --adopt`, `approve repair-records --yes`, `check --update` (any selection, so
+  `check --full --update` too), `a11y
   --prune` (its `--dry-run` is anyone's), `doctor --repair --apply --prune`, `doctor --repair
   --only log-torn --apply`, `doctor --repair --only restore-baseline-image|convert-legacy --apply`
-  and `serve --link`
-  ([cli.md](cli.md#commands-that-need-a-person)). A real terminal does not change this: several
+  and `serve --link` ([cli.md](cli.md#commands-that-need-a-person)). Warn mode for one run (`--warn`)
+  and taking over a quiet store lock are refused the same way. A real terminal does not change this: several
   assistants run commands in one.
 - **Output is plain Markdown**, even in a real terminal ([cli.md](cli.md#output-formats)).
 - **Log lines name the assistant.** Every approval, repair and accessibility-decision line pxsig
@@ -60,7 +61,8 @@ the shell it uses.
 - **`pxsig serve`** does not print the dashboard link; a person runs `pxsig serve --link` in their
   own terminal ([server.md](server.md#guards)).
 
-Everything else works as without a marker: reads, checks, repairs, `approve plan`, the MCP tools.
+Most other commands work as without a marker: reads, checks, repairs, `approve plan`, the MCP
+tools. `pxsig setup` prints only, and `pxsig init` asks no dashboard title.
 
 ### Sources
 
@@ -171,7 +173,8 @@ terminal).
 ### A session that starts with the open reasons
 
 `pxsig rejected --prompt` prints one paragraph per open rejection (the reason, the goal, where the
-details are and the re-check command), and nothing when there is none. A hook that runs it when a
+details are and the re-check command), at most 20 per project (`--limit` changes it), and nothing
+when there is none. A hook that runs it when a
 session starts hands the reasons to a new session. With Claude Code, in `.claude/settings.json`:
 
 ```json
@@ -198,13 +201,13 @@ hydrotik/pxsig ([gate-issues.md](gate-issues.md)): the text, one image or the im
 the link to the prefilled issue form. It never posts anything. The issue is public and cannot be
 fully removed, so an assistant asks the person before anything is posted: the person looks at the
 images, decides whether they show anything confidential, and opens the link and posts it
-themselves. An assistant never opens the issue form for the person, and never posts the images or
-the text anywhere.
+themselves. An assistant should not open the issue form or post the images or the text: the
+tool's answer (`note`) tells it to ask the person first. Nothing in pxsig enforces this.
 
 ## Recipes
 
-Every recipe starts the MCP server with the local install,
-`node <repo>/node_modules/pxsig/bin/pxsig.mjs mcp`:
+Every recipe starts the MCP server with the local install, `node_modules/pxsig/bin/pxsig.mjs mcp`
+(an absolute `<repo>/…` path where the client needs one):
 
 - no `npx`, which fetches from the registry when pxsig is not installed;
 - no Windows `.cmd` shim, which a client that starts programs without a shell cannot run;
@@ -333,6 +336,11 @@ only).
 
 Instruction file: `AGENTS.md`. Managed machines: The team admin MCP toggle and allowlist. This file
 is in the home folder: add the entry by hand. It takes an absolute path.
+
+Devin's [MCP page](https://docs.devin.ai/desktop/cascade/mcp) (read on 2026-12-10) also lists a
+project file, `.devin/mcp_config.json`, and a git-ignored `.devin/mcp_config.local.json`.
+`pxsig setup` writes neither. The page does not say how a relative path in `args` resolves: use
+the absolute path there too.
 
 ### Gemini CLI (`--assistant gemini-cli`)
 

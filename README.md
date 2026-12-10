@@ -72,9 +72,9 @@ current version. Releases are published from GitHub Actions with npm provenance 
 ## Requirements
 
 - Node.js 22 or later (22.18 or later to work in a clone of this repository)
-- A Storybook (8 or later; the addon needs 10 or later) that pxsig can reach over HTTP with its
-  `index.json`, or a static build of one (`storybook.staticDir`), which pxsig serves itself when
-  nothing answers at `storybook.url`
+- A Storybook 10 or later (the version CI and the examples test; the addon needs 10 or later) that
+  pxsig can reach over HTTP with its `index.json`, or a static build of one (`storybook.staticDir`),
+  which pxsig serves itself when nothing answers at `storybook.url`
 - Playwright, installed in your workspace (`pnpm add -D playwright`, then
   `npx playwright install chromium`)
 
