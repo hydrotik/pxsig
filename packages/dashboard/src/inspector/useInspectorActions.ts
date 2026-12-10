@@ -267,7 +267,9 @@ export function useInspectorActions({
   const markable =
     !a11yMode && !!row && !!sha && row.pass && !row.error && !row.changed && !data.review[row.id];
   const markOne = useStableCallback(async () => {
-    if (!row || !sha || decidedHere.current.has(key(false, row.id))) return;
+    // Not twice before the server's data says so; another decision made here (a reject since
+    // dropped by a check) does not stop it.
+    if (!row || !sha || decidedHere.current.get(key(false, row.id)) === 'mark-reviewed') return;
     setBusy(true);
     setNotice(null);
     setNote(null);

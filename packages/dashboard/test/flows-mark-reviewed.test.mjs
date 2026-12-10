@@ -154,3 +154,46 @@ test('A and R do what their buttons allow: nothing on a passing, unchanged entry
     }
   }
 });
+
+test('after a reject here, the entry fixed and unreviewed, Mark reviewed still posts', async (t) => {
+  if (skip) return t.skip(skip);
+  // Before, any decision made here (a reject) left the click doing nothing until a reload.
+  const d = data({ rows: [row(ID, changed)], entries: [entry(ID)] });
+  let fixed = false;
+  const { page, posts } = await open(d, {
+    hash: `#inspect=${ID}`,
+    images: true,
+    approving: linked,
+    answers: { 'mark-reviewed': { ok: true, project: 'demo', id: ID, entry: null } },
+    // The stream reconnects every 200 ms; once fixed, each connection says the data changed.
+    routes: (p) =>
+      p.route('**/__pxsig/events', (route) =>
+        route.fulfill({
+          status: 200,
+          headers: { 'content-type': 'text/event-stream' },
+          body: `retry: 200\nevent: hello\ndata: {}\n\n${fixed ? 'event: data\ndata: {}\n\n' : ''}`,
+        })
+      ),
+  });
+  try {
+    const reject = button(page, 'Reject');
+    await reject.waitFor();
+    // The images drawn: Reject opens its reason row, and Enter rejects.
+    await page.waitForTimeout(600);
+    await reject.click();
+    await page.getByRole('textbox', { name: 'Reason' }).waitFor();
+    await Promise.all([page.waitForRequest('**/__pxsig/reject'), page.keyboard.press('Enter')]);
+    // The author fixed it: a check passed (the rejection dropped), its bytes unreviewed.
+    Object.assign(d, unreviewed(), { review: {} });
+    fixed = true;
+    const mark = button(page, 'Mark reviewed');
+    await mark.waitFor();
+    await Promise.all([page.waitForRequest('**/__pxsig/mark-reviewed'), mark.click()]);
+    assert.deepEqual(
+      posts.filter((p) => p.name === 'mark-reviewed').map((p) => p.body),
+      [{ project: 'demo', id: ID, sha256: SHA }]
+    );
+  } finally {
+    await page.close();
+  }
+});
