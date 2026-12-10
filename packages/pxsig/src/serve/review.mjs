@@ -235,6 +235,9 @@ async function markReviewed(S, id, meta) {
   const { P, manifest } = S;
   const e = manifest.stories.find((s) => s.id === id);
   if (!e) throw httpError(404, `unknown entry ${id}`);
+  // Asked first: from here to the log line nothing yields, so no write (a repair, an edit outside
+  // pxsig) lands between the bytes checked and the bytes logged.
+  const gitHead = await headOf(P.workspaceRoot);
   refuseChecking(S, id, 'mark');
   const hash = sha256(paths(P, e).sig);
   if (!hash) throw httpError(409, `${id} has no baseline: approve its first render instead`);
@@ -267,7 +270,7 @@ async function markReviewed(S, id, meta) {
     via: meta.via ?? 'dashboard',
     kind: 'review',
     before: hash,
-    gitHead: await headOf(P.workspaceRoot),
+    gitHead,
   });
   return { batch, ref: logged.ref, after: logged.after };
 }
