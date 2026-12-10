@@ -406,7 +406,7 @@ export const ReviewButtons = memo(function ReviewButtons({
   pending?: 'approve' | 'reject' | 'mark-reviewed' | null;
   /**
    * "Mark reviewed" in Approve's place: a passing baseline no person approved (`by` wrote it), or
-   * one marked reviewed here (`marked`), until its next check.
+   * one marked reviewed (`marked`), while a check keeps the review (lib/kept-decisions.mjs).
    */
   mark?: { by: string | null; marked: boolean; run: () => Promise<void> } | null;
   /** The entry's images are drawn: until then Reject and Approve stay disabled. */

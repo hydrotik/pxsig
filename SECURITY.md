@@ -35,31 +35,31 @@ Storybook.
   headers are sent only to those Storybook origins, and only on the routes the Storybook addon uses
   (the statuses, the event stream, a check): a Storybook page cannot read the reviewers' reasons.
 - **Decisions through the server need the dashboard link or a token.** Approve, reject, mark
-  reviewed, unreview and
-  the accessibility decisions need either the dashboard link (a one-time link `pxsig serve` prints
-  for a person at a terminal, traded by the page for a cookie scripts cannot read; no token is ever
-  in a page) or one of the random tokens the server makes when it starts, in a file only your user
-  can read (`node_modules/.cache/pxsig/serve-<port>.token`; on Windows in the user's own
-  `%LOCALAPPDATA%\pxsig\tokens\<workspace>\`, with no permission change), which `pxsig approve apply` reads after its
-  person-at-a-terminal check. An agent or a script posting to the server is refused. The token used,
-  not the request, sets `via` in the approval log. A second file token (`serve-<port>.mcp.token`) lets
-  the MCP server reject entries and clear rejections, nothing else: never a rejection a person made or gave a reason for,
-  and never a reject over a person's approval, review or accept on record. A re-check, which needs no token,
-  keeps that record while the entry's baseline still holds the approved bytes and the new render
-  passes against them (for an accept: `a11y.json` holds its list and axe found nothing off it). An
-  approval goes when the render fails, is flaky (passed on a retry) or errors; an accept goes when
-  the render errors or has a violation off its list; a check without accessibility results leaves
-  it. A re-check that drops the record (for an approval a failing, flaky or erroring render; for an
-  accept a render error or a violation off its list) can be caused by the MCP: a check, the MCP's
-  `pxsig_check` included, renders `storybook.staticDir` when nothing answers at `storybook.url`, and
-  that build may be stale; a story may also render differently between runs. After that the MCP's
-  reject is accepted. The baseline, `a11y.json` and the approval log stay; `pxsig approve undo
-  <batch>` restores the old baseline (with the server stopped: it takes the store's lock), and an
-  accept's list stays until a person changes it (the dashboard's unaccept, `pxsig a11y --prune`).
-  This is a guard, not authentication: a process running as you can read that file, as it could edit
-  the baselines directly. Checks need no token, nor do the repairs that write no baseline file; the
-  repairs that write one (restoring a missing baseline image, converting a legacy baseline) need the
-  dashboard link or the CLI's token.
+  reviewed, unreview and the accessibility decisions need either the dashboard link (a one-time link
+  `pxsig serve` prints for a person at a terminal, traded by the page for a cookie scripts cannot
+  read; no token is ever in a page) or one of the random tokens the server makes when it starts, in
+  a file only your user can read (`node_modules/.cache/pxsig/serve-<port>.token`; on Windows in the
+  user's own `%LOCALAPPDATA%\pxsig\tokens\<workspace>\`, with no permission change), which `pxsig
+  approve apply` reads after its person-at-a-terminal check. An agent or a script posting to the
+  server is refused. The token used, not the request, sets `via` in the approval log. A second file
+  token (`serve-<port>.mcp.token`) lets the MCP server reject entries and clear rejections, nothing
+  else: never a rejection a person made or gave a reason for, and never a reject over a person's
+  approval, review or accept on record. A re-check, which needs no token, keeps that record while
+  the entry's baseline still holds the approved bytes and the new render passes against them (for an
+  accept: `a11y.json` holds its list and axe found nothing off it). An approval goes when the render
+  fails, is flaky (passed on a retry) or errors; an accept goes when the render errors or has a
+  violation off its list; a check without accessibility results leaves it. A re-check that drops the
+  record (for an approval a failing, flaky or erroring render; for an accept a render error or a
+  violation off its list) can be caused by the MCP: a check, the MCP's `pxsig_check` included,
+  renders `storybook.staticDir` when nothing answers at `storybook.url`, and that build may be
+  stale; a story may also render differently between runs. After that the MCP's reject is accepted.
+  The baseline, `a11y.json` and the approval log stay; `pxsig approve undo <batch>` restores the old
+  baseline (with the server stopped: it takes the store's lock), and an accept's list stays until a
+  person changes it (the dashboard's unaccept, `pxsig a11y --prune`). This is a guard, not
+  authentication: a process running as you can read that file, as it could edit the baselines
+  directly. Checks need no token, nor do the repairs that write no baseline file; the repairs that
+  write one (restoring a missing baseline image, converting a legacy baseline) need the dashboard
+  link or the CLI's token.
 - **A record repair approves no change, and needs a person.** `pxsig approve repair-records --yes`
   (a person at a terminal) or the dashboard's record repair (Repair on Review Stories' Records to repair, with the dashboard
   link) writes a

@@ -154,9 +154,9 @@ and a packet of full-size crops of the changed regions, in the store's git-ignor
 An assistant may reject on the person's instruction (`pxsig_review` with `confirm: true`), with a
 `note` in the person's words, and may clear only a rejection that no person made or gave a reason
 for: clearing a person's rejection is refused, however many reasons the assistant added. It may not
-reject an entry a person approved, reviewed or accepted either: that is refused too, since its rejection would
-replace the person's review record and clearing it afterwards would remove that record (the entry
-would wait for a decision again, without its one-click undo; the baseline stays)
+reject an entry a person approved, reviewed or accepted either: that is refused too, since its
+rejection would replace the person's review record and clearing it afterwards would remove that
+record (the entry would wait for a decision again, without its one-click undo; the baseline stays)
 ([mcp.md](mcp.md#the-approval-guard)). A re-check does not lift the refusal while the entry's
 baseline still holds the approved bytes and the new render passes against them (for an accept:
 `a11y.json` holds its list and axe found nothing off it). An approval goes when the render fails, is

@@ -258,7 +258,7 @@ export function useInspectorActions({
   });
 
   // "Mark reviewed" (docs/integrity.md): a baseline no person approved whose entry passes, and the
-  // bytes the ledger assessed; or one marked here, until its next check (its Undo).
+  // bytes the ledger assessed; or one marked reviewed, while a check keeps the review (its Undo).
   const unreviewed = row
     ? data.integrity?.entries.find((x) => x.id === row.id)?.unreviewed
     : undefined;

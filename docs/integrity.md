@@ -185,16 +185,20 @@ repository's `screens:check --update --kind environment`. A re-take over an unre
 stays unreviewed. A line with the kind alone keeps nothing: before 0.7.8, `check --update` wrote
 renders under any kind without comparing them.
 
-**Clearing one.** A changed or new entry is reviewed by approving it. One that passes has nothing
-to approve: open it in the inspector (from the Coverage view's "Unreviewed" tile, or anywhere),
-look at its baseline, and choose **Mark reviewed**, in Approve's place (0.7.8). It needs the
-dashboard link, like Approve, and is never an assistant's. It logs one line, `kind: "review"`, with
-`before` and `after` both the baseline's sha256 as the page was shown it (the server refuses other
-bytes, and bytes already reviewed: by a person's line, or by a re-take that passed against reviewed
-bytes), and writes no baseline. The inspector's Undo takes it back until the entry's next check;
-after that, `pxsig approve undo <batch>` does, from a terminal. Either logs an undo line that voids
-the review and restores nothing. What wrote the bytes is read past a
-review and its undo, so an undone review puts the baseline back where it was in the queue.
+**Clearing one.** A changed or new entry is reviewed by approving it. One that passes has nothing to
+approve: open it in the inspector (from the Coverage view's "Unreviewed" tile, or anywhere), look at
+its baseline, and choose **Mark reviewed**, in Approve's place (0.7.8). It needs the dashboard link
+or the CLI's token, like Approve; the MCP's token is refused. It logs one line, `kind: "review"`,
+with `before` and `after` both the baseline's sha256 as the page was shown it, and writes no
+baseline. The server refuses other bytes; bytes the entry's last check did not compare (the check
+row's `baselineSha256`: a baseline written since, outside pxsig, keeps the old row's pass and
+images, so re-check it first); an entry being checked, or with another decision; and bytes already
+reviewed (by a person's line, or by a re-take that passed against reviewed bytes). A check keeps the
+review, as it keeps an approval, while the baseline holds those bytes and the render passes at the
+first try. Until a check drops it, the inspector's Undo takes it back; after that, `pxsig approve
+undo <batch>` does, from a terminal, and removes the review's record from `reports/review.json`.
+Either logs an undo line that voids the review and restores nothing. What wrote the bytes is read
+past a review and its undo, so an undone review puts the baseline back where it was in the queue.
 
 **The queue only shrinks.** An unreviewed baseline whose bytes were written before 0.7.7 (its line
 names an older pxsig) or that has no line at all is in the review queue; no newer pxsig adds to it.
