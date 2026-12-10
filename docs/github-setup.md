@@ -40,8 +40,8 @@ Examples (end to end) (windows-latest)
 Older pxsig on this store
 ```
 
-The **Main** ruleset may require more than these 14, for example `Dashboard screens` (from
-`.github/workflows/screens.yml`).
+pxsig's **Main** ruleset also requires `Dashboard screens` (from `.github/workflows/screens.yml`):
+15 names in all.
 
 GitHub suggests the names of checks that have already run on the repository. Run CI once (open a
 pull request) before adding a new job's name.
@@ -55,7 +55,9 @@ pull request) before adding a new job's name.
    `main`". With no ruleset yet, look for a button to create one (likely **New ruleset**, then
    **New branch ruleset**; these two labels are not confirmed by a screenshot).
 4. In the section **Automated verification**, tick **Require status checks to pass**.
-5. Click **Show additional settings**. The button then reads **Hide additional settings**.
+5. Open the additional settings with the button under it (its closed label is not confirmed by a
+   screenshot; likely **Show additional settings**). Once open, the button reads **Hide additional
+   settings**.
 6. Set the two options that appear (see [Nearby options](#nearby-options)).
 7. In the **Required status checks** box, click **+ Add checks**.
 8. Type a check's name exactly as listed above, and pick it from the list. The added check shows
@@ -75,7 +77,7 @@ This happened on 2026-12-10. Check the result with the commands below.
 
 | Option                                               | Recommendation                                                                                                                                                                                                                                   |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Require branches to be up to date before merging** | On, or use the merge queue instead ([required-checks.md](required-checks.md#merge-queue)). GitHub's note under it: it does not take effect unless at least one status check is enabled.                                                          |
+| **Require branches to be up to date before merging** | On, or use the merge queue instead ([required-checks.md](required-checks.md#merge-queue)). GitHub's note under it: it does not take effect unless at least one status check is enabled. pxsig's own **Main** ruleset leaves it off.              |
 | **Do not require status checks on creation**         | required-checks.md makes no recommendation. GitHub's note: "Allow repositories and branches to be created if a check would otherwise prohibit it." pxsig's own **Main** ruleset leaves it unticked, so creating `main` needs the checks to pass. |
 
 The rest of the protected branch's settings (a pull request before merging, Code Owners review,
@@ -128,7 +130,8 @@ gh api repos/<owner>/<repo>/rulesets/<id> \
   the page; wait for **Ruleset updated**.
 - **A name that differs from the job's.** A matrix job reports one check per leg, for example
   `Node (ubuntu-latest)`, not `Node`. A required name that no job reports leaves every pull request
-  waiting ("Expected — Waiting for status to be reported"). Compare with the names on a pull
+  waiting: GitHub lists the check as expected, waiting for a status (this wording is not
+  confirmed by a screenshot). Compare with the names on a pull
   request's checks list.
 - **The check has not run yet.** **+ Add checks** suggests names from runs on the repository. Open
   a pull request so CI runs the job, then add it.

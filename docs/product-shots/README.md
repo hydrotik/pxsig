@@ -13,7 +13,8 @@ committed (`scripts/check-clean.mjs` allows png, jpg, webp, avif and gif here an
 - Never baselines, renders, diffs, stores or fonts: those belong to the project under test.
 - Two screenshots that are not of pxsig: the GitHub settings screens that
   [github-setup.md](../github-setup.md) walks through, taken by hand on pxsig's own repository and
-  cropped so no account's avatar, notifications or other top-bar icons remain.
+  cropped below the account's header, so no avatar or notifications remain (the repository's tab
+  bar stays).
 
 A shot that shows a staged or mocked state, rather than a real run on an example, says so here.
 
