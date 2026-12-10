@@ -6,7 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { blockedSay, maskChange } from '../lib/mask-words.mjs';
 import { newBatch, paths, sha256 } from '../lib/approvals.mjs';
-import { notKept, reportsIgnored } from '../lib/decisions.mjs';
+import { notKept, reportsState } from '../lib/decisions.mjs';
 import { readToken, TOKEN_HEADER } from '../lib/guard.mjs';
 import { readImage } from '../lib/psig.mjs';
 import { classify } from '../lib/shape.mjs';
@@ -157,12 +157,13 @@ export async function planCommand(cx) {
   }
   const ok = entries.filter((e) => e.status === 'ok');
   spin.done(`classified ${entries.length} entries`);
+  const ignore = reportsState(P);
   const plan = {
     version: 1,
     createdAt: new Date().toISOString(),
     project: P.name,
     // The plan sits in reports/: it holds the reason only where git leaves reports/ out.
-    reason: reportsIgnored(P) ? reason : null,
+    reason: ignore.ignored ? reason : null,
     entries,
   };
   writeJson(planPath, plan, { pretty: true });
@@ -174,7 +175,7 @@ export async function planCommand(cx) {
       { h: 'Approval plan', sub: `${ok.length} ready · ${entries.length - ok.length} blocked` },
       {
         kv: [
-          ['Reason', plan.reason ?? NOT_KEPT],
+          ['Reason', plan.reason ?? notKeptText(ignore)],
           ['Colour only', String(n('colour'))],
           ['Shape changes', String(n('shape'))],
           ['Mask changes', String(n('masks'))],
@@ -240,6 +241,39 @@ export async function planCommand(cx) {
 }
 
 /**
+ * The plan's Reason when it holds none: why it was not kept, naming a git error when git could not
+ * say whether reports/ is ignored.
+ * @param {import('../lib/decisions.mjs').IgnoreState} state
+ * @returns {string}
+ */
+const notKeptText = (state) =>
+  state.why
+    ? `not kept (git could not say whether reports/ is git-ignored: ${state.why})`
+    : NOT_KEPT;
+
+/**
+ * The `Reason:` value `approve apply` prints: the plan's reason; while reports/ is ignored, a plan
+ * without one was made before it was; otherwise why it is not kept (`approve plan`'s words).
+ * @param {string | null} reason the plan's
+ * @param {import('../lib/decisions.mjs').IgnoreState} state
+ * @returns {string}
+ */
+export const applyReasonText = (reason, state) =>
+  reason ?? (state.ignored ? 'none in the plan (not kept when it was made)' : notKeptText(state));
+
+/**
+ * The line `approve apply` prints about the reason: the server keeps one beside each line's ref
+ * only while reports/ is git-ignored (lib/decisions.mjs), so the line is printed only while it is
+ * not, naming a git error when git could not say. Null while reports/ is ignored.
+ * @param {import('../lib/decisions.mjs').DecisionProject} P
+ * @param {import('../lib/decisions.mjs').IgnoreState} [state]
+ * @returns {string | null}
+ */
+export function applyReasonNote(P, state = reportsState(P)) {
+  return state.ignored ? null : notKept(P, 'Reason', state);
+}
+
+/**
  * `pxsig approve apply`: re-hash the plan, ask for the phrase, approve each entry through the server.
  * @param {ApproveContext} cx
  */
@@ -295,14 +329,16 @@ export async function applyCommand(cx) {
     fail(
       `no token from the pxsig server at ${serverUrl} (it writes one when it starts): restart \`${CMD} serve\` with this version`
     );
+  // What git says about reports/, once: the Reason line and the note below agree.
+  const ignore = reportsState(P);
   const shape = ok.filter((e) => e.kind === 'shape' && !e.first);
   const first = ok.filter((e) => e.first);
   const masked = ok.filter((e) => e.kind === 'masks');
   process.stdout.write(
-    `\nApprove ${ok.length} baselines (${ok.length - shape.length - first.length - masked.length} colour only, ${shape.length} shape changes allowed by name, ${masked.length} masks changes allowed by name, ${first.length} first baselines).\nReason: ${plan.reason ?? NOT_KEPT}\n`
+    `\nApprove ${ok.length} baselines (${ok.length - shape.length - first.length - masked.length} colour only, ${shape.length} shape changes allowed by name, ${masked.length} masks changes allowed by name, ${first.length} first baselines).\nReason: ${applyReasonText(plan.reason, ignore)}\n`
   );
-  // The server keeps it beside each line's ref when reports/ is git-ignored (lib/decisions.mjs).
-  if (!plan.reason || !reportsIgnored(P)) process.stderr.write(`${notKept(P)}\n`);
+  const note = applyReasonNote(P, ignore);
+  if (note) process.stderr.write(`${note}\n`);
   if (first.length)
     process.stdout.write(
       `First baselines (nothing to compare them with): ${first.map((e) => e.id).join(', ')}\n`

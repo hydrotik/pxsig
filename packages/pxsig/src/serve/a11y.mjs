@@ -5,7 +5,7 @@
 import { dirname, join } from 'node:path';
 import { decisionRef, newBatch, ownBatch, stamp } from '../lib/approvals.mjs';
 import { appendLine, readJson, writeJson } from '../lib/files.mjs';
-import { keepReason, reportsIgnoredAsync } from '../lib/decisions.mjs';
+import { keepReason, reportsIgnoredAsync, reportsStateAsync } from '../lib/decisions.mjs';
 import { applyPrune } from '../lib/prune.mjs';
 import { httpError } from './http.mjs';
 import { needLock } from './projects.mjs';
@@ -89,7 +89,8 @@ async function a11yDecide(srv, S, action, id, meta) {
   // no spawn otherwise.
   const ask =
     (action === 'a11y-accept' && !!meta.reason) || (action === 'a11y-reject' && hasNote(meta));
-  const ignored = ask ? await reportsIgnoredAsync(P) : false;
+  const ignore = ask ? await reportsStateAsync(P) : null;
+  const ignored = ignore?.ignored ?? false;
   // a11y-review.json and a11y.json are pxsig's own files.
   const av = /** @type {A11yReviewFile} */ (readJson(S.a11yReviewPath, {}));
   const base = /** @type {A11yBaseline} */ (readJson(P.store.a11y, {}));
@@ -115,7 +116,7 @@ async function a11yDecide(srv, S, action, id, meta) {
     closeAfter(srv, S, 'a11y', id, 'accepted', { via, ref });
   } else if (action === 'a11y-reject') {
     agentMayClear(meta, av[id]?.state, 'rejecting');
-    av[id] = rejectWithNote(srv, S, 'a11y', id, meta, ignored);
+    av[id] = rejectWithNote(srv, S, 'a11y', id, meta, ignore);
   } else if (action === 'a11y-unaccept') {
     // Take a rule (or every rule) off the accepted list: the report shows it as new at once.
     const current = base[id] ?? [];

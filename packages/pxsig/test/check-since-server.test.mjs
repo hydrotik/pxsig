@@ -138,13 +138,14 @@ test(
     const config = { storybook: { url: sb.url } };
     const here = reactProject(t, { config, folder: 'react-here' });
     const there = reactProject(t, { config, folder: 'react-there' });
-    const args = ['--since', 'main', '--retries', '0'];
+    const args = ['--since', 'main'];
 
-    const alone = await check(here, args);
+    const alone = await check(here, [...args, '--retries', '0']);
     assert.equal(alone.code, 1, 'two NEW entries' + alone.out + alone.err);
 
     const S = await serve(/** @type {any} */ ({ repo: there }));
     t.after(() => S.stop());
+    // Beside the server no --retries: a check handed to it refuses one (the server retries none).
     const via = await check(there, args, S.url);
     assert.match(via.out, /holds this store: queueing 2 entries there/, via.out + via.err);
     assert.equal(via.code, alone.code, via.out + via.err);

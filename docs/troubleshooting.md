@@ -88,19 +88,26 @@ taken), or set `PXSIG_URL` to the server you mean.
 
 **Cause.** One process writes a store at a time (`<store>/reports/.lock`,
 [monorepo.md](monorepo.md#store-layout)). Another command (a full check, an update, a repair, a
-migration) or the server is writing it. The message names it, its process id and when it started.
-The exit is 2.
+migration, a manifest) or the server is writing it. The message names it, its process id and when it
+started. The exit is 2.
 
 **Fix.**
 
-- Wait for that command to finish, or stop the server (Ctrl+C in its terminal). A full check
-  against a store the server holds goes through the server, without this error.
+- Wait for that command to finish, or stop the server (Ctrl+C in its terminal). A full check against
+  a store the server holds goes through the server, without this error, unless it is given a flag or
+  setting the server's check would drop (`--update`, `--suite`, `--out`, `--sarif`, a configuration
+  flag, strict env unless the env gate is on warn, a gate variable such as `PXSIG_THRESHOLD`:
+  [cli.md](cli.md#pxsig-check---full)); then it refuses with "cannot run beside it", naming every
+  such refusal at once (`--update`, `--suite` and `--no-server` alone). What it hands over but the
+  server does not apply is named in a note: strict env with the env gate on warn, the render
+  variables (`PXSIG_STORYBOOK_URL`, `PXSIG_GRID`, `PXSIG_BROWSER_WS`, `PXSIG_PLAYWRIGHT`,
+  `PXSIG_TEXT=off`) and React off.
 - A lock whose process is gone (a closed terminal, `kill -9`, Task Manager) is taken over by the
   next command, which prints "the store lock was stale (…): taken over" and goes on. This holds when
   the process id now belongs to another program: the holder proves it holds the lock by keeping the
   file `<store>/reports/.lock-<token>` open.
-- A holder with no heartbeat for 10 minutes (a laptop that slept) can be taken over by a person at
-  a terminal: the command asks for `TAKE OVER`.
+- A holder with no heartbeat for more than 10 minutes (a laptop that slept) can be taken over by a
+  person at a terminal: the command asks for `TAKE OVER`.
 
 > lock taken over by
 

@@ -4,7 +4,7 @@ name: image
 # browsers and a fixed font set, for amd64 (the canonical one) and arm64, under the fixed tag
 # <pxsig>-pw<playwright> (a base-image rebuild: -r2, -r3, …), with no `latest`.
 #
-# - After a release run of a pushed tag succeeds: one image per version in docker/playwright-versions.json.
+# - After a release run of a pushed tag succeeds: one image per version in packages/pxsig/src/lib/playwright-versions.json.
 # - By hand: any published pxsig with any Playwright (a new Playwright for an existing pxsig), or a rebuild.
 # - Weekly: only reports a Playwright on npm that has no image yet. It builds nothing.
 # - Pull requests that change the image or what its tests run: build, smoke-test and run the
@@ -21,7 +21,7 @@ on:
         description: pxsig version, already on npm (e.g. 0.5.0)
         required: true
       playwright:
-        description: Playwright version (e.g. 1.58.2); empty for every version in docker/playwright-versions.json
+        description: Playwright version (e.g. 1.58.2); empty for every version in packages/pxsig/src/lib/playwright-versions.json
         required: false
         default: ''
       rebuild:
@@ -33,6 +33,7 @@ on:
   pull_request:
     paths:
       - 'docker/**'
+      - 'packages/pxsig/src/lib/playwright-versions.json'
       - '.github/workflows/image.yml'
       # The in-image examples step runs these, as the release build does.
       - 'scripts/examples-test.mjs'
@@ -81,8 +82,6 @@ jobs:
           if [ -n "${IN_PLAYWRIGHT:-}" ]; then
             [[ "$IN_PLAYWRIGHT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a Playwright version: $IN_PLAYWRIGHT"; exit 1; }
             pw="[\"$IN_PLAYWRIGHT\"]"
-          else
-            pw="$(node -p 'JSON.stringify(require("./docker/playwright-versions.json").versions)')"
           fi
           # The build checks out a commit, never a name: an unqualified `v1.2.3` resolves to a branch of
           # that name before the tag, and v* branches are not protected as v* tags are (admins only).
@@ -92,6 +91,13 @@ jobs:
           [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no release tag v$pxsig"; exit 1; }
           if [ "$EVENT" = workflow_run ] && [ "$sha" != "$RUN_SHA" ]; then
             echo "::error::tag v$pxsig is $sha, but the release run built $RUN_SHA"; exit 1
+          fi
+          if [ -z "${pw:-}" ]; then
+            # The list the release shipped (the package reads the same file), from the tag's commit,
+            # not this checkout: docker/playwright-versions.json before 0.7.8.
+            git fetch -q --depth=1 origin "$sha"
+            list="$(git show "$sha:packages/pxsig/src/lib/playwright-versions.json" 2>/dev/null || git show "$sha:docker/playwright-versions.json")"
+            pw="$(printf '%s' "$list" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify(JSON.parse(s).versions)))')"
           fi
           {
             echo "pxsig=$pxsig"
@@ -284,7 +290,7 @@ jobs:
         run: |
           set -euo pipefail
           pxsig="$(npm view pxsig version)"
-          pw="$(node -p 'require("./docker/playwright-versions.json").versions[0]')"
+          pw="$(node -p 'require("./packages/pxsig/src/lib/playwright-versions.json").versions[0]')"
           args=(-f docker/Dockerfile --build-arg "PXSIG_VERSION=$pxsig" --build-arg "PLAYWRIGHT_VERSION=$pw" --build-arg "IMAGE_TAG=$REPO:$pxsig-pw$pw" --build-arg "REVISION=$GITHUB_SHA")
           docker build "${args[@]}" -t pxsig-local docker
           fonts="$(docker run --rm -v "$PWD/docker:/smoke:ro" pxsig-local node /smoke/smoke.mjs fonts)"
@@ -311,10 +317,10 @@ jobs:
           set -euo pipefail
           latest="$(npm view playwright version)"
           pxsig="$(npm view pxsig version)"
-          if node -e 'process.exit(require("./docker/playwright-versions.json").versions.includes(process.argv[1]) ? 0 : 1)' "$latest"; then
+          if node -e 'process.exit(require("./packages/pxsig/src/lib/playwright-versions.json").versions.includes(process.argv[1]) ? 0 : 1)' "$latest"; then
             echo "Playwright $latest has an image entry (pxsig $pxsig)." >> "$GITHUB_STEP_SUMMARY"
           else
-            msg="Playwright $latest is on npm with no image for pxsig $pxsig: add it to docker/playwright-versions.json, or dispatch this workflow with pxsig=$pxsig playwright=$latest."
+            msg="Playwright $latest is on npm with no image for pxsig $pxsig: add it to packages/pxsig/src/lib/playwright-versions.json, or dispatch this workflow with pxsig=$pxsig playwright=$latest."
             echo "::notice::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi

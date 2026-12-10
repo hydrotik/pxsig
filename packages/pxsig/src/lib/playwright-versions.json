@@ -1,0 +1,4 @@
+{
+  "$comment": "The Playwright versions .github/workflows/image.yml builds an image for after each pxsig release, tagged <pxsig>-pw<playwright>. Shipped in the npm package: `pxsig browser start` picks the listed version with the project's Playwright major.minor (the highest patch when several), and refuses when none has it. The weekly check reports a newer Playwright on npm; add it here, or dispatch the workflow with it (a dispatched image is not on this list until the next release ships it: `--image` names it).",
+  "versions": ["1.58.2"]
+}

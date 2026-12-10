@@ -12,8 +12,8 @@ import {
   TOKEN_HEADER,
 } from '../lib/guard.mjs';
 import { WRITES_BASELINES } from '../lib/repair.mjs';
-import { acquireLock, describeLock, readLock } from '../lib/lock.mjs';
-import { ctxOf, here, http, ID_RE, load, PROJECT, server } from './context.mjs';
+import { acquireLock, describeLock, handoffEnv, readLock } from '../lib/lock.mjs';
+import { ctxOf, here, http, ID_RE, load, PROJECT, readJson, server } from './context.mjs';
 import { affected } from './staleness.mjs';
 import { doctor, summarizeIds } from './doctor.mjs';
 import { checkReact } from './react.mjs';
@@ -24,9 +24,25 @@ import { NOTE_MAX, readRejections, sanitizeNote } from '../lib/rejections.mjs';
 
 /** @import { Readable } from 'node:stream' */
 /** @import { LockError } from '../lib/lock.mjs' */
-/** @import { LockState } from '../types.js' */
+/** @import { LockState, ManifestEntry } from '../types.js' */
 /** @import { CheckReact } from '../types/react.js' */
 /** @import { CheckArgs, CheckToolResult, DoctorArgs, ReviewArgs, ServerCheckReply, ServerStatusReply } from '../types/t6.js' */
+
+/**
+ * The names a check asks for, as the server takes them: a story id (or a name the manifest does
+ * not have yet) goes in `stories`, so the server checks every mode of it, as `--only` does without
+ * a server; any other entry id (`button--primary@dark`) goes in `ids`.
+ * @param {{ id: string, story?: string | null }[]} entries the manifest's
+ * @param {Iterable<string>} names
+ */
+export function splitNames(entries, names) {
+  const storyIds = new Set(entries.map((e) => e.story ?? e.id));
+  const entryIds = new Set(entries.map((e) => e.id));
+  /** @type {{ ids: string[], stories: string[] }} */
+  const out = { ids: [], stories: [] };
+  for (const n of names) (entryIds.has(n) && !storyIds.has(n) ? out.ids : out.stories).push(n);
+  return out;
+}
 
 // A const array: each tool keeps its literal name, so types/t6.d.ts can name a tool's result.
 export const actTools = /** @type {const} */ ([
@@ -50,17 +66,13 @@ export const actTools = /** @type {const} */ ([
     },
     /**
      * @param {CheckArgs} args
+     * @param {{ via?: 'cli' | 'mcp' }} [caller] who asks: the CLI says so (cli/context.mjs); an MCP call cannot
      * @returns {Promise<CheckToolResult>}
      */
-    async run({
-      project,
-      ids = [],
-      stories = [],
-      changed_files,
-      since,
-      all = false,
-      timeout_s = 900,
-    }) {
+    async run(
+      { project, ids = [], stories = [], changed_files, since, all = false, timeout_s = 900 },
+      { via = 'mcp' } = {}
+    ) {
       const C = ctxOf(project);
       const sel = new Set(ids);
       if (changed_files?.length || since)
@@ -98,10 +110,23 @@ export const actTools = /** @type {const} */ ([
             ? { changed: changed_files.map((f) => relPath(C.root, join(C.root, f))) }
             : {};
         // Registering a new story reads its parameters in a browser first: allow for that.
+        const named = splitNames(
+          /** @type {{ stories?: ManifestEntry[] }} */ (
+            readJson(C.P.manifestPath(), { stories: [] })
+          ).stories ?? [],
+          sel
+        );
         /** @type {ServerCheckReply} */
         const res = await http(C, '/__pxsig/check', {
           method: 'POST',
-          body: { project: C.P.name, ids: [...sel], stories, all, via: 'mcp', ...compare },
+          body: {
+            project: C.P.name,
+            ids: named.ids,
+            stories: [...stories, ...named.stories],
+            all,
+            via,
+            ...compare,
+          },
           timeout: 120_000,
         });
         const queued = new Set(res.queued ?? []);
@@ -139,12 +164,19 @@ export const actTools = /** @type {const} */ ([
           withRejections({ ...summarizeIds(C, queued, 'server', t0), ...extra }, queued)
         );
       }
+      // A server that holds the store but did not answer here (PXSIG_URL names another, or it was
+      // slow), or one that takes the lock before check.mjs reads it, gets the run from check.mjs:
+      // the hand-off marker (handoffEnv) lets it drop --retries there, as before 0.7.8.
       const args = [join(here, 'check.mjs'), '--project', C.P.name, '--retries', '1'];
       // Ids and stories together (both name entries to --only; new ones are registered there).
       if (sel.size || stories.length) args.push('--only', [...sel, ...stories].join(','));
       /** @type {{ code: number | null, log: string }} */
       const out = await new Promise((ok) => {
-        const p = spawn(process.execPath, args, { cwd: C.root, stdio: ['ignore', 'pipe', 'pipe'] });
+        const p = spawn(process.execPath, args, {
+          cwd: C.root,
+          env: handoffEnv(),
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
         let log = '';
         // stdio is ['ignore', 'pipe', 'pipe']: stdout and stderr are streams.
         /** @type {Readable} */ (p.stdout).on('data', (/** @type {Buffer} */ d) => (log += d));

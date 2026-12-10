@@ -3,10 +3,10 @@
  * are older than the files they cover, the prune plan, and where an entry's images are.
  */
 import { spawnSync } from '../lib/spawn.mjs';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { readImage } from '../lib/psig.mjs';
-import { writeRunManifest } from '../lib/workspace.mjs';
+import { runDirFor, writeRunManifest } from '../lib/workspace.mjs';
 import { relPath, shortPath } from '../lib/paths.mjs';
 import { buildPlan } from '../lib/prune.mjs';
 import { folders, sourceRoots } from '../lib/integrity/context.mjs';
@@ -30,16 +30,19 @@ function affected(C, { files, since, manifestPath }) {
   const how = files?.length
     ? ['--files', files.join(',')]
     : ['--since', /** @type {string} */ (since)];
-  const run = writeRunManifest(C.P, manifestPath).path;
-  const r = spawnSync(
-    C.rustBin,
-    ['affected', '--manifest', run, '--root', C.root, ...how, '--json'],
-    {
+  // Beside another holder of the store lock, not in its .run/ (lib/workspace/run-manifest.mjs).
+  const dir = runDirFor(C.P);
+  let r;
+  try {
+    const run = writeRunManifest(C.P, manifestPath, { dir }).path;
+    r = spawnSync(C.rustBin, ['affected', '--manifest', run, '--root', C.root, ...how, '--json'], {
       cwd: C.root,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 * 1024,
-    }
-  );
+    });
+  } finally {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  }
   if (r.status !== 0) throw new Error(`pxsig affected failed: ${r.stderr || r.stdout}`);
   // the engine's `affected --json`
   return /** @type {AffectedResult} */ (JSON.parse(r.stdout));

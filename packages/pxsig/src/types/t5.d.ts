@@ -150,7 +150,7 @@ export interface ReviewEntry extends Partial<EngineCapture> {
   ref?: string;
   /** A rejection's reason (lib/rejections.mjs): one line, at most 280 characters. */
   note?: string;
-  /** A reject's note given and not kept: the store's reports/ is not git-ignored. */
+  /** A reject's note not kept: reports/ is not git-ignored, or git could not say. */
   noteKept?: false;
   /**
    * An approval: its batch, the baseline's sha256 after (a check keeps the approval while the
