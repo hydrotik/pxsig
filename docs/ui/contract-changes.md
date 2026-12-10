@@ -2,15 +2,17 @@
 
 The UI contract (`packages/dashboard/src/ui/contract.ts`) has its own version, separate from
 pxsig's. A UI adapter records the version it was written for in its `conformance.json`
-(`"contract": "1.0.0"`; an adapter without the field counts as 1.0.0), and `pxsig dashboard gaps`,
-`pxsig dashboard build` and `pxsig serve` compare it with this pxsig's:
+(`"contract": "1.0.0"`; an adapter without the field counts as 1.0.0), and `pxsig dashboard gaps`
+and `pxsig dashboard build` compare it with this pxsig's. (`pxsig serve` does not read the
+adapter's `conformance.json`: it serves a build only when the pxsig version that made it is the one
+running.)
 
-| The adapter is written for               | What happens                                                                                                                             |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| the same version                         | nothing to do                                                                                                                            |
-| an older minor version (1.0 against 1.2) | it builds and works; `gaps` names what was added since, which renders its fallback or default until the adapter maps it                  |
-| an older major version (1.x against 2.0) | `gaps` reports a problem and `build` refuses, with the migration notes of each major version below; `serve` keeps the prebuilt dashboard |
-| a newer version                          | a note: parts newer than this pxsig's contract are unused                                                                                |
+| The adapter is written for               | What happens                                                                                                                                                                  |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the same version                         | nothing to do                                                                                                                                                                 |
+| an older minor version (1.0 against 1.2) | it builds and works; `gaps` and `build` name the components, tokens and icons added since (not new props), which render their fallback or default until the adapter maps them |
+| an older major version (1.x against 2.0) | `gaps` reports a problem and `build` refuses, with the migration notes of each major version below; with no new build, `serve` serves the prebuilt dashboard                  |
+| a newer version                          | a note: parts newer than this pxsig's contract are unused                                                                                                                     |
 
 **Minor:** a new optional component or prop with a fallback, a new token or icon with a default.
 **Major:** a component or prop removed or changed in meaning, a new required component, a token or
@@ -57,8 +59,9 @@ instead of the dashboard restyling the component.
 The dashboard no longer sets these looks with its own classes on the components. An adapter
 written for 1.10.0 or earlier keeps working: it ignores the props and draws its design system's
 defaults (the inspector at its dialog's card size and padding, the titles in its dialog's type).
-To keep pxsig's look, implement the six props; the plain adapter and `examples/custom-ui` do it in
-their own stylesheet.
+To keep pxsig's look, implement the six props. The plain adapter and `examples/custom-ui` implement
+five in their own stylesheet; they export no `Toolbar`, so `bar` is the fallback's, which draws its
+padding, rule and background but keeps its groups bottom-aligned.
 
 ## 1.10.0
 
@@ -97,7 +100,7 @@ Minor: a region rule allows more.
   same tone: `pxsig dashboard check` reads an item's tone from its value's colour, so an edge in
   another tone's colour, an edge beside a neutral value, or a wash still breaks R4. pxsig's own
   dashboard (the reference adapter) draws its design system's 2px accent edge for `success`,
-  `warning` and `danger` again, as it did before 0.7.7. An adapter written for 1.7.0 or earlier
+  `warning` and `danger`, as it did before 0.7.7. An adapter written for 1.7.0 or earlier
   keeps working: a stat card whose tone colours only its value still passes.
 
 ## 1.7.0
@@ -106,8 +109,8 @@ Minor: one optional prop, and the top bar's rules written down.
 
 - **`NavList` `moreLabel`**: the More trigger's accessible name ("More sections"), from pxsig's copy.
   The trigger may draw an icon or text, as the adapter chooses; its menu takes the same name. An
-  adapter written for 1.6.0 keeps working and names its trigger itself; `pxsig dashboard gaps` then
-  says so.
+  adapter written for 1.6.0 keeps working and names its trigger itself; `pxsig dashboard gaps` says
+  only that the adapter was written for an older contract, not which prop it lacks.
 - **The top bar's responsive rules** ([build-adapter.md, "Top bar"](build-adapter.md#top-bar)):
   what an adapter's `TopNav`, `NavList` and `NavEnd` must do so that the bar stays one line from
   1440px down to 390px, with every section reachable down to 640px. The dashboard now decides which
@@ -135,7 +138,7 @@ Minor: one optional component.
   `autoFocus`): a controlled single-line text input with a visible label, which is also its
   accessible name (the placeholder is a hint, never the name). Enter calls `onSubmit` with the
   value, except while an input method is composing; `maxLength` caps what can be typed. Not a
-  search field: no search role. Nothing renders it yet; the reason on Reject will. An adapter
+  search field: no search role. The inspector renders it for the reason on Reject. An adapter
   written for 1.4.0 or earlier keeps working: the fallback draws a native `<label>` above a native
   text `<input>`.
 
@@ -158,7 +161,8 @@ Minor: three optional components, a set.
   button and by Escape inside it; on open, focus moves into it, and back on close. The dashboard's
   React view (Diagnostics › React) uses them. The three are taken as a set: an adapter that exports
   all three draws its own, else all three render the fallback (an `<aside>` beside the table, as
-  the inspector's side panel, overlaid on it when narrow), so an adapter written for 1.2.0 or 1.1.0 keeps working.
+  the inspector's side panel, overlaid on it when narrow), so an adapter written for 1.2.0 or
+  earlier keeps working.
 
 ## 1.2.0
 

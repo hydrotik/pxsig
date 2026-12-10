@@ -1,13 +1,16 @@
 # Platforms
 
 pxsig runs on macOS, Linux and Windows, and CI tests every pull request on all three
-(`.github/workflows/ci.yml`). This page lists what differs between them.
+(`.github/workflows/ci.yml`). Its engine is published for macOS (arm64, x64), Linux with glibc
+(x64, arm64) and Windows (x64) (`scripts/make-platform-packages.mjs`); there is none for musl
+(Alpine) or Windows on arm64, where `PXSIG_BIN` can name an engine built from source. This page
+lists what differs between them.
 
 ## Programs pxsig starts
 
-This is the whole list. pxsig starts programs through one module (`packages/pxsig/src/lib/spawn.mjs`),
-which refuses any program not listed here; a test fails if code anywhere else starts a process, in
-pxsig or in the Storybook addon. The addon starts nothing itself: on `storybook build` it runs
+This is the whole list. pxsig's JavaScript starts programs through one module (`packages/pxsig/src/lib/spawn.mjs`),
+which refuses any program not listed here; a test fails if any other module in the code pxsig and
+the Storybook addon publish imports `node:child_process` (a check of the source files). The addon starts nothing itself: on `storybook build` it runs
 `pxsig snapshot` through the workspace pxsig's `pxsig/spawn` export, that same module (pxsig 0.7.7
 and later).
 
@@ -22,8 +25,14 @@ and later).
 | `pbcopy`                                                                                        | macOS                                    | `pxsig serve --link --copy` only                                                                                                                                                                                         | put the new dashboard link on the clipboard (the link on stdin)                                                                      | leave out `--copy`                                    |
 | `wl-copy`, else `xclip -selection clipboard`                                                    | Linux                                    | `pxsig serve --link --copy` only                                                                                                                                                                                         | put the new dashboard link on the clipboard (the link on stdin)                                                                      | leave out `--copy`                                    |
 | `fc-list : family style`                                                                        | Linux, only when fontconfig is installed | once per browser launch in a check or `pxsig serve`                                                                                                                                                                      | a sha256 of the installed font list for the render environment (`fonts.system`, informational); the list itself is not kept          | — (absent: the field is `null`)                       |
-| `docker`                                                                                        | all                                      | only `pxsig browser start`, `stop` and `status`                                                                                                                                                                          | run, stop and inspect the browser container ([container.md](container.md))                                                           | do not run those commands; nothing else starts Docker |
+| `docker`                                                                                        | all                                      | only `pxsig browser start`, `stop` and `status` (`stop` and `status` only when a browser is recorded)                                                                                                                    | run, stop and inspect the browser container ([container.md](container.md))                                                           | do not run those commands; nothing else starts Docker |
 | Chromium, from Playwright; when it is missing, the installed Google Chrome, then Microsoft Edge | all                                      | rendering stories                                                                                                                                                                                                        | Playwright starts the browser; pxsig asks it to ([which browser](#which-browser-renders))                                            | —                                                     |
+
+The engine starts two of them itself, not through `spawn.mjs`: `git`, for `pxsig affected`, a
+check's selection (the changed files, and records as they were at the base commit) and
+`pxsig react --since`'s plan, and its own
+binary, as the built-in React Compiler's worker processes (`react.compiler: "oxc"`).
+`PXSIG_DEBUG=spawn` does not print those starts.
 
 pxsig never starts a shell (`cmd.exe`, PowerShell, `sh`) or a system tool (`icacls`, `whoami`,
 `rundll32`, `reg`, `schtasks`), and on Windows it starts nothing besides `node`, the engine, `git`
@@ -32,8 +41,10 @@ and the browser Playwright launches (and `docker`, only when someone runs `pxsig
 
 - **See every start:** `pxsig serve --debug` (or `PXSIG_DEBUG=spawn` for any command) prints each
   program and its arguments on stderr, as it starts it.
-- **When a policy blocks one** (AppLocker, WDAC, a sandbox), the error names the program and points
-  here.
+- **When a policy blocks one** (AppLocker, WDAC, a sandbox) and the start fails with `EACCES` or
+  `EPERM`, the error names the program and points here. That holds for the starts that wait for
+  their program (`spawnSync`, `execFile`); a start through `spawn` (the engine's long-lived
+  process, a child `node`, the clipboard) gives Node's own error.
 - **The Windows engine needs nothing installed besides Windows** (from 0.5.1): it links the C
   runtime statically, so no Visual C++ Redistributable (`VCRUNTIME140.dll`). CI and the release
   check every built `pxsig.exe` for it (`scripts/check-win-runtime.mjs`).
@@ -70,7 +81,7 @@ machine without Docker, checks launch the local browser as before. See
 
 ## What pxsig keeps on this machine
 
-Outside every repository, in one folder that belongs to the user, never the roaming profile:
+Outside every repository, in a folder that belongs to the user, never the roaming profile:
 
 | OS      | Folder                                                 |
 | ------- | ------------------------------------------------------ |
@@ -81,13 +92,21 @@ Outside every repository, in one folder that belongs to the user, never the roam
 - `settings.json`: answers that describe this machine, written by `pxsig setup` in a later
   release. Written whole (a temporary file, then a rename). When it is missing, setup has not
   run and nothing else changes.
-- On Windows, `tokens\<workspace>\serve-<port>.token` and `.mcp.token`: the server's file tokens
+- On Windows, `tokens\<key>\serve-<port>.token` and `serve-<port>.mcp.token`, where `<key>` is the
+  first 16 hex digits of the sha256 of the workspace's path: the server's file tokens
   ([server.md](server.md#guards)). On macOS and Linux they stay in the workspace's
   `node_modules/.cache/pxsig/` with mode 0600. On Windows a file mode protects nothing, and the
   user's profile folder is readable only by the user, SYSTEM and administrators, so pxsig changes
   no permission and runs no tool.
 
-`pxsig doctor` prints both paths.
+- Each clone's state folder, `<repo-key>/` (12 hex digits of a sha256 of the clone's shared git
+  folder and its `origin` URL, so every worktree of a clone shares it; outside git, of the
+  workspace's path): the warn-mode readiness tally
+  (`readiness.ndjson`). It sits in the folder above on macOS and Windows; on Linux it is
+  `$XDG_STATE_HOME/pxsig/<repo-key>/` (default `~/.local/state/pxsig/<repo-key>/`).
+
+`pxsig doctor` prints the token files' folder (Approval guard files); `pxsig doctor --json` also
+gives `machine.settings`, the path of `settings.json`.
 
 ## Paths and line endings
 
@@ -105,6 +124,12 @@ Ctrl+C (and Ctrl+Break in a Windows console) stops `pxsig serve` and releases th
 forced stop (a closed terminal, Task Manager, `kill -9`) leaves the lock behind; the next `pxsig
 serve` or check finds it stale and takes it over, on Windows too, where the process id may already
 belong to another program: a lock counts as held only while its holder keeps the file named by the
-lock's token open, and the system closes that file when the process ends. Every record pxsig writes is written
-whole (a temporary file, then a rename) and every log line in one write, so a forced stop leaves
-the old file or the new one, never half of either; a log line cut short is reported as `log-torn`.
+lock's token open, and the system closes that file when the process ends. A lock written on
+another machine is never taken over: remove it by hand once that machine is done.
+
+The store's records (baselines, the manifest, `check.json`, the integrity ledger) are written whole
+(a temporary file, then a rename), and pxsig's JavaScript appends each log line in one write, so a
+forced stop leaves the old file or the new one, never half of either; a line of the approval log
+cut short is reported as `log-torn`. Not every file is written that way: a forced stop can leave
+half of a render and its side files, of `node_modules/.cache/pxsig/browser.json`, or of the line
+the engine appends to `history.ndjson`, which can take more than one write.

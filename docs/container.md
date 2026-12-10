@@ -8,11 +8,11 @@ changes for anyone who does not use it: Docker is never required.
 
 ## Tags
 
-| Tag                                      | Example                | Moves?                                                                   |
-| ---------------------------------------- | ---------------------- | ------------------------------------------------------------------------ |
-| `<pxsig>-pw<playwright>`                 | `0.6.0-pw1.58.2`       | never: a multi-arch manifest over the two below                          |
-| `<pxsig>-pw<playwright>-amd64`, `-arm64` | `0.6.0-pw1.58.2-amd64` | never                                                                    |
-| `<pxsig>-pw<playwright>-r<N>`            | `0.6.0-pw1.58.2-r2`    | never: a rebuild of the same pair, for example a base-image security fix |
+| Tag                                      | Example                | Moves?                                                                                                                             |
+| ---------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `<pxsig>-pw<playwright>`                 | `0.6.0-pw1.58.2`       | never: a multi-arch manifest over the two below                                                                                    |
+| `<pxsig>-pw<playwright>-amd64`, `-arm64` | `0.6.0-pw1.58.2-amd64` | never                                                                                                                              |
+| `<pxsig>-pw<playwright>-r<N>`            | `0.6.0-pw1.58.2-r2`    | never: a rebuild of the same pair, for example a base-image security fix; multi-arch, over its own `-r<N>-amd64` and `-r<N>-arm64` |
 
 There is no `latest`. amd64 is the canonical architecture: approve baselines from amd64 renders.
 Docker runs the multi-arch tag's variant for the machine it is on, so an arm64 machine runs the
@@ -151,8 +151,10 @@ instead of replacing it; `pxsig browser start` then names the fix, `docker image
 after which the next start pulls the amd64 copy.
 
 `pxsig browser start`, `stop` and `status` are the only commands that start `docker`
-([platforms.md](platforms.md#programs-pxsig-starts)). Without the docker CLI, or with its daemon
-stopped, they exit 2 with a setup error, and nothing else in pxsig changes.
+([platforms.md](platforms.md#programs-pxsig-starts)). `start`, and `stop` or `status` when a
+browser is recorded in `browser.json`, run `docker version` before any other docker command:
+without the docker CLI, or with its daemon stopped, they exit 2 with a setup error, and nothing
+else in pxsig changes. With no browser recorded, `stop` and `status` start nothing and exit 0.
 
 `pxsig doctor` warns (`image-mismatch`) when, inside the image, the Playwright that resolves or the
 pxsig the project pins is not the one the image is built for.

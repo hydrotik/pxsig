@@ -8,16 +8,21 @@ carry-forward, reports). This page covers making it required, and running it in 
 
 | Step                   | Exit 0                                                               | Exit 1                                                                                                                                                                                                                               | Exit 2                                                                                                    |
 | ---------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| `pxsig check --full`   | every selected entry passes (a pass on retry is `flaky`, and passes) | an entry changed, is new (no baseline), or failed to render                                                                                                                                                                          | setup error: no manifest, Storybook unreachable or broken, missing binary, store locked by another writer |
+| `pxsig check --full`   | every selected entry passes (a pass on retry is `flaky`, and passes) | an entry changed, is new (no baseline), or failed to render (with the visual gate on warn: `advisoryExit` instead, below)                                                                                                            | setup error: no manifest, Storybook unreachable or broken, missing binary, store locked by another writer |
 | `pxsig approve verify` | every baseline matches its last logged approval                      | a baseline's bytes differ from its last logged approval (written outside the log); a baseline has no log line at all (strict, the default); with `--since`, the log was rewritten rather than appended to, or there is no merge base | setup error, or `--since` is not a commit                                                                 |
 | `pxsig doctor --ci`    | no error-severity integrity code                                     | an error-severity code                                                                                                                                                                                                               | setup error (no manifest, broken Storybook index, unknown project)                                        |
 
-None of these commands needs a person. The ones that write baselines refuse to run in CI (`CI`
-set), when output is piped, or under a coding assistant's marker: `approve apply` and `check --update` exit
-3 (see [cli.md](cli.md#commands-that-need-a-person)). CI never writes baselines.
+None of these commands needs a person. The commands that write baselines from a person's decision,
+such as `approve apply` and `check --update`, refuse to run in CI (`CI` set), when output is
+piped, or under a coding assistant's marker, and exit 3 (the full list is in
+[cli.md](cli.md#commands-that-need-a-person)). CI never approves a baseline. One command that
+writes baselines can run there: `migrate --apply` packs a pre-0.2 store's baselines into `.psig`
+files. `doctor --repair --apply` there skips the repairs that write baseline files (they need a
+person, [cli.md](cli.md#commands-that-need-a-person)) and runs the others.
 
 `approve verify` is part of the required check, and strict by default: a baseline with no log
-line at all fails, whether it predates the log or was written outside it. The failure names the
+line at all fails, whether it predates the log or was written outside it (unless the config puts
+the `verify` gate on warn, below). The failure names the
 entries and prints the exact `pxsig approve verify --adopt` command, which a person runs once, in a
 terminal, for baselines from before the log existed (`--no-strict` only reports them). With
 `--since <base>` it also checks that the pull request only appended to `approvals.ndjson`.
@@ -26,9 +31,11 @@ and skipped.
 
 **Warn mode and a required check.** A gate the config sets to `warn`
 ([configuration.md](configuration.md#enforcement)) exits 0 where only it would have failed, so a
-required status taken from the job's exit would read as a pass. Do not require a job whose gates
-are on warn; read `enforcement.wouldFail` in `check.json` when a script posts the status. Setup
-errors still exit 2, and a mismatched baseline or a rewritten log still fails `approve verify`.
+required status taken from the job's exit would read as a pass. Do not rely on a required job
+whose `visual`, `verify` or `doctor` gate the config puts on warn; read `enforcement.wouldFail` in
+`check.json` when a script posts the status. The a11y gate is on warn by default, so new axe
+violations fail the job only with `enforcement.gates.a11y` set to `enforce`. Setup errors still
+exit 2, and a mismatched baseline or a rewritten log still fails `approve verify`.
 
 ## Always run, select inside the job
 
@@ -37,8 +44,10 @@ A required check must report on every pull request and every merge group. A work
 to be reported"). Run the workflow on every event, and decide inside the job how much to render.
 
 - `pxsig affected --since <ref> --json` prints `entries` (a count) and `ids`. Zero means no story
-  imports a changed file: the Storybook build and the render can be skipped. Skipped steps leave
-  the job green.
+  imports a changed file: the Storybook build and the render can be skipped. A skipped step leaves
+  the job green, but `doctor --ci` still reads `<store>/reports/check.json`: restore it from a
+  cache (the example does). With no previous report, every entry that has a baseline is
+  `never-checked`, an error, and the job fails.
 - A pull request that changes only baselines (an approval commit) selects the entries whose
   `.psig` files changed, so the new baselines are compared with renders from the job
   ([ci.md](ci.md#how-selection-decides)).
@@ -73,7 +82,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
@@ -82,6 +91,7 @@ jobs:
       - name: Select
         id: select
         run: |
+          set -euo pipefail
           case "${{ github.event_name }}" in
             pull_request) base="origin/${{ github.base_ref }}" ;;
             merge_group)  base="${{ github.event.merge_group.base_sha }}" ;;
@@ -91,7 +101,8 @@ jobs:
             echo "since=" >> "$GITHUB_OUTPUT"
             echo "render=true" >> "$GITHUB_OUTPUT"
           else
-            n=$(npx pxsig affected --project ui --since "$base" --json | jq .entries)
+            # -e: no count (pxsig failed, no JSON) fails the step instead of skipping the render.
+            n=$(npx pxsig affected --project ui --since "$base" --json | jq -er .entries)
             echo "since=$base" >> "$GITHUB_OUTPUT"
             echo "render=$([ "$n" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           fi

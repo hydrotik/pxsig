@@ -22,6 +22,7 @@ In the npm package the files are exported as `pxsig/ui/catalog/hydrotik.json`,
 | `summary` | What it is, in one sentence |
 | `use` | When to use it, and what to use instead |
 | `tags` | Descriptive terms other teams use for the same thing |
+| `stories` | The family's story ids in the reference design system's Storybook (`components-accordion--default`) |
 | `aliases` | Per other design system: the equivalent component's `name`, its doc page `url`, what it `does`, how well it matches (`equivalent`, `close`, `partial`), and a `note` on the difference when it is not equivalent |
 | `usedBy`, `pxsigParts` | `["pxsig"]` when the reference adapter uses the family, and which of its components it uses |
 | `deprecated`, `internal` | Present when the family is deprecated, or not meant for apps |
@@ -29,7 +30,7 @@ In the npm package the files are exported as `pxsig/ui/catalog/hydrotik.json`,
 ## Mapping your design system
 
 1. **Start with the families the dashboard uses.** Filter `components` for `usedBy: ["pxsig"]`;
-   23 families qualify. `pxsigParts` lists the components the reference adapter actually
+   26 families qualify. `pxsigParts` lists the components the reference adapter actually
    renders. These are the only families an adapter has to cover.
 2. **Find your equivalent.** If your design system is one of the eleven in `systems`, read its
    entry under `aliases`. Otherwise read `summary`, `use` and `tags`, and search your own

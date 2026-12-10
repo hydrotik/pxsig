@@ -9,8 +9,9 @@ to npm.
 
 Every released version must agree with the tag:
 
-- `Cargo.toml`, `[workspace.package] version`. This is the source: both crates inherit it, and
-  `Cargo.lock` records it for each (`cargo build` updates the lock).
+- `Cargo.toml`, `[workspace.package] version`. This is the source: the three crates
+  (`pxsig-core`, `pxsig-react`, `pxsig-cli`) inherit it, and `Cargo.lock` records it for each
+  (`cargo build` updates the lock).
 - `packages/pxsig/package.json`, `packages/storybook-addon/package.json` and
   `packages/dashboard/package.json`, `version`. Set each to the same value by hand.
 
@@ -19,12 +20,14 @@ from Cargo, the MCP server's `serverInfo.version` and the CLI from `packages/pxs
 package's test suite (`test/features.test.mjs`) fails when the two files, or the built binary,
 disagree.
 
-`node scripts/check-versions.mjs` checks that they all agree (CI runs it on every pull request, so a
-missed bump shows before the tag), and the workflow's first job runs it with `--tag`, failing the
+`node scripts/check-versions.mjs` checks that they agree: `Cargo.toml`, the `pxsig-core` and
+`pxsig-cli` entries of `Cargo.lock`, and the three `package.json` files (CI runs it on every pull
+request, so a missed bump shows before the tag), and the workflow's first job runs it with `--tag`, failing the
 release if the tag (without the `v`) differs from any of them. Bump them all in one commit, merge
 it, then tag the merge commit on `main`, but only once `main`'s `ci.yml` run on that merge commit
-has finished green. The same first job refuses a tagged commit whose 14 required checks have not
-all passed, and a check still running counts as not passed: a tag pushed while the run is in
+has finished green. The same first job refuses a tagged commit whose 14 required checks (`ci.yml`'s
+jobs, each matrix leg a check of its own: [What the workflow does](#what-the-workflow-does)) have
+not all passed, and a check still running counts as not passed: a tag pushed while the run is in
 progress fails the release (0.7.4's first release run failed this way). Watch the run with
 `gh run list -w ci.yml -c <merge-commit-sha>`, then tag:
 
@@ -49,13 +52,14 @@ every project's verdicts, and the evidence for the defaults must cover more than
 Before tagging it, run the **gate noise** workflow (`.github/workflows/gate-noise.yml`, Actions →
 gate noise → Run workflow, on the release commit; `gpu-runner` names a runner with a GPU when the
 account has one). On Linux, macOS and Windows, two jobs each render examples/single-package and
-the dashboard's fixture screens (plain adapter) twice; one job compares them with the commit's
+the dashboard's fixture screens twice (the dashboard built on the hydrotik design system, or on the
+plain adapter when the `PXSIG_DS_SOURCE` secret is not set); one job compares them with the commit's
 engine: run to run on one machine, and machine to machine on one OS, with today's rules, the color
 rule alone and the whole gate ([tools/README.md](../tools/README.md#gate-noise)). Every failure
 there is a false positive. The tables are on the run's summary page and the numbers in its
 `gate-noise-report` artifact; a default ships when every scenario has none, and the margins (the
 closest flat area and cell change) are far enough from the rule. It is a measurement, never a
-required check, and it also runs once on a pull request that edits the workflow.
+required check, and it also runs on each push to a pull request that edits the workflow.
 
 ## The changelog
 
@@ -77,9 +81,11 @@ changes, then Behaviour changes), with the entries already under Unreleased ahea
 **Upgrading.** Every entry under Breaking changes and Behaviour changes carries a `To update:` line:
 what a consumer does about it, or "nothing to do" and why (`changelog.mjs check` fails a fragment
 without one). `release` opens the version's section with **Upgrading from <previous version>**,
-which collects those lines (the ones with nothing to do in one line at the end), and the GitHub
-release's notes point at that section. Before tagging, add the same steps, grouped by who acts, as
-an "Upgrading to X.Y" section of [migrating.md](migrating.md).
+which collects those lines (the ones with nothing to do in one line at the end). The GitHub release
+does not copy them: one the workflow creates has the notes "See CHANGELOG.md. Verifying the
+downloads: docs/releasing.md#verifying-a-release.", and one created by hand with the dashboard
+asset ([The dashboard](#the-dashboard)) has the notes given to it. Before tagging, add the same
+steps, grouped by who acts, as an "Upgrading to X.Y" section of [migrating.md](migrating.md).
 
 ## Product shots
 
@@ -166,8 +172,8 @@ fails the check like a changed screen. For a change made on purpose, `pnpm scree
 --update-locks` rewrites the files, and the diff of that commit is the review; every run also
 writes the current snapshots to the store's `reports/structure/`.
 
-**Locked geometry.** A feature may name anchors in `src/ui/features.ts` (`anchors`: the inspector's
-Reject, Approve and Close, the top bar, the review filters, the inspector toolbar's controls, the
+**Locked geometry.** A feature may name anchors in `packages/dashboard/src/ui/features.ts`
+(`anchors`: the inspector's Reject, Approve and Close, the top bar, the review filters, the inspector toolbar's controls, the
 side panel). Each anchor must sit in the same place and size on every screen of its feature where
 it shows, among the screens at one width (a screen with a `width` of its own, such as the top bar
 at 800, 640 and 390 CSS px, is compared with the screens at that width), and its box is committed in `packages/dashboard/fixtures/locked/geometry.json`, so a
@@ -284,7 +290,8 @@ fixture screens in both themes, 168 entries, under the same ids as the reference
 entry of one names the same screen as the entry of the other; no live screens (they test the
 server and the reviewer's flows, which do not change with the adapter). The run is as strict as the
 reference one: rendered twice, axe, layout, alignment, fidelity and the top-bar sweep. Source parity stays reference-only. Its locks are its own, outside `fixtures/` (which
-ships in the npm package): `packages/dashboard/plain/locked/` holds its structure files, its
+ships in the npm package, apart from `fixtures/locked/` and `fixtures/unstable.json`):
+`packages/dashboard/plain/locked/` holds its structure files, its
 `geometry.json` and its `unstable.json`, with `--update-locks` as above. Each run also writes, to
 `reports/aria-vs-reference.md`, where plain's structure differs from the reference's locks; that
 comparison is advisory and never fails.
@@ -300,9 +307,9 @@ own folder so it never replaces the reference build, which is the dashboard ever
 CI runs this as the `Dashboard screens (plain)` job of `screens.yml`. It needs no design-system
 secret, so it also runs on pull requests from forks and Dependabot. It fails as the reference job
 does: a changed, new or unrendered screen, a lock change or a finding fails the run until the
-approved baselines are committed. It is not one of the required checks of `main`'s ruleset. Its
-job summary lists the findings by kind (`reports/findings.md`), apart from the entries that only
-have no baseline yet.
+approved baselines are committed. It is not a required check: neither `scripts/required-checks.mjs`
+nor `main`'s ruleset lists it. Its job summary lists the findings by kind (`reports/findings.md`),
+apart from the entries that only have no baseline yet.
 
 `packages/dashboard/pxsig.workspace.json` lists both stores (`pxsig` and `pxsig-plain`), so neither
 is reported as a package nothing checks; `--project pxsig-plain` serves the plain one alone. To
@@ -322,13 +329,18 @@ that every baseline matches its approval.
 
 ## What the workflow does
 
-1. **verify**: checks the versions as above. On a tag (not a dry run) it also checks that the
-   tagged commit is on `main` and that every required check passed on it (the 14 jobs of `ci.yml`,
-   listed once in `scripts/required-checks.mjs`, whose test compares the list with `ci.yml`). It
-   reads each check's latest run once and does not wait: a check queued or in progress fails it.
-2. **test**: `cargo test --workspace` on linux-x64.
-3. **build**: `cargo build --release --locked --target <target> -p pxsig-cli` for each platform,
-   uploaded as the artifact `pxsig-<platform>-<arch>`:
+1. **verify**: checks the versions as above, and the product shots (`scripts/check-shots.mjs`,
+   [Product shots](#product-shots)). On a tag (not a dry run) it also checks that the tagged commit
+   is on `main` and that every required check passed on it: the 14 checks of `ci.yml`'s six jobs
+   (each matrix leg is a check of its own), listed once in `scripts/required-checks.mjs`, whose
+   test compares the list with `ci.yml`. It reads each check's latest run once and does not wait: a
+   check queued or in progress fails it. Then it runs the benchmark gate
+   (`scripts/bench/release-gate.mjs`, [benchmark.md](benchmark.md#in-a-release)). The Main ruleset,
+   which a pull request into `main` must pass, requires those 14 checks plus `Dashboard screens`
+   (`screens.yml`).
+2. **test**: `cargo test --workspace --all-features --locked` on linux-x64.
+3. **build**: `cargo build --release --locked --target <target> -p pxsig-cli --features react-oxc`
+   for each platform, uploaded as the artifact `pxsig-<platform>-<arch>`:
 
    | Package suffix | Runner                 | Rust target                 |
    | -------------- | ---------------------- | --------------------------- |
@@ -370,11 +382,13 @@ it), and the npm used to pack and publish is an exact version. Updating one is a
 request that changes the sha and the comment together.
 
 Running the workflow by hand (`workflow_dispatch`) on a tag ref does the same. The `dry_run` input
-runs every `npm publish` with `--dry-run` and skips the attestations and the GitHub release. A dry
-run may also run on a branch: with no tag to compare,
-verify only checks that `Cargo.toml` and `packages/pxsig/package.json` agree, and when no dashboard
-source is available the dashboard job packs a placeholder `index.html` (with a warning) instead of
-failing:
+runs every `npm publish` with `--dry-run` (`npm pack --dry-run` for a version already on npm) and
+skips the attestations and the GitHub release. A dry run may also run on a branch: with no tag to
+compare, verify checks the version files against each other and the product shots against
+`packages/pxsig/package.json`'s version, and when no dashboard source is available the dashboard
+job packs a placeholder `classic/index.html` (with a warning) instead of failing. The publish job
+still runs in the `npm` environment, which admits only `main` and `v*` tags and waits for its
+required reviewers: on any other branch the dry run stops at that job. On `main`:
 
 ```bash
 gh workflow run release.yml --ref main -f dry_run=true
@@ -436,8 +450,8 @@ The build is one classic script in `dashboard/classic/`, which `pxsig serve` ser
 holds only `BUILD.json`. Every file is unminified unless `PXSIG_DASHBOARD_MINIFY=1` is set; a release ships
 them unminified so reviewers can read what runs (packages/dashboard/README.md).
 
-Every build writes `dashboard/BUILD.json` (`scripts/build-record.mjs`), which ships in the
-package: the adapter, the pxsig version, this checkout's commit (`commit`) with whether it had
+Every build writes `dist/dashboard/BUILD.json` (`packages/pxsig/dist/dashboard/BUILD.json` in a
+clone, or under `PXSIG_DASHBOARD_OUT`; `scripts/build-record.mjs`), which ships in the package: the adapter, the pxsig version, this checkout's commit (`commit`) with whether it had
 uncommitted changes under the paths that feed the build (`dirty`) and their sha256 (`changes`; all
 null outside a git checkout),
 the design-system commit with whether its checkout had changes and its
@@ -519,5 +533,5 @@ Provenance, for any of those files, or for what npm installed (the binary inside
 ```bash
 gh attestation verify pxsig-v0.4.0/pxsig-0.4.0.tgz --repo hydrotik/pxsig
 gh attestation verify node_modules/@pxsig/cli-darwin-arm64/bin/pxsig --repo hydrotik/pxsig
-npm audit signatures   # npm's own provenance for every installed package
+npm audit signatures   # the registry signatures, and provenance where a package has it
 ```

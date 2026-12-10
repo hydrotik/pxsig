@@ -11,7 +11,8 @@ chosen once, at build time.
 
 ## Before you start
 
-Read, in `node_modules/pxsig/` (or `packages/dashboard/` in a clone of pxsig):
+Read, in `node_modules/pxsig/` (in a clone of pxsig, `dashboard/` is `packages/dashboard/`, and
+`docs/` is at the clone's root):
 
 | File                                  | What it gives you                                                                                                                                                                                                                         |
 | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -47,7 +48,8 @@ pxsig serve             # serves that build
 
 Which adapter a build uses, first match wins: `--ui`, then `PXSIG_UI_ADAPTER`, then `dashboard.ui`
 in `pxsig.config.json`, then `hydrotik` when `PXSIG_DS_SOURCE` is set (the reference look, compiled
-from a checkout of its design system), then `plain`. A bare name (`plain`, `hydrotik`) is a built-in
+from the local checkout of its design system that `PXSIG_DS_SOURCE` names, its dependencies
+installed), then `plain`. A bare name (`plain`, `hydrotik`) is a built-in
 adapter; anything else is a path. The build prints the adapter and the rule that picked it.
 
 `pxsig serve` uses the build while it is newer than every file in the adapter's folder and was made
@@ -89,7 +91,8 @@ How the dashboard finds and loads it:
    other build tools resolve from the project's `node_modules` or a parent's. The build goes to
    `node_modules/.cache/pxsig/dashboard` in the project's folder, with a `pxsig-build.json` stamp:
    the pxsig version, the adapter (`adapter`: its file relative to the project folder, or a built-in
-   adapter's name; never an absolute path) and its name, the build time and, when pxsig runs from a
+   adapter's name; this version never writes an absolute path, though a stamp an older pxsig wrote
+   may hold one) and its name, the build time and, when pxsig runs from a
    git checkout of its source, that checkout's commit (`commit`), whether it had uncommitted changes
    under the paths that feed the build (`dirty`) and their sha256 (`changes`). From an installed
    pxsig these are null: the build is the
@@ -107,7 +110,7 @@ packages/ui/                the project: stories, store (.pxsig/)
   pxsig.config.json         { "dashboard": { "ui": "./pxsig-ui" } }   <- the one registration
   pxsig-ui/                 the adapter: no pxsig.config.json, no projects entry
     index.tsx               exports name, tokens and the contract's components
-    conformance.json        { "adapter": "acme-ui", "contract": "1.6.0", "components": { … } }
+    conformance.json        { "adapter": "acme-ui", "contract": "1.11.0", "components": { … } }
     vite.mjs                optional: aliases and folders the design system's build needs
 ```
 
@@ -119,9 +122,10 @@ anywhere in the workspace.
 1. Create a folder in your project, for example `pxsig-ui/`, with an `index.tsx`.
 2. Name it in the project's `pxsig.config.json`: `{ "dashboard": { "ui": "./pxsig-ui" } }`.
 3. Install the build's tools as devDependencies: `vite`, `@vitejs/plugin-react`,
-   `@vanilla-extract/vite-plugin`, `react`, `react-dom`. Vite 6, 7 or 8 works, with the
-   `@vitejs/plugin-react` major that supports it (6 for Vite 8). Vite 8 needs Node.js 20.19+ or
-   22.12+.
+   `@vanilla-extract/vite-plugin`, `react`, `react-dom`. Vite 6 and 8 are tested (the
+   `examples/custom-ui` build runs on Vite 6, pxsig's own dashboard build on Vite 8); Vite 7 is not
+   tested. Use the `@vitejs/plugin-react` major that supports your Vite (6 for Vite 8). Vite 8 needs
+   Node.js 20.19+ or 22.12+.
 4. The module's named exports are:
    - `name`: a short name for reports.
    - `tokens`: a `TokenMap`, a CSS value for every token (see [Tokens](#tokens)).
@@ -131,7 +135,7 @@ anywhere in the workspace.
    ```json
    {
      "adapter": "acme",
-     "contract": "1.1.0",
+     "contract": "1.11.0",
      "components": { "Button": { "status": "full", "note": "Acme Button" } }
    }
    ```
@@ -161,11 +165,15 @@ The contract has its own version (`CONTRACT_VERSION` in `contract.ts`), separate
 the adapter for in `conformance.json`. When pxsig moves on:
 
 - **A newer minor version** (1.0 → 1.1) only adds: an optional component or prop with a fallback, a
-  token or icon with a default. The adapter keeps building; `pxsig dashboard gaps` names what was
-  added, which renders its fallback or default until you map it. Map it, then raise `contract`.
+  token or icon with a default. The adapter keeps building; `pxsig dashboard gaps` and `pxsig
+  dashboard build` name the components, tokens and icons added since the adapter's version (not new
+  props: [contract-changes.md](contract-changes.md) lists those), which render their fallback or
+  default until you map them. Map them, then raise `contract`.
 - **A newer major version** (1.x → 2.0) can remove or change something the adapter relies on.
-  `gaps` reports a problem and `build` refuses, printing that version's migration notes; `pxsig
-  serve` keeps the prebuilt dashboard. Follow the notes, then set `contract` to the new version.
+  `gaps` reports a problem and `build` refuses, printing that version's migration notes, so there
+  is no new build of the adapter for `pxsig serve` to serve (a build is served only by the pxsig
+  version that made it): it serves the prebuilt dashboard. Follow the notes, then set `contract` to
+  the new version.
 - **An adapter newer than pxsig** builds; parts newer than pxsig's contract are unused.
 
 ## Contract rules
@@ -223,8 +231,9 @@ system's 2px accent edge beside the coloured value.
 
 The top bar is one line at every width (R1), from 1440 CSS px down to 390. Every section is
 reachable and nothing is covered or clipped down to **640px**, the narrowest width the dashboard
-fully supports; below it, down to 390px, the end controls go compact and the bar stays one line
-with no sideways scroll. The dashboard decides what its own parts show by measuring the bar; the
+fully supports; below it, down to 390px, the bar stays one line with no sideways scroll. The end
+controls go compact when the bar runs out of room for them, as measured (below), not at a fixed
+width. The dashboard decides what its own parts show by measuring the bar; the
 adapter's `NavList` decides which links fit. Together they keep these rules.
 
 ### What shows at a width
@@ -362,19 +371,22 @@ literal colour does not switch with it.
 | `font`                                      | `sans`, `mono`                                                                                                                      | families                                                                                                             |
 | `fontSize`                                  | `3xs`, `2xs`, `xs`, `sm`, `lg`                                                                                                      | micro labels to section titles                                                                                       |
 | `fontWeight`, `lineHeight`, `letterSpacing` | `semibold`, `relaxed`, `caps`                                                                                                       | headings, running text, tracked caps                                                                                 |
-| `line`                                      | `emphasis`                                                                                                                          | the verdict edge on a card (2px in the reference)                                                                    |
+| `line`                                      | `emphasis`                                                                                                                          | the verdict edge on a card (3px in the reference, 2px in plain)                                                      |
 | `motion`                                    | `fast`                                                                                                                              | hover colour changes (100ms in the reference)                                                                        |
 
 Mapping questions: Which of your variables switch with the theme? Which of your surfaces is a
 card and which a page? Is your accent accessible on both backgrounds?
 
-Acceptance: `pnpm ui:check` in pxsig or a TypeScript check in your project reports no missing token;
-the dashboard's story cards, help drawings and image stage use your colours in both themes.
+Acceptance: a TypeScript check in your project, with `tokens` typed as `TokenMap` (from
+`pxsig/dashboard`), reports no missing token (`pnpm ui:check` in pxsig checks only the reference
+adapter's map); the dashboard's story cards, help drawings and image stage use your colours in both
+themes.
 
 ## Components
 
-Required components must be exported, or the build stops and names them. Optional ones fall back
-to a plain rendering. Each section: purpose, props (see `contract.ts` for the types), behaviour,
+Required components must be exported: `pxsig dashboard gaps` names each one missing as a problem
+(exit 1), and a build without one still completes but the dashboard fails when its page loads,
+naming them. Optional ones fall back to a plain rendering. Each section: purpose, props (see `contract.ts` for the types), behaviour,
 accessibility, the questions to answer when mapping, and the acceptance check.
 
 ## Shell components
@@ -605,7 +617,8 @@ accessibility, the questions to answer when mapping, and the acceptance check.
 - **Mapping questions**: Does your panel need a layout component around the main area? Does that
   layout fill its parent's height (then size it to its content)?
 - **Acceptance**: on Diagnostics › React, a function's details open beside the table. Optional
-  (fallback: a wrapping flex row). An adapter written for 1.2.0 gets the fallback.
+  (fallback: a flex row, the panel overlaying the main area from the end edge when the layout is
+  narrower than 60rem). An adapter written for 1.2.0 or earlier gets the fallback.
 
 ### `SidePanelMain`
 
@@ -630,7 +643,7 @@ accessibility, the questions to answer when mapping, and the acceptance check.
   names you cannot set (a resize handle, an expand button)? Leave those off.
 - **Acceptance**: on Diagnostics › React › Compiler, activating a row opens its details with focus
   in the panel; Escape closes it and focus returns to the row. Optional, with the set (fallback:
-  an `<aside>` beside the table, below it when narrow).
+  an `<aside>` beside the table, overlaying it from the end edge when narrow).
 
 ### `StatusBadge`
 
@@ -732,7 +745,7 @@ accessibility, the questions to answer when mapping, and the acceptance check.
   Does it take a disabled state that keeps it in the accessibility tree?
 - **Acceptance**: in the inspector, moving Tolerance updates the changed-pixel count; with
   Originals on, Tolerance shows disabled. Optional (fallback: a range input). An adapter written
-  for 1.1.0 gets the fallback while the slider is disabled.
+  for 1.1.0 or earlier gets the fallback while the slider is disabled.
 
 ### `Switch`
 
@@ -747,7 +760,7 @@ accessibility, the questions to answer when mapping, and the acceptance check.
   Does it take a disabled state that keeps it in the accessibility tree?
 - **Acceptance**: turning Regions off hides the region outlines; with Originals on, Highlight,
   Regions and Detail tiles show disabled. Optional (fallback: a checkbox with `role="switch"`). An
-  adapter written for 1.1.0 gets the fallback while the switch is disabled.
+  adapter written for 1.1.0 or earlier gets the fallback while the switch is disabled.
 
 ### `SegmentedChoice`
 
@@ -772,7 +785,8 @@ accessibility, the questions to answer when mapping, and the acceptance check.
   a stylesheet that sizes your controls from it. `bar` (the inspector's toolbar): a band heading
   its region edge to edge, padding `space.2` / `space.4`, a 1px rule under it in `color.border`,
   the page background, the items of its groups centred; the dashboard passes it only on a row
-  without `ToolbarField` labels.
+  without `ToolbarField` labels. The fallback (which the plain adapter uses: it exports no
+  `Toolbar`) draws `bar`'s padding, rule and background, but keeps its groups bottom-aligned.
 - **Accessibility**: `role="toolbar"` if your design system adds it.
 - **Mapping questions**: Does your toolbar propagate a size to its controls? Does it have a bar or
   band variant?
@@ -828,16 +842,16 @@ accessibility, the questions to answer when mapping, and the acceptance check.
 
 ### `Tooltip`
 
-- **Purpose**: the pxsig, engine and UI contract versions on the "pxsig" mark in the top bar
-  (since contract 1.1.0).
+- **Purpose**: a short hint on hover (since contract 1.1.0): the pxsig, engine and UI contract
+  versions and the build on the "pxsig" mark in the top bar (the Help section shows them as text
+  too), and the connection badges' hints.
 - **Props**: `content` (plain text), `children` (one element that takes a ref and DOM props).
-  **Behaviour**: shows `content` on hover after the usual delay; it only repeats text the Help
-  section shows, so nothing is lost without it. **Accessibility**: the hint is tied to the element
-  (`aria-describedby`) while it shows.
+  **Behaviour**: shows `content` on hover after the usual delay. **Accessibility**: the hint is
+  tied to the element (`aria-describedby`) while it shows.
 - **Mapping questions**: Do you have a Tooltip that wraps an existing element (an `asChild` or
   `render` trigger)?
 - **Acceptance**: hovering "pxsig" in the top bar shows the versions. Optional: without it the
-  element's native `title` shows them.
+  fallback puts `content` in the element's native `title`.
 
 ### `Link`
 
@@ -879,18 +893,21 @@ accessibility, the questions to answer when mapping, and the acceptance check.
 
 ### `Alert`
 
-- **Purpose**: a message about the whole page (the coverage banner).
+- **Purpose**: a message about the page or a dialog: the coverage banner, a check or a React
+  analysis that failed, the gate report's warning.
 - **Props**: `tone` (`neutral` | `danger`), `label` (the region's name), `children`.
 - **Behaviour**: full width, at the top of the page.
 - **Accessibility**: a named region; do not use `role="alert"` (it is not urgent).
 - **Mapping questions**: Which variant is destructive? Does it take an accessible name?
-- **Acceptance**: with coverage errors, the banner shows on every section. Optional.
+- **Acceptance**: with coverage errors, the banner shows on every section but the Overview, which
+  shows them in its Errors card instead. Optional.
 
 ### `AlertTitle`
 
 - **Purpose**: the alert's headline. **Props**: `children`. **Behaviour**: emphasised line.
 - **Accessibility**: text. **Mapping questions**: none.
-- **Acceptance**: the headline counts the components with errors. Optional.
+- **Acceptance**: the banner's headline counts the errors and warnings, then the entries with each
+  error code. Optional.
 
 ### `AlertDescription`
 
@@ -911,7 +928,7 @@ accessibility, the questions to answer when mapping, and the acceptance check.
 ### `TextField`
 
 - **Purpose**: a controlled single-line text input with a visible label (since 1.5.0): the reason
-  on Reject will use it. Nothing renders it yet.
+  a person gives when rejecting an entry in the inspector.
 - **Props**: `label`, `value`, `onValueChange(value)`, `maxLength`, `placeholder`,
   `onSubmit(value)`, `autoFocus`.
 - **Behaviour**: updates on every keystroke; with `onSubmit`, Enter calls it with the value
@@ -922,8 +939,8 @@ accessibility, the questions to answer when mapping, and the acceptance check.
   a hint, never the name.
 - **Mapping questions**: Does your text input render its own label, or is it composed with a label
   component? Does it forward native input props (`maxLength`, `autoFocus`, `onKeyDown`)?
-- **Acceptance**: none yet in the dashboard; the fallback is a native `<label>` above a native
-  text `<input>`. Optional.
+- **Acceptance**: in the inspector, Reject opens the reason field, named by its label; Enter
+  submits it. Optional (fallback: a native `<label>` above a native text `<input>`).
 
 ### `Select`
 
@@ -1013,8 +1030,9 @@ draw them with your own segmented control and buttons.
    only the look differs.
    - Exit 1: a screen did not render (its landmark never appeared, or the page threw), breaks a
      region rule (below), or the top bar breaks the `top-bar` rule; the report names the screen
-     (or the scenario and width) and the reason. Exit 2: no build, no
-     Chromium, or an adapter written for an older major contract version.
+     (or the scenario and width) and the reason. Exit 2: a setup problem: no build, no Chromium,
+     an adapter written for an older major contract version, or a flag it cannot use (`--only`
+     naming no feature, `--themes`, `--compare`).
    - Each screen is measured against the [region rules](#region-rules) after it renders, at 1280 CSS
      px (a screen with its own width at that width), and each finding names the element that
      breaks the rule (`fidelity` in `report.json`; the gallery, `summary.md` and the command's own
@@ -1062,12 +1080,14 @@ draw them with your own segmented control and buttons.
    - Each screen's layout is measured after it renders, and the findings are listed beside axe
      (`layout` in `report.json`). Advisory too; `--strict` makes any finding exit 1:
      - `overflow`: the page scrolls sideways at 1280 or at 900 CSS px wide.
-     - `clipped`: content cut off by `overflow: hidden`; text truncated on purpose (an ellipsis,
+     - `clipped`: content cut off by `overflow: hidden` or `clip`; text truncated on purpose (an ellipsis,
        a line clamp) passes when a `title` or `aria-label` holds its full text.
      - `controls`: in a row of controls (`role="toolbar"`, `data-toolbar`, `data-control-row`),
-       the controls on one line differ in height or bottom edge. A control made of parts (a switch
-       and its text, a slider with its label and value, a segmented group) is measured as its
-       outermost `data-control` element.
+       the controls on one line differ in height or bottom edge, or the labels of its fields
+       (`data-toolbar-field`) differ in top edge. A control made of parts (a switch and its text, a
+       slider with its label and value, a segmented group) is measured as its outermost
+       `data-control` element. A row of controls whose root is not `role="toolbar"` is measured
+       only when it carries `data-toolbar` or `data-control-row`.
      - `edge`: text or a control within 2px of a drawn border of the region that frames it.
      - `overlap`: two controls drawn over each other, or one covered by another (an open menu
        drawn over the page's controls is not).
@@ -1113,17 +1133,19 @@ draw them with your own segmented control and buttons.
 4. Without Chromium (`npx playwright install chromium` installs it), do it by hand instead: serve
    your build with your project's data (`pxsig serve`; its first line names the dashboard it
    serves), walk [features.md](features.md) section by section in both themes, compare each
-   section and the inspector on one entry with changes against the prebuilt dashboard (`pxsig
-   serve` without `PXSIG_DASHBOARD_DIR`), and run axe on each section and the open inspector.
+   section and the inspector on one entry with changes against the prebuilt dashboard (what `pxsig
+   serve` serves when `PXSIG_DASHBOARD_DIR` is unset and no served project names an adapter in
+   `dashboard.ui`), and run axe on each section and the open inspector.
 5. Run `tsc --noEmit` in your project: the contract's types catch prop-shape changes at compile time.
 6. Update `conformance.json` with what you found.
 
-The plain adapter, the shape to start from, is checked this way in pxsig itself on every change:
-its screens in both themes, strict (axe, layout, alignment, fidelity, the top bar) and rendered
-twice. For now the check reports its findings without failing: plain still has alignment findings
-to fix, and its baselines are not committed yet. Once they are, a pull request that changes how
-plain draws a screen fails until the change is reviewed, so an adapter copied from plain starts
-from a look that was reviewed.
+The plain adapter, the shape to start from, is checked this way in pxsig itself on every pull
+request and push to main (the screens workflow's "Dashboard screens (plain)" job): its screens in
+both themes, strict (axe, layout, alignment, fidelity, the top bar), each rendered twice, against
+its committed baselines (`packages/dashboard/plain/.pxsig`). A screen that changed, is new, did not
+render, rendered differently twice or has a finding fails the job until its baseline is reviewed and
+committed, so an adapter copied from plain starts from a look that was reviewed. The job is not one
+of the checks a release requires.
 
 ## Source parity
 
