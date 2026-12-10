@@ -68,7 +68,7 @@ export function useInspectorActions({
     );
   // The decision under way, which its button names ("Approving…") until the server answers.
   const [pending, setPending] = React.useState<'approve' | 'reject' | null>(null);
-  // What the server said it did not keep (a reject's reason while reports/ is not git-ignored):
+  // What the server said it did not keep (a reject's reason, reports/ not known to be ignored):
   // shown under the header until the next decision, past the move to the next entry.
   const [notice, setNotice] = React.useState<string | null>(null);
   // The entries decided here (`render:<id>`, `a11y:<id>` → the action), before the server's

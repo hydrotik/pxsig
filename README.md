@@ -21,6 +21,11 @@ including how approving from the dashboard works (the dashboard link and the top
 
 <img src="docs/product-shots/inspector.png" width="900" alt="The inspector reviewing a changed project card, first of six: the baseline render and the latest render side by side, the moved badge and buttons highlighted and boxed, the changed regions listed, and the metrics that failed the gate (SSIM 0.64 below 0.99, 361 signature cells changed, 11.93%), with Reject and Approve.">
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/product-shots/workflow-dark.png">
+  <img src="docs/product-shots/workflow-light.png" width="900" alt="How a visual change is reviewed with pxsig, then how pxsig itself is released. Local, the only place a baseline is approved: edit a component, pxsig check --full, review and approve, commit the baselines. Pull Request / CI: the affected stories are checked; a pass merges, a change goes back to a person to approve locally. pxsig's Own Release: main's CI, a maintainer's tag, release approval, publish to npm.">
+</picture>
+
 - **Visual diff review.** `pxsig serve` opens a dashboard of everything that changed: side by
   side, as a swipe, an onion skin, a pixel diff or the signature cells the gate compares. Each entry
   is approved or rejected on its own.
@@ -72,9 +77,9 @@ Actions with npm provenance and listed in [CHANGELOG.md](CHANGELOG.md).
 ## Requirements
 
 - Node.js 22 or later (22.18 or later to work in a clone of this repository)
-- A Storybook (8 or later; the addon needs 10 or later) that pxsig can reach over HTTP with its
-  `index.json`, or a static build of one (`storybook.staticDir`), which pxsig serves itself when
-  nothing answers at `storybook.url`
+- A Storybook 10 or later (the version CI and the examples test; the addon needs 10 or later) that
+  pxsig can reach over HTTP with its `index.json`, or a static build of one (`storybook.staticDir`),
+  which pxsig serves itself when nothing answers at `storybook.url`
 - Playwright, installed in your workspace (`pnpm add -D playwright`, then
   `npx playwright install chromium`)
 
@@ -96,9 +101,9 @@ npx pxsig doctor                  # confirms nothing is uncovered
 
 The first `check --full` fails (exit 1, or `advisoryExit` when the visual gate is on `warn`:
 [enforcement](docs/configuration.md#enforcement)), because no entry has a baseline yet. The report
-records every entry as new (`pxsig list new` and the dashboard show them so), while the check's own
-summary line counts them as `changed` and lists up to 20 of them as
-`CHANGED <id>  new: no baseline yet — approve its first render`. Approve the first renders in the
+records every entry that rendered as new (`pxsig list new` and the dashboard show them so), and the
+check's own summary line counts them as `new` (`0 changed · <n> new`) and lists up to 20 of them as
+`NEW     <id> new: no baseline yet — approve its first render`. Approve the first renders in the
 dashboard (press `A` in the inspector). In bulk, plan them with
 `npx pxsig approve plan --new --first-baselines --reason "first baselines"` and apply the plan with
 `npx pxsig approve apply` (a person at a terminal, with the server running). With the server

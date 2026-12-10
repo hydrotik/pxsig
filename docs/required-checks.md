@@ -13,12 +13,12 @@ carry-forward, reports). This page covers making it required, and running it in 
 | `pxsig doctor --ci`    | no error-severity integrity code                                     | an error-severity code                                                                                                                                                                                                               | setup error (no manifest, broken Storybook index, unknown project)                                        |
 
 None of these commands needs a person. The commands that write baselines from a person's decision,
-such as `approve apply` and `check --full --update`, refuse to run in CI (`CI` set), when output is
+such as `approve apply` and `check --update`, refuse to run in CI (`CI` set), when output is
 piped, or under a coding assistant's marker, and exit 3 (the full list is in
-[cli.md](cli.md#commands-that-need-a-person)). CI never approves a baseline. Two commands that write
-baselines can run there: `doctor --repair --apply` keeps each signature as it is (it adds a
-missing baseline image or converts a legacy `.pxsig.json` file, and only from a render that passes
-the signature gate), and `migrate --apply` packs a pre-0.2 store's baselines into `.psig` files.
+[cli.md](cli.md#commands-that-need-a-person)). CI never approves a baseline. One command that
+writes baselines can run there: `migrate --apply` packs a pre-0.2 store's baselines into `.psig`
+files. `doctor --repair --apply` there skips the repairs that write baseline files (they need a
+person, [cli.md](cli.md#commands-that-need-a-person)) and runs the others.
 
 `approve verify` is part of the required check, and strict by default: a baseline with no log
 line at all fails, whether it predates the log or was written outside it (unless the config puts
@@ -207,7 +207,9 @@ only they, can open it.
 
 ## Branch protection
 
-On the protected branch (a branch protection rule or a ruleset):
+On the protected branch (a branch protection rule or a ruleset), set the following;
+[github-setup.md](github-setup.md) walks through adding the required checks to a ruleset and
+checking the result.
 
 | Setting                                                          | Value                                                                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ |

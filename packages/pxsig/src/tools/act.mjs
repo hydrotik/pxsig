@@ -4,9 +4,16 @@
 import { spawn } from '../lib/spawn.mjs';
 import { join } from 'node:path';
 import { CODES } from '../lib/integrity.mjs';
-import { AGENT_DECISIONS, NEEDS_PERSON, readToken, TOKEN_HEADER } from '../lib/guard.mjs';
-import { acquireLock, describeLock, readLock } from '../lib/lock.mjs';
-import { ctxOf, here, http, ID_RE, load, PROJECT, server } from './context.mjs';
+import {
+  AGENT_DECISIONS,
+  NEEDS_PERSON,
+  NEEDS_PERSON_REPAIR,
+  readToken,
+  TOKEN_HEADER,
+} from '../lib/guard.mjs';
+import { WRITES_BASELINES } from '../lib/repair.mjs';
+import { acquireLock, describeLock, handoffEnv, readLock } from '../lib/lock.mjs';
+import { ctxOf, here, http, ID_RE, load, PROJECT, readJson, server } from './context.mjs';
 import { affected } from './staleness.mjs';
 import { doctor, summarizeIds } from './doctor.mjs';
 import { checkReact } from './react.mjs';
@@ -17,9 +24,25 @@ import { NOTE_MAX, readRejections, sanitizeNote } from '../lib/rejections.mjs';
 
 /** @import { Readable } from 'node:stream' */
 /** @import { LockError } from '../lib/lock.mjs' */
-/** @import { LockState } from '../types.js' */
+/** @import { LockState, ManifestEntry } from '../types.js' */
 /** @import { CheckReact } from '../types/react.js' */
 /** @import { CheckArgs, CheckToolResult, DoctorArgs, ReviewArgs, ServerCheckReply, ServerStatusReply } from '../types/t6.js' */
+
+/**
+ * The names a check asks for, as the server takes them: a story id (or a name the manifest does
+ * not have yet) goes in `stories`, so the server checks every mode of it, as `--only` does without
+ * a server; any other entry id (`button--primary@dark`) goes in `ids`.
+ * @param {{ id: string, story?: string | null }[]} entries the manifest's
+ * @param {Iterable<string>} names
+ */
+export function splitNames(entries, names) {
+  const storyIds = new Set(entries.map((e) => e.story ?? e.id));
+  const entryIds = new Set(entries.map((e) => e.id));
+  /** @type {{ ids: string[], stories: string[] }} */
+  const out = { ids: [], stories: [] };
+  for (const n of names) (entryIds.has(n) && !storyIds.has(n) ? out.ids : out.stories).push(n);
+  return out;
+}
 
 // A const array: each tool keeps its literal name, so types/t6.d.ts can name a tool's result.
 export const actTools = /** @type {const} */ ([
@@ -43,17 +66,13 @@ export const actTools = /** @type {const} */ ([
     },
     /**
      * @param {CheckArgs} args
+     * @param {{ via?: 'cli' | 'mcp' }} [caller] who asks: the CLI says so (cli/context.mjs); an MCP call cannot
      * @returns {Promise<CheckToolResult>}
      */
-    async run({
-      project,
-      ids = [],
-      stories = [],
-      changed_files,
-      since,
-      all = false,
-      timeout_s = 900,
-    }) {
+    async run(
+      { project, ids = [], stories = [], changed_files, since, all = false, timeout_s = 900 },
+      { via = 'mcp' } = {}
+    ) {
       const C = ctxOf(project);
       const sel = new Set(ids);
       if (changed_files?.length || since)
@@ -91,10 +110,23 @@ export const actTools = /** @type {const} */ ([
             ? { changed: changed_files.map((f) => relPath(C.root, join(C.root, f))) }
             : {};
         // Registering a new story reads its parameters in a browser first: allow for that.
+        const named = splitNames(
+          /** @type {{ stories?: ManifestEntry[] }} */ (
+            readJson(C.P.manifestPath(), { stories: [] })
+          ).stories ?? [],
+          sel
+        );
         /** @type {ServerCheckReply} */
         const res = await http(C, '/__pxsig/check', {
           method: 'POST',
-          body: { project: C.P.name, ids: [...sel], stories, all, via: 'mcp', ...compare },
+          body: {
+            project: C.P.name,
+            ids: named.ids,
+            stories: [...stories, ...named.stories],
+            all,
+            via,
+            ...compare,
+          },
           timeout: 120_000,
         });
         const queued = new Set(res.queued ?? []);
@@ -132,12 +164,19 @@ export const actTools = /** @type {const} */ ([
           withRejections({ ...summarizeIds(C, queued, 'server', t0), ...extra }, queued)
         );
       }
+      // A server that holds the store but did not answer here (PXSIG_URL names another, or it was
+      // slow), or one that takes the lock before check.mjs reads it, gets the run from check.mjs:
+      // the hand-off marker (handoffEnv) lets it drop --retries there, as before 0.7.8.
       const args = [join(here, 'check.mjs'), '--project', C.P.name, '--retries', '1'];
       // Ids and stories together (both name entries to --only; new ones are registered there).
       if (sel.size || stories.length) args.push('--only', [...sel, ...stories].join(','));
       /** @type {{ code: number | null, log: string }} */
       const out = await new Promise((ok) => {
-        const p = spawn(process.execPath, args, { cwd: C.root, stdio: ['ignore', 'pipe', 'pipe'] });
+        const p = spawn(process.execPath, args, {
+          cwd: C.root,
+          env: handoffEnv(),
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
         let log = '';
         // stdio is ['ignore', 'pipe', 'pipe']: stdout and stderr are streams.
         /** @type {Readable} */ (p.stdout).on('data', (/** @type {Buffer} */ d) => (log += d));
@@ -182,7 +221,7 @@ export const actTools = /** @type {const} */ ([
   {
     name: 'pxsig_review',
     description:
-      "Mark entries for attention. reject: the entry's visual change is marked rejected (to be fixed); a11y-reject: its axe violations are marked for a fix; unreview / a11y-unreview: clear a rejection this assistant made. `note` (reject and a11y-reject only): the reason in the person's words, one line, at most 280 characters, kept as an assistant's (via: mcp) and never in place of a person's reason. Approving and accepting are not here: they need a person (the dashboard, or `pxsig approve` in a terminal), and the server refuses an agent's unreview of a person's approval, accept or rejection. A decision lasts until the entry's next check and is logged as via: mcp; the open rejection and its reasons stay until the entry passes (pxsig_rejected lists them). Pass confirm: true ONLY when the user explicitly asked for this action on these exact entries in this conversation. Needs the pxsig server.",
+      "Mark entries for attention. reject: the entry's visual change is marked rejected (to be fixed); a11y-reject: its axe violations are marked for a fix; unreview / a11y-unreview: clear a rejection this assistant made. `note` (reject and a11y-reject only): the reason in the person's words, one line, at most 280 characters, kept as an assistant's (via: mcp) and never in place of a person's reason. Approving and accepting are not here: they need a person (the dashboard, or `pxsig approve` in a terminal), and the server refuses an agent's unreview of a person's approval, accept or rejection, and its reject or a11y-reject of an entry a person approved or accepted. A decision lasts until the entry's next check and is logged as via: mcp; the open rejection and its reasons stay until the entry passes (pxsig_rejected lists them). Pass confirm: true ONLY when the user explicitly asked for this action on these exact entries in this conversation. Needs the pxsig server.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -230,13 +269,19 @@ export const actTools = /** @type {const} */ ([
         );
       /** @type {{ id: string, entry: unknown, notice?: string }[]} */
       const done = [];
-      for (const id of ids) {
+      // An id given twice is decided once.
+      for (const id of new Set(ids)) {
         /** @type {{ entry?: unknown, notice?: string }} */
         const r = await http(C, `/__pxsig/${action}`, {
           method: 'POST',
           body: { project: C.P.name, id, ...(reason ? { note: reason } : {}) },
           headers: { [TOKEN_HEADER]: token },
           timeout: 120_000,
+        }).catch((e) => {
+          // The server's refusal (a person's decision, say), with the id it is about and what
+          // was already done; the ids after it are not sent.
+          const before = done.length ? `; done before it: ${done.map((d) => d.id).join(', ')}` : '';
+          throw new Error(`${id}: ${/** @type {Error} */ (e).message}${before}`, { cause: e });
         });
         done.push({ id, entry: r.entry ?? null, ...(r.notice ? { notice: r.notice } : {}) });
       }
@@ -246,7 +291,7 @@ export const actTools = /** @type {const} */ ([
   {
     name: 'pxsig_doctor',
     description:
-      "Integrity and coverage, per component: which stories have no coverage (unregistered), entries never checked, missing baseline images or renders, render errors, stale verdicts, orphaned baselines — each with a stable status code, a severity and the reason. Writes the project's reports/integrity.json. `repair: 'plan'` lists the safe repairs; `repair: 'apply'` runs them (register new stories in the manifest without signatures, re-check, add a missing baseline image to its .psig only where the latest render passes the signature gate). Repairs never change a signature, never approve and never prune.",
+      "Integrity and coverage, per component: which stories have no coverage (unregistered), entries never checked, missing baseline images or renders, render errors, stale verdicts, orphaned baselines — each with a stable status code, a severity and the reason. Writes the project's reports/integrity.json. `repair: 'plan'` lists the safe repairs; `repair: 'apply'` runs them (register new stories in the manifest without signatures, re-check). The repairs that write baseline files (restore-baseline-image: a missing baseline image from a render that passes the signature gate; convert-legacy) are a person's: here they are planned blocked, and naming one in `only` with `repair: 'apply'` is refused; the person runs `pxsig doctor --repair --apply` in a terminal or the dashboard's safe repairs. Repairs never change a signature, never approve and never prune.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -292,6 +337,10 @@ export const actTools = /** @type {const} */ ([
       offline = false,
       stale = false,
     }) {
+      // Baseline files are a person's to write: never this tool's (lib/repair/plan.mjs).
+      const writes = (only ?? []).filter((a) => WRITES_BASELINES.includes(a));
+      if (repair === 'apply' && writes.length)
+        throw new Error(`refused: ${writes.join(', ')}: ${NEEDS_PERSON_REPAIR}`);
       if (repair !== 'apply')
         return doctor({
           project,

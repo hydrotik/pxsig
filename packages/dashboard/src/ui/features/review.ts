@@ -243,7 +243,7 @@ export const REVIEW: Feature[] = [
     interactions: [{ action: 'Point at or focus a row to highlight its place in the drawing' }],
     copy: ['help'],
     components: ['Card', 'CardHeader', 'CardTitle', 'CardDescription', 'CardContent', 'Icon'],
-    files: ['views/Help', 'parts/Schematic'],
+    files: ['views/Help', 'views/gate-help', 'parts/Schematic'],
     screens: [
       { scenario: 'clean', hash: '#help', wait: { role: 'heading', name: 'Keyboard Shortcuts' } },
     ],

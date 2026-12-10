@@ -26,7 +26,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { readLines } from './files.mjs';
 import { PXSIG_VERSION } from './workspace.mjs';
-import { paths, sha256 } from './approvals/core.mjs';
+import { batchTime, paths, sha256 } from './approvals/core.mjs';
 /** @import { ApprovalLine, TornLine } from '../types.js' */
 /** @import { ApprovalProject, EntryPaths, Interrupted, Mismatch, VerifyResult } from '../types/t2.js' */
 
@@ -48,15 +48,6 @@ export {
 } from './approvals/core.mjs';
 export { undo } from './approvals/undo.mjs';
 export { appendedSince, changedByRoute, mergeBase, route, traceLog } from './approvals/history.mjs';
-
-/**
- * When a batch started, from its name (`newBatch`: an ISO time with `-` for `:` and `.`); else null.
- * @param {string} batch
- */
-function batchTime(batch) {
-  const m = /^(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d)-(\d{3})Z/.exec(batch);
-  return m ? Date.parse(`${m[1]}:${m[2]}:${m[3]}.${m[4]}Z`) : null;
-}
 
 /**
  * The batch whose approval of `id` was cut short: it started after the entry's last log line, its

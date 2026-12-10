@@ -9,12 +9,15 @@
  */
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { test } from 'node:test';
 import { route } from '../src/lib/approvals.mjs';
+import { applyReasonNote, applyReasonText } from '../src/approve/plan.mjs';
 import {
   decisionsFile,
+  forgetIgnored,
+  ignoreState,
   keepReason,
   notKept,
   readReasons,
@@ -22,6 +25,8 @@ import {
   REASON_MAX,
   reportsIgnored,
   reportsIgnoredAsync,
+  reportsState,
+  reportsStateAsync,
 } from '../src/lib/decisions.mjs';
 import { sanitizeNote } from '../src/lib/rejections.mjs';
 import { tempDir } from './fixture.mjs';
@@ -50,6 +55,75 @@ function store(t, { git = true, ignore } = {}) {
 const both = async (P) => [reportsIgnored(P), await reportsIgnoredAsync(P)];
 
 test(
+  'outside a repository, git is asked in the C locale, so its error is read in any language',
+  { skip: process.platform === 'win32' && 'a shell script stands in for git' },
+  async (t) => {
+    // A stand-in git: git's "not a git repository" in English only in the C locale.
+    const bin = tempDir('fake-git', t);
+    writeFileSync(
+      join(bin, 'git'),
+      `#!/bin/sh\nif [ "$LC_ALL" = C ] && [ "$LANGUAGE" = C ]; then\n  echo 'fatal: not a git repository (or any of the parent directories): .git' >&2\nelse\n  echo 'fatal: Kein Git-Repository (oder irgendeines der Elternverzeichnisse): .git' >&2\nfi\nexit 128\n`
+    );
+    chmodSync(join(bin, 'git'), 0o755);
+    const saved = { PATH: process.env.PATH, LANG: process.env.LANG, LC_ALL: process.env.LC_ALL };
+    Object.assign(process.env, {
+      PATH: `${bin}${delimiter}${process.env.PATH ?? ''}`,
+      LANG: 'de_DE.UTF-8',
+      LC_ALL: 'de_DE.UTF-8',
+    });
+    t.after(() => {
+      for (const [k, v] of Object.entries(saved))
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      forgetIgnored();
+    });
+    const P = store(t, { git: false });
+    forgetIgnored();
+    assert.deepEqual(reportsState(P), { ignored: true, why: null });
+    forgetIgnored();
+    assert.equal(await reportsIgnoredAsync(P), true);
+  }
+);
+
+test(
+  'a git killed before it answers: "exited without a status", sync and async; no git, or one that may not run: "did not start"',
+  { skip: process.platform === 'win32' && 'a shell script stands in for git' },
+  async (t) => {
+    const bin = tempDir('killed-git', t);
+    writeFileSync(join(bin, 'git'), '#!/bin/sh\nkill -9 $$\n');
+    chmodSync(join(bin, 'git'), 0o755);
+    const saved = process.env.PATH;
+    t.after(() => {
+      process.env.PATH = saved;
+      forgetIgnored();
+    });
+    const P = store(t, { git: false });
+    const killed = { ignored: false, why: 'git check-ignore exited without a status' };
+    process.env.PATH = `${bin}${delimiter}${saved ?? ''}`;
+    forgetIgnored();
+    assert.deepEqual(reportsState(P), killed);
+    forgetIgnored();
+    assert.deepEqual(await reportsStateAsync(P), killed);
+    // No git on PATH at all: it did not start.
+    process.env.PATH = tempDir('no-git', t);
+    const none = { ignored: false, why: 'git did not start' };
+    forgetIgnored();
+    assert.deepEqual(reportsState(P), none);
+    forgetIgnored();
+    assert.deepEqual(await reportsStateAsync(P), none);
+    // A git that may not be run (EACCES): it did not start either.
+    const locked = tempDir('locked-git', t);
+    writeFileSync(join(locked, 'git'), '#!/bin/sh\nexit 0\n');
+    chmodSync(join(locked, 'git'), 0o644);
+    process.env.PATH = locked;
+    forgetIgnored();
+    assert.deepEqual(reportsState(P), none);
+    forgetIgnored();
+    assert.deepEqual(await reportsStateAsync(P), none);
+  }
+);
+
+test(
   'reportsIgnored: ignored, no .gitignore, a tracked file, no repository',
   { skip },
   async (t) => {
@@ -62,6 +136,70 @@ test(
     assert.deepEqual(await both(tracked), [false, false], 'a tracked file is never ignored');
     // Outside a repository nothing can be committed. tempDir's parents are no repository.
     assert.deepEqual(await both(store(t, { git: false })), [true, true], 'no repository');
+  }
+);
+
+test('ignoreState: kept only when git says ignored, or outside any repository; a git error fails closed', (t) => {
+  const outside = tempDir('decisions-outside', t);
+  const inside = tempDir('decisions-inside', t);
+  mkdirSync(join(inside, '.git'));
+  writeFileSync(join(inside, '.git', 'HEAD'), 'ref: refs/heads/main\n');
+  mkdirSync(join(inside, 'a', 'b'), { recursive: true });
+  assert.deepEqual(ignoreState(outside, 0, ''), { ignored: true, why: null });
+  assert.deepEqual(ignoreState(outside, 1, ''), { ignored: false, why: null });
+  const notRepo = 'fatal: not a git repository (or any of the parent directories): .git\n';
+  assert.deepEqual(ignoreState(outside, 128, notRepo), { ignored: true, why: null });
+  // An empty .git folder is no repository to git either.
+  const empty = tempDir('decisions-empty-git', t);
+  mkdirSync(join(empty, '.git'));
+  assert.deepEqual(ignoreState(empty, 128, notRepo), { ignored: true, why: null });
+  // "not a git repository" with a .git above (a broken gitdir): an error, not "no repository".
+  assert.deepEqual(ignoreState(join(inside, 'a', 'b'), 128, notRepo), {
+    ignored: false,
+    why: 'git check-ignore exited 128',
+  });
+  assert.deepEqual(
+    ignoreState(outside, 128, "fatal: detected dubious ownership in repository at '/x/y'\n"),
+    {
+      ignored: false,
+      why: 'git does not trust the repository: dubious ownership, see git config safe.directory',
+    }
+  );
+  assert.deepEqual(ignoreState(outside, 128, 'fatal: index file smaller than expected\n'), {
+    ignored: false,
+    why: 'git check-ignore exited 128',
+  });
+  assert.deepEqual(ignoreState(outside, null, '', true), {
+    ignored: false,
+    why: 'git did not start',
+  });
+});
+
+test(
+  'a git error in a repository keeps no reason, sync and async, and notKept says why',
+  { skip },
+  async (t) => {
+    const P = store(t, { ignore: 'reports/\n' });
+    // A broken index: git check-ignore fails (exit 128) inside a real repository.
+    writeFileSync(join(P.workspaceRoot, '.git', 'index'), 'not an index');
+    forgetIgnored();
+    assert.deepEqual(reportsState(P), { ignored: false, why: 'git check-ignore exited 128' });
+    forgetIgnored();
+    assert.equal(await reportsIgnoredAsync(P), false);
+    const m = notKept(P);
+    assert.equal(
+      m,
+      'Reason not kept: git could not say whether .pxsig/reports/ is git-ignored (git check-ignore exited 128). pxsig doctor shows the fix.'
+    );
+    assert.equal(
+      keepReason(
+        P,
+        { ref: 'r1', log: 'approvals', id: 'a--b', via: 'cli', reason: 'why' },
+        reportsIgnored(P)
+      ).kept,
+      false
+    );
+    forgetIgnored();
   }
 );
 
@@ -116,6 +254,11 @@ test('notKept: one line with the store-relative reports/ and no absolute path', 
     'Reason not kept: .pxsig/reports/ is not git-ignored. pxsig doctor shows the fix.'
   );
   assert.ok(!m.includes(P.workspaceRoot) && !m.includes('\n'));
+  // The caller's answer wins over the cache: a git error is never called "not git-ignored".
+  assert.equal(
+    notKept(P, 'Note', { ignored: false, why: 'git did not start' }),
+    'Note not kept: git could not say whether .pxsig/reports/ is git-ignored (git did not start). pxsig doctor shows the fix.'
+  );
 });
 
 test('route(): the undo field, and an old line whose reason ends "(dashboard)"', () => {
@@ -133,4 +276,33 @@ test('route(): the undo field, and an old line whose reason ends "(dashboard)"',
     [{ via: 'cli' }, 'terminal'],
   ];
   for (const [l, want] of cases) assert.equal(route(l), want, JSON.stringify(l));
+});
+
+test('approve apply: the "not kept" line only while reports/ is not git-ignored', (t) => {
+  const P = store(t, { git: false });
+  assert.equal(applyReasonNote(P, { ignored: true, why: null }), null);
+  assert.equal(
+    applyReasonNote(P, { ignored: false, why: null }),
+    'Reason not kept: .pxsig/reports/ is not git-ignored. pxsig doctor shows the fix.'
+  );
+  assert.match(
+    String(applyReasonNote(P, { ignored: false, why: 'git did not start' })),
+    /^Reason not kept: git could not say whether .+ \(git did not start\)/
+  );
+});
+
+test('approve apply: the Reason line names a git error, as approve plan does', () => {
+  assert.equal(applyReasonText('why', { ignored: false, why: 'git did not start' }), 'why');
+  assert.equal(
+    applyReasonText(null, { ignored: true, why: null }),
+    'none in the plan (not kept when it was made)'
+  );
+  assert.equal(
+    applyReasonText(null, { ignored: false, why: null }),
+    'not kept (reports/ is not git-ignored)'
+  );
+  assert.equal(
+    applyReasonText(null, { ignored: false, why: 'git check-ignore exited 128' }),
+    'not kept (git could not say whether reports/ is git-ignored: git check-ignore exited 128)'
+  );
 });

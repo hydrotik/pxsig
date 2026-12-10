@@ -67,12 +67,30 @@ project's `storybook.url`, so set `storybook.url` to the address Storybook reall
 The dots come from `/__pxsig/status` and refresh on the server's event stream. With
 `pxsig serve --watch`, editing a component re-checks it and the dots update without a reload.
 
-| pxsig state                 | Storybook status                  |
-| --------------------------- | --------------------------------- |
-| `pass`, `drift`, `approved` | success                           |
-| `changed`, `flaky`, `new`   | warn: needs review, not a failure |
-| `rejected`, `error`         | error                             |
-| `skipped`, not checked      | unknown                           |
+| pxsig state                              | Storybook status                  |
+| ---------------------------------------- | --------------------------------- |
+| `pass`, `drift`, `approved`              | success                           |
+| `changed`, `flaky`, `new`                | warn: needs review, not a failure |
+| `rejected`, `error`                      | error                             |
+| `changed` with masks no approval passes  | error: no approval passes         |
+| `skipped`, not checked by the last check | pending: a pulsing grey dot       |
+
+A story's state is its worst entry's, whatever their order: `error`, then `rejected`, `changed`,
+`new`, `flaky`, `drift`, `approved`, `pass`, `skipped`. An entry that a `pxsig check` run without
+the server left out (`--since`, `--changed`, `--only`) is carried forward as `skipped`; the check
+keeps the review decision on it, and a decision wins, so it reads `approved` or `rejected` while it
+has one. A story whose entries were all left out, none with a decision, reads `skipped` (pxsig 0.7.8
+and later). A check in the server leaves the other entries' verdicts as they were. A `skipped` story
+shows Storybook's pending mark, a pulsing grey dot, and its tooltip says
+`pxsig: not checked by the last check`. Before 0.7.8, such a story read `pass`; `rejected` and
+`changed` ranked alike, so whichever was listed first won; and an entry with no baseline read
+`changed`. A story whose worst entry has no baseline yet is `new`, and its tooltip says
+`new, no baseline yet`. Masks that block approval are masks over half the capture together, a mask
+on the story root covering 95% or more of the capture, or masks that fail the mask check (a
+`data-volatile` mask on a container, with no reason or with content outside its box, or a mask not
+measured) ([configuration.md](configuration.md#masks)); the tooltip says
+`blocked by masks, no approval passes`. A `new` entry is not compared, so it is never marked
+blocked; the same masks stop its first baseline from being written when it is approved.
 
 The tooltip lists each mode's state and SSIM.
 
@@ -89,9 +107,10 @@ a red dot too, so a gap shows without opening the panel.
   - **Check all** queues every entry, in every project the server holds;
   - **Open dashboard** opens the dashboard on this story.
 - Below it, the dashboard's inspector for the story: baseline, current render and diff, with
-  approve and reject. The panel is a frame on another site, where the dashboard link is not sent,
-  so a decision opens a small window of the pxsig server for a moment: it records the decision and
-  closes. That needs the dashboard link in this browser (opened once since `pxsig serve` started);
+  approve and reject. The panel is a frame inside Storybook's page; the browser sends the
+  dashboard link's cookie there only when Storybook is on the same site (another port of the same
+  host), so a decision always opens a small window of the pxsig server for a moment: it records the
+  decision and closes. That needs the dashboard link in this browser (opened once since `pxsig serve` started);
   without it the window says to open the link first. The browser may ask to allow pop-ups for
   Storybook once.
 

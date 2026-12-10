@@ -1,5 +1,6 @@
-// docs/spec.md section 8, "Versioning": each format's version and the closed lists (exit codes,
-// verdict states), pinned to the code and to the spec's own sections. A change to any of them
+// docs/spec.md section 8, "Versioning": each format's version, the exit codes in the spec's table
+// (a project's `advisoryExit` and the signal codes are outside it) and the closed list of verdict states, pinned to the code
+// and to the spec's own sections. A change to any of them
 // changes this file in the same commit, where a reviewer sees it (docs/quality/RUBRIC.md, §1).
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -88,7 +89,7 @@ test('the manifest version: the writers, the type and the spec agree', () => {
     assert.match(read(f), new RegExp(`version: ${PINNED.manifest},`), f);
 });
 
-test('exit codes and verdict states: closed lists, the same in their sections and the table', () => {
+test('exit codes and verdict states: the same in their sections and the table', () => {
   assert.deepEqual(firstColumn(section('### Exit codes')), PINNED.exitCodes);
   assert.equal(versionCell('Exit codes'), PINNED.exitCodes.join(', '));
   const verdicts = firstColumn(section('### Verdicts')).flatMap((c) => c.split(/,\s*/));

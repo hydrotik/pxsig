@@ -70,10 +70,11 @@ export function dropFirst(server, n) {
  * Storybook's error display for an id containing "broken". The preview object answers what
  * pxsig reads: `storyStoreValue.loadStory` (parameters) and `currentRender` (render finished).
  * `drop`: reset the first `drop` connections (dropFirst). `requests`: every request's path and query.
+ * `onRequest`: called with each request's path before it is answered.
  * @param {IndexStory[]} stories
- * @param {{ drop?: number }} [opts]
+ * @param {{ drop?: number, onRequest?: (path: string) => void }} [opts]
  */
-export async function fakeStorybook(stories, { drop = 0 } = {}) {
+export async function fakeStorybook(stories, { drop = 0, onRequest } = {}) {
   /** @type {string[]} */
   const requests = [];
   /** @param {string} id */
@@ -92,6 +93,7 @@ export async function fakeStorybook(stories, { drop = 0 } = {}) {
     // A request to an http server always has a url.
     const u = new URL(/** @type {string} */ (req.url), 'http://x');
     requests.push(`${u.pathname}${u.search}`);
+    onRequest?.(u.pathname);
     if (u.pathname === '/index.json') {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(

@@ -45,7 +45,12 @@
  * One writer per store (lib/lock.mjs): the check takes `<store>/reports/.lock`. When the pxsig server
  * holds it (it serves this project), the selection goes through the server's queue instead
  * (POST /__pxsig/check, then wait) and the result is read back from its report; `--update`,
- * `--suite` and `--no-server` refuse instead. Another running check makes this one refuse.
+ * `--suite`, `--no-server`, a flag the server's check does not take, strict env and the gate
+ * variables (PXSIG_THRESHOLD, …) refuse instead (check/via-server.mjs `besideServer`); strict
+ * env is a note with the env gate on warn, and under the hand-off marker (lib/lock.mjs
+ * HANDOFF_ENV, the quick check's and a repair's re-check's check.mjs) `--retries` is dropped and
+ * strict env from the config or the environment and the gate variables are notes. Another
+ * running check makes this one refuse.
  *
  * Storybook: when `storybook.url` does not answer and `storybook.staticDir` holds a build, the
  * check serves that build itself on a free port (lib/static.mjs).

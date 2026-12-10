@@ -1,7 +1,8 @@
 /**
  * rejections.test.mjs — lib/rejections.mjs, the open rejections: the reason as stored (one line,
  * 280 characters), the decision reference, opening and closing with their log lines, the checks a
- * rejection gains, an assistant's reason beside a person's, and the review files without reasons.
+ * rejection gains, an assistant's reason beside a person's (never pushed out by an assistant's
+ * notes), and the review files without reasons.
  *
  *   node --test packages/pxsig/test/rejections.test.mjs
  */
@@ -14,6 +15,7 @@ import {
   afterCheck,
   byPerson,
   closeRejection,
+  KEEP,
   NOTE_MAX,
   openRejection,
   readRejections,
@@ -93,6 +95,7 @@ test('a reject opens a rejection; another adds its reason; a close logs and keep
       ref: '-',
       via: 'dashboard',
       note: 'the label shifts right',
+      person: true,
       notes: ['the label shifts right'],
       checks: [],
       packet: null,
@@ -238,4 +241,45 @@ test('review files without their reasons', () => {
     b: { state: 'approved', at: 't', batch: 'b1' },
   });
   assert.deepEqual(withoutNotes(null), {});
+});
+
+test("an assistant's notes never push a person's out; a person's rejection stays a person's", (t) => {
+  const P = store(t);
+  const id = 'button--primary';
+  openRejection(P, 'visual', id, { via: 'dashboard', note: 'too tight', ignored: true });
+  for (let i = 0; i < KEEP + 5; i++)
+    openRejection(P, 'visual', id, { via: 'mcp', note: `note ${i}`, ignored: true });
+  const r = readRejections(P).visual[id];
+  assert.equal(r.notes.length, KEEP);
+  assert.deepEqual([r.via, r.note, r.person], ['dashboard', 'too tight', true]);
+  assert.deepEqual(
+    [r.notes[0].note, r.notes.at(-1)?.note, r.notes.at(-1)?.via],
+    [`note ${KEEP + 4}`, 'too tight', 'dashboard'],
+    "the newest notes, then the person's"
+  );
+  assert.ok(byPerson(r));
+
+  // A person's re-reject with no reason: their reason stays too (two places at most).
+  openRejection(P, 'visual', id, { via: 'dashboard', note: null, ignored: true });
+  for (let i = 0; i < KEEP + 5; i++)
+    openRejection(P, 'visual', id, { via: 'mcp', note: `again ${i}`, ignored: true });
+  const again = readRejections(P).visual[id];
+  assert.equal(again.notes.length, KEEP);
+  assert.deepEqual(
+    again.notes.slice(-2).map((n) => [n.via, n.note]),
+    [
+      ['dashboard', null],
+      ['dashboard', 'too tight'],
+    ]
+  );
+  assert.equal(again.notes[0].note, `again ${KEEP + 4}`);
+
+  // A record written before `person` existed: a person's when its leading reason is.
+  const legacy = { ...r, person: undefined };
+  assert.ok(byPerson(legacy));
+  assert.ok(!byPerson({ ...legacy, via: 'mcp' }));
+  // An assistant's rejection alone is not a person's.
+  openRejection(P, 'a11y', id, { via: 'mcp', note: 'faint', ignored: true });
+  assert.equal(readRejections(P).a11y[id].person, undefined);
+  assert.ok(!byPerson(readRejections(P).a11y[id]));
 });

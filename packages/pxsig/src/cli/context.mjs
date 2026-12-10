@@ -29,10 +29,11 @@ export function cliContext({ flags, positional, format, command, rest, CMD, here
   const run = (name, args = {}) =>
     // `pxsig_${name}` is one of the tools: ToolOutput<N> is what its run resolves with.
     /** @type {Promise<ToolOutput<N>>} */ (
-      /** @type {{ run: (args: object) => Promise<unknown> }} */ (
+      /** @type {{ run: (args: object, caller: { via: 'cli' }) => Promise<unknown> }} */ (
         tools.find((t) => t.name === `pxsig_${name}`)
       )
-        .run({ ...(current ? { project: current } : {}), ...args })
+        // `caller`: what the CLI asked is logged as `cli`; an MCP call passes none (`mcp`).
+        .run({ ...(current ? { project: current } : {}), ...args }, { via: 'cli' })
         .catch((/** @type {Error & { cli?: string }} */ e) => {
           // A tool's error worded for the CLI, when it has one (tools/context.mjs `noReport`).
           if (e.cli) e.message = e.cli;

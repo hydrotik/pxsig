@@ -1,6 +1,7 @@
 /**
  * serve/engine.mjs — the Rust engine the server keeps running: `pxsig serve` (stdio JSON, one
- * request and one answer per line), spawned on the first call and again after it exits.
+ * request and one answer per line), spawned on the first call and again after it exits, until
+ * `kill()`: a call after that is refused and starts nothing, so a stopped server holds no engine.
  */
 import { createInterface } from 'node:readline';
 import { spawn } from '../lib/spawn.mjs';
@@ -17,6 +18,10 @@ import { spawn } from '../lib/spawn.mjs';
 export function startEngine(root, bin) {
   /** @type {Engine | null} */
   let engine = null;
+  // Set by kill(): work still running when the server stopped (a packet's diff, a trace) would
+  // otherwise start an engine nobody kills, which keeps the process alive and, on Windows, its
+  // working folder (the workspace) busy.
+  let stopped = false;
   /**
    * One call to the engine: its answer's `result`, or a rejection with its `error`.
    * @template {EngineMethod} M
@@ -25,6 +30,7 @@ export function startEngine(root, bin) {
    * @returns {Promise<EngineMethods[M]['result']>}
    */
   function rust(method, params) {
+    if (stopped) return Promise.reject(new Error(`pxsig serve stopped: ${method} not sent`));
     if (!engine) {
       const proc = spawn(bin, ['serve'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
       /** @type {Map<number | null, EnginePending>} */
@@ -70,5 +76,11 @@ export function startEngine(root, bin) {
     }
     return engine.call(method, params);
   }
-  return { rust, kill: () => engine?.kill() };
+  return {
+    rust,
+    kill: () => {
+      stopped = true;
+      engine?.kill();
+    },
+  };
 }

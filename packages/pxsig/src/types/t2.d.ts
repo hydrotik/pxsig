@@ -149,6 +149,8 @@ export interface Refusal {
 export interface UndoResult {
   restored: string[];
   removed: string[];
+  /** Already the bytes the log last approved: nothing written, no undo line. */
+  unchanged: string[];
   refused: Refusal[];
   source: 'history' | 'git';
 }

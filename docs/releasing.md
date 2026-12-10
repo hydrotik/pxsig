@@ -307,8 +307,9 @@ own folder so it never replaces the reference build, which is the dashboard ever
 CI runs this as the `Dashboard screens (plain)` job of `screens.yml`. It needs no design-system
 secret, so it also runs on pull requests from forks and Dependabot. It fails as the reference job
 does: a changed, new or unrendered screen, a lock change or a finding fails the run until the
-approved baselines are committed. It is not a required check (`scripts/required-checks.mjs`), and
-the Main ruleset does not require it. Its job summary lists the findings by kind (`reports/findings.md`), apart from the entries that only have no baseline yet.
+approved baselines are committed. It is not a required check: neither `scripts/required-checks.mjs`
+nor `main`'s ruleset lists it. Its job summary lists the findings by kind (`reports/findings.md`),
+apart from the entries that only have no baseline yet.
 
 `packages/dashboard/pxsig.workspace.json` lists both stores (`pxsig` and `pxsig-plain`), so neither
 is reported as a package nothing checks; `--project pxsig-plain` serves the plain one alone. To

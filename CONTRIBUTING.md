@@ -151,7 +151,9 @@ every push to `main`:
 - **No images, fonts or binaries.** No `.png`, `.jpg`, `.woff2`, `.wasm` and the like.
   Two exemptions: product screenshots in [`docs/product-shots/`](docs/product-shots/README.md),
   shot from demo data (the examples, or the mock data in `scripts/lib/showcase-data.mjs`): no
-  names, no paths, at most 1.5 MB each; and the baselines of pxsig's own dashboard screens (below), whose `.psig` files hold their images.
+  names, no paths, at most 1.5 MB each (the folder's README lists one exception: two GitHub
+  settings screens for [docs/github-setup.md](docs/github-setup.md)); and the baselines of pxsig's
+  own dashboard screens (below), whose `.psig` files hold their images.
 - **No baselines or run output, except pxsig's own.** No `.psig`, `.pxsig.json`, stores
   (`.pxsig/`, `__pxsig__/`), renders, diffs, reports, `target/` or `dist/`: those belong to the
   projects under test. Two stores are committed, the dashboard's own screens:
@@ -293,7 +295,8 @@ The jobs in `.github/workflows/ci.yml` are required checks, matched by their exa
 their matrix legs: fourteen in all). Renaming, adding or removing a job, or changing its `name:`,
 leaves a required check waiting forever and blocks every pull request. New checks go in as steps
 inside an existing job. The Main ruleset also requires `Dashboard screens` (`screens.yml`), so the
-same holds for that job's name. Every third-party action is pinned by its full commit SHA, with a
+same holds for that job's name. [docs/github-setup.md](docs/github-setup.md) walks through the
+ruleset that requires them, and lists the names. Every third-party action is pinned by its full commit SHA, with a
 `# vX.Y.Z` comment.
 
 ## Dependencies

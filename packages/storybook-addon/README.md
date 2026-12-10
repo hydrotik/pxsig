@@ -80,12 +80,30 @@ The server accepts the addon's requests from the origin of every served project'
 The dots come from `/__pxsig/status` and refresh on the server's event stream. Each tooltip lists
 the story's modes with their state and SSIM.
 
-| pxsig state                 | Storybook status                  |
-| --------------------------- | --------------------------------- |
-| `pass`, `drift`, `approved` | success                           |
-| `changed`, `flaky`, `new`   | warn: needs review, not a failure |
-| `rejected`, `error`         | error                             |
-| `skipped`, not checked      | unknown                           |
+| pxsig state                              | Storybook status                  |
+| ---------------------------------------- | --------------------------------- |
+| `pass`, `drift`, `approved`              | success                           |
+| `changed`, `flaky`, `new`                | warn: needs review, not a failure |
+| `rejected`, `error`                      | error                             |
+| `changed` with masks no approval passes  | error: no approval passes         |
+| `skipped`, not checked by the last check | pending: a pulsing grey dot       |
+
+A story's state is its worst entry's, whatever their order: `error`, then `rejected`, `changed`,
+`new`, `flaky`, `drift`, `approved`, `pass`, `skipped`. An entry that a `pxsig check` run without
+the server left out (`--since`, `--changed`, `--only`) is carried forward as `skipped`; the check
+keeps the review decision on it, and a decision wins, so it reads `approved` or `rejected` while it
+has one. A story whose entries were all left out, none with a decision, reads `skipped` (pxsig 0.7.8
+and later). A check in the server leaves the other entries' verdicts as they were. A `skipped` story
+shows Storybook's pending mark, a pulsing grey dot, and its tooltip says
+`pxsig: not checked by the last check`. Before 0.7.8, such a story read `pass`; `rejected` and
+`changed` ranked alike, so whichever was listed first won; and an entry with no baseline read
+`changed`. A story whose worst entry has no baseline yet is `new`, and its tooltip says
+`new, no baseline yet`. Masks that block approval are masks over half the capture together, a mask
+on the story root covering 95% or more of the capture, or masks that fail the mask check (a
+`data-volatile` mask on a container, with no reason or with content outside its box, or a mask not
+measured); the tooltip says `blocked by masks, no approval passes`. A `new` entry is not compared,
+so it is never marked blocked; the same masks stop its first baseline from being written when it is
+approved.
 
 An error-severity integrity code (`unregistered`, `never-checked`, `missing-baseline-image`,
 `render-error`) turns a story's dot red, and so does a story that no entry covers, so a gap shows

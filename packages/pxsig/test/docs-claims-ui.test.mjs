@@ -21,6 +21,9 @@ import { assertClean, proseLines, publicDocs, read, repo } from './docs-claims.m
 /** @type {Exception[]} */
 const EXCEPTIONS = [];
 
+/** Pages that walk through another product's screens: their labels are GitHub's, not pxsig's. */
+const OTHER_UI = new Set(['docs/github-setup.md']);
+
 const NOUN =
   '(?:button|tile|tab|view|card|link|toggle|menu|banner|column|filter|badge|panel|dialog)s?';
 const LABEL = '(?:\\*\\*[^*\\n]{1,60}?\\*\\*|"[^"\\n]{1,60}?")';
@@ -113,7 +116,8 @@ test('every dashboard label a public page quotes beside a UI noun is in the copy
   /** @type {Problem[]} */
   const out = [];
   let read = 0;
-  for (const { file, md } of publicDocs())
+  for (const { file, md } of publicDocs()) {
+    if (OTHER_UI.has(file)) continue;
     // Code is not a label: `**x**` in a span is Markdown shown as code.
     for (const { text, line } of proseLines(md))
       for (const label of labelsOf(text)) {
@@ -121,6 +125,7 @@ test('every dashboard label a public page quotes beside a UI noun is in the copy
         if (!inCopy(label, strings))
           out.push({ file, line, text: label, what: 'not a string of the copy' });
       }
+  }
   // The pages quote this many labels today: fewer read means the reader stopped finding them.
   assert.ok(read >= FLOOR, `read the quoted labels (${read}, at least ${FLOOR})`);
   assertClean(out, EXCEPTIONS);

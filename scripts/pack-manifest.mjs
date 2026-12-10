@@ -6,7 +6,9 @@
  * tarball carries the root LICENSE (REQUIRED_FILES), and its README links to the documents of the
  * version packed (lib/doc-links.mjs): `blob/main` becomes `blob/v<version>`, a relative link that
  * leaves the package becomes a link to that file on GitHub at the same tag, and a relative image
- * one to raw.githubusercontent.com at that tag. pxsig's packed README is the repository's
+ * one to raw.githubusercontent.com at that tag. A `<picture>`'s dark-theme `<source>` is dropped:
+ * npm shows the packed README with its own styles, so the packed README keeps the light `<img>`
+ * only (GitHub keeps both). pxsig's packed README is the repository's
  * README.md (README_SOURCE), so npm's page and GitHub's show the same introduction.
  *
  *   node scripts/pack-manifest.mjs <package dir>...    rewrite each package.json in place,
@@ -15,7 +17,8 @@
  *   node scripts/pack-manifest.mjs --check <tgz>...    fail if a packed manifest still has them,
  *                                                      a REQUIRED_FILES file is missing, or a
  *                                                      packed .md links to main or to a file the
- *                                                      tarball does not hold
+ *                                                      tarball does not hold, or keeps a dark
+ *                                                      <source>
  *
  * The rewrite runs in the job's checkout only, like the optionalDependencies edit; nothing is
  * committed, and a local clone keeps its scripts and README. The job runs pxsig's prepack step itself first,
@@ -25,7 +28,7 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { leftLinks, versionLinks } from './lib/doc-links.mjs';
+import { darkSources, leftLinks, lightOnly, versionLinks } from './lib/doc-links.mjs';
 
 /** Keys a published package.json leaves out. */
 export const DEV_ONLY = ['scripts', 'devDependencies'];
@@ -79,13 +82,17 @@ function rewrite(dir) {
     const root = resolve(dir) + sep;
     writeFileSync(
       join(dir, 'README.md'),
-      versionLinks(readFileSync(input, 'utf8'), {
-        version: String(pj.version),
-        source,
-        // A README from elsewhere in the repository names no file of the package as written: each
-        // relative link leads to GitHub at the tag (npm would resolve it inside the package's folder).
-        held: (p) => !own && resolve(dir, p).startsWith(root) && existsSync(join(dir, p)),
-      })
+      // npm shows the packed README with its own styles, so the packed README keeps the light
+      // <img> only (GitHub keeps both): no dark-theme <source>.
+      lightOnly(
+        versionLinks(readFileSync(input, 'utf8'), {
+          version: String(pj.version),
+          source,
+          // A README from elsewhere in the repository names no file of the package as written: each
+          // relative link leads to GitHub at the tag (npm would resolve it inside the package's folder).
+          held: (p) => !own && resolve(dir, p).startsWith(root) && existsSync(join(dir, p)),
+        })
+      )
     );
   }
   return devOnlyKeys(pj);
@@ -134,7 +141,9 @@ function badLinks(tgz, listed) {
         const t = posix.normalize(posix.join(posix.dirname(f), p)).replace(/\/$/, '');
         return listed.some((l) => l === t || l.startsWith(`${t}/`));
       };
-      return leftLinks(r.stdout, held).map((l) => `${f.slice('package/'.length)}: ${l}`);
+      return [...leftLinks(r.stdout, held), ...darkSources(r.stdout)].map(
+        (l) => `${f.slice('package/'.length)}: ${l}`
+      );
     });
 }
 

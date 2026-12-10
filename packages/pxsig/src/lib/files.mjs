@@ -43,7 +43,7 @@ export function fault(point) {
 }
 
 /** @param {number} ms */
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+export const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 /**
  * Write `data` to `path` whole: temp file, fsync, rename (retried while Windows holds the file).

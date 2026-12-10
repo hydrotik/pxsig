@@ -15,7 +15,7 @@ A baseline changes only when a person accepts it.
 
 Commands that need a person (`approve apply`, `approve undo`, `approve verify --adopt`,
 `approve repair-records --yes`,
-`check --full --update`, `a11y --prune`, `doctor --repair --apply --prune`, `doctor --repair --only
+`check --update`, `a11y --prune`, `doctor --repair --apply --prune`, `doctor --repair --only
 log-torn --apply`, `serve --link`) are refused (exit 3) when output is piped, in CI, or under an assistant's
 marker; the message says which (`pxsig help agents`).
 

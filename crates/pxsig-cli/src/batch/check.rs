@@ -2,8 +2,7 @@
 //! warning and the run history.
 
 use std::collections::HashSet;
-use std::fs::{self, OpenOptions};
-use std::io::Write as _;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -483,7 +482,5 @@ fn append_history(
             line[k] = v.clone();
         }
     }
-    let mut f = OpenOptions::new().create(true).append(true).open(path)?;
-    writeln!(f, "{line}")?;
-    Ok(())
+    io::append_line(path, &line.to_string())
 }

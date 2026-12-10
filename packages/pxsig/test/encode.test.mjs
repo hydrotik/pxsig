@@ -56,7 +56,7 @@ async function start(/** @type {string} */ dir) {
     const u = new URL(/** @type {string} */ (req.url), 'http://x');
     if (u.pathname.startsWith('/f/')) return sendFile(req, res, join(dir, u.pathname.slice(3)));
     if (u.pathname.startsWith('/cors/')) {
-      cors(new Set(['http://sb.test']), req, res);
+      cors(new Set(['http://sb.test']), req, res, '/__pxsig/status');
       return sendFile(req, res, join(dir, u.pathname.slice(6)));
     }
     const n = Number(u.pathname.slice('/json/'.length));

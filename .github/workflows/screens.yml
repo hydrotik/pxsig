@@ -13,8 +13,8 @@
 # it runs on every pull request, forks and Dependabot included. Its renders are the
 # `pxsig-screens-plain` artifact; its findings by kind (reports/findings.md) and an advisory
 # comparison of its structure with the reference's locks go to the job summary. A plain screen to
-# review fails the run as a reference one does ("Plain screens to review" below); it is not one of
-# the required checks (scripts/required-checks.mjs).
+# review fails the run as a reference one does ("Plain screens to review" below). It is not a
+# required check: neither scripts/required-checks.mjs nor main's ruleset lists it.
 name: screens
 
 on:

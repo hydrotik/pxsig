@@ -22,6 +22,18 @@ icon without a default. A major version's section starts with its migration note
 a version bump of the right size, or without a section here, fails. After the bump and the
 section, `node scripts/ui.mjs lock` records the new contract.
 
+## 1.12.0
+
+Minor: one optional prop on two components.
+
+- **`DialogTitle` `title`** and **`DialogDescription` `title`**: the whole text as the element's
+  tooltip (the HTML `title` attribute). The inspector passes the entry id to its `mono` title and
+  the reasons to its `micro` description, both cut with an ellipsis, so pointing at either shows
+  the whole text. An adapter written for 1.11.0 or earlier keeps working: an adapter that spreads
+  its props onto its design system's element already forwards it; one that picks its props (as
+  the plain adapter did) drops it, and the cut text has no tooltip. To show it, forward `title`
+  to the heading and the paragraph.
+
 ## 1.11.0
 
 Minor: optional props for pxsig's own looks, so an adapter selects its design system's variants

@@ -114,9 +114,22 @@ export interface Row {
 }
 export interface CheckReport {
   generatedAt: string;
-  manifest: {
+  /**
+   * Absent from a check.json a server created before 0.7.8, or while the project's manifest did not
+   * load.
+   */
+  manifest?: {
     grid: number;
-    gate: Record<string, number> | null;
+    /**
+     * The project's gate (built-in defaults merged in); a story can override it. Absent when no CLI
+     * check, and no server check of every entry, has written this check.json.
+     */
+    gate?: Record<string, unknown> | null;
+    /**
+     * `false` when the project writes no detail channel into new baselines (0.7.8 and later; absent
+     * before). Baselines that already carry one are still checked.
+     */
+    detail?: boolean;
     modes: Record<
       string,
       { globals: string; colorScheme: string; viewport?: number[]; browser?: string }
@@ -268,7 +281,7 @@ export interface ReviewEntry {
   sha256?: string;
   /** A reject's reason: one line, at most 280 characters. */
   note?: string;
-  /** False: the reason was not kept, the store's reports/ is not git-ignored. */
+  /** False: the reason was not kept (reports/ not git-ignored, or git could not say). */
   noteKept?: false;
 }
 /** An accessibility decision (a11y-review.json). */

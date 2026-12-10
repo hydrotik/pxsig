@@ -24,12 +24,13 @@ import { ensureStorybook } from '../lib/static.mjs';
 import { humanAtTerminal } from '../lib/term.mjs';
 import { rustBinary, serverFile } from '../lib/workspace.mjs';
 import { startEngine } from './engine.mjs';
-import { cors, json } from './http.mjs';
+import { cors, forOtherOrigin, json, otherOrigin } from './http.mjs';
 import { runIntegrity } from './integrity.mjs';
 import { startReact } from './react.mjs';
 import { projectFile, reportFile } from './pages.mjs';
 import { openState, takeLock } from './projects.mjs';
 import { sweepPackets } from '../lib/rejections.mjs';
+import { packetsSettled } from './rejections.mjs';
 import { dashboardLink, dispatch, routes } from './routes.mjs';
 import { watchSources, watchStores } from './watch.mjs';
 /** @import { ServerResponse } from 'node:http' */
@@ -82,7 +83,10 @@ export function createPxsigServer({
    * @param {Record<string, unknown>} [data]
    */
   const broadcast = (event, data = {}) => {
-    for (const res of clients) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    for (const res of clients) {
+      const d = otherOrigin.has(res) ? forOtherOrigin(event, data) : data;
+      if (d) res.write(`event: ${event}\ndata: ${JSON.stringify(d)}\n\n`);
+    }
   };
   /** @type {Map<string, ProjectState>} */
   const states = new Map();
@@ -95,11 +99,11 @@ export function createPxsigServer({
       // A Host that is not loopback is a DNS-rebinding page posing as same-origin.
       if (!loopbackHost(req.headers.host, /** @type {AddressInfo} */ (server.address()).port))
         return json(res, 403, { error: 'unknown host' });
-      cors(allowedOrigins, req, res);
-      if (req.method === 'OPTIONS') return res.writeHead(204).end();
       // A request the server received always has its URL (only a client's request lacks one).
       const u = new URL(/** @type {string} */ (req.url), 'http://localhost');
       const path = decodeURIComponent(u.pathname);
+      cors(allowedOrigins, req, res, path);
+      if (req.method === 'OPTIONS') return res.writeHead(204).end();
       if (path === '/') return res.writeHead(302, { location: '/report/' }).end();
       if (path.startsWith('/__pxsig/'))
         return await dispatch(srv, req, res, path.slice(9), u.searchParams);
@@ -251,11 +255,20 @@ export function createPxsigServer({
   }
 
   /**
-   * Lets go of the locks, the engine, the browsers, the temp folder, the token files and
+   * Waits (a few seconds at most) for the packet jobs still running, then lets go of the locks, the engine (which then
+   * refuses any later call: serve/engine.mjs), the browsers, the temp folder, the token files and
    * `server.json` (when it is this process's); closes the watchers and the listener, so an
    * in-process server ends too. serve.mjs exits right after.
    */
   async function stop() {
+    // A reject's packet is written after its answer: it finishes under the lock, with the engine,
+    // for up to SETTLE_MS (serve/rejections.mjs); one still running then is left behind.
+    await Promise.all(
+      [...states.values()].map(async (S) => {
+        if (!(await packetsSettled(S)))
+          console.error(`[serve] ${S.name}: a packet still being written at stop: left unfinished`);
+      })
+    );
     for (const S of states.values()) S.lock?.release();
     kill();
     await srv.pool?.close();

@@ -147,6 +147,11 @@ export async function undoCommand(cx) {
         h: 'Restored',
         sub: `${/** @type {UndoResult} */ (res).restored.length} baselines from ${batch} (${/** @type {UndoResult} */ (res).source === 'git' ? 'git history' : 'local snapshot'})${/** @type {UndoResult} */ (res).removed.length ? ` · ${/** @type {UndoResult} */ (res).removed.length} first baselines moved to trash/` : ''}`,
       },
+      /** @type {UndoResult} */ (res).unchanged.length
+        ? {
+            note: `Unchanged, nothing written or logged (already the approved bytes): ${/** @type {UndoResult} */ (res).unchanged.join(', ')}`,
+          }
+        : {},
       /** @type {UndoResult} */ (res).refused.length
         ? { h: 'Refused' }
         : {
