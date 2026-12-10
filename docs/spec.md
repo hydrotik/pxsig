@@ -2,7 +2,8 @@
 
 This document defines the formats pxsig reads and writes: the spec v1 signature record, the
 metrics and the gate, the `.psig` baseline container, and the manifest. The Rust crate
-`pxsig-core` implements it; `crates/pxsig-core/src/record.rs` and `psig.rs` hold the serde models.
+`pxsig-core` implements it; `crates/pxsig-core/src/record.rs` holds the record's serde model, and
+`psig.rs` reads and writes the container.
 
 ## 1. Signature record (spec v1)
 
@@ -12,7 +13,7 @@ A signature is a `grid x grid` RGB thumbnail of a render, plus hashes. Its recor
 {
   "tool": "pxsig",
   "version": 1,
-  "config": { "grid": 64, "channels": 3, "encoding": "base64-rgb-row-major", "alphaFlatten": "white" },
+  "config": { "grid": 52, "channels": 3, "encoding": "base64-rgb-row-major", "alphaFlatten": "white" },
   "source": "button--primary.png",     // file name of the render it was built from
   "srcWidth": 412,                      // render size before downsampling
   "srcHeight": 96,
@@ -55,17 +56,19 @@ written as `.psig` containers (section 5), which hold the same record and the sa
 5. Grayscale for metrics and hashes: `0.299 R + 0.587 G + 0.114 B` per cell.
 6. **aHash**: box-resize the grayscale grid to 8x8; a bit is 1 where the value is at least the mean.
    64 bits, written as 16 hex digits, most significant bit first.
-7. **dHash**: box-resize to 9x8; a bit is 1 where a cell is brighter than its left neighbour.
+7. **dHash**: box-resize to 9x9 and use the first 8 rows; a bit is 1 where a cell is brighter than
+   its left neighbour.
 8. **sha256** of the signature bytes, hex.
 
 Before a signature is built, the full check crops each render to its content, on the right and
 bottom only (`trim`, section 4 of [configuration.md](configuration.md)). The top-left origin is kept
 so a layout shift still moves pixels relative to the frame.
 
-**Adaptive grid.** With `minCellPx` set, a baseline's grid is `ceil(max(width, height) / minCellPx)`,
-kept between 16 (or `grid`, if smaller) and `grid`. Small components then get cells of at least
-`minCellPx` pixels instead of pixel-sized cells. A story that sets its own `grid` skips this. A
-comparison always uses the grid stored in the baseline.
+**Adaptive grid.** `minCellPx` (8 by default) sets a baseline's grid to
+`ceil(max(width, height) / minCellPx)`, kept between 16 (or `grid`, if smaller) and `grid`. Small
+components then get cells of at least `minCellPx` pixels instead of pixel-sized cells, down to the
+16-cell floor: under 128 px by default, cells are smaller. A story that sets its own `grid` skips
+this. A comparison always uses the grid stored in the baseline.
 
 ## 3. Detail channel
 
@@ -73,7 +76,8 @@ A coarse grid averages away thin features: a 1 px border, an icon, a stroke. The
 a sparse, full-resolution addition to the record.
 
 - The render is cut into 16 px tiles, counted from the top-left.
-- Each tile keeps its **edge energy**: the mean absolute luminance gradient, one byte.
+- Each tile keeps its **edge energy**: 4 × the mean of |Δx| + |Δy| of luminance per pixel, capped at
+  255, one byte.
 - Tiles whose energy is at least 10 also keep their luminance averaged into 4 px blocks.
 
 `detail` in the record holds `tile`, `block`, `cols`, `rows`, and base64 strings `energy` (one byte
@@ -81,7 +85,8 @@ per tile), `sel` (little-endian u32 indices of the kept tiles) and `blocks` (blo
 
 When both the baseline and the gate have a detail channel, a comparison counts:
 
-- **changed tiles**: kept tiles where any block moved by more than `blockDelta`;
+- **changed tiles**: kept tiles where any block moved by more than `blockDelta`, or that the render
+  no longer covers;
 - **new-edge tiles**: tiles whose energy rose by more than `energyDelta`.
 
 The gate fails when `changedTiles + newEdgeTiles >= minTiles`.
@@ -126,8 +131,9 @@ An entry **fails** when any rule trips. Each tripped rule adds a line to `reason
 
 "pxsig default" is the `gate` in the built-in project config, which every run sends to the engine.
 "Engine built-in" applies only when the `pxsig` binary runs without a manifest gate.
-`detail: false` turns the detail rule off; `detail: true` turns it on with the defaults. `color`
-works the same way.
+`detail: false` turns the detail rule off; `detail: true` turns it on. A story's `true` keeps the
+run's tuning; in a config file, `true` replaces a tuning set in a lower file (the workspace's
+`defaults`), so the defaults apply. `color` works the same way.
 
 ### The color rule
 
@@ -162,8 +168,10 @@ each row as `color: { flatArea, flatDeltaE, cells, maxCellDeltaE }` (`flatArea` 
 flat-area check did not run, `cells` when the cell check did not), or `null` when the rule did not
 run (it is off, or another rule failed the entry first; the row's `gate.color` says which). Every
 row an engine compared carries the key: pxsig refuses a compared row without it (an engine older
-than 0.7.7, such as a stale `PXSIG_BIN`) instead of recording its verdict. `gate-color-off` is a warning at least: `integrity.severity` can raise it to `error`, never
-lower it.
+than 0.7.7, such as a stale `PXSIG_BIN`) instead of recording its verdict.
+
+`gate-color-off` is a warning at least: `integrity.severity` can raise it to `error`, never lower
+it.
 
 ### Gate resolution
 
@@ -197,14 +205,21 @@ The resolved gate is recorded on each result row, so a verdict can be explained 
 
 ### Exit codes
 
-| Code | Meaning                                                             |
-| ---- | ------------------------------------------------------------------- |
-| 0    | Pass                                                                |
-| 1    | At least one entry changed, is new, or failed to render             |
-| 2    | Usage, setup, IO or validation error                                |
-| 3    | The `pxsig` CLI needs a person at a terminal (see [cli.md](cli.md)) |
+| Code | Meaning                                                                                                                                                                                                                                                                                                                                                                        |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | Pass                                                                                                                                                                                                                                                                                                                                                                           |
+| 1    | At least one entry changed, is new, or failed to render; or, under an enforced a11y gate, has new axe violations. Also a refusal a command reports, such as a typed phrase that did not match (`--update`, a lock take-over), a `--kind environment` re-take that refused entries, or `approve undo` that refused one ([cli.md](cli.md#exit-codes) lists each command's exits) |
+| 2    | Usage, setup, IO or validation error                                                                                                                                                                                                                                                                                                                                           |
+| 3    | The `pxsig` CLI needs a person at a terminal (see [cli.md](cli.md))                                                                                                                                                                                                                                                                                                            |
 
-The `pxsig` binary uses 0, 1 and 2. The `pxsig` CLI adds 3.
+The `pxsig` binary uses 0, 1 and 2. The `pxsig` CLI adds 3, and two codes outside this table:
+
+- A run that would fail only in gates set to `warn` in the committed config or by `--warn` exits the
+  project's `advisoryExit`: 0 by default, or a code from 10 to 125 the project chooses
+  ([configuration.md](configuration.md#enforcement)). The a11y gate on its default `warn` exits 0.
+- A check started while another process (the server) holds the store lock, stopped by SIGINT,
+  SIGTERM or SIGHUP before it takes the lock, exits 128 plus the signal's number where it cannot
+  end by the signal itself (on Windows, or when another handler listens).
 
 ## 5. The `.psig` container, version 1
 
@@ -310,28 +325,31 @@ and comparing the record with its source file, key for key.
   render's. The record must be a JSON object with `v` 1 and a `runs` array, else that entry's
   baseline is not written. A render without one gets `sig` and `image` only, as before.
 - A render's masks record, `<id>.masks.json` beside `<id>.png` (written by the capture when a mask
-  applied, [configuration.md](configuration.md#masks)): `{ "v": 1, "masks": [{ "selector",
-  "source", "reason"?, "count", "px", "rects", "root"? }], "problems"? }`, `count` the elements
-  matched and `rects` their boxes (`[x0, y0, x1, y1]` in whole CSS pixels: every pixel a box
-  touches on the captured image's grid, left and top edges floored, right and bottom ceiled,
-  clipped to the capture; the paint covers the same pixels, [configuration.md](configuration.md#masks)), counted
-  before the render is trimmed; `problems` (`[{ "kind", "element" }]`, `kind` `container`, `reason`
-  or `unmeasured`) the masks the capture may not apply as asked. Every writer of a `.psig` (`pxsig baseline`, `pxsig capture` and the server's
-  approval) writes the header's `masks` from it: each mask's boxes clipped to the trimmed image
-  (trim keeps the top-left), the pixels they cover and that share of the image; a render without
-  one gets `{ "v": 1, "masks": [] }`. A record that does not read (no `count` or `rects` among
-  them) stops that entry's baseline. So do masks no approval may write (over 50% of the image
-  together, on the story root, or with `problems`), and a `.pxsig.json` output from a render with masks, which
-  cannot record them. `pxsig baseline` also refuses an entry whose masks differ from those of the
-  baseline it replaces (as `check` weighs them, [Masks](#masks)) unless `--allow-masks` names it,
-  and answers every such entry in `masksChanged` (`{ id, written, added, removed, grew, moved,
-  count }`) beside `errors` and `failedIds`.
+  applied, [configuration.md](configuration.md#masks)): `{ "v": 1, "masks": [{ "selector", "source",
+  "reason"?, "count", "px", "rects", "root"? }], "problems"? }`, `count` the elements matched and
+  `rects` their boxes (`[x0, y0, x1, y1]` in whole CSS pixels: every pixel a box touches on the
+  captured image's grid, left and top edges floored, right and bottom ceiled, clipped to the
+  capture; the paint covers the same pixels, [configuration.md](configuration.md#masks)), counted
+  before the render is trimmed; `problems` (`[{ "kind", "element" }]`, `kind` `container`, `reason`,
+  `unmeasured` or `overflow`) the masks the capture may not apply as asked. Every writer of a
+  `.psig` (`pxsig baseline`, `pxsig capture` and the server's approval) writes the header's `masks`
+  from it: each mask's boxes clipped to the trimmed image (trim keeps the top-left), the pixels they
+  cover and that share of the image; a render without one gets `{ "v": 1, "masks": [] }`. A record
+  that does not read (no `count` or `rects` among them) stops that entry's baseline. So do masks no
+  approval may write (over 50% of the image together, on the story root, or with `problems`), and a
+  `.pxsig.json` output from a render with masks, which cannot record them. `pxsig baseline` also
+  refuses an entry whose masks differ from those of the baseline it replaces (as `check` weighs
+  them, [Masks](#masks)) unless `--allow-masks` names it, and answers every such entry in
+  `masksChanged` (`{ id, written, added, removed, grew, moved, count }`) beside `errors` and
+  `failedIds`.
 
 ## 6. Manifest, version 2
 
 Each project's store holds `manifest.json`, and one `manifest.<suite>.json` per suite. A manifest
-lists entries only. Settings (grid, gate, viewport, modes) come from the resolved config at run
-time, so the two cannot disagree.
+records each entry's viewport, globals, colour scheme and browser when `pxsig manifest` writes it,
+and a story's own `grid`, `gate` or `detail` when it sets one. The project's grid, gate, trim and
+detail come from the resolved config at run time. Re-run `pxsig manifest` after changing modes or
+`capture.viewport`.
 
 ```json
 {
@@ -405,21 +423,21 @@ has no Storybook: nothing fetches one, its components are the sections, and `pxs
 Without `source`, or with any other value, the entries are stories.
 
 `skipped` lists stories left out by `parameters.pxsig.disable` or the `no-pxsig` tag, with the
-reason. `pxsig manifest` rebuilds the file from Storybook's index.json (the running Storybook, or the
-build in `storybook.staticDir`). Existing entries keep their
-`sig` path.
+reason. `pxsig manifest` rebuilds the file from Storybook's index.json (the stories; the running
+Storybook, or the build in `storybook.staticDir`) and each story's `parameters.pxsig`, read from the
+preview in a browser. Existing entries keep their `sig` path.
 
 ## 7. Run output
 
 A full check writes, under `<store>/reports/`:
 
-| File                                | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `check.json` (`check-<suite>.json`) | `{ generatedAt, project, suite, manifest, summary, affected, envs, rows }`, one row per entry. `envs` maps every render environment a row names (its render's `env`, its baseline's `baselineEnv`) by id; each row adds `envMatch` (`same`, `compatible`, `mismatch`, `unknown`) and, when not `same`, `envDiff` (the differing field names; `fonts.used` when the render drew other faces than its baseline's, with `envFontsUsed: { added, removed }`, each face as in the header's `fonts` without `glyphs`, and `textDiff.state` `env-differs`; a row whose copy change brought only system fallbacks keeps its `envMatch` and gets `envFontsUsed` with `newText: true`, information only); `summary.envMismatch` counts the mismatched rows; a passing row carries `differs` and `summary.drift` counts the passing rows that differ ([Drift](#drift)) |
-| `summary.md` (`summary-<suite>.md`) | Markdown summary, suitable for a pull request comment; a changed entry's reasons end with its text kind (`· text: copy, reflow`, [Text labels](#text-labels))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `junit.xml` (`junit-<suite>.xml`)   | JUnit results, one test case per entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `history.ndjson`                    | One line per run (full checks and server re-checks); a full check that analysed React or counted renders adds `react`: `{ alerts, newBailouts, renderAlerts }` (each present when known)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `integrity.json`                    | The integrity ledger (see [integrity.md](integrity.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| File                                | Content                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check.json` (`check-<suite>.json`) | `{ generatedAt, fullCheckAt, project, suite, manifest, summary, affected, react?, envs, enforcement?, git?, rows }`, one row per entry. `fullCheckAt` is the time of the last run that checked every entry (`null` when none is known); `react` is the React block (alerts only), when there is one; `enforcement` (warn mode, [configuration.md](configuration.md#enforcement)) and `git: { head }` are there when warn mode has something to say. `envs` maps every render environment a row names (its render's `env`, its baseline's `baselineEnv`) by id; each row adds `envMatch` (`same`, `compatible`, `mismatch`, `unknown`) and, when not `same`, `envDiff` (the differing field names; `fonts.used` when the render drew other faces than its baseline's, with `envFontsUsed: { added, removed }`, each face as in the header's `fonts` without `glyphs`, and `textDiff.state` `env-differs`; a row whose copy change brought only system fallbacks keeps its `envMatch` and gets `envFontsUsed` with `newText: true`, information only); `summary.envMismatch` counts the mismatched rows; a passing row carries `differs` and `summary.drift` counts the passing rows that differ ([Drift](#drift)) |
+| `summary.md` (`summary-<suite>.md`) | Markdown summary, suitable for a pull request comment; a changed entry's reasons end with its text kind (`· text: copy, reflow`, [Text labels](#text-labels))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `junit.xml` (`junit-<suite>.xml`)   | JUnit results, one test case per entry                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `history.ndjson`                    | One line per run (full checks and server re-checks); a full check that analysed React or counted renders adds `react`: `{ alerts, newBailouts, renderAlerts }` (each present when known)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `integrity.json`                    | The integrity ledger (see [integrity.md](integrity.md))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 Renders go to `<store>/renders/latest/<id>.png`; diff images for failures to
 `<store>/diffs/latest/`. With text capture on ([configuration.md](configuration.md#text)), each
@@ -458,9 +476,9 @@ pixel inside its boxes, one in from each edge, is that colour in the baseline im
 The engine adds `differs` to every row it compared: on an entry that passes (the color rule
 included), `true` when any pixel of the render is not the baseline image's (a render of another
 size counts as different), `false` when every pixel is the same (a render file byte for byte the
-baseline image is not decoded); `null` when a rule failed the entry or the baseline holds no image
-(a pre-0.2 `.pxsig.json`). A row cached before 0.7.7 is checked again (the content cache's key
-changed). A passing row with `differs: true` has the verdict `drift`.
+baseline image is not decoded); `null` when a pixel or colour rule failed the entry or the baseline
+holds no image (a pre-0.2 `.pxsig.json`). A row cached before 0.7.7 is checked again (the content
+cache's key changed). A passing row with `differs: true` has the verdict `drift`.
 
 check.json's `summary.drift` is `{ count, of, share, otherEnv, warnAt, warn }`: the checked rows
 that pass with `differs: true` (`count`, leaving out those rendered in a different environment
@@ -500,22 +518,24 @@ with or without it.
 | `error`       | A record did not read; `error` says which and why.                                                                                                                         |
 
 The kind is the first that applies: `pixel` (more than `text.noisePx` changed pixels outside every
-change's boxes, widened by `text.edgePx`), `restyled` (a font fact changed), `moved` (a run moved
-or rewrapped that no copy change pushed), `copy-reflow` (copy changes, and every move pushed by
-them), `copy` (copy changes only). A change is `copy` (`was`, `now`; `whitespace` when equal after
-collapsing whitespace; `facts` when its style changed too), `moved` or `rewrapped` (`s`, `dx`,
-`dy`; `pushed` and `pushedBy`, the index in `changes` of the copy change that pushed it; `same`,
-how many more runs moved the same way), `restyled` (`s`, `facts`: the `styles` keys that differ),
-`added` or `removed` (`s`). `box` is the change's first line box in the render (the baseline's, for
-a removed run), `[x, y, width, height]` in CSS px. `outsidePx` and `insidePx` count changed pixels
-outside and inside the changes' widened boxes; `elementPx`, those of `outsidePx` that a painted box
-moved or resized by copy explains. A passing row whose records do not differ gets no pixel diff,
-and these three are absent. `truncated`: a record hit the capture's cap.
+change's boxes, widened by `text.edgePx`, after leaving out `elementPx`), `restyled` (a font fact
+changed), `moved` (a run moved or rewrapped that no copy change pushed), `copy-reflow` (copy
+changes, added or removed runs included, with a move they pushed or a painted box they moved,
+`elementPx`), `copy` (copy changes, added or removed runs included, and nothing they pushed). A
+change is `copy` (`was`, `now`; `whitespace` when equal after collapsing whitespace; `facts` when
+its style changed too), `moved` or `rewrapped` (`s`, `dx`, `dy`; `pushed` and `pushedBy`, the index
+in `changes` of the copy change that pushed it; `same`, how many more runs moved the same way),
+`restyled` (`s`, `facts`: the `styles` keys that differ), `added` or `removed` (`s`). `box` is the
+change's first line box in the render (the baseline's, for a removed run), `[x, y, width, height]`
+in CSS px. `outsidePx` and `insidePx` count changed pixels outside and inside the changes' widened
+boxes; `elementPx`, those of `outsidePx` that a painted box moved or resized by copy explains. A
+passing row whose records do not differ gets no pixel diff, and these three are absent. `truncated`:
+a record hit the capture's cap.
 
 Every output says the labels in the same words (`lib/text/say.mjs`): `pxsig entry`'s Text block,
 `pxsig list`'s Why column, MCP's `textSummary` and `textLines` ([mcp.md](mcp.md#text-labels)), and
 summary.md, which adds the kind after a changed entry's reasons: `· text: copy, reflow` (none for
-`pixel`). The dashboard does not show them yet.
+`pixel`), and the dashboard's inspector (a badge in its header and a Text section).
 
 ### React analysis
 
@@ -565,17 +585,18 @@ check in this store": information, never compared. A dashboard check with `rende
 
 ## 8. Versioning
 
-Each format carries its own version. `scripts/spec-versions.test.mjs` pins every number and list in
-this section to the code and to the sections above, so none of them changes without that test
+Each format carries its own version. `scripts/spec-versions.test.mjs` pins the record and container
+versions to the Rust constants, the manifest version to its writers, and the exit codes and verdict
+states to a list in the test and to the sections above, so none of them changes without that test
 changing in the same commit.
 
-| Format                     | Where its version is                                                   | Version                                                                                |
-| -------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Signature record (spec v1) | `version` (section 1; `SPEC_VERSION`, `record.rs`)                     | 1                                                                                      |
-| `.psig` container          | bytes 4..6 and `container` (section 5; `CONTAINER_VERSION`, `psig.rs`) | 1                                                                                      |
-| Manifest                   | `version` (section 6)                                                  | 2                                                                                      |
-| Exit codes                 | the closed list in [Exit codes](#exit-codes)                           | 0, 1, 2, 3                                                                             |
-| Verdict states             | the closed list in [Verdicts](#verdicts)                               | `pass`, `drift`, `changed`, `flaky`, `new`, `error`, `approved`, `rejected`, `skipped` |
+| Format                     | Where its version is                                                     | Version                                                                                |
+| -------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- |
+| Signature record (spec v1) | `version` (section 1; `SPEC_VERSION`, `record.rs`)                       | 1                                                                                      |
+| `.psig` container          | bytes 4..6 and `container` (section 5; `CONTAINER_VERSION`, `psig.rs`)   | 1                                                                                      |
+| Manifest                   | `version` (section 6)                                                    | 2                                                                                      |
+| Exit codes                 | the table in [Exit codes](#exit-codes) (`advisoryExit` is the project's) | 0, 1, 2, 3                                                                             |
+| Verdict states             | the closed list in [Verdicts](#verdicts)                                 | `pass`, `drift`, `changed`, `flaky`, `new`, `error`, `approved`, `rejected`, `skipped` |
 
 **Additive, at the same version.** A change a reader of that version handles by the rules it
 already has:
@@ -591,8 +612,11 @@ Each one is documented where it is defined, with the release that added it ("0.7
 
 **A new version.** Anything a reader of the current version could misread: removing or renaming a
 key or section, changing a value's type, unit or meaning, making an optional key required, or a
-new value of a key a reader must understand (`encryption`, `channels`, `encoding`). A reader
-refuses a version it does not know (the record's `version`, reading rule 1).
+new value of a key a reader must understand (`encryption`, which the engine refuses unless `none`, while pxsig's JS reader, `lib/psig.mjs`,
+does not check it;
+`config.channels`, `config.encoding` and `config.alphaFlatten`, which readers today do not check, so
+a new value would be misread rather than refused). A reader refuses a version it does not know (the
+record's `version`, reading rule 1).
 
 **Exit codes and verdict states** have no version number of their own: callers branch on them,
 so adding, removing or changing the meaning of one is a breaking change, listed under "Breaking

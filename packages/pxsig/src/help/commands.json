@@ -1,7 +1,7 @@
 {
   "$comment": "The CLI's help, one source for `pxsig help` (the index), `pxsig help <command>`, `pxsig <command> --help` and the MCP's pxsig_help. test/help.test.mjs keeps it in step with the code, docs/cli.md and the dashboard's Help page. `readBy: engine` marks a flag the Rust binary reads, not the npm CLI. `needsAPerson` is the one list of commands that need a person at a terminal (exit 3 otherwise); test/help-index.test.mjs checks it against each entry's `needs-a-person` effect and the pages that list them.",
   "needsAPerson": [
-    "check --full --update",
+    "check --update",
     "approve apply",
     "approve undo",
     "approve verify --adopt",
