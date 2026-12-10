@@ -152,6 +152,8 @@ export interface UndoResult {
   removed: string[];
   /** Reviews ("Mark reviewed") the undo voids: they wrote no baseline, so none is restored. */
   unmarked: string[];
+  /** Already the bytes the log last approved: nothing written, no undo line. */
+  unchanged: string[];
   refused: Refusal[];
   source: 'history' | 'git';
 }

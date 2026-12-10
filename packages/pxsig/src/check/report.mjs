@@ -3,7 +3,7 @@
  * from the last report), the summary, check.json, summary.md, junit.xml, SARIF, the integrity line,
  * the readiness log and the exit code. Always exits.
  */
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   loadStoryIndex,
@@ -16,8 +16,17 @@ import { appendedSince, changedByRoute } from '../lib/approvals.mjs';
 import { reportsIgnored } from '../lib/decisions.mjs';
 import { afterCheck } from '../lib/rejections.mjs';
 import { engineDiff, refreshPackets } from '../lib/rejections/packet.mjs';
-import { buildRow, stampRenders, summarize } from '../lib/rows.mjs';
+import {
+  buildRow,
+  failedLine,
+  failedText,
+  failingRows,
+  stampRenders,
+  summarize,
+  withGate,
+} from '../lib/rows.mjs';
 import { writeJson } from '../lib/files.mjs';
+import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { FONTS_USED, fontsOf, NEW_TEXT_FALLBACK } from '../lib/fonts-used.mjs';
 import { annotateRow, byId, envLine, envSummary } from '../lib/env.mjs';
 import { driftLine, driftSummary, warnAt } from '../lib/drift.mjs';
@@ -211,8 +220,8 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
     project: P.name,
     suite,
     manifest: {
-      grid: manifest.grid,
-      gate: manifest.gate,
+      // The gate and whether new baselines get a detail channel, for Help › Gate.
+      ...withGate(manifest, { grid: manifest.grid }),
       modes: manifest.modes,
       defaultMode: manifest.defaultMode,
     },
@@ -225,11 +234,22 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   };
   fence();
   writeJson(join(reports, `${outName}.json`), report);
-  // Review decisions belong to the run they were made on: a new run starts clean.
-  // Open rejections outlive them (lib/rejections.mjs): a pass closes one, else it gains the check.
+  // A fresh verdict replaces a decision on the old one, except a person's approval, review or
+  // accept whose bytes are unchanged (lib/kept-decisions.mjs); an entry this run did not render keeps its
+  // decision with its carried row, and one gone from the manifest loses it. Open rejections
+  // outlive the decisions (lib/rejections.mjs): a pass closes one, else it gains the check.
   if (outName === 'check') {
-    for (const f of ['review.json', 'a11y-review.json']) rmSync(join(reports, f), { force: true });
-    const after = afterCheck(P, out, { known: new Set(manifest.stories.map((e) => e.id)) });
+    keepOnDisk(
+      { reports, a11y: P.store.a11y, root: P.workspaceRoot },
+      manifest.stories,
+      out.filter((r) => selected.has(r.id)).map((r) => [r.id, r]),
+      // A suite's manifest is not the main one (`--suite <name> --out check`): an entry missing
+      // from it is not gone.
+      { manifest: !suite }
+    );
+    // A suite's manifest is not the main one: an entry outside it has not left the manifest.
+    const known = suite ? null : new Set(manifest.stories.map((e) => e.id));
+    const after = afterCheck(P, out, { known });
     // The packets of the rejections still open, refreshed with this run's renders (no path logged).
     if (after.checked.length)
       for (const p of await refreshPackets(P, after, {
@@ -284,11 +304,10 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   const driftMsg = driftLine(summary.drift);
   if (driftMsg) console.log(`[check] ${driftMsg}`);
   console.log(
-    `[check] ${summary.checked} checked · ${summary.passed} pass · ${summary.failed} changed · ${summary.flaky} flaky · ${summary.skipped} skipped · ` +
+    `[check] ${summary.checked} checked · ${summary.passed} pass · ${failedText(failingRows(checked))} · ${summary.flaky} flaky · ${summary.skipped} skipped · ` +
       `a11y ${summary.a11yViolations} violations (${summary.a11yNew} new) · ${(summary.totalMs / 1000).toFixed(1)} s total`
   );
-  for (const r of checked.filter((x) => !x.pass).slice(0, 20))
-    console.log(`  CHANGED ${r.id.padEnd(60)} ${r.error ?? (r.reasons ?? []).join('; ')}`);
+  for (const r of failingRows(checked).slice(0, 20)) console.log(failedLine(r));
   for (const l of reactLines(react, checked, P)) console.log(l);
   const sarif = str('sarif');
   if (sarif) {

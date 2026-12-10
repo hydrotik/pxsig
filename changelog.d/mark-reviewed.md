@@ -9,7 +9,10 @@
   `approvals.ndjson` with `kind: "review"` and `before` = `after`, the baseline's sha256 as the page
   was shown it (`POST /__pxsig/mark-reviewed {id, sha256}`). The server answers 400 without a
   `sha256`, and refuses other bytes, an entry with no baseline or that does not pass, and bytes
-  already reviewed. It writes no baseline. The inspector's Undo takes it back until the entry's next
-  check; after that, `pxsig approve undo <batch>` does. Either logs an undo line that voids it and
+  already reviewed. It writes no baseline. A check keeps the review, as it keeps a person's
+  approval, while the baseline holds those bytes and the render passes at the first try; until a
+  check drops it the inspector's Undo takes it back, and after that `pxsig approve undo <batch>`
+  does. The MCP cannot mark reviewed, clear a review or reject over one (403, "rejecting a review
+  needs a person: use the dashboard"). Either logs an undo line that voids it and
   restores nothing. The ledger's `unreviewed` on an entry carries the `sha256` it assessed
   ([integrity.md](../docs/integrity.md#unreviewed-baselines), [server.md](../docs/server.md)).

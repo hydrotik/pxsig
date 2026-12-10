@@ -5,7 +5,9 @@
 import { doctor } from '../tools/index.mjs';
 import { CODES } from '../lib/integrity.mjs';
 import { describeLock, readLock, takeLock } from '../lib/lock.mjs';
-import { ask, progress, stateCell } from '../lib/term.mjs';
+import { ask, humanAtTerminal, progress, stateCell } from '../lib/term.mjs';
+import { readToken, TOKEN_HEADER } from '../lib/guard.mjs';
+import { WRITES_BASELINES } from '../lib/repair.mjs';
 import { describeAgent } from '../lib/agents.mjs';
 import { preflightReport } from './preflight.mjs';
 import { textSuffix } from '../lib/text/say.mjs';
@@ -100,6 +102,8 @@ export function doctorParts(cli) {
    */
   async function doctorOne({ repair, only, failOn }) {
     const spin = progress(format, repair === 'apply' ? 'repairing' : 'reconciling');
+    // Repairs that write baseline files are a person's (lib/repair/plan.mjs WRITES_BASELINES).
+    const person = humanAtTerminal();
     /** @type {Awaited<ReturnType<typeof doctor>> | undefined} */
     let r;
     /** @type {LockHandle | null} */
@@ -131,9 +135,21 @@ export function doctorParts(cli) {
     try {
       if (viaServer) {
         // The server holds the store: its queue runs the repairs; then reconcile here to report.
+        // A person at a terminal sends the CLI's token: only then does the server write baseline
+        // files (restore-baseline-image, convert-legacy); without it those steps are blocked.
+        const token = person ? readToken(ctx().P.workspaceRoot, viaServer, 'cli') : null;
+        // Without it the server would plan those steps blocked "for want of a person": say what
+        // is actually missing instead.
+        if (person && !token && (!only.length || only.some((a) => WRITES_BASELINES.includes(a))))
+          throw new Error(
+            `no token file from the pxsig server at ${viaServer} (it writes one when it starts): restart pxsig serve, then run this again`
+          );
         const res = await fetch(`${viaServer}/__pxsig/repair`, {
           method: 'POST',
-          headers: { 'content-type': 'application/json' },
+          headers: {
+            'content-type': 'application/json',
+            ...(token ? { [TOKEN_HEADER]: token } : {}),
+          },
           body: JSON.stringify({
             project: cli.current,
             apply: true,
@@ -170,6 +186,7 @@ export function doctorParts(cli) {
           offline: !!flags.offline,
           stale: !!flags.stale,
           via: 'cli',
+          person,
           prune: !!flags.prune,
           confirmPrune: flags.prune
             ? async (n) => {

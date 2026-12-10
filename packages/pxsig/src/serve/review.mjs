@@ -19,7 +19,7 @@ import {
   snapshot,
   undo,
 } from '../lib/approvals.mjs';
-import { reportsIgnoredAsync } from '../lib/decisions.mjs';
+import { reportsIgnoredAsync, reportsStateAsync } from '../lib/decisions.mjs';
 import { reviewState } from '../lib/integrity/unreviewed.mjs';
 import { BY_STORY_OFF, byStory, storySkip } from '../lib/approvals/story.mjs';
 import { readJson, writeJson } from '../lib/files.mjs';
@@ -28,6 +28,8 @@ import { boxesFile } from '../lib/capture/boxes.mjs';
 import { textSettings } from '../lib/text/config.mjs';
 import { NEEDS_PERSON } from '../lib/guard.mjs';
 import { blockedReasons } from '../lib/mask-words.mjs';
+import { LIST_LEFT } from '../lib/kept-decisions.mjs';
+import { enqueue } from './checks.mjs';
 import { httpError } from './http.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
 import { needLock } from './projects.mjs';
@@ -42,15 +44,26 @@ import { serialise } from './serialise.mjs';
 /** @import { Written } from './report-rows.mjs' */
 
 /**
- * An agent clears its own kind of decision only: never a person's approval or accept.
+ * An agent clears its own kind of decision only: never a person's approval, review or accept. With
+ * `rejecting`, the same for a reject over one: it would replace the person's decision, and a later
+ * unreview of the rejection would erase it.
  * @param {DecisionMeta} meta
  * @param {string | undefined} state
+ * @param {'clearing' | 'rejecting'} [verb]
  */
-export const agentMayClear = (meta, state) => {
+export const agentMayClear = (meta, state, verb = 'clearing') => {
   /** @type {Record<string, string>} */
   const what = { approved: 'an approval', accepted: 'an accept', reviewed: 'a review' };
   if (meta.via === 'mcp' && state && what[state])
-    throw httpError(403, `clearing ${what[state]} ${NEEDS_PERSON.slice('approving '.length)}`);
+    throw httpError(
+      403,
+      // Undoing an approval or a review has a terminal command (`pxsig approve undo`); rejecting has
+      // none, and no terminal command accepts one entry's violations alone (`pxsig check --update
+      // --only <id>` also writes its baseline): the dashboard only.
+      (state === 'approved' || state === 'reviewed') && verb === 'clearing'
+        ? `clearing ${what[state]} ${NEEDS_PERSON.slice('approving '.length)}`
+        : `${verb} ${what[state]} needs a person: use the dashboard`
+    );
 };
 
 /**
@@ -114,14 +127,18 @@ export async function approve(srv, S, id, meta = {}) {
       ? { boxes: boxesFile(latest) }
       : {}),
   });
-  // The a11y baseline follows the approved render; the old list is kept so an undo can put it back.
+  // The a11y baseline follows the approved render; the old list is kept so an undo can put it
+  // back, and the new one so that undo leaves a list written since (an accept) alone.
   /** @type {string[] | null | undefined} */
   let a11yBefore;
+  /** @type {string[] | undefined} */
+  let a11yAfter;
   if (current?.a11y?.violations) {
     // a11y.json is pxsig's own file: entry id → accepted rule ids.
     const base = /** @type {A11yBaseline} */ (readJson(P.store.a11y, {}));
     a11yBefore = base[id] ?? null;
-    base[id] = current.a11y.violations.map((v) => v.id).sort();
+    a11yAfter = current.a11y.violations.map((v) => v.id).sort();
+    base[id] = a11yAfter;
     writeJson(P.store.a11y, base, { pretty: true });
   }
   const logged = record(P, e, {
@@ -141,7 +158,7 @@ export async function approve(srv, S, id, meta = {}) {
     batch,
     ref: logged.ref,
     after: logged.after,
-    ...(a11yBefore !== undefined ? { a11yBefore } : {}),
+    ...(a11yBefore !== undefined ? { a11yBefore, a11yAfter } : {}),
   };
 }
 
@@ -153,8 +170,9 @@ export async function approve(srv, S, id, meta = {}) {
  * @param {string} id
  * @param {ReviewEntry & { batch: string }} entry the approval's review.json entry
  * @param {string} [via]
+ * @param {string[]} [notices] what the answer tells the person (an accepted list left as it is)
  */
-export function unapprove(S, id, entry, via = 'dashboard') {
+export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
   const { P, manifest } = S;
   const e = manifest.stories.find((s) => s.id === id);
   if (!e) throw httpError(404, `unknown entry ${id}`);
@@ -164,20 +182,29 @@ export function unapprove(S, id, entry, via = 'dashboard') {
     ids: [id],
   });
   if (res.refused.length) throw httpError(409, `cannot undo ${id}: ${res.refused[0].why}`);
-  if (!res.restored.length && !res.removed.length)
+  if (!res.restored.length && !res.removed.length && !res.unchanged.length)
     throw httpError(409, `cannot undo ${id}: nothing in batch ${entry.batch} to restore`);
-  record(P, e, {
-    batch: `${entry.batch}-undo`,
-    via: 'undo',
-    undo: { in: 'dashboard', from: 'snapshot' },
-    before,
-    person: PERSON_VIA.has(via),
-  });
+  // Already the bytes before the approval (`unchanged`): nothing was written, so nothing is logged.
+  if (!res.unchanged.length)
+    record(P, e, {
+      batch: `${entry.batch}-undo`,
+      via: 'undo',
+      undo: { in: 'dashboard', from: 'snapshot' },
+      before,
+      person: PERSON_VIA.has(via),
+    });
   if ('a11yBefore' in entry) {
     const base = /** @type {A11yBaseline} */ (readJson(P.store.a11y, {}));
-    if (entry.a11yBefore == null) delete base[id];
-    else base[id] = entry.a11yBefore;
-    writeJson(P.store.a11y, base, { pretty: true });
+    // A list changed since the approval (an accept, an unaccept or a prune after a check that
+    // kept it) is not the approval's to undo: it stays, and the answer says so. A record from
+    // before `a11yAfter` restores, as it did (a check drops such a record: lib/kept-decisions.mjs).
+    if (entry.a11yAfter && JSON.stringify(base[id] ?? null) !== JSON.stringify(entry.a11yAfter))
+      notices.push(LIST_LEFT(id));
+    else {
+      if (entry.a11yBefore == null) delete base[id];
+      else base[id] = entry.a11yBefore;
+      writeJson(P.store.a11y, base, { pretty: true });
+    }
   }
 }
 
@@ -191,6 +218,8 @@ export function unapprove(S, id, entry, via = 'dashboard') {
  * @param {DecisionMeta} meta
  */
 async function markReviewed(S, id, meta) {
+  // The bytes the page showed: without them there is nothing to vouch for.
+  if (!/^[0-9a-f]{64}$/.test(String(meta.sha256))) throw httpError(400, 'sha256 required');
   const { P, manifest } = S;
   const e = manifest.stories.find((s) => s.id === id);
   if (!e) throw httpError(404, `unknown entry ${id}`);
@@ -283,7 +312,7 @@ async function decide(srv, S, action, id, meta) {
   needLock(srv, S);
   if (action !== 'unreview') refuseBlocked(S, id);
   // Asked before anything is read, and only for a reject with a note: no spawn otherwise.
-  const ignored = action === 'reject' && hasNote(meta) ? await reportsIgnoredAsync(S.P) : false;
+  const ignore = action === 'reject' && hasNote(meta) ? await reportsStateAsync(S.P) : null;
   // review.json is this server's own file.
   const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
   /** @type {Written | null} */
@@ -302,8 +331,10 @@ async function decide(srv, S, action, id, meta) {
         : null
     );
     closeAfter(srv, S, 'visual', id, 'approved', { via: meta.via ?? 'dashboard', ref: rv[id].ref });
-  } else if (action === 'reject') rv[id] = rejectWithNote(srv, S, 'visual', id, meta, ignored);
-  else if (action === 'mark-reviewed')
+  } else if (action === 'reject') {
+    agentMayClear(meta, rv[id]?.state, 'rejecting');
+    rv[id] = rejectWithNote(srv, S, 'visual', id, meta, ignore);
+  } else if (action === 'mark-reviewed')
     rv[id] = {
       state: 'reviewed',
       at: new Date().toISOString(),
@@ -312,15 +343,25 @@ async function decide(srv, S, action, id, meta) {
   else if (action === 'unreview') {
     agentMayClear(meta, rv[id]?.state);
     agentMayClearRejection(S, meta, 'visual', id, rv[id]);
-    if (rv[id]?.state === 'approved' && rv[id].batch)
+    if (rv[id]?.state === 'approved' && rv[id].batch) {
       // An approval with its batch: checked just above.
       unapprove(
         S,
         id,
         /** @type {ReviewEntry & { batch: string }} */ (rv[id]),
-        meta.via ?? 'dashboard'
+        meta.via ?? 'dashboard',
+        meta.notices
       );
-    else if (rv[id]?.state === 'reviewed' && rv[id].batch)
+      // A check since the approval (which kept it: lib/kept-decisions.mjs) compared the render
+      // with the approved baseline, now gone: check the entry again against the restored one.
+      const row = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.find(
+        (r) => r.id === id
+      );
+      if (row && row.approved?.batch !== rv[id].batch)
+        void enqueue(srv, S, { ids: [id], via: 'undo' }).catch((/** @type {Error} */ e) =>
+          console.error(`[serve] ${S.name}: re-check after undoing ${id}: ${e.message}`)
+        );
+    } else if (rv[id]?.state === 'reviewed' && rv[id].batch)
       unmarkReviewed(S, id, rv[id].batch, meta.via ?? 'dashboard');
     delete rv[id];
     closeAfter(srv, S, 'visual', id, 'undone', {

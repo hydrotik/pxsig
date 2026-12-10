@@ -16,10 +16,29 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, linkSync, openSync, readFileSync, rmSync, writeSync } from 'node:fs';
-import { writeAtomic } from '../files.mjs';
+import { sleep, writeAtomic } from '../files.mjs';
 
 /** @param {unknown} e */
 const code = (e) => /** @type {NodeJS.ErrnoException} */ (e).code;
+
+/**
+ * `open()`, tried again a few times (50 to 200 ms apart) while it fails with EPERM, EBUSY or
+ * EACCES: Windows refuses an open while another taker renames over the file or deletes it, which
+ * passes in milliseconds. A refusal that lasts is thrown.
+ * @template T
+ * @param {() => T} open
+ * @returns {T}
+ */
+function retried(open) {
+  for (let i = 0; ; i++) {
+    try {
+      return open();
+    } catch (e) {
+      if (i >= 4 || !['EPERM', 'EBUSY', 'EACCES'].includes(code(e) ?? '')) throw e;
+      sleep(50 * (i + 1));
+    }
+  }
+}
 
 /**
  * Create `path` holding `data`, only if it does not exist. False when it exists.
@@ -43,10 +62,10 @@ export function createExclusive(path, data) {
   } finally {
     rmSync(tmp, { force: true });
   }
-  // No hard links on this file system: an exclusive create, then the write.
+  // No hard links on this file system (or a link EPERM): an exclusive create, then the write.
   let fd2;
   try {
-    fd2 = openSync(path, 'wx');
+    fd2 = retried(() => openSync(path, 'wx'));
   } catch (e) {
     if (code(e) === 'EEXIST') return false;
     throw e;
@@ -62,7 +81,7 @@ export function createExclusive(path, data) {
 /** @param {string} path @returns {string | null} */
 export function readRaw(path) {
   try {
-    return readFileSync(path, 'utf8');
+    return retried(() => readFileSync(path, 'utf8'));
   } catch (e) {
     if (code(e) === 'ENOENT') return null;
     throw e;

@@ -8,7 +8,8 @@
  *   node --test packages/pxsig/test/browser-platform.test.mjs
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { test } from 'node:test';
 import { browserCommand, browserPlatform, PLATFORMS } from '../src/browser.mjs';
 import { archHint, envProblems } from '../src/lib/integrity/problems.mjs';
@@ -105,6 +106,8 @@ test('start --platform passes docker run --platform and records it; without it, 
     'a docker run option, before the image'
   );
   assert.equal(JSON.parse(readFileSync(browserFile(root), 'utf8')).platform, 'linux/amd64');
+  // No temp file is left behind.
+  assert.deepEqual(readdirSync(dirname(browserFile(root))), ['browser.json']);
   assert.ok(!JSON.stringify(r.blocks).includes('natively'), 'asked for amd64: no note');
 
   // Running with amd64: starting it as Docker's default is another container.

@@ -1,6 +1,6 @@
 {
   "adapter": "hydrotik",
-  "contract": "1.11.0",
+  "contract": "1.12.0",
   "designSystem": "@hydrotik/design-system (built from source: PXSIG_DS_SOURCE)",
   "topBar": {
     "root": true,

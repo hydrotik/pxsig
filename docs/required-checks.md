@@ -13,7 +13,7 @@ carry-forward, reports). This page covers making it required, and running it in 
 | `pxsig doctor --ci`    | no error-severity integrity code                                     | an error-severity code                                                                                                                                                                                                               | setup error (no manifest, broken Storybook index, unknown project)                                        |
 
 None of these commands needs a person. The ones that write baselines refuse to run in CI (`CI`
-set), when output is piped, or under a coding assistant's marker: `approve apply` and `check --full --update` exit
+set), when output is piped, or under a coding assistant's marker: `approve apply` and `check --update` exit
 3 (see [cli.md](cli.md#commands-that-need-a-person)). CI never writes baselines.
 
 `approve verify` is part of the required check, and strict by default: a baseline with no log
@@ -196,7 +196,9 @@ only they, can open it.
 
 ## Branch protection
 
-On the protected branch (a branch protection rule or a ruleset):
+On the protected branch (a branch protection rule or a ruleset), set the following;
+[github-setup.md](github-setup.md) walks through adding the required checks to a ruleset and
+checking the result.
 
 | Setting                                                          | Value                                                                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ |

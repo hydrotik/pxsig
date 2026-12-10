@@ -13,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { findWorkspace } from '../src/lib/workspace.mjs';
+import { runChecks } from '../src/serve/checks.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { serialise } from '../src/serve/serialise.mjs';
@@ -74,4 +75,64 @@ test('serialise runs one key in order; a failure does not block the next call', 
   await assert.rejects(b, /b failed/);
   assert.equal(await c, 'c');
   assert.deepEqual(order, ['q', 'a', 'b', 'c']);
+});
+
+/**
+ * A project as runChecks reads it, with one id queued; its manifest never loads (`runPath` stays
+ * null), so the run ends at its setup error without rendering. `reloads` records each reload and
+ * whether the decision had finished by then.
+ * @param {string} key the project's review.json path: its decisions' chain
+ * @param {{ decided: boolean }} state
+ */
+function stubProject(key, state) {
+  /** @type {boolean[]} */
+  const reloads = [];
+  const S = {
+    name: 'p',
+    reviewPath: key,
+    queued: new Set(['a--b']),
+    batches: new Map(),
+    measure: false,
+    runs: 0,
+    running: /** @type {Promise<void> | null} */ (null),
+    runPath: null,
+    error: 'no manifest',
+    integrityTimer: /** @type {NodeJS.Timeout | undefined} */ (undefined),
+    P: {},
+    reload: () => void reloads.push(state.decided),
+  };
+  const srv = { broadcast: () => {} };
+  return { S, srv, reloads };
+}
+
+test('a check reads its manifest before the route answers; after a decision under way, again', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  // No decision in flight: the manifest is read before runChecks returns (the route's 202).
+  const idle = stubProject('/idle/review.json', { decided: false });
+  const run = runChecks(/** @type {never} */ (idle.srv), /** @type {never} */ (idle.S));
+  assert.equal(idle.reloads.length, 1, 'read synchronously');
+  await run;
+  clearTimeout(idle.S.integrityTimer);
+  assert.equal(idle.reloads.length, 1);
+
+  // An approval under way: read at once, and again once it has finished.
+  const key = '/busy/review.json';
+  const state = { decided: false };
+  /** @type {(v?: unknown) => void} */
+  let finish = () => {};
+  /** @type {Promise<unknown>} */
+  const capture = new Promise((ok) => (finish = ok));
+  // The decision writes its files before it settles, as review.mjs does after its capture.
+  const decision = serialise(key, async () => {
+    await capture;
+    state.decided = true;
+  });
+  const busy = stubProject(key, state);
+  const running = runChecks(/** @type {never} */ (busy.srv), /** @type {never} */ (busy.S));
+  assert.deepEqual(busy.reloads, [false]);
+  finish(undefined);
+  await decision;
+  await running;
+  clearTimeout(busy.S.integrityTimer);
+  assert.deepEqual(busy.reloads, [false, true], 'the second read follows the decision');
 });

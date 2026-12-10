@@ -4,7 +4,11 @@
  * `markReviewed`): a passing baseline no person approved, reviewed as it is. It logs one line
  * (`kind: review`, `before` = `after`) and writes no baseline or snapshot; it refuses other bytes
  * than the page showed, an entry that does not pass, and one already reviewed; its undo voids it;
- * an assistant cannot clear it, and the guard keeps it a person's decision.
+ * an assistant cannot clear it, and the guard keeps it a person's decision. Over HTTP it needs the
+ * dashboard link's cookie on the server's own origin or the CLI's token, as every decision does
+ * (lib/guard.mjs); an assistant may not reject over it; two at once run one after the other
+ * (serve/serialise.mjs), so the second finds it reviewed; a blocked entry is refused
+ * (server-blocked-decisions.test.mjs).
  *
  *   node --test packages/pxsig/test/server-mark-reviewed.test.mjs
  */
@@ -12,12 +16,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import { paths, readLog, sha256 } from '../src/lib/approvals.mjs';
-import { AGENT_DECISIONS, DECISIONS } from '../src/lib/guard.mjs';
+import { AGENT_DECISIONS, DECISIONS, linkCookie } from '../src/lib/guard.mjs';
 import { reviewState } from '../src/lib/integrity/unreviewed.mjs';
 import { findWorkspace } from '../src/lib/workspace.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture } from './fixture.mjs';
+import { raw } from './guard-helpers.mjs';
 
 /**
  * @param {Promise<unknown>} p
@@ -69,8 +74,8 @@ test('mark reviewed: one log line over the bytes shown, nothing written; refusal
     );
     await refused(
       review(srv, S, 'mark-reviewed', id, { via: 'dashboard' }),
-      409,
-      /changed since it was shown/
+      400,
+      /^sha256 required$/
     );
     const changed = f.ids.changed;
     await refused(
@@ -144,6 +149,129 @@ test('approve refuses a passing entry: it would write the latest render over the
     );
     assert.deepEqual(readFileSync(sig), bytes, 'the baseline is not written');
     assert.equal(readLog(S.P).filter((l) => l.id === f.ids.ok).length, 0, 'nothing logged');
+  } finally {
+    await app.stop();
+  }
+});
+
+/**
+ * A started server on a fresh fixture: its project, and the baseline sha256 of an entry.
+ * @param {import('node:test').TestContext} t
+ */
+async function started(t) {
+  const f = fixture({ t });
+  const app = createPxsigServer({
+    ws: findWorkspace({ cwd: f.repo }),
+    flags: {},
+    port: 0,
+    open: false,
+  });
+  await app.start();
+  const { srv } = app;
+  const S = [...srv.states.values()][0];
+  await S.integrityDone;
+  const hash = (/** @type {string} */ id) =>
+    /** @type {string} */ (
+      sha256(
+        paths(
+          S.P,
+          /** @type {import('../src/types.js').ManifestEntry} */ (
+            S.manifest.stories.find((e) => e.id === id)
+          )
+        ).sig
+      )
+    );
+  const lines = (/** @type {string} */ id) => readLog(S.P).filter((l) => l.id === id);
+  return { f, app, srv, S, hash, lines };
+}
+
+test('over HTTP: the link on its own origin or the CLI token; never the MCP, a script or Storybook', async (t) => {
+  const { f, app, srv, hash, lines } = await started(t);
+  try {
+    const port = Number(new URL(/** @type {string} */ (srv.url)).port);
+    const cookie = `${linkCookie(port)}=${srv.links.redeem(srv.links.mint())}`;
+    const own = { origin: `http://127.0.0.1:${port}`, 'sec-fetch-site': 'same-origin', cookie };
+    /**
+     * @param {string} id
+     * @param {Record<string, string>} headers
+     */
+    const post = (id, headers) =>
+      raw(port, {
+        method: 'POST',
+        path: '/__pxsig/mark-reviewed',
+        headers,
+        body: { id, sha256: hash(id) },
+      });
+    const id = f.ids.ok;
+    // 127.0.0.1:1 is the fixture's Storybook: the same site, so its pages carry the cookie.
+    const storybook = { origin: 'http://127.0.0.1:1', 'sec-fetch-site': 'same-site', cookie };
+    for (const [who, headers] of /** @type {[string, Record<string, string>][]} */ ([
+      ['no token', {}],
+      ['the MCP token', { 'x-pxsig-token': /** @type {string} */ (srv.tokens.mcp) }],
+      ['a Storybook page with the cookie', storybook],
+      ['the cookie from another site', { ...own, origin: 'http://evil.test' }],
+    ])) {
+      const r = await post(id, headers);
+      assert.equal(r.status, 403, `${who}: ${r.text}`);
+    }
+    assert.equal(lines(id).length, 0, 'a refusal logs nothing');
+    const r = await post(id, own);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(
+      lines(id).map((l) => [l.kind, l.via]),
+      [['review', 'dashboard']]
+    );
+    const other = f.ids.drift;
+    const c = await post(other, { 'x-pxsig-token': /** @type {string} */ (srv.tokens.cli) });
+    assert.equal(c.status, 200, c.text);
+    assert.deepEqual(
+      lines(other).map((l) => [l.kind, l.via]),
+      [['review', 'cli']]
+    );
+  } finally {
+    await app.stop();
+  }
+});
+
+test("an assistant may not reject over a person's review; a person may", async (t) => {
+  const { f, app, srv, S, hash } = await started(t);
+  try {
+    const id = f.ids.ok;
+    const marked = await review(srv, S, 'mark-reviewed', id, {
+      via: 'dashboard',
+      sha256: hash(id),
+    });
+    await refused(
+      review(srv, S, 'reject', id, { via: 'mcp', note: 'looks off' }),
+      403,
+      /^rejecting a review needs a person: use the dashboard$/
+    );
+    const rv = JSON.parse(readFileSync(S.reviewPath, 'utf8'));
+    assert.deepEqual(rv[id], marked, 'the review stands');
+    const r = await review(srv, S, 'reject', id, { via: 'dashboard', note: 'no' });
+    assert.equal(r?.state, 'rejected');
+  } finally {
+    await app.stop();
+  }
+});
+
+test('two at once run in turn: the second finds the bytes reviewed, one line is logged', async (t) => {
+  const { f, app, srv, S, hash, lines } = await started(t);
+  try {
+    const id = f.ids.ok;
+    const meta = { via: 'dashboard', sha256: hash(id) };
+    const both = await Promise.allSettled([
+      review(srv, S, 'mark-reviewed', id, meta),
+      review(srv, S, 'mark-reviewed', id, meta),
+    ]);
+    assert.deepEqual(
+      both.map((x) => x.status),
+      ['fulfilled', 'rejected']
+    );
+    const why = /** @type {PromiseRejectedResult} */ (both[1]).reason;
+    assert.equal(why.status, 409);
+    assert.match(why.message, /already reviewed/);
+    assert.equal(lines(id).length, 1);
   } finally {
     await app.stop();
   }

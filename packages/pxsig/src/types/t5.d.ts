@@ -151,12 +151,17 @@ export interface ReviewEntry extends Partial<EngineCapture> {
   ref?: string;
   /** A rejection's reason (lib/rejections.mjs): one line, at most 280 characters. */
   note?: string;
-  /** A reject's note given and not kept: the store's reports/ is not git-ignored. */
+  /** A reject's note not kept: reports/ is not git-ignored, or git could not say. */
   noteKept?: false;
-  /** An approval: its batch, the baseline's sha256 after, the a11y baseline before. */
+  /**
+   * An approval: its batch, the baseline's sha256 after (a check keeps the approval while the
+   * baseline file holds those bytes), the a11y baseline before.
+   */
   batch?: string;
   after?: string | null;
   a11yBefore?: string[] | null;
+  /** An approval: the a11y baseline it wrote (an undo restores `a11yBefore` only over this list). */
+  a11yAfter?: string[];
 }
 
 export type ReviewFile = Record<string, ReviewEntry>;
@@ -167,6 +172,8 @@ export interface A11yReviewEntry {
   at: string;
   /** An accept: the accepted list before it. */
   before?: string[] | null;
+  /** An accept: the list it wrote (a check keeps the accept while a11y.json holds it). */
+  after?: string[];
   via?: string;
   ref?: string;
   /** A rejection's reason. */
@@ -192,6 +199,8 @@ export interface DecisionMeta {
   note?: unknown;
   /** "Mark reviewed": the sha256 of the baseline the dashboard showed (64 hex characters). */
   sha256?: string;
+  /** Filled by the decision: what its answer tells the person (`notice`). */
+  notices?: string[];
 }
 
 // --- check.json, as the server merges it -------------------------------------------------------
@@ -225,12 +234,16 @@ export type A11yRow = CheckRow & { a11y?: { violations?: A11yViolation[] } | nul
 export interface StoryStatus {
   status: string;
   project: string;
+  /** Some entry is `changed` with masks no approval passes (0.7.8 and later). */
+  blocked?: true;
   entries: {
     id: string;
     mode: string | undefined;
     state: string;
     ssim: number | null;
     reasons: string[];
+    /** `changed` with masks no approval passes (0.7.8 and later). */
+    blocked?: true;
   }[];
 }
 

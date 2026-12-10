@@ -3,7 +3,9 @@
  *
  * Decisions (approve, approve a story, reject, mark reviewed, unreview, the a11y decisions, pruning accepted a11y
  * rules, dismissing a rejection's reason, repairing baseline records) need a person: the dashboard (or the Storybook panel that embeds it), or `pxsig approve
- * apply` / `pxsig a11y --prune` at a terminal.
+ * apply` / `pxsig a11y --prune` at a terminal. Pruning accepted rules is the terminal's only
+ * (CLI_ONLY). A safe repair that writes baseline files needs a person too (`personVia`,
+ * serve/repair.mjs `repairRoutes`).
  * The dashboard decides through the dashboard link: `pxsig serve` prints `<url>/report/#ticket=<t>`
  * for a person at a terminal (`pxsig serve --link` prints a new one). The page trades the ticket
  * (single use, accessed within five minutes) once, at `POST /__pxsig/session`, for a cookie that scripts cannot read
@@ -20,12 +22,13 @@
  *
  * The MCP's token is an agent's, so it decides less: it may mark entries rejected and clear a
  * rejection (AGENT_DECISIONS), nothing that writes a baseline or an accepted list, and the server
- * refuses its unreview of a person's approval, accept, review or rejection (serve/rejections.mjs). A
+ * refuses its unreview of a person's approval, accept, review or rejection (serve/rejections.mjs), and
+ * its reject over a person's approval, accept or review (serve/review.mjs `agentMayClear`). A
  * rejection only asks for attention.
  *
- * Every write also refuses a request a browser sent from another site (CSRF): an Origin that is
- * not the server's own (or, for checks and repairs only, a project's Storybook), or a
- * `Sec-Fetch-Site` other than same-origin. Every request refuses a Host that is not loopback
+ * Every write also refuses a request a browser sent from another origin (CSRF): an Origin that
+ * is not the server's own (or, for a check only, a project's Storybook: STORYBOOK_WRITES), or a
+ * `Sec-Fetch-Site` other than same-origin. The link's cookie counts on same-origin requests only. Every request refuses a Host that is not loopback
  * (DNS rebinding).
  *
  * This is a guard, not authentication: a process running as the person can read the token file.
@@ -58,11 +61,26 @@ export const DECISIONS = new Set([
   'record-repair',
 ]);
 
+/** The writes a project's Storybook may send from its own origin: the addon's check. */
+export const STORYBOOK_WRITES = new Set(['check']);
+
+/** Decisions only the CLI's token may make: the dashboard has no such action. */
+export const CLI_ONLY = new Set(['a11y-prune']);
+
+export const NEEDS_TERMINAL_PRUNE =
+  'pruning accepted rules needs a person at a terminal: run `pxsig a11y --prune`';
+
 /** What an agent's (the MCP's) token may decide: rejections, and clearing its own. */
 export const AGENT_DECISIONS = new Set(['reject', 'unreview', 'a11y-reject', 'a11y-unreview']);
 
 export const NEEDS_PERSON =
   'approving needs a person: use the dashboard or `pxsig approve` in a terminal';
+/** A repair that writes baseline files (lib/repair/plan.mjs `WRITES_BASELINES`) without a person. */
+export const NEEDS_PERSON_REPAIR =
+  'repairs that write baseline files need a person: use the dashboard or `pxsig doctor --repair --apply` in a terminal';
+/** The same, from a page of the server's own opened without the dashboard link. */
+export const NEEDS_REPAIR_LINK =
+  'repairs that write baseline files need the dashboard link: open the link `pxsig serve` printed, or run `pxsig serve --link` in a terminal';
 /** A browser decision without the dashboard link's cookie (a tab opened from a bookmark, say). */
 export const NEEDS_LINK =
   'approving here needs the dashboard link: open the link `pxsig serve` printed, or run `pxsig serve --link` in a terminal';
@@ -238,29 +256,57 @@ export function authorize({
   const refused = refuseWrite({ action, headers, ownOrigin, allowedOrigins });
   if (refused) return { ok: false, ...refused };
   if (!DECISIONS.has(action)) return { ok: true, via: null };
+  const person = personVia({ headers, tokens, links, port, ownOrigin });
+  // `pxsig a11y --prune` is the terminal's: the person confirmed the plan there.
+  if (CLI_ONLY.has(action) && person !== 'cli')
+    return { ok: false, status: 403, error: NEEDS_TERMINAL_PRUNE };
+  if (person) return { ok: true, via: person };
   // The file tokens never come from a browser: a browser request carrying one is refused.
   const browser = !!(headers.origin || headers['sec-fetch-site']);
-  if (browser && links?.has(cookieValue(headers.cookie, linkCookie(port))))
-    return { ok: true, via: 'dashboard' };
-  const sent = headers[TOKEN_HEADER];
-  if (same(sent, tokens.cli) && !browser) return { ok: true, via: 'cli' };
-  if (same(sent, tokens.mcp) && !browser && AGENT_DECISIONS.has(action))
+  if (same(headers[TOKEN_HEADER], tokens.mcp) && !browser && AGENT_DECISIONS.has(action))
     return { ok: true, via: 'mcp' };
   if (browser) return { ok: false, status: 403, error: NEEDS_LINK, code: NEEDS_LINK_CODE };
   return { ok: false, status: 403, error: NEEDS_PERSON };
 }
 
 /**
- * A page opened with the dashboard link (its cookie): the gate for the runs a person starts from
- * the dashboard (React's Analyse and Skip, Measure renders, Cancel), on top of a write's origin rule.
- * They decide nothing, but they replace visual results or stop work a person started.
- * @param {IncomingHttpHeaders} headers
- * @param {Links} links
- * @param {number | null} port
+ * How a person sent the request, or null: a page of this server's own opened with the dashboard
+ * link (its cookie, on a same-origin request), `dashboard`; the CLI's token from outside a
+ * browser, `cli`. The MCP's token is never a person, nor is a page on another origin: a
+ * Storybook on another port of the same host is the same site, so the browser sends it the
+ * cookie (SameSite=Strict counts sites, not origins).
+ * @param {{ headers: IncomingHttpHeaders, tokens: Tokens, links?: Links | null, port?: number | null, ownOrigin: string }} req
+ * @returns {'dashboard' | 'cli' | null}
  */
-export const hasLink = (headers, links, port) =>
-  !!(headers.origin || headers['sec-fetch-site']) &&
-  links.has(cookieValue(headers.cookie, linkCookie(port)));
+export function personVia({ headers, tokens, links = null, port = null, ownOrigin }) {
+  // The file tokens never come from a browser: a browser request carrying one is not a person's.
+  const browser = !!(headers.origin || headers['sec-fetch-site']);
+  if (browser && hasLink(headers, links, port, ownOrigin)) return 'dashboard';
+  if (!browser && same(headers[TOKEN_HEADER], tokens.cli)) return 'cli';
+  return null;
+}
+
+/**
+ * A page of this server's own opened with the dashboard link: a browser request, same-origin
+ * (`Sec-Fetch-Site: same-origin` when sent, and no `Origin` or the server's own), with the link's
+ * cookie. The gate for the runs a person starts from the dashboard (React's Analyse and Skip,
+ * Measure renders, Cancel), on top of a write's origin rule; they decide nothing, but they replace
+ * visual results or stop work a person started.
+ * @param {IncomingHttpHeaders} headers
+ * @param {Links | null} links
+ * @param {number | null} port
+ * @param {string} ownOrigin `http://<host header>`
+ */
+export const hasLink = (headers, links, port, ownOrigin) => {
+  const site = headers['sec-fetch-site'];
+  const origin = headers.origin;
+  return (
+    !!(origin || site) &&
+    (!site || site === 'same-origin') &&
+    (!origin || origin === ownOrigin) &&
+    !!links?.has(cookieValue(headers.cookie, linkCookie(port)))
+  );
+};
 
 /**
  * `pxsig serve --link` asking the running server for a ticket: the CLI's token, never a browser.
@@ -287,10 +333,11 @@ function refuseWrite({ action, headers, ownOrigin, allowedOrigins }) {
   const decision = DECISIONS.has(action);
   const origin = headers.origin;
   const site = headers['sec-fetch-site'];
-  const fromStorybook = !!origin && allowedOrigins.has(origin);
-  if (origin && origin !== ownOrigin && !(fromStorybook && !decision))
+  // A project's Storybook (the addon, storybook-addon/panel-store.mjs) posts checks, nothing else.
+  const fromStorybook = !!origin && allowedOrigins.has(origin) && STORYBOOK_WRITES.has(action);
+  if (origin && origin !== ownOrigin && !fromStorybook)
     return { status: 403, error: decision ? `cross-origin: ${NEEDS_PERSON}` : 'cross-origin' };
-  if (site && site !== 'same-origin' && !(fromStorybook && !decision))
+  if (site && site !== 'same-origin' && !fromStorybook)
     return { status: 403, error: decision ? `cross-site: ${NEEDS_PERSON}` : 'cross-site' };
   return null;
 }

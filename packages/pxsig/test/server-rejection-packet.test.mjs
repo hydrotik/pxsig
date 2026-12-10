@@ -119,7 +119,7 @@ test(
       assert.equal(data.rejections.visual[id].packet, null);
       assert.equal(
         data.rejections.visual[id].packetError,
-        'not written: the store’s reports/ is not git-ignored'
+        'not written: the store’s reports/ is not git-ignored, or git could not say'
       );
       assert.ok(!existsSync(join(f.px, 'reports', 'rejected')));
     } finally {

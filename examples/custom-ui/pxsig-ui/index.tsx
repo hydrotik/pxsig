@@ -215,13 +215,21 @@ export function Dialog({
   );
 }
 const DialogTitleId = React.createContext<string | undefined>(undefined);
-export function DialogTitle({ ref, tabIndex, mono, className, children }: C.DialogTitleProps) {
+export function DialogTitle({
+  ref,
+  tabIndex,
+  mono,
+  title,
+  className,
+  children,
+}: C.DialogTitleProps) {
   const id = React.useContext(DialogTitleId);
   return (
     <h2
       ref={ref}
       id={id}
       tabIndex={tabIndex}
+      title={title}
       className={className}
       data-mono={mono ? '' : undefined}
     >
@@ -231,6 +239,7 @@ export function DialogTitle({ ref, tabIndex, mono, className, children }: C.Dial
 }
 export const DialogDescription = ({
   micro,
+  title,
   className,
   style,
   children,
@@ -238,6 +247,7 @@ export const DialogDescription = ({
   <p
     className={['plain-dialog-desc', className].filter(Boolean).join(' ')}
     style={style}
+    title={title}
     data-micro={micro ? '' : undefined}
   >
     {children}

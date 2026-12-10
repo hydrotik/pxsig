@@ -166,6 +166,11 @@ export async function undoCommand(cx) {
             sub: `${/** @type {UndoResult} */ (res).unmarked.length} from ${batch} · no baseline written`,
           }
         : {},
+      /** @type {UndoResult} */ (res).unchanged.length
+        ? {
+            note: `Unchanged, nothing written or logged (already the approved bytes): ${/** @type {UndoResult} */ (res).unchanged.join(', ')}`,
+          }
+        : {},
       /** @type {UndoResult} */ (res).refused.length
         ? { h: 'Refused' }
         : {

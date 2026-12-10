@@ -4,10 +4,10 @@
  *   <store>/reports/.lock           { pid, startedAt, host, holder, command, url?, nonce, generation, heartbeatAt, token }
  *   <store>/reports/.lock-<token>   held open by the holder: the proof that it still holds the lock (lock/token.mjs)
  *
- * Every command that writes a store's baselines, manifest or report takes the lock first: a full
- * check (`check --full`, `--update`), `approve undo` / `verify --adopt`, `migrate --apply`,
- * `doctor --repair --apply`, and the server for every project it serves (it holds the lock for as
- * long as it runs; its writes are queued inside it). The file is created whole and only when it does
+ * The commands that write baselines, logs or the manifest take the lock first (the list, and the
+ * writers in reports/ that do not, is in docs/decisions.md "One writer per store"), and the server
+ * for every project it serves (it holds the lock for as long as it runs; its writes are queued
+ * inside it). The file is created whole and only when it does
  * not exist, and a stale one is replaced through a claim only one taker can make (lock/replace.mjs),
  * so two processes cannot both take it.
  *
@@ -33,7 +33,7 @@ import { join } from 'node:path';
 import { writeAtomic } from './files.mjs';
 import { createExclusive, readRaw, replaceStale } from './lock/replace.mjs';
 import { holdToken, tokenHeld, tokenPath } from './lock/token.mjs';
-import { relPath } from './paths.mjs';
+import { shortPath } from './paths.mjs';
 import { ask, humanAtTerminal, whyNotPerson } from './term.mjs';
 /** @import { LockBody, LockHandle, LockOptions, LockState } from '../types.js' */
 
@@ -100,6 +100,28 @@ const UNREADABLE = 'unreadable lock file';
 export function readLock(P) {
   const raw = readRaw(lockPath(P));
   return raw == null ? null : judge(P, raw);
+}
+
+/**
+ * The environment variable pxsig sets, to `1`, only on the check.mjs it starts itself for the quick
+ * check (tools/act.mjs) and a repair's re-check (lib/repair/apply.mjs). Beside a server that holds
+ * the store, check.mjs then hands the run over as before 0.7.8: it drops the `--retries` pxsig
+ * passed, and notes strict env from the config or the environment and the gate variables rather
+ * than refusing them (check/via-server.mjs `besideServer`).
+ */
+export const HANDOFF_ENV = 'PXSIG_CHECK_HANDOFF';
+/** The environment for such a check.mjs: this one, with HANDOFF_ENV set. */
+export const handoffEnv = () => ({ ...process.env, [HANDOFF_ENV]: '1' });
+
+/**
+ * The lock when this workspace's pxsig server holds it (live, not another machine's): a full check
+ * then hands its run to that server (check/prepare.mjs). Null otherwise.
+ * @param {LockProject} P
+ * @returns {LockState | null}
+ */
+export function serverHolds(P) {
+  const held = readLock(P);
+  return held && !held.stale && held.holder === 'serve' && !held.foreign ? held : null;
 }
 
 /** A token acquireLock wrote (32 hex digits); anything else is never used as a file name. */
@@ -187,13 +209,53 @@ const ago = (ms) => (ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(
 export function describeLock(P, l) {
   // readLock could not parse the file: it names no holder.
   if (l.why === UNREADABLE)
-    return `an unreadable lock file (${relPath(P.workspaceRoot, lockPath(P))})`;
+    return `an unreadable lock file (${shortPath(P.workspaceRoot, lockPath(P))})`;
+  // Only what 0.7.8 writes (`pxsig <holder>`, no path): a lock an earlier version wrote holds the
+  // command line as run (`/…/pxsig.mjs manifest`), and a path names the user. Then the holder's
+  // name, when it is one.
+  /** @param {unknown} v @param {RegExp} form */
+  const named = (v, form) =>
+    typeof v === 'string' && form.test(v) && !/[\\/~]/.test(v) ? v : null;
+  const holder = named(l.holder, /^[a-z][\w .-]*$/i);
+  const command = named(l.command, /^pxsig[ :]/) ?? (holder ? `pxsig ${holder}` : null);
   const what =
     l.holder === 'serve'
       ? `the pxsig server${l.url ? ` at ${l.url}` : ''}`
-      : `\`${l.command ?? `pxsig ${l.holder}`}\``;
+      : command
+        ? `\`${command}\``
+        : 'another pxsig process';
   const beat = l.heartbeatAgeMs != null ? `, last heartbeat ${ago(l.heartbeatAgeMs)} ago` : '';
-  return `${what} (pid ${l.pid}${l.foreign ? ` on ${l.host}` : ''}, since ${l.startedAt}${beat}) holds the store ${relPath(P.workspaceRoot, P.store.root) || '.'}`;
+  // Another machine's name can name its user: never said, here or in what the server answers.
+  return `${what} (pid ${l.pid}${l.foreign ? ' on another machine' : ''}, since ${l.startedAt}${beat}) holds the store ${shortPath(P.workspaceRoot, P.store.root)}`;
+}
+
+/**
+ * The handle `acquireLock` returns when this process holds the lock already.
+ * @returns {LockHandle}
+ */
+const reentrant = () => ({ release: () => {}, update: () => {}, check: () => {}, reentrant: true });
+
+/**
+ * What a taker may do about a lock `judge` found: 'take' it (stale, or quiet and taken over by a
+ * person with `takeOver`), or 'reentrant' (this process holds it already). Throws a LockError naming
+ * the holder when a live process holds it.
+ * @param {LockProject} P
+ * @param {LockState} found
+ * @param {string | null} takeOver
+ * @returns {'take' | 'reentrant'}
+ */
+function verdict(P, found, takeOver) {
+  if (found.stale) return 'take';
+  if (found.pid === process.pid && found.host === hostname()) return 'reentrant';
+  if (takeOver && found.quiet && found.nonce === takeOver) return 'take';
+  // A quiet lock has a heartbeat age (readLock sets `quiet` from it).
+  const quiet = found.quiet
+    ? `; its heartbeat stopped ${ago(/** @type {number} */ (found.heartbeatAgeMs))} ago, so a person at a terminal can take it over`
+    : '';
+  throw new LockError(
+    `${describeLock(P, found)}: wait for it to finish${found.holder === 'serve' ? ', or stop the server' : ''}${quiet}`,
+    found
+  );
 }
 
 /**
@@ -202,15 +264,24 @@ export function describeLock(P, l) {
  * `takeLock` showed a person) replaces a quiet one. The lock is released by `release` and on process
  * exit; a process killed outright leaves its lock behind, which the next taker finds stale (its pid
  * is gone, or no longer holds the lock's token).
+ *
+ * A taker whose first look finds a live lock it may not take (another process's, not one a person
+ * is taking over) writes nothing into the store: it reads and judges the lock before it creates its
+ * token's file or a temporary lock file, so a process waiting for the lock (the server tries every
+ * 2 s) does not change the store's files on every try. That first look only refuses early, or
+ * returns the reentrant handle: the exclusive create and the claim below still decide between
+ * takers.
  * @param {LockProject} P
  * @param {LockOptions} [opts]
  * @returns {LockHandle}
  */
 export function acquireLock(
   P,
-  { holder, command = process.argv.slice(1).join(' '), url = null, takeOver = null } = {}
+  { holder, command = `pxsig ${holder}`, url = null, takeOver = null } = {}
 ) {
   const p = lockPath(P);
+  const first = readRaw(p);
+  if (first != null && verdict(P, judge(P, first), takeOver) === 'reentrant') return reentrant();
   mkdirSync(P.store.reports, { recursive: true });
   const now = () => new Date().toISOString();
   const token = randomBytes(16).toString('hex');
@@ -237,23 +308,11 @@ export function acquireLock(
       const raw = readRaw(p);
       if (raw == null) continue; // released meanwhile
       const found = judge(P, raw);
-      if (!found.stale) {
-        if (found.pid === process.pid && found.host === hostname()) {
-          proof.release();
-          return { release: () => {}, update: () => {}, check: () => {}, reentrant: true };
-        }
-        if (!(takeOver && found.quiet && found.nonce === takeOver)) {
-          // A quiet lock has a heartbeat age (readLock sets `quiet` from it).
-          const quiet = found.quiet
-            ? `; its heartbeat stopped ${ago(/** @type {number} */ (found.heartbeatAgeMs))} ago, so a person at a terminal can take it over`
-            : '';
-          throw new LockError(
-            `${describeLock(P, found)}: wait for it to finish${found.holder === 'serve' ? ', or stop the server' : ''}${quiet}`,
-            found
-          );
-        }
-        body.generation = (found.generation ?? 1) + 1;
+      if (verdict(P, found, takeOver) === 'reentrant') {
+        proof.release();
+        return reentrant();
       }
+      if (!found.stale) body.generation = (found.generation ?? 1) + 1;
       // Stale (or taken over by a person): replace exactly these bytes, or judge again.
       if (replaceStale(p, raw, `${JSON.stringify(body)}\n`, claim, (c, f) => claimStale(P, c, f))) {
         if (found.stale) {
@@ -276,7 +335,7 @@ export function acquireLock(
     throw e;
   }
   proof.release();
-  throw new LockError(`could not take the store lock at ${relPath(P.workspaceRoot, p)}`, null);
+  throw new LockError(`could not take the store lock at ${shortPath(P.workspaceRoot, p)}`, null);
 }
 
 /**
