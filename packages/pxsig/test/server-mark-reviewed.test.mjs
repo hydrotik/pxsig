@@ -13,7 +13,7 @@
  *   node --test packages/pxsig/test/server-mark-reviewed.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { paths, readLog, sha256 } from '../src/lib/approvals.mjs';
 import { AGENT_DECISIONS, DECISIONS, linkCookie } from '../src/lib/guard.mjs';
@@ -35,6 +35,24 @@ const refused = (p, status, said) =>
     assert.match(/** @type {Error} */ (e).message, said);
     return true;
   });
+
+/**
+ * Says in check.json that the last check compared each entry's baseline as it is now (the
+ * engine's `baselineSha256`; the fixture's rows predate it).
+ * @param {import('../src/serve/projects.mjs').ProjectState} S
+ * @param {string[]} ids
+ */
+function compared(S, ids) {
+  const report = JSON.parse(readFileSync(S.checkPath, 'utf8'));
+  for (const r of report.rows)
+    if (ids.includes(r.id)) {
+      const e = S.manifest.stories.find((x) => x.id === r.id);
+      r.baselineSha256 = sha256(
+        paths(S.P, /** @type {import('../src/types.js').ManifestEntry} */ (e)).sig
+      );
+    }
+  writeFileSync(S.checkPath, JSON.stringify(report));
+}
 
 test('the guard: mark-reviewed is a decision, and not an assistant’s', () => {
   assert.ok(DECISIONS.has('mark-reviewed'));
@@ -66,6 +84,7 @@ test('mark reviewed: one log line over the bytes shown, nothing written; refusal
     const meta = { via: 'dashboard', sha256: hash };
     const ofId = () => readLog(P).filter((l) => l.id === id);
     assert.equal(reviewState(ofId(), hash).reviewed, false, 'no line: unreviewed');
+    compared(S, [id]);
 
     await refused(
       review(srv, S, 'mark-reviewed', id, { ...meta, sha256: 'f'.repeat(64) }),
@@ -170,6 +189,7 @@ async function started(t) {
   const { srv } = app;
   const S = [...srv.states.values()][0];
   await S.integrityDone;
+  compared(S, [f.ids.ok, f.ids.drift]);
   const hash = (/** @type {string} */ id) =>
     /** @type {string} */ (
       sha256(
@@ -272,6 +292,61 @@ test('two at once run in turn: the second finds the bytes reviewed, one line is 
     assert.equal(why.status, 409);
     assert.match(why.message, /already reviewed/);
     assert.equal(lines(id).length, 1);
+  } finally {
+    await app.stop();
+  }
+});
+
+test('bytes the last check did not compare are refused: re-check first', async (t) => {
+  const { f, app, srv, S, hash, lines } = await started(t);
+  try {
+    const id = f.ids.ok;
+    const sig = f.sig(id);
+    // Written since the check, outside pxsig (an assistant, a git pull): the row still passes.
+    writeFileSync(sig, Buffer.concat([readFileSync(sig), Buffer.from([0])]));
+    await refused(
+      review(srv, S, 'mark-reviewed', id, { via: 'dashboard', sha256: hash(id) }),
+      409,
+      /its last check did not compare this baseline .*; re-check it first$/
+    );
+    // A row from an engine that recorded no bytes (before 0.7.8): refused the same way.
+    const other = f.ids.drift;
+    const report = JSON.parse(readFileSync(S.checkPath, 'utf8'));
+    delete report.rows.find((/** @type {{ id: string }} */ r) => r.id === other).baselineSha256;
+    writeFileSync(S.checkPath, JSON.stringify(report));
+    await refused(
+      review(srv, S, 'mark-reviewed', other, { via: 'dashboard', sha256: hash(other) }),
+      409,
+      /re-check it first$/
+    );
+    assert.equal(lines(id).length + lines(other).length, 0, 'nothing logged');
+  } finally {
+    await app.stop();
+  }
+});
+
+test('refused while the entry is being checked or queued, as approve is', async (t) => {
+  const { f, app, srv, S, hash, lines } = await started(t);
+  try {
+    const id = f.ids.ok;
+    const busy = () =>
+      refused(
+        review(srv, S, 'mark-reviewed', id, { via: 'dashboard', sha256: hash(id) }),
+        409,
+        new RegExp(`^${id} is being re-checked; mark it once the check finishes$`)
+      );
+    S.queued.add(id);
+    await busy();
+    S.queued.delete(id);
+    const was = S.checking;
+    S.checking = new Set([id]);
+    await busy();
+    S.checking = was;
+    assert.equal(lines(id).length, 0);
+    assert.equal(
+      (await review(srv, S, 'mark-reviewed', id, { via: 'dashboard', sha256: hash(id) }))?.state,
+      'reviewed'
+    );
   } finally {
     await app.stop();
   }

@@ -19,7 +19,7 @@ use crate::io;
 use pxsig_core::text::Pixels;
 
 use super::text::{self, Text};
-use super::{env_id, load_baseline, load_manifest, Baseline, Entry, EnvPlan, Manifest};
+use super::{baseline_from, env_id, load_manifest, Baseline, Entry, EnvPlan, Manifest};
 
 /// Today's rules, then the color rule (`super::color`) when they pass.
 pub fn compare_png(png: &Path, b: &Baseline, gate: &GateThresholds) -> Result<CompareResult> {
@@ -262,6 +262,8 @@ pub fn check(o: &CheckOpts) -> Result<Value> {
                 let png_bytes = fs::read(&png).with_context(|| format!("PNG not found: {}", png.display()))?;
                 let sig_bytes = fs::read(&sig)?;
                 let render = hex(&Sha256::digest(&png_bytes));
+                // The baseline bytes this row compared, so a decision can tell they are the file's.
+                let base_sha = hex(&Sha256::digest(&sig_bytes));
                 let render_env = o.env.as_ref().and_then(|p| p.by_id.get(&s.id)).map(String::as_str);
                 let key = o.cache.as_ref().map(|_| cache_key(engine_id(), &png_bytes, &sig_bytes, &gate_json, &[text_key(&png, render_env, &tol, o.tolerance), super::masks::key(&png)].concat()));
                 let stem = io::stem_of(&sig);
@@ -274,11 +276,12 @@ pub fn check(o: &CheckOpts) -> Result<Value> {
                             let mut v = v;
                             v["cached"] = json!(true);
                             v["render"] = json!(render);
+                            v["baselineSha256"] = json!(base_sha);
                             return Ok(v);
                         }
                     }
                 }
-                let b = load_baseline(&sig)?;
+                let b = baseline_from(&sig_bytes, &sig)?;
                 let (r, differs) = compare_png_differs(&png, &b, &gate)?;
                 let metrics = metrics_json(&r, gate.threshold);
                 if o.artifacts == Artifacts::All || (o.artifacts == Artifacts::Failed && !r.pass) {
@@ -323,6 +326,7 @@ pub fn check(o: &CheckOpts) -> Result<Value> {
                 }
                 v["cached"] = json!(false);
                 v["render"] = json!(render);
+                v["baselineSha256"] = json!(base_sha);
                 Ok(v)
             };
             run().unwrap_or_else(|e| fail(format!("{e:#}")))

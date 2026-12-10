@@ -67,6 +67,18 @@ export const agentMayClear = (meta, state, verb = 'clearing') => {
 };
 
 /**
+ * Mid-check, latest/ holds renders not yet trimmed or verified and check.json a verdict about to be
+ * replaced: a decision now would bake in what the check is replacing.
+ * @param {ProjectState} S
+ * @param {string} id
+ * @param {string} verb what the person does once the check finishes
+ */
+function refuseChecking(S, id, verb) {
+  if (S.checking?.has(id) || S.queued.has(id))
+    throw httpError(409, `${id} is being re-checked; ${verb} it once the check finishes`);
+}
+
+/**
  * @param {ServeContext} srv
  * @param {ProjectState} S
  * @param {string} id
@@ -79,9 +91,7 @@ export async function approve(srv, S, id, meta = {}) {
   if (!e) throw httpError(404, `unknown entry ${id}`);
   const latest = join(P.store.latest, `${id}.png`);
   if (!existsSync(latest)) throw httpError(409, `no latest render for ${id}; run a check`);
-  // Mid-check, latest/ holds renders not yet trimmed or verified: approving one bakes in that.
-  if (S.checking?.has(id) || S.queued.has(id))
-    throw httpError(409, `${id} is being re-checked; approve it once the check finishes`);
+  refuseChecking(S, id, 'approve');
   // A render that failed (an error page, a timeout) left the previous image behind, not this story.
   // check.json is pxsig's own file (the fallback has its `rows`), read once: the entry's row cannot
   // change while it is approved (not queued, not checking, checked above).
@@ -211,7 +221,9 @@ export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
 /**
  * "Mark reviewed": a person looked at a baseline no person approved, whose entry passes its last
  * check, and vouches for it as it is (docs/integrity.md, "Unreviewed baselines"). The request names
- * the bytes the dashboard showed (`sha256`); other bytes are refused. One log line, `kind: review`,
+ * the bytes the dashboard showed (`sha256`); other bytes are refused, and so are bytes the last
+ * check did not compare (its row's `baselineSha256`): a baseline written since, outside pxsig,
+ * keeps the old row's pass and images, which say nothing of it. One log line, `kind: review`,
  * `before` = `after`: no baseline, snapshot or accepted list is written.
  * @param {ProjectState} S
  * @param {string} id
@@ -223,6 +235,7 @@ async function markReviewed(S, id, meta) {
   const { P, manifest } = S;
   const e = manifest.stories.find((s) => s.id === id);
   if (!e) throw httpError(404, `unknown entry ${id}`);
+  refuseChecking(S, id, 'mark');
   const hash = sha256(paths(P, e).sig);
   if (!hash) throw httpError(409, `${id} has no baseline: approve its first render instead`);
   if (meta.sha256 !== hash)
@@ -235,6 +248,11 @@ async function markReviewed(S, id, meta) {
     throw httpError(
       409,
       `${id} does not pass its last check: approve or reject its render instead`
+    );
+  if (row.baselineSha256 !== hash)
+    throw httpError(
+      409,
+      `${id}: its last check did not compare this baseline (written since, or checked before 0.7.8); re-check it first`
     );
   if (
     reviewState(

@@ -382,3 +382,40 @@ fn differs_says_whether_a_passing_render_is_the_baseline_image_pixel_for_pixel()
     assert_eq!(again["differs"], json!(true), "a cached row keeps it");
     let _ = fs::remove_dir_all(&d);
 }
+
+#[test]
+fn a_row_records_the_sha256_of_the_baseline_bytes_it_compared() {
+    use sha2::{Digest, Sha256};
+    let d = scratch("check-base-sha");
+    store(&d, &["a"], &[]);
+    let sha = |p: &Path| -> String {
+        Sha256::digest(fs::read(p).unwrap())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    let sig = d.join("s/a.psig");
+    let o = CheckOpts {
+        cache: Some(d.join("cache")),
+        ..opts(&d)
+    };
+    let fresh = check(&o).unwrap();
+    assert_eq!(row(&fresh, "a")["baselineSha256"], json!(sha(&sig)));
+    let cached = check(&o).unwrap();
+    assert_eq!(row(&cached, "a")["cached"], json!(true));
+    assert_eq!(
+        row(&cached, "a")["baselineSha256"],
+        json!(sha(&sig)),
+        "a cache hit too"
+    );
+    // Another baseline (written since): the next check names its bytes, not the old ones.
+    write_png(&d.join("png/a2.png"), 200);
+    super::capture_png(&d.join("png/a2.png"), &sig, 16, true, None, None).unwrap();
+    let again = check(&o).unwrap();
+    assert_eq!(row(&again, "a")["baselineSha256"], json!(sha(&sig)));
+    assert_ne!(
+        row(&again, "a")["baselineSha256"],
+        row(&fresh, "a")["baselineSha256"]
+    );
+    let _ = fs::remove_dir_all(&d);
+}

@@ -8,8 +8,10 @@
   Approve's place. It needs the dashboard link, like Approve, and logs one line in
   `approvals.ndjson` with `kind: "review"` and `before` = `after`, the baseline's sha256 as the page
   was shown it (`POST /__pxsig/mark-reviewed {id, sha256}`). The server answers 400 without a
-  `sha256`, and refuses other bytes, an entry with no baseline or that does not pass, and bytes
-  already reviewed. It writes no baseline. A check keeps the review, as it keeps a person's
+  `sha256`, and refuses other bytes, an entry with no baseline, one being checked or that does not pass,
+  bytes its last check did not compare (each check row now records `baselineSha256`, the sha256 of
+  the baseline file the engine compared: a baseline written since, outside pxsig, keeps the old
+  row's pass, so it is re-checked first), and bytes already reviewed. It writes no baseline. A check keeps the review, as it keeps a person's
   approval, while the baseline holds those bytes and the render passes at the first try; until a
   check drops it the inspector's Undo takes it back, and after that `pxsig approve undo <batch>`
   does. The MCP cannot mark reviewed, clear a review or reject over one (403, "rejecting a review
