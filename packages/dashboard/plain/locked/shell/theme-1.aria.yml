@@ -231,11 +231,11 @@
   - term: Signature
   - definition: 64×64 grid, RGB, box-averaged
   - term: Whole-image rule
-  - definition: Fails when SSIM < 0.99, more than 2% of cells differ, or ≥ 2 cells differ by more than 32
+  - definition: Fails when SSIM < 0.99, more than 2% of cells differ by more than 24, or ≥ 3 cells differ by more than 24
   - term: Detail channel
-  - definition: 16 px tiles, 4 px blocks. Fails when ≥ 3 tiles change by more than 32 or gain an edge.
+  - definition: 16 px tiles, 4 px blocks. Fails when ≥ 3 tiles change by more than 32 or their edge energy rises by more than 48.
   - term: Color rule
-  - definition: Fails when ≥ 64 connected flat pixels change color by ΔE00 ≥ 3, or ≥ 3 cells by ΔE00 ≥ 5 (CIEDE2000)
+  - definition: Fails when ≥ 64 connected flat pixels change color by ΔE00 ≥ 3, or ≥ 3 cells change color by ΔE00 ≥ 5 (CIEDE2000)
   - term: Modes
   - definition: —
   - term: Baseline format
@@ -276,5 +276,5 @@
   - definition: List coverage issues per component
   - term: pxsig doctor --repair
   - definition: Plan the safe repairs; add --apply to run them
-  - paragraph: "This page: UI contract 1.11.0."
+  - paragraph: "This page: UI contract 1.12.0."
   - paragraph: Dashboard build 0123456 for pxsig 0.0.0 · design system fedcba9 · adapter hydrotik · built 2026-01-01 00:00 UTC.

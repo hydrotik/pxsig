@@ -95,9 +95,9 @@ npx pxsig doctor                  # confirms nothing is uncovered
 ```
 
 The first `check --full` exits 1, because no entry has a baseline yet. The report records every
-entry as new (`pxsig list new` and the dashboard show them so), while the check's own summary
-line counts them as `changed` and lists up to 20 of them as
-`CHANGED <id>  new: no baseline yet — approve its first render`. Approve the first renders in
+entry that rendered as new (`pxsig list new` and the dashboard show them so), and the check's own
+summary line counts them as `new` (`0 changed · <n> new`) and lists up to 20 of them as
+`NEW     <id> new: no baseline yet — approve its first render`. Approve the first renders in
 the dashboard (press `A` in the inspector). In bulk, plan them with
 `npx pxsig approve plan --new --first-baselines --reason "first baselines"` and apply the plan with
 `npx pxsig approve apply` (a person at a terminal, with the server running). A person at a

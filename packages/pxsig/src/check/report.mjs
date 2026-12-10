@@ -16,7 +16,15 @@ import { appendedSince, changedByRoute } from '../lib/approvals.mjs';
 import { reportsIgnored } from '../lib/decisions.mjs';
 import { afterCheck } from '../lib/rejections.mjs';
 import { engineDiff, refreshPackets } from '../lib/rejections/packet.mjs';
-import { buildRow, stampRenders, summarize } from '../lib/rows.mjs';
+import {
+  buildRow,
+  failedLine,
+  failedText,
+  failingRows,
+  stampRenders,
+  summarize,
+  withGate,
+} from '../lib/rows.mjs';
 import { writeJson } from '../lib/files.mjs';
 import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { FONTS_USED, fontsOf, NEW_TEXT_FALLBACK } from '../lib/fonts-used.mjs';
@@ -212,8 +220,8 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
     project: P.name,
     suite,
     manifest: {
-      grid: manifest.grid,
-      gate: manifest.gate,
+      // The gate and whether new baselines get a detail channel, for Help › Gate.
+      ...withGate(manifest, { grid: manifest.grid }),
       modes: manifest.modes,
       defaultMode: manifest.defaultMode,
     },
@@ -296,11 +304,10 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   const driftMsg = driftLine(summary.drift);
   if (driftMsg) console.log(`[check] ${driftMsg}`);
   console.log(
-    `[check] ${summary.checked} checked · ${summary.passed} pass · ${summary.failed} changed · ${summary.flaky} flaky · ${summary.skipped} skipped · ` +
+    `[check] ${summary.checked} checked · ${summary.passed} pass · ${failedText(failingRows(checked))} · ${summary.flaky} flaky · ${summary.skipped} skipped · ` +
       `a11y ${summary.a11yViolations} violations (${summary.a11yNew} new) · ${(summary.totalMs / 1000).toFixed(1)} s total`
   );
-  for (const r of checked.filter((x) => !x.pass).slice(0, 20))
-    console.log(`  CHANGED ${r.id.padEnd(60)} ${r.error ?? (r.reasons ?? []).join('; ')}`);
+  for (const r of failingRows(checked).slice(0, 20)) console.log(failedLine(r));
   for (const l of reactLines(react, checked, P)) console.log(l);
   const sarif = str('sarif');
   if (sarif) {

@@ -123,8 +123,10 @@ reads pxsig (the instruction above, the MCP server's instructions, `pxsig_check`
 > entry for a person instead.
 
 A masks change is never approved by its pixels: it reads "masks changed" for a person to review,
-`check --update` writes it only with `--allow-masks`, and masks over 50% of a capture or on the
-story root fail whatever is approved ([configuration.md](configuration.md#masks)).
+`check --update` writes it only with `--allow-masks`, and masks covering more than 50% of the
+capture together, a mask on the story root covering 95% or more of the capture, or a mask that fails
+the mask check (a `data-volatile` mask on a container, with no reason or with content outside its
+box, or a mask not measured) fail whatever is approved ([configuration.md](configuration.md#masks)).
 
 ## Fixing a rejection
 

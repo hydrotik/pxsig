@@ -70,12 +70,16 @@ export interface StatusEntry {
   state: string;
   ssim: number | null;
   reasons?: string[];
+  /** `changed` with masks no approval passes (pxsig 0.7.8 and later). */
+  blocked?: boolean;
 }
 
 /** A story's check status in `stories`. */
 export interface StoryStatus {
   status: string;
   project?: string;
+  /** Some entry is `changed` with masks no approval passes (pxsig 0.7.8 and later). */
+  blocked?: boolean;
   entries: StatusEntry[];
 }
 
@@ -105,7 +109,7 @@ export interface CheckEvent {
 }
 
 /** A status dot's level (Storybook's `status-value:<level>`). */
-export type StatusLevel = 'success' | 'warning' | 'error' | 'unknown';
+export type StatusLevel = 'success' | 'warning' | 'error' | 'pending' | 'unknown';
 
 /** The panel's shared state. */
 export interface PanelState {

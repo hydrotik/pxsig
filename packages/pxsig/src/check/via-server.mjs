@@ -11,6 +11,7 @@ import { isAbsolute, join } from 'node:path';
 import { relPath } from '../lib/paths.mjs';
 import { HANDOFF_ENV } from '../lib/lock.mjs';
 import { reactConfig } from '../lib/react/config.mjs';
+import { failedLine, failedText, failingRows } from '../lib/rows.mjs';
 import { envConfig, strictFromEnv } from '../lib/env.mjs';
 import { readText } from '../lib/text/config.mjs';
 import { reactLines, reactSarif } from './react.mjs';
@@ -291,12 +292,11 @@ export async function viaServer(S, url, ids, stories = [], notes = []) {
   );
   const want = new Set(ids);
   const rows = report.rows.filter((r) => want.has(r.id));
-  const failed = rows.filter((r) => !r.pass);
+  const failed = failingRows(rows);
   console.log(
-    `[check] ${rows.length} checked via the server · ${rows.length - failed.length} pass · ${failed.length} changed · ${((Date.now() - t0) / 1000).toFixed(1)} s`
+    `[check] ${rows.length} checked via the server · ${rows.filter((r) => r.pass).length} pass · ${failedText(failed)} · ${((Date.now() - t0) / 1000).toFixed(1)} s`
   );
-  for (const r of failed.slice(0, 20))
-    console.log(`  CHANGED ${r.id.padEnd(60)} ${r.error ?? (r.reasons ?? []).join('; ')}`);
+  for (const r of failed.slice(0, 20)) console.log(failedLine(r));
   // The React lines and `--react-sarif`, as the check here prints and writes them.
   // Only when this run compared: an earlier run's block stays in check.json until the next one.
   const react =
