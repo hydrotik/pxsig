@@ -2,12 +2,15 @@
  * approve/log.mjs — `pxsig approve log` and `pxsig approve undo` (approve.mjs hands each its
  * context): the approvals by batch, and a batch's previous baselines put back.
  */
+import { join } from 'node:path';
 import { paths, readLog, record, sha256, traceLog, undo as undoBatch } from '../lib/approvals.mjs';
 import { readReasons } from '../lib/decisions.mjs';
+import { readJson, writeJson } from '../lib/files.mjs';
 import { takeLock } from '../lib/lock.mjs';
 import { ask, emit } from '../lib/term.mjs';
 /** @import { LockHandle, ManifestEntry } from '../types.js' */
 /** @import { UndoResult } from '../types/t2.js' */
+/** @import { ReviewFile } from '../types/t5.js' */
 /** @import { ApproveContext } from '../approve.mjs' */
 
 /**
@@ -147,6 +150,18 @@ export async function undoCommand(cx) {
       undo: { in: 'terminal', from: 'none' },
       before: before.get(id) ?? null,
     });
+  // The dashboard's record of each review goes too: a review wrote no bytes, so a check would keep
+  // it (lib/kept-decisions.mjs) and the inspector would read "Reviewed" over a voided review.
+  if (r.unmarked.length) {
+    const reviewPath = join(P.store.reports, 'review.json');
+    // review.json is pxsig's own file: entry id → its decision.
+    const rv = /** @type {ReviewFile | null} */ (readJson(reviewPath, null));
+    const voided = r.unmarked.filter(
+      (id) => rv?.[id]?.state === 'reviewed' && rv[id].batch === batch
+    );
+    for (const id of voided) delete (/** @type {ReviewFile} */ (rv)[id]);
+    if (voided.length) writeJson(reviewPath, rv, { pretty: true });
+  }
   /** @type {LockHandle} */ (lock).release();
   if (/** @type {UndoResult} */ (res).restored.length)
     await run('check', { ids: /** @type {UndoResult} */ (res).restored }).catch(() => null);
