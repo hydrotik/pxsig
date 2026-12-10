@@ -30,7 +30,8 @@ baselines, renders or the manifest change), and writes it to disk only while it 
 | a11y baseline        | `<store>/a11y.json`                                                                                                                                                                                                                                              | `a11y-new`                                                         |
 | Source freshness     | modification times under the source roots, traced to entries through the engine's import graph (`pxsig affected`); from the CLI without the binary, or above `maxTracedFiles` edited files, the story file's folder (the server passes every edit to the engine) | `stale`                                                            |
 
-Reading writes nothing except the ledger and the engine's pairs cache in `<store>/cache/`.
+Reading writes nothing in the store except the ledger and the engine's pairs cache in
+`<store>/cache/` (with a gate on warn by config, `pxsig doctor` also appends its readiness line).
 
 ## Status codes
 
@@ -260,8 +261,8 @@ as it is, and logged.
 
 These hold for every repair, and are covered by tests:
 
-- **Signatures never change.** Every file the repair code writes goes through a guard that refuses
-  `.psig` and `.pxsig.json` files and the baselines folder. Baseline files it only moves, whole,
+- **Signatures never change.** No file the repair code writes is a `.psig`, a `.pxsig.json` or in the baselines folder: its
+  writes to the manifest, the logs and the reports go through a guard that refuses them. Baseline files it only moves, whole,
   into `trash/` (prune, and the `.pxsig.json` that `convert-legacy` replaced). `pxsig attach` (the engine) adds an
   image only to a `.psig` that has none, and `pxsig pack` converts a `.pxsig.json`; both verify
   afterwards that the record and signature bytes are byte for byte the same.
@@ -299,7 +300,7 @@ pxsig doctor [--project x] [--component name] [--status code,code] [--limit 40]
 | Exit | Meaning                                                                                                                                                                                                              |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0    | No entry at or above the `--fail-on` severity (for `info`: no info finding)                                                                                                                                          |
-| 1    | At least one entry at or above it (0 while the doctor gate is on warn: [configuration.md](configuration.md#enforcement))                                                                                             |
+| 1    | At least one entry at or above it (while the doctor gate is on warn: `enforcement.advisoryExit`, 0 by default; [configuration.md](configuration.md#enforcement))                                                     |
 | 2    | Setup error: no manifest, unknown project, bad flag, or a setup problem at `error` severity (`storybook-index-broken`, `store-conflict`, `baseline-pair-mismatch`, or a code `integrity.severity` raises to `error`) |
 | 3    | `--prune`, or `log-torn`, `restore-baseline-image` or `convert-legacy` named in `--only` with `--apply`, where no person is at a terminal, or the store lock's holder went quiet and only a person may take it over  |
 

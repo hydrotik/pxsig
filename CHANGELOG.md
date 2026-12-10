@@ -7,8 +7,8 @@ semantic versioning.
 
 ## 0.7.7 - 2026-11-28
 
-*Corrected 2026-12-10:* these notes first said the dashboard was compiled with the React Compiler
-(that came in 0.7.8), and described intermediate states of the badges, stat cards, top-bar count
+*Corrected 2026-12-10:* these notes first said every dashboard component compiled with the React
+Compiler (0.7.8 compiles the dashboard, after fixing the components the compiler skipped), and described intermediate states of the badges, stat cards, top-bar count
 and plain screens that 0.7.7 did not ship. Those lines now say what 0.7.7 shipped; R4's entry
 notes that contracts 1.6.0 and 1.8.0 relaxed it, and two lines no longer call development builds
 "0.7.7". Nothing else changed.
@@ -789,9 +789,9 @@ with every screen on whole pixels.
   re-render the section behind it; the inspector's parts skip the renders that do not change them;
   the Review list follows its search through a deferred value and keeps the cards still listed.
   On a 48-entry demo project with the reference adapter, the next entry (J) renders 2,454 -> 540
-  components, opening the inspector 2,023 -> 613 and closing it 949 -> 2. Every dashboard
-  component passes the React Compiler with no bail-out (the build did not use the compiler until
-  0.7.8). Screens do not change.
+  components, opening the inspector 2,023 -> 613 and closing it 949 -> 2. The dashboard is
+  not compiled with the React Compiler in this release (0.7.8 compiles it, after fixing the
+  components the compiler skipped). Screens do not change.
 - **The dashboard takes hydrotik's own base styles for its components.** The reference adapter
   used a reset of its own for the design system's elements; it now calls the design system's scoped
   base stylesheet (`applyBaseStyles` on its `ds-` classes, without the heading rule, so the

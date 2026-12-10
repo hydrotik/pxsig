@@ -131,8 +131,9 @@ An entry **fails** when any rule trips. Each tripped rule adds a line to `reason
 
 "pxsig default" is the `gate` in the built-in project config, which every run sends to the engine.
 "Engine built-in" applies only when the `pxsig` binary runs without a manifest gate.
-`detail: false` turns the detail rule off; `detail: true` turns it on, keeping a lower layer's
-tuning (the defaults when no lower layer tuned it). `color` works the same way.
+`detail: false` turns the detail rule off; `detail: true` turns it on. A story's `true` keeps the
+run's tuning; in a config file, `true` replaces a tuning set in a lower file (the workspace's
+`defaults`), so the defaults apply. `color` works the same way.
 
 ### The color rule
 
@@ -204,20 +205,21 @@ The resolved gate is recorded on each result row, so a verdict can be explained 
 
 ### Exit codes
 
-| Code | Meaning                                                                                                                                                                                                                |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Pass                                                                                                                                                                                                                   |
-| 1    | At least one entry changed, is new, or failed to render; or, under an enforced a11y gate, has new axe violations. Also a `--update` phrase that did not match, and a `--kind environment` re-take that refused entries |
-| 2    | Usage, setup, IO or validation error                                                                                                                                                                                   |
-| 3    | The `pxsig` CLI needs a person at a terminal (see [cli.md](cli.md))                                                                                                                                                    |
+| Code | Meaning                                                                                                                                                                                                                                                                                                                                                                        |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0    | Pass                                                                                                                                                                                                                                                                                                                                                                           |
+| 1    | At least one entry changed, is new, or failed to render; or, under an enforced a11y gate, has new axe violations. Also a refusal a command reports, such as a typed phrase that did not match (`--update`, a lock take-over), a `--kind environment` re-take that refused entries, or `approve undo` that refused one ([cli.md](cli.md#exit-codes) lists each command's exits) |
+| 2    | Usage, setup, IO or validation error                                                                                                                                                                                                                                                                                                                                           |
+| 3    | The `pxsig` CLI needs a person at a terminal (see [cli.md](cli.md))                                                                                                                                                                                                                                                                                                            |
 
 The `pxsig` binary uses 0, 1 and 2. The `pxsig` CLI adds 3, and two codes outside this table:
 
 - A run that would fail only in gates set to `warn` in the committed config or by `--warn` exits the
   project's `advisoryExit`: 0 by default, or a code from 10 to 125 the project chooses
   ([configuration.md](configuration.md#enforcement)). The a11y gate on its default `warn` exits 0.
-- A check stopped by a signal exits 128 plus the signal's number where it cannot end by the signal
-  itself (on Windows, or when another handler listens).
+- A check started while another process (the server) holds the store lock, stopped by SIGINT,
+  SIGTERM or SIGHUP before it takes the lock, exits 128 plus the signal's number where it cannot
+  end by the signal itself (on Windows, or when another handler listens).
 
 ## 5. The `.psig` container, version 1
 
@@ -610,7 +612,8 @@ Each one is documented where it is defined, with the release that added it ("0.7
 
 **A new version.** Anything a reader of the current version could misread: removing or renaming a
 key or section, changing a value's type, unit or meaning, making an optional key required, or a
-new value of a key a reader must understand (`encryption`, which readers refuse unless `none`;
+new value of a key a reader must understand (`encryption`, which the engine refuses unless `none`, while pxsig's JS reader, `lib/psig.mjs`,
+does not check it;
 `config.channels`, `config.encoding` and `config.alphaFlatten`, which readers today do not check, so
 a new value would be misread rather than refused). A reader refuses a version it does not know (the
 record's `version`, reading rule 1).

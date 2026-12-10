@@ -84,8 +84,8 @@ Writing baselines without reviewing each one, undoing approvals and pruning file
 unless stdin and stdout are both a terminal, `CI` is not set, and the environment carries no
 coding assistant's marker ([agents.md](agents.md#markers)). They then ask for a typed confirmation
 phrase (`approve repair-records --yes` takes `--yes` as its confirmation of the list it printed;
-`serve --link` asks none and only prints the link).
-These are: `check --full --update`, `approve apply`, `approve undo`, `approve verify --adopt`,
+`serve --link` asks for none: it prints the link, and with `--open` or `--copy` also opens or copies it).
+These are: `check --update` (any selection), `approve apply`, `approve undo`, `approve verify --adopt`,
 `approve repair-records --yes`, `a11y --prune`, `doctor --repair --apply --prune`, `doctor --repair --only log-torn
 --apply` and `serve --link`. A refusal exits 3 and says why: "refused under copilot
 (AI_AGENT=github_copilot_vscode_agent)", "refused in CI (CI is set)", "refused: output is piped" or "refused: input is not a terminal".
