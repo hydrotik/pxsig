@@ -5,6 +5,13 @@ import type { Data } from '../data';
 import { Schematic, type Layout } from '../parts/Schematic';
 import { t, codeCopy, type CopyKey } from '../copy';
 import * as s from '../dashboard.css';
+import {
+  colorClauses,
+  detailClause,
+  effectiveGate,
+  wholeImageClauses,
+  type EffectiveGate,
+} from './gate-help';
 
 interface Item {
   term: React.ReactNode;
@@ -183,18 +190,37 @@ const COMMANDS: [string, CopyKey][] = [
   ['pxsig doctor --repair', 'help.commands.repair'],
 ];
 
-/** The color rule as the manifest's gate sets it (`gate.color`: false, or its four values). */
-function colorRule(g: Record<string, unknown>): string {
-  const c = g.color;
-  if (c === false) return t('help.gate.colorOff');
-  const set = c && typeof c === 'object' ? (c as Record<string, number>) : {};
-  return t('help.gate.colorValue', { deltaE: 3, minArea: 64, cellDeltaE: 5, minCells: 3, ...set });
+/** The color rule of the effective gate. */
+function colorRule(e: EffectiveGate): string {
+  const parts = colorClauses(e).map(([k, v]) => t(`help.gate.${k}`, v));
+  if (!parts.length) return t('help.gate.colorOff');
+  const last = parts.pop() ?? '';
+  const rules = parts.length
+    ? `${parts.join(', ')}, ${t('help.gate.lastRule', { rule: last })}`
+    : last;
+  return t('help.gate.colorValue', { rules });
+}
+
+/** The whole-image rule: each clause that is on, the last joined with "or". */
+function wholeImageRule(e: EffectiveGate): string {
+  const parts = wholeImageClauses(e).map(([k, v]) => t(`help.gate.${k}`, v));
+  const last = parts.pop() ?? '';
+  const rules = parts.length
+    ? `${parts.join(', ')}, ${t('help.gate.lastRule', { rule: last })}`
+    : last;
+  return t('help.gate.wholeImageValue', { rules });
+}
+
+/** The detail rule of the effective gate. */
+function detailRule(e: EffectiveGate): string {
+  const [key, values] = detailClause(e);
+  return t(`help.gate.${key}`, values);
 }
 
 /** Reference: what each part of the dashboard shows, with a drawing of where it is. */
 export function Help({ data }: { data: Data }) {
   const m = data.check?.manifest;
-  const g = m?.gate ?? {};
+  const gate = effectiveGate(m?.gate, m?.detail);
   const build = buildText(data);
   return (
     <div className={s.stack}>
@@ -326,16 +352,13 @@ export function Help({ data }: { data: Data }) {
           },
           {
             term: t('help.gate.wholeImage'),
-            meaning: t('help.gate.wholeImageValue', {
-              minCells: g.minCells ?? 2,
-              threshold: g.threshold ?? 32,
-            }),
+            meaning: wholeImageRule(gate),
             at: ['ins-metrics'],
           },
-          { term: t('help.gate.detail'), meaning: t('help.gate.detailValue'), at: ['ins-metrics'] },
+          { term: t('help.gate.detail'), meaning: detailRule(gate), at: ['ins-metrics'] },
           {
             term: t('help.gate.color'),
-            meaning: colorRule(g),
+            meaning: colorRule(gate),
             at: ['ins-metrics'],
           },
           {

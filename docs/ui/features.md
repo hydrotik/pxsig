@@ -403,7 +403,7 @@ Components: `Card`, `CardHeader`, `CardTitle`, `CardDescription`, `CardContent`,
 
 Copy: `help`
 
-Files: `src/views/Help`, `src/parts/Schematic`
+Files: `src/views/Help`, `src/views/gate-help`, `src/parts/Schematic`
 
 ## Inspector
 

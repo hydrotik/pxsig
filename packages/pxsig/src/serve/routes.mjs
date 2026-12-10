@@ -16,7 +16,6 @@
  */
 import { ownBatch } from '../lib/approvals.mjs';
 import { readJson } from '../lib/files.mjs';
-import { drifts } from '../lib/drift.mjs';
 import { filterLedger } from '../lib/integrity.mjs';
 import { repairSummary } from '../lib/repair.mjs';
 import { withoutNotes } from '../lib/rejections.mjs';
@@ -44,6 +43,7 @@ import { rejectionRoutes } from './rejections.mjs';
 import { recordRepairRoutes } from './record-repair.mjs';
 import { repairRoutes } from './repair.mjs';
 import { approveStory, review } from './review.mjs';
+import { entryStatus, outranks } from './status.mjs';
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 /** @import { AddressInfo } from 'node:net' */
 /** @import { CheckReport, ReviewFile, StoryIntegrity, StoryStatus } from '../types/t5.js' */
@@ -60,54 +60,35 @@ export const dashboardLink = (srv, base, tab = null) =>
   `${base}#${tab ? `tab=${encodeURIComponent(tab)}&` : ''}ticket=${srv.links.mint()}`;
 
 /**
- * Per-story status for the addon's sidebar, across every project (story ids are per Storybook).
+ * Per-story status for the addon's sidebar, across every project (story ids are per Storybook): each
+ * story its worst entry's state (serve/status.mjs).
  * @param {ServeContext} srv
  */
 export function statuses(srv) {
   /** @type {Record<string, StoryStatus>} */
   const out = {};
-  /** @type {Record<string, number>} */
-  const rank = {
-    error: 5,
-    changed: 4,
-    rejected: 4,
-    flaky: 3,
-    drift: 2,
-    approved: 1,
-    pass: 0,
-    skipped: 0,
-  };
   for (const S of srv.states.values()) {
     const check = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] }));
     const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
     for (const r of check.rows) {
       // Every row buildRow writes names its story (lib/rows.mjs).
+      // No status until its first entry: every story here has one.
       const s = (out[/** @type {string} */ (r.story)] ??= {
-        status: 'pass',
+        status: '',
         project: S.name,
         entries: [],
       });
-      const st =
-        rv[r.id]?.state ??
-        (r.skipped
-          ? 'skipped'
-          : r.error
-            ? 'error'
-            : r.flaky
-              ? 'flaky'
-              : r.pass
-                ? drifts(r)
-                  ? 'drift'
-                  : 'pass'
-                : 'changed');
+      const { state: st, blocked } = entryStatus(r, rv[r.id]?.state);
       s.entries.push({
         id: r.id,
         mode: r.mode,
         state: st,
         ssim: /** @type {{ ssim?: number } | undefined} */ (r.metrics)?.ssim ?? null,
         reasons: r.reasons ?? [],
+        ...(blocked ? { blocked: true } : {}),
       });
-      if ((rank[st] ?? 0) > (rank[s.status] ?? 0)) s.status = st;
+      if (blocked) s.blocked = true;
+      if (outranks(st, s.status)) s.status = st;
     }
   }
   return out;

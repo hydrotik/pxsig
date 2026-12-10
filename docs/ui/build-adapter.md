@@ -695,6 +695,7 @@ accessibility, the questions to answer when mapping, and the acceptance check.
 
 - **Purpose**: the dialog's accessible name.
 - **Props**: `ref`, `tabIndex` (the inspector passes `-1` to focus it), `mono` (since 1.11.0),
+  `title` (since 1.12.0: the whole name as a tooltip, for a `mono` title cut with an ellipsis),
   `className`, `children`.
 - **Behaviour**, **Accessibility**: a heading that names the dialog (`aria-labelledby`). `mono`: the
   name is an identifier (a story id): the mono face at `fontSize.sm` on an 18px line, one line, cut
@@ -705,7 +706,8 @@ accessibility, the questions to answer when mapping, and the acceptance check.
 ### `DialogDescription`
 
 - **Purpose**: the dialog's description (the entry's reasons).
-- **Props**: `micro` (since 1.11.0), `className`, `style`, `children`.
+- **Props**: `micro` (since 1.11.0), `title` (since 1.12.0: the whole text as a tooltip, for a
+  `micro` line cut with an ellipsis), `className`, `style`, `children`.
 - **Behaviour**, **Accessibility**: as your design system's dialog description. `micro`: one line
   of micro caps (mono, `fontSize.3xs`, `letterSpacing.caps`, uppercase, the muted colour, a 16px
   line), cut with an ellipsis.

@@ -231,12 +231,16 @@ export type A11yRow = CheckRow & { a11y?: { violations?: A11yViolation[] } | nul
 export interface StoryStatus {
   status: string;
   project: string;
+  /** Some entry is `changed` with masks no approval passes (0.7.8 and later). */
+  blocked?: true;
   entries: {
     id: string;
     mode: string | undefined;
     state: string;
     ssim: number | null;
     reasons: string[];
+    /** `changed` with masks no approval passes (0.7.8 and later). */
+    blocked?: true;
   }[];
 }
 

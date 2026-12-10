@@ -7,7 +7,7 @@
   comparison with baselines, each retry, and the report. On a terminal each step is one line with
   a spinner, then `✓` or `✗` and its time (`m:ss` from a minute); in CI, a pipe or under a coding
   assistant (`plain`), one line at a step's start and one with its time at its end (`: failed`
-  when it failed), with no colour codes or redraws; with `--json`, nothing. The `[check]` lines
-  on stdout, the reports and the exit codes are unchanged
+  when it failed), with no colour codes or redraws; with `--json`, nothing. Progress output does
+  not change the `[check]` lines on stdout, the reports or the exit codes
   ([cli.md](../docs/cli.md#pxsig-check---full)).
   To update: nothing to do; a log that reads the check's stderr sees the new step lines.

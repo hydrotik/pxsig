@@ -102,8 +102,8 @@ test('the plain default resolves to the built-in adapter', () => {
   assert.equal(ui.file, path.join(repo, 'packages/dashboard/src/ui/adapters/plain/index.tsx'));
 });
 
-// The example stays written for an older contract (docs/ui/contract-changes.md), so the two
-// conformance.json files differ in `contract` only.
+// The example may name an older contract than the built-in adapter (docs/ui/contract-changes.md),
+// so the two conformance.json files are compared without `contract`.
 test('the built-in plain adapter and the example agree, but for the contract they use', () => {
   const built = path.join(repo, 'packages/dashboard/src/ui/adapters/plain');
   const example = path.join(repo, 'examples/custom-ui/pxsig-ui');
