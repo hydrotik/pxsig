@@ -33,6 +33,7 @@ import {
 } from '../src/lib/guard.mjs';
 import { fixture } from './fixture.mjs';
 import { raw } from './guard-helpers.mjs';
+import { noChildLeft } from './leftover.mjs';
 
 /** @typedef {ReturnType<typeof fixture>} Fixture */
 
@@ -48,6 +49,12 @@ async function start(f) {
     open: false,
   });
   await app.start();
+  // A child the stopped server still holds fails that test in seconds (test/leftover.mjs).
+  const stop = app.stop;
+  app.stop = async () => {
+    await stop();
+    await noChildLeft('the server stopped');
+  };
   const { srv } = app;
   const S = [...srv.states.values()][0];
   await S.integrityDone;
