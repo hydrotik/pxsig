@@ -8,6 +8,7 @@
  *   node --test packages/pxsig/test/server-decision-ledger.test.mjs
  */
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { paths, sha256 } from '../src/lib/approvals.mjs';
@@ -46,6 +47,11 @@ test(
         S.manifest.stories.find((x) => x.id === id)
       );
       const hash = /** @type {string} */ (sha256(paths(S.P, e).sig));
+      // The last check compared these bytes (the engine's `baselineSha256`; the fixture's rows
+      // predate it): Mark reviewed needs it.
+      const report = JSON.parse(readFileSync(S.checkPath, 'utf8'));
+      report.rows.find((/** @type {{ id: string }} */ r) => r.id === id).baselineSha256 = hash;
+      writeFileSync(S.checkPath, JSON.stringify(report));
       await review(srv, S, 'mark-reviewed', id, { via: 'dashboard', sha256: hash });
       assert.equal(await settle(before - 1), before - 1, 'one fewer after Mark reviewed');
       await review(srv, S, 'unreview', id, { via: 'dashboard' });
