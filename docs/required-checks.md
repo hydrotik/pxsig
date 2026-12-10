@@ -196,7 +196,9 @@ only they, can open it.
 
 ## Branch protection
 
-On the protected branch (a branch protection rule or a ruleset):
+On the protected branch (a branch protection rule or a ruleset), set the following;
+[github-setup.md](github-setup.md) walks through adding the required checks to a ruleset and
+checking the result.
 
 | Setting                                                          | Value                                                                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------ |
