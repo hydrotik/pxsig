@@ -88,6 +88,14 @@ export function codeOf(md) {
 export const at = (file, line) => `${file}:${line}`;
 
 /**
+ * A clap attribute and the field it marks: `#[arg(…)]` or `#[command(…)]`, any `///` doc lines,
+ * then `[pub[(…)] ]name: [Box<]Type`. Each doc line is taken up to and with its line break, so
+ * a run of `///` can be split only one way (no backtracking blow-up on `#[arg()]//////…`).
+ */
+export const ARG_FIELD =
+  /#\[(arg|command)\((.*)\)\]\s*(?:\/\/\/[^\n]*\n\s*)*(?:pub(?:\([^)]*\))? )?(\w+): (?:Box<)?(\w+)/g;
+
+/**
  * The engine's commands (kebab-case clap variants of `enum Cmd`), each with its `--long` flags,
  * a `#[command(flatten)]` struct's included.
  * @returns {Map<string, Set<string>>}
@@ -103,9 +111,7 @@ export function engineCommands() {
   /** @param {string} body */
   const longs = (body) => {
     const out = new Set(['threads']); // `-j, --threads` is global (struct Cli).
-    for (const m of body.matchAll(
-      /#\[(arg|command)\((.*)\)\]\s*(?:\/\/\/[^\n]*\s*)*(?:pub(?:\([^)]*\))? )?(\w+): (?:Box<)?(\w+)/g
-    )) {
+    for (const m of body.matchAll(ARG_FIELD)) {
       if (m[1] === 'arg' && /\blong\b/.test(m[2])) out.add(m[3].replace(/_/g, '-'));
       if (m[1] === 'command' && m[2] === 'flatten') {
         const s = all.match(new RegExp(`struct ${m[4]} \\{([\\s\\S]*?)\\n\\}`));

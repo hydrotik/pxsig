@@ -124,7 +124,12 @@ export function inIgnoredFolder(p, patterns) {
   return false;
 }
 
-/** What git tracks: every file and every folder above one, repository-relative. */
+/**
+ * What git tracks: every file and every folder above one, repository-relative.
+ * test-layer: process — a path exists when git tracks it, and only git reads its index (any index
+ * version, a split or sparse index); the disk cannot tell, since a build copy (packages/pxsig/docs/)
+ * holds the same paths untracked.
+ */
 function tracked() {
   const files = execFileSync('git', ['ls-files', '-z'], { cwd: repo, encoding: 'utf8' })
     .split('\0')

@@ -19,6 +19,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { helpNames, helpSource } from '../src/help.mjs';
 import {
+  ARG_FIELD,
   assertClean,
   codeOf,
   engineCommands,
@@ -138,4 +139,28 @@ test('the invocation reader: runners, placeholders and prose', () => {
     ['report'],
   ]);
   assert.deepEqual(invocations('packages/pxsig src', false), []);
+});
+
+test('the clap field reader: doc lines, pub, Box, and no blow-up on a run of `///`', () => {
+  /** @param {string} rs */
+  const fields = (rs) => [...rs.matchAll(ARG_FIELD)].map((m) => [m[1], m[2], m[3], m[4]]);
+  assert.deepEqual(fields('    #[arg(long)]\n    threads: usize,'), [
+    ['arg', 'long', 'threads', 'usize'],
+  ]);
+  assert.deepEqual(
+    fields(
+      '#[arg(long, default_value = "x")]\n    /// One.\n    /// Two.\n    pub out_dir: String,'
+    ),
+    [['arg', 'long, default_value = "x"', 'out_dir', 'String']]
+  );
+  assert.deepEqual(fields('#[command(flatten)]\n    pub(crate) gate: Box<GateArgs>,'), [
+    ['command', 'flatten', 'gate', 'GateArgs'],
+  ]);
+  assert.deepEqual(fields('#[arg(long)]\r\n    /// Doc.\r\n    quiet: bool,'), [
+    ['arg', 'long', 'quiet', 'bool'],
+  ]);
+  // The input CodeQL flagged: `#[arg()]` and many `///`, no line break and no field.
+  const t = performance.now();
+  assert.deepEqual(fields(`#[arg()]${'///'.repeat(5000)}`), []);
+  assert.ok(performance.now() - t < 1000, 'a run of /// is read in linear time');
 });
