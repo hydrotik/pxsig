@@ -197,6 +197,42 @@ export function packetsLater(srv, S, job, known = null) {
   return next;
 }
 
+/** How long the server's stop() waits for packet jobs before it goes on without them. */
+export const SETTLE_MS = 3000;
+
+/**
+ * Whether every packet job of `S` queued so far, and any queued while waiting, finished within
+ * `ms`. The server's stop() waits for it before it lets go of the store lock and the engine the
+ * jobs use; a job still running then (a git or engine call that does not answer) is left behind,
+ * as a stop used to leave every job, so a Ctrl+C never waits longer than this.
+ * @param {ProjectState} S
+ * @param {number} [ms]
+ * @returns {Promise<boolean>}
+ */
+export async function packetsSettled(S, ms = SETTLE_MS) {
+  const all = async () => {
+    /** @type {Promise<void> | undefined} */
+    let seen;
+    // A job never rejects (run() above catches), so each await only waits.
+    for (let p = queues.get(S); p && p !== seen; p = queues.get(S)) {
+      seen = p;
+      await p;
+    }
+    return true;
+  };
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  /** @type {Promise<boolean>} */
+  const late = new Promise((ok) => {
+    timer = setTimeout(() => ok(false), ms);
+  });
+  try {
+    return await Promise.race([all(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The entry id pattern (docs/spec.md#entry-id), as `decide` checks it. */
 const ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
 
