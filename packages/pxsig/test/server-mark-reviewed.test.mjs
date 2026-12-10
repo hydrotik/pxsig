@@ -14,6 +14,7 @@
  */
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { paths, readLog, sha256 } from '../src/lib/approvals.mjs';
 import { AGENT_DECISIONS, DECISIONS, linkCookie } from '../src/lib/guard.mjs';
@@ -369,6 +370,25 @@ test('a baseline written while the review is under way is not logged as reviewed
     // Logged only over the bytes the page showed, or refused: never over the bytes written since.
     for (const l of lines(id)) assert.equal(l.after, shown, 'a review of bytes nobody saw');
     assert.equal(done.e?.status, 409, 'refused: its baseline changed since it was shown');
+  } finally {
+    await app.stop();
+  }
+});
+
+test('refused over another decision: the rejection stays, open and in review.json', async (t) => {
+  const { f, app, srv, S, hash, lines } = await started(t);
+  try {
+    const id = f.ids.ok;
+    await review(srv, S, 'reject', id, { via: 'dashboard', note: 'off by a pixel' });
+    await refused(
+      review(srv, S, 'mark-reviewed', id, { via: 'dashboard', sha256: hash(id) }),
+      409,
+      new RegExp(`^${id} has a decision \\(rejected\\): undo it first$`)
+    );
+    assert.equal(JSON.parse(readFileSync(S.reviewPath, 'utf8'))[id].state, 'rejected');
+    const open = JSON.parse(readFileSync(join(S.P.store.reports, 'rejections.json'), 'utf8'));
+    assert.ok(open.visual[id], 'the rejection stays open');
+    assert.equal(lines(id).length, 0, 'nothing logged');
   } finally {
     await app.stop();
   }

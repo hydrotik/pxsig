@@ -355,13 +355,16 @@ async function decide(srv, S, action, id, meta) {
   } else if (action === 'reject') {
     agentMayClear(meta, rv[id]?.state, 'rejecting');
     rv[id] = rejectWithNote(srv, S, 'visual', id, meta, ignore);
-  } else if (action === 'mark-reviewed')
+  } else if (action === 'mark-reviewed') {
+    // Not over another decision: its undo would close a rejection nobody undid.
+    if (rv[id] && rv[id].state !== 'reviewed')
+      throw httpError(409, `${id} has a decision (${rv[id].state}): undo it first`);
     rv[id] = {
       state: 'reviewed',
       at: new Date().toISOString(),
       ...(await markReviewed(S, id, meta)),
     };
-  else if (action === 'unreview') {
+  } else if (action === 'unreview') {
     agentMayClear(meta, rv[id]?.state);
     agentMayClearRejection(S, meta, 'visual', id, rv[id]);
     if (rv[id]?.state === 'approved' && rv[id].batch) {
