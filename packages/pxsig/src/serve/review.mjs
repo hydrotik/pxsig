@@ -221,20 +221,19 @@ export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
  * "Mark reviewed": a person looked at a baseline no person approved, whose entry passes its last
  * check, and vouches for it as it is (docs/integrity.md, "Unreviewed baselines"). The request names
  * the bytes the dashboard showed (`sha256`); other bytes are refused, and so are bytes the last
- * check did not compare (its row's `baselineSha256`): a baseline written since, outside pxsig,
- * keeps the old row's pass and images, which say nothing of it. One log line, `kind: review`,
+ * check did not compare (its row's `baselineSha256`): a baseline written since keeps the old
+ * row's pass. One log line, `kind: review`,
  * `before` = `after`: no baseline, snapshot or accepted list is written.
  * @param {ProjectState} S
  * @param {string} id
  * @param {DecisionMeta} meta
  */
 async function markReviewed(S, id, meta) {
-  // The bytes the page showed: without them there is nothing to vouch for.
   if (!/^[0-9a-f]{64}$/.test(String(meta.sha256))) throw httpError(400, 'sha256 required');
   const { P, manifest } = S;
   const e = manifest.stories.find((s) => s.id === id);
   if (!e) throw httpError(404, `unknown entry ${id}`);
-  // First: from here to the log line nothing yields, so the bytes checked are the bytes logged.
+  // First: no write by this server (a repair) lands between the bytes checked and the line.
   const gitHead = await headOf(P.workspaceRoot);
   refuseChecking(S, id, 'mark');
   const hash = sha256(paths(P, e).sig);
@@ -250,7 +249,7 @@ async function markReviewed(S, id, meta) {
       409,
       `${id} does not pass its last check: approve or reject its render instead`
     );
-  // A pass on a retry shows the failed first render, and a check keeps no review on it.
+  // A retried pass: its render is the failed one, and no check keeps a review on it.
   if (row.flaky) throw httpError(409, `${id} passed only on a retry: re-check it first`);
   if (row.baselineSha256 !== hash)
     throw httpError(
@@ -270,6 +269,8 @@ async function markReviewed(S, id, meta) {
     via: meta.via ?? 'dashboard',
     kind: 'review',
     before: hash,
+    // As checked: bytes written since stay unreviewed.
+    after: hash,
     gitHead,
   });
   return { batch, ref: logged.ref, after: logged.after };

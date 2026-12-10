@@ -414,3 +414,35 @@ test('a pass only on a retry is refused: its render is the failed first one', as
     await app.stop();
   }
 });
+
+test('another process writing between the check and the line: the line logs the bytes checked', async (t) => {
+  const { f, app, srv, S, hash, lines } = await started(t);
+  try {
+    const id = f.ids.ok;
+    const shown = hash(id);
+    const sig = f.sig(id);
+    // The approval log's path is read after the bytes are checked (markReviewed's readLog): the
+    // write lands there, as an editor or a git pull could at any moment.
+    const store = S.P.store;
+    const path = store.approvals;
+    let written = false;
+    Object.defineProperty(store, 'approvals', {
+      configurable: true,
+      get() {
+        const stack = String(new Error().stack);
+        if (!written && stack.includes('markReviewed') && stack.includes('readLog')) {
+          written = true;
+          writeFileSync(sig, Buffer.concat([readFileSync(sig), Buffer.from([0])]));
+        }
+        return path;
+      },
+    });
+    await review(srv, S, 'mark-reviewed', id, { via: 'dashboard', sha256: shown });
+    assert.ok(written, 'the write landed between the check and the line');
+    const [line] = lines(id);
+    assert.equal(line.after, shown, 'the bytes checked, not the bytes written since');
+    assert.equal(reviewState(lines(id), hash(id)).reviewed, false, 'the new bytes: unreviewed');
+  } finally {
+    await app.stop();
+  }
+});

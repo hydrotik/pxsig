@@ -129,6 +129,8 @@ export interface RecordOptions {
   person?: boolean;
   /** The short HEAD, read beforehand (`headOf`); by default `record` reads it itself. */
   gitHead?: string;
+  /** The bytes the line logs, checked beforehand (Mark reviewed); by default the file's now. */
+  after?: string;
   /** An undo line: where it was asked for, and where the baseline came back from. */
   undo?: UndoMark;
 }
