@@ -148,7 +148,7 @@ to exactly that value (see [cli.md](cli.md#pxsig-approve)).
 
 **One writer per store.** Commands that write a store take `<store>/reports/.lock` (pid, start
 time, host, command): `check --full` (`--update` included), `approve undo`, `approve verify
---adopt`, `approve repair-records`, `a11y --prune`, `migrate --apply`, `doctor --repair --apply`
+--adopt`, `approve repair-records --yes`, `a11y --prune`, `pxsig manifest`, `migrate --apply`, `doctor --repair --apply`
 (and the MCP's `pxsig_doctor` repair), and the server for every project it serves; `approve apply`
 approves through the server. A second writer is refused
 with the holder's name, or, for a full check against a served project, queued on the server. The

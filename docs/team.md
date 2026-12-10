@@ -20,8 +20,8 @@ pull. Two people approving the same baseline meet as a git conflict, like any ot
    Storybook panel).
 2. They review the change in their own dashboard and approve it. That writes the baseline and a
    line in the approval log: the time, the entry, colour or shape, the decision's reference. No
-   name and no reason: a reason given stays on their machine (`reports/decisions.ndjson`, unless git
-   reports that file as not ignored).
+   name and no reason: a reason given stays on their machine (`reports/decisions.ndjson`, kept only when git
+   reports that file as ignored or the store is in no git repository).
 3. They commit and open a pull request. [CODEOWNERS](codeowners.md) can require the owning team's
    review of each baseline; CI runs the check and `pxsig approve verify`, which fails on a baseline
    nobody approved, unless its gate is on `warn` ([ci.md](ci.md),

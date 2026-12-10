@@ -115,7 +115,7 @@ to undo.
 `a11y --prune --reason`, a `reason` a client sends) never goes on a committed line. It is stored as
 one line (control characters and line breaks become spaces, at most 500 characters) in the store's
 `reports/decisions.ndjson`, one line per reference (`{ at, ref, log, id, batch, via, reason, pxsig
-}`), and only when git says it leaves `reports/` out (`git check-ignore` exits 0), or when the store
+}`), and only when git says it leaves `reports/decisions.ndjson` out (`git check-ignore` exits 0), or when the store
 is in no git repository (git says so, and no `.git` file or `.git` folder with a `HEAD` is above the
 store), where nothing can be committed. Otherwise the reason is not kept, the command says so in one
 line, and the decision goes through: `pxsig doctor` reports `reports-not-ignored`. Any other answer
