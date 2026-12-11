@@ -43,6 +43,7 @@ test('the decision actions are the ones decide documents', () => {
       'a11y-unaccept',
       'a11y-unreview',
       'approve',
+      'mark-reviewed',
       'reject',
       'unreview',
     ],
