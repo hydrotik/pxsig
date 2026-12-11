@@ -6,7 +6,8 @@ committed (`scripts/check-clean.mjs` allows png, jpg, webp, avif and gif here an
 ## What belongs here
 
 - Screenshots of pxsig itself: the dashboard, the Storybook addon, the CLI.
-- Shot from demo data: the projects in `examples/`, never a real design system or app. No names
+- Shot from demo data: the projects in `examples/`, or the mock data `scripts/showcase-shots.mjs`
+  serves (the two shots below), never a real design system or app. No names
   from other repositories, no home paths, no host names in the frame.
 - Compressed losslessly, at most 1.5 MB each (the README loads them; check-clean fails a larger
   one). Aim for under 1 MB.
@@ -51,11 +52,11 @@ through the dashboard link, so the approval log is real too).
 
 ## Files
 
-| File                                      | What it shows                                                                                                                                                             |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `overview.png`                            | The README hero: the Overview mid-review — status cards, Open Items, the Errors card with the safe repairs, the stale-entries heatmap, Changed Entries per Run            |
-| `inspector.png`                           | The review's first change: a project card, baseline and latest render side by side, the changed regions boxed and listed, and the metrics that failed the gate            |
-| `workflow-light.png`, `workflow-dark.png` | The README's workflow infographic: Local, Pull Request / CI and pxsig's Own Release, light and dark                                                                       |
-| `github-ruleset-page.png`                 | The **Main** ruleset in the repository settings: the Settings tab, Rulesets in the sidebar, the Ruleset updated banner ([github-setup.md](../github-setup.md))            |
-| `github-ruleset-status-checks.png`        | The ruleset's Automated verification section: Require status checks to pass, the options under it, the Required status checks box ([github-setup.md](../github-setup.md)) |
-| `shots.json`                              | The version the dashboard shots (by → showcase-shots.mjs) were taken at, and every README image a release needs (scripts/check-shots.mjs reads it)                        |
+| File                                      | What it shows                                                                                                                                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `overview.png`                            | The README hero: the Overview mid-review — status cards, Open Items, the Errors card (render and coverage errors, the two new entries to approve), Stale Entries by Component, Changed Entries per Run |
+| `inspector.png`                           | The review's first change: a project card, baseline and latest render side by side, the changed regions boxed and listed, and the metrics that failed the gate                                         |
+| `workflow-light.png`, `workflow-dark.png` | The README's workflow infographic: Local, Pull Request / CI and pxsig's Own Release, light and dark                                                                                                    |
+| `github-ruleset-page.png`                 | The **Main** ruleset in the repository settings: the Settings tab, Rulesets in the sidebar, the Ruleset updated banner ([github-setup.md](../github-setup.md))                                         |
+| `github-ruleset-status-checks.png`        | The ruleset's Automated verification section: Require status checks to pass, the options under it, the Required status checks box ([github-setup.md](../github-setup.md))                              |
+| `shots.json`                              | The version the dashboard shots (by → showcase-shots.mjs) were taken at, and every README image a release needs (scripts/check-shots.mjs reads it)                                                     |

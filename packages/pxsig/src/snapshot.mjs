@@ -1,11 +1,12 @@
 /**
- * snapshot.mjs — `pxsig snapshot`: a read-only summary of the committed store, for a Storybook
- * that is deployed (dev, UAT, pre-prod) where no pxsig server can be reached. The Storybook addon
- * writes it into `storybook build` output; its panel shows it on any Storybook not served from
- * this computer.
+ * snapshot.mjs — `pxsig snapshot`: a read-only summary of the store's committed files as checked
+ * out, and git, for a Storybook that is deployed (dev, UAT, pre-prod) where no pxsig server can be
+ * reached. The Storybook addon writes it into `storybook build` output; its panel shows it on any
+ * Storybook not served from this computer.
  *
- * Reads only the committed store (manifests, baseline headers, the approval log, the a11y
- * baseline) and git. No browser, no engine, no network, no store lock; writes nothing in the store.
+ * Reads only the store's committed files as checked out (manifests, baseline headers, the approval
+ * log, the a11y baseline), and git. No browser, no engine, no network, no store lock; writes
+ * nothing in the store.
  *
  * It never carries who approved (`by`), how (`via`), a reason (`reason` is always null), tokens,
  * machine data, file paths or images: the commit and the pull request say who and why, in the

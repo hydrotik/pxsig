@@ -17,7 +17,7 @@ on:
         description: 'A runner label with a GPU (a larger runner); empty: none'
         required: false
         default: ''
-  # Once when this file changes, so a pull request that edits it shows the numbers.
+  # On each push to a pull request that edits this file, so the pull request shows the numbers.
   pull_request:
     paths:
       - .github/workflows/gate-noise.yml

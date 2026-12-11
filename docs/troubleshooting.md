@@ -10,9 +10,15 @@ as a path or a count, is left out. `pxsig help troubleshooting` prints the short
 
 > Storybook's story index is broken
 
+> Storybook is needed to read each story's parameters
+
 **Cause.** A full check, `pxsig manifest` and the server's checks first ask `storybook.url` for
 its `index.json`. Nothing answered (not reachable), or what answered is not a story index
-(broken). Nothing is rendered or recorded; the exit is 2.
+(broken). A full check prints the first or second line. The server's checks print
+`setup error: Storybook is not reachable` (without the address) or the second line, in the
+check's event, which the dashboard shows. `pxsig manifest` prints the third line, followed by
+`unreachable` or `broken index` and the address. Nothing is rendered or recorded; a full check
+and `pxsig manifest` exit 2.
 
 **Fix.**
 
@@ -59,9 +65,9 @@ time, for the system libraries). Or render in the pxsig container: `pxsig browse
 
 **Cause.** Something answers at `storybook.url`, but it is not this project's Storybook: another
 project's, or an old one still running. Its index has none of this project's stories, so each
-render shows Storybook's "no preview" page. When most renders do, the check stops as a setup error
-and records nothing (exit 2). Storybook offers the next free port when its own is taken, so the
-project's Storybook may be running on another port.
+render shows Storybook's "no preview" page. When three or more renders do, and at least half of
+them, the check stops as a setup error and records nothing (exit 2). Storybook offers the next free
+port when its own is taken, so the project's Storybook may be running on another port.
 
 **Fix.** Stop the other Storybook, or point `storybook.url` at the port this project's Storybook
 printed when it started.
@@ -106,6 +112,8 @@ started. The exit is 2.
   next command, which prints "the store lock was stale (…): taken over" and goes on. This holds when
   the process id now belongs to another program: the holder proves it holds the lock by keeping the
   file `<store>/reports/.lock-<token>` open.
+- A lock written on another host (a store in a shared folder) is never taken over: remove
+  `<store>/reports/.lock` by hand once that machine is done.
 - A holder with no heartbeat for more than 10 minutes (a laptop that slept) can be taken over by a
   person at a terminal: the command asks for `TAKE OVER`.
 

@@ -23,8 +23,8 @@ has its `To update:` line in `CHANGELOG.md` under 0.7.7; by who acts:
   masks): approve them.
 - Run `pxsig doctor`. For the baselines it lists under `baseline-pair-mismatch` (a record and an
   image from different renders, left by an earlier `pxsig migrate`), run
-  `pxsig approve repair-records` for the eligible ones, or use Review records to repair in the
-  dashboard, and review the rest. It is an error: `pxsig doctor` exits 2 until they are fixed.
+  `pxsig approve repair-records` for the eligible ones, or **Review records to repair** on the
+  dashboard's Coverage page (it opens Review Stories on them), and review the rest. It is an error: `pxsig doctor` exits 2 until they are fixed.
 
 **Stories and components.**
 
@@ -202,6 +202,16 @@ dashboard link's 5 minutes to be accessed (up from 2). Optional: a `label` in
 - **Scripts calling `pxsig list` or `pxsig a11y`:** a flag without its value (`--component`
   alone) exits 2; give the value.
 
+## Upgrading to 0.5: the a11y gate
+
+0.5.0 adds warn mode (`enforcement`, [configuration.md](configuration.md#enforcement)). With no
+`enforcement` key, every gate is enforced as before, and every exit code and report is the same,
+with one addition: new axe violations (not on an entry's accepted list) are now a gate on `warn`
+by default. When a run finds one, it prints one line, `[pxsig] ADVISORY: would have failed (exit
+1): N entries with new a11y violations. Not blocking.`, `summary.md` opens with an advisory lead,
+and `check.json` carries `enforcement`. The exit stays 0. `enforcement.gates.a11y: "off"` removes
+the line; `"enforce"` makes new violations fail the run.
+
 ## Upgrading to 0.4: strict `approve verify`
 
 From 0.4.0, `pxsig approve verify` fails (exit 1) when a baseline has no line in
@@ -215,16 +225,6 @@ pxsig approve verify --adopt [--all-suites]   # a person, in a terminal: type AD
 ```
 
 Commit the log lines it adds. `--no-strict` keeps the old result where a team needs time.
-
-## Upgrading to 0.5: the a11y gate
-
-0.5.0 adds warn mode (`enforcement`, [configuration.md](configuration.md#enforcement)). With no
-`enforcement` key, every gate is enforced as before, and every exit code and report is the same,
-with one addition: new axe violations (not on an entry's accepted list) are now a gate on `warn`
-by default. When a run finds one, it prints one line, `[pxsig] ADVISORY: would have failed (exit
-1): N entries with new a11y violations. Not blocking.`, `summary.md` opens with an advisory lead,
-and `check.json` carries `enforcement`. The exit stays 0. `enforcement.gates.a11y: "off"` removes
-the line; `"enforce"` makes new violations fail the run.
 
 ## Migrating a pre-0.2 store
 

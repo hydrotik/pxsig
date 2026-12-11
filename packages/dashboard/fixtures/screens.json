@@ -293,9 +293,9 @@
       "id": "overview.open-items",
       "section": "overview",
       "title": "Open Items",
-      "purpose": "What needs a decision, one row per kind (changed, new, rejected, render errors, coverage errors, accessibility, flaky), each with its action.",
+      "purpose": "What needs a decision, one row per kind (changed, new, rejected, render errors, coverage errors, accessibility, flaky), each with its action; rows for entries blocked by masks, entries with masks over 25% and passing entries that differ from their baseline are added only while there is one.",
       "states": {
-        "empty": "A line saying nothing is open; the rows stay, at zero."
+        "empty": "A line saying nothing is open; the seven rows stay, at zero."
       },
       "components": [
         "Card",

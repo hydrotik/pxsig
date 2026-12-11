@@ -67,9 +67,10 @@ these candidate URLs, in order:
 A `pxsig-server` key in the browser's `localStorage` goes before all of them. The panel uses the
 first candidate that answers `/__pxsig/status` for this workspace and keeps it until it stops
 answering. The preset gives the page the workspace's id (the first 16 hex characters of the
-SHA-256 of its path, never the path), and each server's status answer names its own, so a server
-for another workspace on the default port is passed over. A server from pxsig 0.6 or earlier
-names no workspace and is used only at candidates 1 to 3.
+SHA-256 of its path, never the path), and each server's status answer names its own: a server for
+another workspace is passed over. A server from pxsig 0.6 or earlier names no workspace and is used
+only at candidates 1 to 3, never at the default port alone. The `localStorage` key is used whatever
+its server answers.
 
 The server accepts the addon's requests from the origin of every served project's
 `storybook.url`, so `storybook.url` in `pxsig.config.json` is the address Storybook really runs on.
@@ -128,7 +129,7 @@ sends only story and entry ids, and the server works out which project owns each
 The live panel is for a Storybook served from this computer (`localhost`, `127.0.0.1`, `[::1]`).
 On any other address (a Storybook deployed to dev, UAT or pre-prod) the addon makes no request to
 any pxsig server and shows no sidebar dots. Its panel is read-only and shows the snapshot the
-build carries, `pxsig-snapshot.json`, made from the committed store at the commit built: for each
+build carries, `pxsig-snapshot.json`, made from the store as checked out where the build ran: for each
 entry of the story, its mode, whether it has a baseline, the last approval (date, pull request,
 commit, colour or shape change), the render environment and the accepted accessibility rules; and
 the story's history by batch. The snapshot holds no names, emails, paths, reasons or images.
@@ -143,8 +144,8 @@ start, `pxsig/spawn` (the list of programs pxsig starts, never a shell), which s
 runs Storybook on `node_modules/pxsig/bin/pxsig.mjs snapshot --out <file> --workspace <root>`, in
 the workspace root, with a 2 minute timeout. That needs pxsig 0.7.7 or later; with an older pxsig
 the build prints `pxsig: no snapshot in this build (the snapshot needs pxsig 0.7.7 or later; …)`
-and starts nothing. `pxsig snapshot` reads the committed store and git only
-and sends nothing over the network. The file is written to
+and starts nothing. `pxsig snapshot` reads the pxsig config files (the workspace's and each project's), then only the store's manifests, baseline headers, approval
+log and a11y baseline as checked out, and git, and sends nothing over the network. The file is written to
 `node_modules/.cache/pxsig/storybook/pxsig-snapshot.json` and served from the root of the build.
 
 It runs because a deployed Storybook has no pxsig server to ask. It never fails a build: when pxsig

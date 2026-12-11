@@ -25,12 +25,14 @@ clears a decision on the old one).
 
 ## What a report holds
 
-The report has the shape of the issue form, one section per field:
+The report fills the issue form's fields from the version on, one `###` section per field, in the
+form's order. The first two fields, **Direction** (false positive or false negative) and **What
+changed, or did not**, and the checkbox at the end are the person's to fill:
 
 | Section                        | What it holds                                                                                                                |
 | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| pxsig version and engine build | `pxsig 0.8.0 · engine 0.8.0`                                                                                                 |
-| Entry and mode                 | `entry-1 · mode dark`: the story id is replaced with `entry-1` unless it is kept                                             |
+| pxsig version and engine build | `pxsig 0.7.7 · engine 0.7.7`                                                                                                 |
+| Entry and mode                 | `entry-1 · mode dark`: the story id is replaced with `entry-1` unless it is kept, and then a state is named too              |
 | Gate settings                  | The gate the entry was checked with, as the engine resolved it ([spec.md](spec.md#gate-resolution)), the color rule included |
 | Metrics                        | The verdict, the signature metrics, the color rule's and the detail channel's measurements, the pixel diff                   |
 | Reasons                        | Every reason the gate gave; none when it passed                                                                              |

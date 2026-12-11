@@ -9,7 +9,13 @@ export const REVIEW: Feature[] = [
     purpose:
       'Search by entry id, filter by result and mode, sort, and group by component; the count of shown entries sits on the same line.',
     states: { empty: 'Without a check: the command that runs one.' },
-    interactions: [{ action: 'Search, filter, sort, group' }],
+    interactions: [
+      { action: 'Search, filter, sort, group' },
+      {
+        action:
+          'Records to repair (served page only, while a baseline record differs from its image): the eligible entries, with a bar that repairs those on screen after a confirmation (it needs the dashboard link), then re-checks them',
+      },
+    ],
     copy: [
       'review.fields',
       'review.filters',
@@ -17,6 +23,7 @@ export const REVIEW: Feature[] = [
       'review.group',
       'review.count',
       'review.search',
+      'coverage.recordRepair',
     ],
     components: [
       'Toolbar',
@@ -27,7 +34,7 @@ export const REVIEW: Feature[] = [
       'SearchField',
       'Select',
     ],
-    files: ['views/Stories'],
+    files: ['views/Stories', 'parts/RecordRepair'],
     screens: [
       { scenario: 'changed', hash: '#stories', wait: { role: 'heading', name: 'Review Stories' } },
     ],

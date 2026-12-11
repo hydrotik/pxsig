@@ -4,7 +4,8 @@
 
 pxsig guards the visual integrity of a design system or component library, and of the applications
 built on it. It renders every story state with Playwright and compares each render with an approved
-baseline. Nothing changes until a person approves the change in a side-by-side diff. Each
+baseline. Nothing is approved for you: a person approves each change, one entry at a time beside
+its side-by-side diff in the dashboard, or in bulk at a terminal. Each
 application keeps its own baselines, separate from those of the design system it consumes, so every
 team reviews only its own UI.
 
@@ -16,9 +17,9 @@ like any other change. [How pxsig compares with Chromatic](docs/comparison.md).
 **New here:** [QUICKSTART.md](QUICKSTART.md) goes from install to a reviewed first baseline and CI,
 including how approving from the dashboard works (the dashboard link and the top bar's badges).
 
-<img src="docs/product-shots/overview.png" width="900" alt="The pxsig dashboard's Overview in the middle of a review: status cards (42 checked, 32 passed, 6 changed, 1 new accessibility violation), open items with review actions, a stale-entries heatmap by component, an errors card with the safe-repair actions, and the changed entries across 14 runs.">
+<img src="docs/product-shots/overview.png" width="900" alt="The pxsig dashboard's Overview in the middle of a review: status cards (42 checked, 32 passed, 6 changed, 1 new accessibility violation), open items with review actions, a stale-entries heatmap by component, an errors card listing render and coverage errors with the action that approves the two new entries, and the changed entries across 14 runs.">
 
-<img src="docs/product-shots/inspector.png" width="900" alt="The inspector reviewing a changed project card, first of six: the baseline render and the latest render side by side, the moved badge and buttons highlighted and boxed, the changed regions listed, and the metrics that failed the gate (SSIM 0.64 below 0.99, 50 detail tiles changed), with Reject and Approve.">
+<img src="docs/product-shots/inspector.png" width="900" alt="The inspector reviewing a changed project card, first of six: the baseline render and the latest render side by side, the moved badge and buttons highlighted and boxed, the changed regions listed, and the metrics that failed the gate (SSIM 0.64 below 0.99, 361 signature cells changed, 11.93%), with Reject and Approve.">
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/product-shots/workflow-dark.png">
@@ -26,23 +27,27 @@ including how approving from the dashboard works (the dashboard link and the top
 </picture>
 
 - **Visual diff review.** `pxsig serve` opens a dashboard of everything that changed: side by
-  side, as a swipe, an onion skin, a pixel diff or a heat map. Each entry is approved or rejected on
-  its own.
+  side, as a swipe, an onion skin, a pixel diff or the signature cells the gate compares. Each entry
+  is approved or rejected on its own.
 - **Storybook addon.** `@pxsig/storybook-addon` shows each story's status in the panel and sidebar
   of your own Storybook.
 - **A CLI for local runs and CI:**
-  - `check` renders and gates every entry in parallel, or only the stories a change touched
-    (`affected --since`), and writes JUnit and Markdown summaries.
-  - An accessibility gate (axe) runs alongside the visual one.
+  - `check` renders and gates every entry in parallel, or only the entries a change affects
+    (`check --since`, the selection `pxsig affected` lists), and writes a JUnit report and a
+    Markdown summary.
+  - An accessibility gate (axe) runs alongside the visual one. It warns by default; set it to
+    `enforce` to fail a run on a new violation ([enforcement](docs/configuration.md#enforcement)).
   - `doctor` reports what a passing check doesn't cover.
-- **Approvals with a trail.** Every approval is logged with the file's hash before and after, and a
-  reason when one is given, and can be undone. In bulk, approvals are planned first, then applied
-  by a person.
+- **Approvals with a trail.** Every approval is logged with the file's hash before and after, and
+  can be undone. A reason given stays on that machine (`reports/decisions.ndjson`, kept only when git
+  reports that file as ignored or the store is in no git repository), never in the committed log. In bulk, approvals are planned first, then
+  applied by a person.
 - **Stable comparisons.** Coarse pixel signatures ignore anti-aliasing and font noise, while a
   detail channel still catches thin borders and icons, and a color rule a small area's color
   change (a badge tint, a status color).
 - **Fonts and browser held fixed.** A container image (`ghcr.io/hydrotik/pxsig`) renders the same
-  pixels on every machine, and each render records the environment it was made in.
+  pixels on every machine that runs its amd64 variant (an arm64 machine runs it with
+  `--platform linux/amd64`), and each render records the environment it was made in.
 - **Coding assistants.** `pxsig mcp` gives an assistant the status, images and re-checks. It can't
   approve a baseline.
 - **Your design system's look.** The dashboard can be rebuilt on your own design system.
@@ -63,11 +68,11 @@ image, packed together. The files live with the project under test and are commi
 
 ## Status
 
-pxsig is on npm in two packages: [`pxsig`](https://www.npmjs.com/package/pxsig) (CLI, engine,
-server, dashboard and MCP server) and
-[`@pxsig/storybook-addon`](https://www.npmjs.com/package/@pxsig/storybook-addon); npm shows the
-current version. Releases are published from GitHub Actions with npm provenance and listed in
-[CHANGELOG.md](CHANGELOG.md).
+pxsig is on npm as [`pxsig`](https://www.npmjs.com/package/pxsig) (CLI, server, dashboard and MCP
+server) and [`@pxsig/storybook-addon`](https://www.npmjs.com/package/@pxsig/storybook-addon); npm
+shows the current version. The engine binary comes in one package per platform,
+`@pxsig/cli-<platform>-<arch>`, which npm installs with `pxsig`. Releases are published from GitHub
+Actions with npm provenance and listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Requirements
 
@@ -94,15 +99,17 @@ npx pxsig serve                   # the dashboard, to approve each first render 
 npx pxsig doctor                  # confirms nothing is uncovered
 ```
 
-The first `check --full` exits 1, because no entry has a baseline yet. The report records every
-entry that rendered as new (`pxsig list new` and the dashboard show them so), and the check's own
-summary line counts them as `new` (`0 changed · <n> new`) and lists up to 20 of them as
-`NEW     <id> new: no baseline yet — approve its first render`. Approve the first renders in
-the dashboard (press `A` in the inspector). In bulk, plan them with
+The first `check --full` fails (exit 1, or `advisoryExit` when the visual gate is on `warn`:
+[enforcement](docs/configuration.md#enforcement)), because no entry has a baseline yet. The report
+records every entry that rendered as new (`pxsig list new` and the dashboard show them so), and the
+check's own summary line counts them as `new` (`0 changed · <n> new`) and lists up to 20 of them as
+`NEW     <id> new: no baseline yet — approve its first render`. Approve the first renders in the
+dashboard (press `A` in the inspector). In bulk, plan them with
 `npx pxsig approve plan --new --first-baselines --reason "first baselines"` and apply the plan with
-`npx pxsig approve apply` (a person at a terminal, with the server running). A person at a
-terminal can also write every baseline at once with `npx pxsig check --full --update`, after
-typing a confirmation phrase.
+`npx pxsig approve apply` (a person at a terminal, with the server running). With the server
+stopped, a person at a terminal can also write every baseline at once with
+`npx pxsig check --full --update`, after typing a confirmation phrase; beside a running server,
+`--update` refuses to run.
 
 Commit `pxsig.config.json` and the store (`.pxsig/`). The store's own `.gitignore` keeps renders,
 diffs and reports out of git.
@@ -134,7 +141,10 @@ npx pxsig doctor --project ui
 
 Inside a project's folder, `--project` can be left out. Read commands (`status`, `list`, `doctor`,
 …) with no project chosen cover every project. One process writes a store at a time: a full check
-against a project the server is serving goes through the server's queue. See
+against a project the server is serving goes through the server's queue, unless it is given a flag
+or setting the server's check would drop; then it refuses to run beside it, as `check --update`,
+`check --suite` and `check --no-server` do (stop the server first; the full list is in
+[troubleshooting](docs/troubleshooting.md#the-store-is-locked)). See
 [docs/monorepo.md](docs/monorepo.md).
 
 ## Running from a clone
@@ -189,19 +199,20 @@ include it, and `pnpm build:dashboard` builds it on the design system pinned in
 
 ## Repository layout
 
-| Path                                 | What it is                                                                                                                                                                                                |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `crates/pxsig-core`                  | The engine: signatures, metrics, detail channel, pixel diff, trimming, the `.psig` container                                                                                                              |
-| `crates/pxsig-cli`                   | The `pxsig` binary: capture, compare, batch check and baseline, affected, report, pack, cat, attach, and a stdio engine for the server                                                                    |
-| `packages/pxsig`                     | The npm package `pxsig`: CLI, workspace resolver, renderer, full check, server, MCP server, integrity, approvals, JSON schemas                                                                            |
-| `packages/storybook-addon`           | `@pxsig/storybook-addon`: Storybook panel and sidebar statuses                                                                                                                                            |
-| `packages/dashboard`                 | Dashboard source (React) on a UI contract (`src/ui/`), its diff-viewer primitives and the reference adapter; built into the `pxsig` package at release, and shipped as source for `pxsig dashboard build` |
-| `docs`                               | The documentation above                                                                                                                                                                                   |
-| `tools`                              | Research tools (not in the npm package): simulated regressions, gate and detail calibration, benchmarks; their reports feed the dashboard's Scenarios, Calibration and Performance tabs                   |
-| `examples`                           | A single-package and a monorepo example, and a plain UI adapter (`custom-ui`), run end to end by `scripts/examples-test.mjs`                                                                              |
-| `scripts/check-clean.mjs`            | Fails the build if images, baselines, run output or private paths are committed                                                                                                                           |
-| `scripts/make-platform-packages.mjs` | Builds the `@pxsig/cli-<platform>-<arch>` packages at release time                                                                                                                                        |
-| `.github/workflows`                  | CI (`ci.yml`) and the tag-driven release (`release.yml`)                                                                                                                                                  |
+| Path                                 | What it is                                                                                                                                                                                                                                    |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `crates/pxsig-core`                  | The engine: signatures, metrics, detail channel, pixel diff, trimming, the `.psig` container                                                                                                                                                  |
+| `crates/pxsig-cli`                   | The `pxsig` binary: capture, compare, batch check and baseline, affected, report, pack, cat, attach, and a stdio engine for the server                                                                                                        |
+| `crates/pxsig-react`                 | The React Compiler analysis on `oxc_react_compiler`, built into the binary with the `react-oxc` feature (`pxsig react-compile`); release builds turn it on                                                                                    |
+| `packages/pxsig`                     | The npm package `pxsig`: CLI, workspace resolver, renderer, full check, server, MCP server, integrity, approvals, JSON schemas                                                                                                                |
+| `packages/storybook-addon`           | `@pxsig/storybook-addon`: Storybook panel and sidebar statuses                                                                                                                                                                                |
+| `packages/dashboard`                 | Dashboard source (React) on a UI contract (`src/ui/`), its diff-viewer primitives and the reference adapter; built into the `pxsig` package at release, and shipped as source for `pxsig dashboard build`                                     |
+| `docs`                               | The documentation above                                                                                                                                                                                                                       |
+| `tools`                              | Research tools (not in the npm package): simulated regressions, gate and detail calibration, benchmarks; their reports feed the dashboard's Scenarios, Calibration and Performance tabs                                                       |
+| `examples`                           | A single-package and a monorepo example, and a plain UI adapter (`custom-ui`), run end to end by `scripts/examples-test.mjs`                                                                                                                  |
+| `scripts/check-clean.mjs`            | Fails the build if images, baselines, run output or private paths are committed                                                                                                                                                               |
+| `scripts/make-platform-packages.mjs` | Builds the `@pxsig/cli-<platform>-<arch>` packages at release time                                                                                                                                                                            |
+| `.github/workflows`                  | CI (`ci.yml`), the tag-driven release (`release.yml`), the container image (`image.yml`), the dashboard's own baselines (`screens.yml`), the nightly benchmark (`bench.yml`), and two measurements (`gate-noise.yml`, `text-determinism.yml`) |
 
 This repository holds source, schemas, tests and documentation only. Baselines, renders and
 reports belong to the projects under test.
