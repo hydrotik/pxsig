@@ -50,14 +50,18 @@ under 0.7.8; by who acts:
 - The `[check]` summary line counts new entries and render errors on their own: a script that
   read the count before `changed` as every entry that did not pass adds the `new` and `errors`
   counts (or reads `summary.failed` from `check.json` for a check of every entry), and one that
-  matches `CHANGED <id>` also matches `NEW <id>` and `ERROR <id>`.
+  matches `CHANGED <id>` also matches the `NEW` and `ERROR` lines (the kind is padded to 7
+  characters: `NEW     <id>`, `ERROR   <id>`).
+- A CI job that runs `pxsig doctor --repair --apply --only` drops `restore-baseline-image` and
+  `convert-legacy` from the list: naming one exits 3, and a person runs those repairs.
 - `pxsig manifest` takes the store lock: stop `pxsig serve` (or wait for the check) first, or name
   the story to `pxsig check <story id>`, which registers it.
 - `pxsig projects`, `pxsig setup --json` and `pxsig manifest --json` no longer print absolute
   paths: resolve them from the workspace root.
 - `POST /__pxsig/approve` refuses an entry that passes: refresh such a baseline with
   `pxsig check --update`, or clear an unreviewed one with Mark reviewed. It takes a `kind` of
-  `colour`, `shape` or `masks`, or none. `POST /__pxsig/a11y-unaccept` refuses a `rule` that is
+  `colour`, `shape` or `masks`, or none, and `pxsig check --update --kind record-repair` exits 2.
+  `POST /__pxsig/a11y-unaccept` refuses a `rule` that is
   not a rule id: leave `rule` out to take every rule off.
 - A client of `/__pxsig/status` sees `new`, `rejected` and `skipped` where it read `changed` or
   `pass`, and `blocked: true` on entries and stories (CHANGELOG.md lists each). A Storybook page that read routes other than
