@@ -11,7 +11,8 @@
   },
   "pnpm": {
     "overrides": {
-      "@joshwooding/vite-plugin-react-docgen-typescript>glob": "^14.0.3"
+      "@joshwooding/vite-plugin-react-docgen-typescript>glob": "^14.0.3",
+      "ws@<8.23.0": "^8.23.1"
     },
     "patchedDependencies": {
       "picomatch@4.0.7": "patches/picomatch@4.0.7.patch"

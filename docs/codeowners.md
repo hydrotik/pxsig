@@ -133,5 +133,7 @@ It does not guarantee:
   line and its hashes are in git.
 
 Approvals themselves are a person's: in the dashboard, or with `pxsig approve` in a terminal. The
-server refuses an agent or a script that posts to it. See [server.md](server.md#guards) and
+server refuses a decision posted without the dashboard link's cookie or one of its file tokens, so
+an agent or a script that holds neither is refused. It is a guard, not authentication: a program
+running as the same user can read the token files. See [server.md](server.md#guards) and
 [SECURITY.md](../SECURITY.md).

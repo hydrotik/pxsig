@@ -15,6 +15,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { forgetIgnored } from '../src/lib/decisions.mjs';
+import { readToken } from '../src/lib/guard.mjs';
 import { openRejection, readRejections } from '../src/lib/rejections.mjs';
 import { findWorkspace } from '../src/lib/workspace.mjs';
 import { a11yReview } from '../src/serve/a11y.mjs';
@@ -161,3 +162,80 @@ test('git is asked only for a reject with a note, never blocking', { skip: serve
     await app.stop();
   }
 });
+
+test(
+  "a reject's notice names git's error after the 10 s cache is gone",
+  { skip: server },
+  async (t) => {
+    const f = fixture({ t });
+    rmSync(join(f.repo, '.git'), { recursive: true });
+    cp.spawnSync('git', ['init', '-q', f.repo]);
+    // A broken index: git check-ignore fails (exit 128) inside the repository.
+    writeFileSync(join(f.repo, '.git', 'index'), 'not an index');
+    const app = createPxsigServer({
+      ws: findWorkspace({ cwd: f.repo }),
+      flags: {},
+      port: 0,
+      open: false,
+    });
+    // Once git has answered a decision, the clock jumps past the 10 s cache: the answer's notice
+    // can name the error only from what the decision kept (serve/routes.mjs).
+    const realExec = cp.execFile;
+    const realNow = Date.now;
+    let skew = 0;
+    try {
+      await app.start();
+      const { srv } = app;
+      const S = [...srv.states.values()][0];
+      await S.integrityDone;
+      Date.now = () => realNow() + skew;
+      cp.execFile = /** @type {typeof cp.execFile} */ (
+        /** @type {unknown} */ (
+          (
+            /** @type {string} */ cmd,
+            /** @type {string[]} */ args,
+            /** @type {any[]} */ ...rest
+          ) => {
+            const done = rest.pop();
+            return realExec(cmd, args, ...rest, (/** @type {any[]} */ ...r) => {
+              done(...r);
+              if (args?.includes('check-ignore')) skew += 11_000;
+            });
+          }
+        )
+      );
+      syncBuiltinESMExports();
+      const url = /** @type {string} */ (srv.url);
+      /** @param {string} action @param {string} id */
+      const post = async (action, id) => {
+        forgetIgnored();
+        const r = await fetch(`${url}/__pxsig/${action}`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-pxsig-token': /** @type {string} */ (readToken(f.repo, url)),
+          },
+          body: JSON.stringify({ id, note: NOTE }),
+        });
+        return { status: r.status, body: /** @type {Record<string, any>} */ (await r.json()) };
+      };
+      const said =
+        /^Note not kept: git could not say whether \.pxsig\/reports\/ is git-ignored \(git check-ignore exited 128\)/;
+      for (const [action, id] of [
+        ['reject', f.ids.changed],
+        ['a11y-reject', f.ids.a11y],
+      ]) {
+        const a = await post(action, id);
+        assert.equal(a.status, 200, JSON.stringify(a.body));
+        assert.equal(a.body.entry?.noteKept, false, action);
+        assert.match(String(a.body.notice), said, action);
+      }
+      assert.ok(skew > 0, 'git was asked');
+    } finally {
+      cp.execFile = realExec;
+      syncBuiltinESMExports();
+      Date.now = realNow;
+      await app.stop();
+    }
+  }
+);

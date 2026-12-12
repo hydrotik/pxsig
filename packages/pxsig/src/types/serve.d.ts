@@ -29,7 +29,7 @@ export interface ServeContext {
     method: M,
     params: EngineMethods[M]['params']
   ): Promise<EngineMethods[M]['result']>;
-  /** Stops both engines, when running. */
+  /** Stops both engines for good: a later call is refused and starts nothing (serve/engine.mjs). */
   kill(): void;
   /** One event to every page on `/__pxsig/events`. */
   broadcast(event: string, data?: Record<string, unknown>): void;

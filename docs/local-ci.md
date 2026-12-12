@@ -11,7 +11,8 @@ request as a commit status. Branch protection treats a commit status like a chec
 2. Post a `pending` status on that commit.
 3. Run the same steps as the CI job ([required-checks.md](required-checks.md)): install, build
    Storybook, `pxsig approve verify`, `pxsig check --full`, `pxsig doctor --ci`.
-4. Post `success`, `failure` (exit 1: a visual change or a log mismatch) or `error` (exit 2: setup),
+4. Post `success`, `failure` (exit 1: a visual change, a log mismatch or an integrity error) or
+   `error` (exit 2: setup),
    and keep the reports.
 
 Commit statuses go through the REST API: `POST /repos/{owner}/{repo}/statuses/{sha}` with
@@ -70,7 +71,7 @@ cp packages/ui/.pxsig/reports/summary.md packages/ui/.pxsig/reports/junit.xml "$
 
 case "$code" in
   0) status success "no visual changes" ;;
-  1) status failure "visual changes or log mismatch: see the PR comment" ;;
+  1) status failure "visual changes, log mismatch or integrity error: see the PR comment" ;;
   *) status error "setup error (exit $code)" ;;
 esac
 [ "$code" -eq 1 ] && gh pr comment "$pr" --body-file "$out/summary.md"
@@ -97,6 +98,7 @@ sha=$(git rev-parse origin/main)
 #   npx pxsig check --full --project ui --storybook-static apps/storybook/storybook-static
 #   npx pxsig doctor --ci --project ui
 # post success or failure for "local/pxsig-full" on $sha, and record it:
+mkdir -p ~/.cache/visual-local
 echo "$sha" > ~/.cache/visual-local/last-full
 ```
 
@@ -108,8 +110,8 @@ With cron:
 0 4 * * *    cd ~/src/app && ./full-local.sh --nightly
 ```
 
-On macOS, a launchd agent (`~/Library/LaunchAgents/com.example.pxsig-full.plist`) does the same,
-and runs a missed calendar job on wake:
+On macOS, a launchd agent (`~/Library/LaunchAgents/com.example.pxsig-full.plist`) does the
+15-minute run:
 
 ```xml
 <plist version="1.0"><dict>
@@ -121,7 +123,8 @@ and runs a missed calendar job on wake:
 </dict></plist>
 ```
 
-(A second agent with `StartCalendarInterval` `Hour` 4 runs `./full-local.sh --nightly`.) Use one
+(A second agent with `StartCalendarInterval` `Hour` 4 runs `./full-local.sh --nightly`; launchd
+runs a calendar job missed while the machine slept when it wakes.) Use one
 lock so two runs never overlap, and let a late run take the newest main: merges then coalesce.
 
 ## Notes

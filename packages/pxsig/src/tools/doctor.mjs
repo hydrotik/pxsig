@@ -41,7 +41,9 @@ import { driftOf } from '../lib/drift.mjs';
 /**
  * The doctor: reconcile, write the ledger, and (optionally) plan or apply the safe repairs.
  * Shared by `pxsig_doctor` and `pxsig doctor`; the CLI adds the TTY-only prune itself.
- * @param {DoctorOptions} [opts]
+ * `person`: a person at a terminal asked (the CLI); only then do the repairs that write baseline
+ * files run (lib/repair/plan.mjs `WRITES_BASELINES`), else they are planned blocked.
+ * @param {DoctorOptions & { person?: boolean }} [opts]
  */
 async function doctor({
   project,
@@ -56,6 +58,7 @@ async function doctor({
   confirmTorn = null,
   prune = false,
   stale = false,
+  person = false,
 } = {}) {
   const C = ctxOf(project);
   const ctx = resolveContext(C.P);
@@ -94,7 +97,13 @@ async function doctor({
   };
   if (repair !== 'none') {
     const server = await serverStatus(serverUrl, C.root);
-    const plan = planRepairs(ledger, { only, prune: prune && !!confirmPrune, server, stale });
+    const plan = planRepairs(ledger, {
+      only,
+      prune: prune && !!confirmPrune,
+      server,
+      stale,
+      person,
+    });
     out.plan = plan;
     if (repair === 'apply') {
       const hooks = {

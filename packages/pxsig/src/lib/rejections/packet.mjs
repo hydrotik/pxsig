@@ -50,7 +50,8 @@ import { GOAL, packetFolder, recheck, rejectionPrompt } from './prompt.mjs';
 /** @typedef {{ id: string, story?: string | null, mode?: string | null, state?: string | null, sig?: string }} PacketEntry */
 
 /** Why a packet was not written: no file git could commit holds a reason or an image. */
-export const NOT_IGNORED = 'not written: the store’s reports/ is not git-ignored';
+export const NOT_IGNORED =
+  'not written: the store’s reports/ is not git-ignored, or git could not say';
 
 /**
  * `rejections` in pxsig.config.json with its defaults (lib/workspace/project.mjs checks it).

@@ -324,7 +324,7 @@ test(
 );
 
 test(
-  "the MCP server's pxsig_review rejects through the server, logged as via: mcp; it cannot clear a person's accept",
+  "the MCP server's pxsig_review rejects through the server, logged as via: mcp; it cannot clear or reject over a person's accept",
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async () => {
     const f = fixture();
@@ -393,6 +393,15 @@ test(
       });
       assert.equal(undo.isError, true);
       assert.match(undo.content[0].text, /clearing an accept needs a person/);
+      assert.equal(av()[id].state, 'accepted');
+      // Nor reject over it (a later unreview would erase it); the refusal names the id.
+      const over = await call('pxsig_review', {
+        action: 'a11y-reject',
+        ids: [id, id],
+        confirm: true,
+      });
+      assert.equal(over.isError, true);
+      assert.match(over.content[0].text, new RegExp(`${id}: rejecting an accept needs a person`));
       assert.equal(av()[id].state, 'accepted');
       assert.deepEqual(
         JSON.parse(readFileSync(join(f.px, 'a11y.json'), 'utf8'))[id],

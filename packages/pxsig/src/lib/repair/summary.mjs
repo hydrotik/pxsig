@@ -25,7 +25,8 @@ export const DASHBOARD_PLAN = Object.freeze({ prune: false, server: { up: true }
  * @returns {RepairSummary}
  */
 export function repairSummary(ledger) {
-  const steps = planRepairs(ledger, DASHBOARD_PLAN).steps.filter(
+  // The button is the dashboard's, for a page with its link: a person's.
+  const steps = planRepairs(ledger, { ...DASHBOARD_PLAN, person: true }).steps.filter(
     (s) => !s.blocked && !s.needsPerson && s.ids.length > 0
   );
   return {

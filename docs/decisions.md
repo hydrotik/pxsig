@@ -4,16 +4,19 @@ Each decision with the reason for it and what it costs.
 
 ## Gate on signatures, not on full-resolution pixels
 
-**Decision.** The gate compares compact `grid x grid` RGB signatures (64 x 64 by default) with SSIM
-as the main metric, backed by changed cells, colour delta, edge maps and perceptual hashes.
+**Decision.** The gate compares compact RGB signatures on a square grid with SSIM as the main
+metric, backed by the changed-cell rules, the detail channel (full-resolution tiles) and the color
+rule. By default the grid is adaptive: one cell per `minCellPx` (8) pixels of the render's longest
+side, at least 16 and at most `grid` (64) cells a side. The edge map is a rule only when
+`maxEdgePct` is set; the perceptual hashes are reported, not gated.
 
 **Why.** Full-resolution pixel comparison fails on noise that nobody can see: anti-aliasing, font
 hinting, sub-pixel layout. Averaging into cells removes that noise and keeps layout and colour.
-SSIM catches structural change; the other metrics localise it and catch what SSIM smooths over.
+SSIM catches structural change; the cell rules localise it and catch what SSIM smooths over.
 
 **Cost.** A coarse grid can average away a thin change. The detail channel (sparse, full-resolution
-tiles with edge energy) covers borders, strokes and icons; the adaptive grid keeps cells near
-`minCellPx` on small components. Those rules read luminance, so a small area changing hue at about
+tiles with edge energy) covers borders, strokes and icons; the adaptive grid keeps cells at most
+`minCellPx` wide on a render up to 512 px (64 × 8) on its longest side. Those rules read luminance, so a small area changing hue at about
 the same lightness (a badge's tint) passed them all: the color rule (0.7.7) compares CIEDE2000
 color over flat areas of the full-resolution baseline image and over the signature's cells
 ([spec.md](spec.md#the-color-rule)).
@@ -26,8 +29,10 @@ color over flat areas of the full-resolution baseline image and over the signatu
 entry drift apart: one gets deleted, renamed or left behind. One file cannot. The raw signature
 bytes are also smaller than the base64 JSON form, and every section carries a sha256.
 
-**Cost.** Stores are larger than signature-only stores. The image is still only used for display
-and review; the gate reads the signature.
+**Cost.** Stores are larger than signature-only stores. The image is no longer only for display
+and review: since 0.7.7 the color rule's flat-area check reads it, and a passing check compares the
+render with it to count drift (`differs`). The other rules read the signature and the detail
+channel's tiles.
 
 ## Stores live with the project under test
 
@@ -83,8 +88,10 @@ handles components that measure themselves.
 ## The doctor never writes signatures or approves
 
 **Decision.** Integrity reports gaps and repairs only what it can prove: registering a story
-without a signature, re-checking, and restoring a missing image only from a render that passes the
-existing signature's gate. Pruning moves files and needs a person.
+without a signature, re-checking, restoring a missing image only from a render that passes the
+existing signature's gate, and converting a legacy `.pxsig.json` baseline to `.psig` (the same
+record, with its latest render as the image) only when that render passes its gate; the old file
+moves to the store's `trash/`. Pruning moves files and needs a person.
 
 **Why.** A repair that could change a baseline would be an approval nobody made. Tools that fix
 coverage must not be able to hide a regression.
@@ -93,8 +100,10 @@ coverage must not be able to hide a regression.
 
 **Decision.** Every approval, from any surface, snapshots the old baseline and logs when, how, the
 decision's opaque reference (`ref`), and the hashes before and after. Bulk approval classifies colour versus shape changes, pins
-render hashes, and needs a person at a terminal. Agents cannot approve: the server takes
-approvals only from the dashboard and `pxsig approve apply`, and the MCP server can only reject.
+render hashes, and needs a person at a terminal. The MCP server cannot approve: of the decisions, the
+server takes only `reject` and `unreview` (and their accessibility forms) with the MCP server's token; an approval needs
+the dashboard link or the CLI's token, which `pxsig approve apply` sends after its
+person-at-a-terminal check. That is a guard, not authentication ([server.md](server.md#guards)).
 
 **Why.** A baseline change is the one thing pxsig must never do silently. A log with hashes makes
 an unlogged change detectable (`approve verify`), and a snapshot makes a mistaken approval cheap
@@ -104,17 +113,20 @@ to undo.
 
 **Decision.** A reason given with a decision (`approve plan --reason`, `check --update --reason`,
 `a11y --prune --reason`, a `reason` a client sends) never goes on a committed line. It is stored as
-one line (control characters and line breaks become spaces, at most 500 characters) in the
-store's `reports/decisions.ndjson`, one line per reference (`{ at, ref, log, id, batch, via,
-reason, pxsig }`), and only when git leaves `reports/` out (`git check-ignore`; outside a
-repository nothing can be committed). Otherwise the reason is not kept, the command says so in one
-line, and the decision goes through: `pxsig doctor` reports `reports-not-ignored`. A rejection's
-note (`reports/rejections.json`, `rejections.ndjson`) is held to the same check: otherwise the
-rejection opens with `note: null` and the server's answer says the note was not kept. So is the
-rejection packet (`reports/rejected/`, [configuration.md](configuration.md#rejections)): none is
-written, and the open rejection says why (`packetError`). `approve log`
-shows a batch's reason from that file, else the one a line written before 0.7.6 carries; `pxsig
-snapshot` never gives one. Lines already committed stay as they are.
+one line (control characters and line breaks become spaces, at most 500 characters) in the store's
+`reports/decisions.ndjson`, one line per reference (`{ at, ref, log, id, batch, via, reason, pxsig
+}`), and only when git says it leaves `reports/decisions.ndjson` out (`git check-ignore` exits 0), or when the store
+is in no git repository (git says so, and no `.git` file or `.git` folder with a `HEAD` is above the
+store), where nothing can be committed. Otherwise the reason is not kept, the command says so in one
+line, and the decision goes through: `pxsig doctor` reports `reports-not-ignored`. Any other answer
+from git (an error such as "dubious ownership" or a broken index, or git that does not start) counts
+as not ignored: the line and `pxsig doctor` say git could not tell, and why. A rejection's note
+(`reports/rejections.json`, `rejections.ndjson`) is held to the same check: otherwise the rejection
+opens with `note: null` and the server's answer says the note was not kept. So is the rejection
+packet (`reports/rejected/`, [configuration.md](configuration.md#rejections)): none is written, and
+the open rejection says why (`packetError`). `approve log` shows a batch's reason from that file,
+else the one a line written before 0.7.6 carries; `pxsig snapshot` never gives one. Lines already
+committed stay as they are.
 
 **Why.** The approval and accessibility logs are committed and reach everyone who can read the
 repository. A reason is a person's words for the people at that decision; the commit and the pull
@@ -154,15 +166,38 @@ change. The gate defaults they produced ship as the built-in config.
 
 ## One writer per store
 
-**Decision.** Every command that writes a store takes `<store>/reports/.lock`; the server holds it
+**Decision.** The pxsig commands of the npm CLI that write baselines, logs or the manifest take
+`<store>/reports/.lock`: `pxsig check` (the full check, `--update` included), `migrate --apply`,
+`doctor --repair --apply` and `pxsig_doctor`'s repair apply, `a11y --prune`, `approve undo`,
+`approve verify --adopt`, `approve repair-records --yes` and `pxsig manifest`. The server holds it
 for every project it serves, and a full check against a served project goes through the server's
-queue.
+queue. The engine binary takes no lock (`capture`, `baseline`, `pack`, `attach` and `rerecord` write
+baselines); the server and the npm commands that call them hold it. Some writers in `reports/` do
+not take it: `pxsig report` (its static site, and a gate report in `reports/gate-report/<id>/`, also
+`pxsig_gate_report`), `approve plan` (`reports/approval-plan.json`), `approve apply` (it marks
+`reports/approval-plan.json` applied; the server writes the approvals, under its lock), `approve
+repair-records` without `--yes` (`reports/record-repair-plan.json`), `pxsig doctor` / `pxsig_doctor`
+without `--apply` (the ledger), `pxsig react` / `pxsig_react` with `run: true` (`reports/.run/` and
+`reports/react.json`), the tools that trace edited files to entries (`pxsig_affected`, `pxsig_check`
+with `changed_files` or `since`, `pxsig_stale`, `pxsig_status`, `pxsig a11y --prune` and
+`pxsig_a11y` with `prune_plan`, and the CLI commands that run them: `reports/.run/`), and a full
+check before it takes the lock (`reports/.run/`). None of them changes a baseline, a log or the
+manifest. `pxsig react`, the tracing tools and the full check read the lock and, while another live
+process holds it, write `.run/` (and `react.json`) to a temporary folder instead (`pxsig react` then
+saves nothing); they take no lock for it, so those writes are not guarded by it: a holder that takes
+the lock just after one looked can write the same files. The site, the gate reports and the approval
+plan are files no locked writer writes; the record-repair plan, the ledger, `.run/` and `react.json`
+are also rewritten by locked writers (the record-repair plan by `approve repair-records --yes`; the
+ledger by a check, a repair and the server; `.run/` by a check, a repair and the server;
+`react.json` by a check with `--since` or `--changed` and the server), each time whole (a temporary
+file, then a rename), so the last one written stands and is read whole.
 
 **Why.** Two writers (a full check and a dashboard approval, two checks in two terminals) would
 interleave renders and reports, and an approval could land on a render another process was
 rewriting. A lock whose holder proves it is alive by keeping a file named by
 the lock's random token open is enough on one machine, needs no daemon, no other program and no
-network port, and clears itself when its process ends, however it ends. A pid alone is not proof:
+network port, and stops counting as held when its process ends, however it ends: the file stays
+behind, and the next command that wants the lock finds it stale and takes it over. A pid alone is not proof:
 Windows gives a freed pid to another process within seconds, and has no start time to tell them
 apart without starting PowerShell.
 
@@ -174,3 +209,15 @@ apart without starting PowerShell.
 **Why.** A story gate is a judgement written next to the one story it is about; a variable or a flag
 is a blunt instrument for a whole run. Letting the run-wide value win would silently loosen (or
 tighten) every story someone had tuned.
+
+## Names in entry ids are checked: a warning first, then an error
+
+**Decision.** A state name, or the name of a mode in an entry id (any mode an entry renders in but
+the default mode, which is never in one), that is not lower-case letters, digits and hyphens, and
+a state's `action` that pxsig does not perform, are a warning in 0.7.8 (`pxsig manifest`, and
+`name-invalid` in `pxsig doctor`) and an error from 0.8.0.
+
+**Why.** Such a name makes entry ids that the tools which check ids refuse, and an unknown action
+captures the state with no interaction, so the baseline is not what the story asked for. Refusing
+at once would stop projects that have these names today; a release of warnings first lets them
+rename, and renaming changes entry ids, which a person then approves.

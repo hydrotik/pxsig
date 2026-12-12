@@ -23,8 +23,8 @@ export const OVERVIEW: Feature[] = [
     section: 'overview',
     title: 'Open Items',
     purpose:
-      'What needs a decision, one row per kind (changed, new, rejected, render errors, coverage errors, accessibility, flaky), each with its action.',
-    states: { empty: 'A line saying nothing is open; the rows stay, at zero.' },
+      'What needs a decision, one row per kind (changed, new, rejected, render errors, coverage errors, accessibility, flaky), each with its action; rows for entries blocked by masks, entries with masks over 25% and passing entries that differ from their baseline are added only while there is one.',
+    states: { empty: 'A line saying nothing is open; the seven rows stay, at zero.' },
     interactions: [{ action: 'Start a review, or view the entries, from a row' }],
     copy: ['overview'],
     components: ['Card', 'CardHeader', 'CardTitle', 'CardContent', 'DataTable', 'Button'],
@@ -62,8 +62,12 @@ export const OVERVIEW: Feature[] = [
     interactions: [
       { action: 'Open the render errors, or Coverage on a component, from a row' },
       { action: 'Run the safe repair' },
+      {
+        action:
+          'While a baseline record differs from its image (served page only): open Review Stories on the records to repair',
+      },
     ],
-    copy: ['overview.errors', 'coverage.banner', 'coverage.headline'],
+    copy: ['overview.errors', 'coverage.banner', 'coverage.headline', 'coverage.recordRepair'],
     components: [
       'Card',
       'CardHeader',
@@ -73,7 +77,7 @@ export const OVERVIEW: Feature[] = [
       'DataTable',
       'Button',
     ],
-    files: ['views/Overview', 'views/Integrity', 'views/coverage-findings'],
+    files: ['views/Overview', 'views/Integrity', 'views/coverage-findings', 'parts/RecordRepair'],
     screens: [
       {
         scenario: 'errors',

@@ -15,8 +15,10 @@
  *   above: no request to any pxsig server, no sidebar dots; the panel shows the read-only snapshot
  *   `storybook build` wrote beside it (`pxsig-snapshot.json`, see preset.mjs), or says there is none.
  *
- * Status mapping: pass / drift / approved → success · changed / flaky / new → warning (needs review:
- * an expected change is not a failure) · rejected / error → error · unaffected → unknown.
+ * Status mapping (status-map.mjs): pass / drift / approved → success · changed / flaky / new →
+ * warning (needs review: an expected change is not a failure) · rejected / error, or blocked by
+ * masks no approval passes → error · skipped (left out by the last check) → pending, a pulsing grey
+ * dot · anything else → unknown.
  * Statuses go to Storybook's status store (`experimental_getStatusStore`, Storybook 9+).
  * Integrity (the server's ledger, lib/integrity.mjs) escalates a story: an error-severity code
  * (unregistered, never-checked, missing-baseline-image, render-error) turns its dot red, and a
@@ -34,6 +36,7 @@ import { useTheme } from 'storybook/theming';
 import { buttonStyle, dashboardUrl, panelColors, themeMode } from './panel-style.mjs';
 import { coalesce, createStore, postCheck, sameList } from './panel-store.mjs';
 import { acceptsServer, DEFAULT_SERVER } from './server-pick.mjs';
+import { stateText, statusLevel, statusTitle } from './status-map.mjs';
 import {
   headerText,
   noSnapshotText,
@@ -86,18 +89,6 @@ async function status() {
   throw new Error('no pxsig server');
 }
 /** @type {Record<string, StatusLevel>} */
-const STATUS = {
-  pass: 'success',
-  drift: 'success',
-  approved: 'success',
-  flaky: 'warning',
-  changed: 'warning',
-  new: 'warning',
-  rejected: 'error',
-  error: 'error',
-  skipped: 'unknown',
-};
-/** @type {Record<string, StatusLevel>} */
 const SEV = { error: 'error', warn: 'warning', info: 'success' };
 const statusStore = experimental_getStatusStore(ADDON);
 const codesText = (/** @type {Record<string, number> | undefined} */ codes) =>
@@ -131,10 +122,13 @@ addons.register(ADDON, () => {
       const update = {};
       for (const [id, st] of Object.entries(s.stories)) {
         update[id] = {
-          status: STATUS[st.status] ?? 'unknown',
-          title: `pxsig: ${st.status}`,
+          status: statusLevel(st),
+          title: statusTitle(st),
           description: st.entries
-            .map((e) => `${e.mode}: ${e.state}${e.ssim != null ? ` · ssim ${e.ssim}` : ''}`)
+            .map(
+              (e) =>
+                `${e.mode}: ${stateText(e.state, e.blocked)}${e.ssim != null ? ` · ssim ${e.ssim}` : ''}`
+            )
             .join('\n'),
         };
       }
@@ -280,12 +274,12 @@ function Panel() {
       h(
         'span',
         { role: 'status', style: live },
-        h('strong', null, st ? `pxsig: ${st.status}` : 'pxsig: no result yet'),
+        h('strong', null, st ? statusTitle(st) : 'pxsig: no result yet'),
         st
           ? h(
               'span',
               { style: { opacity: 0.7 } },
-              st.entries.map((e) => `${e.mode} ${e.state}`).join(' · ')
+              st.entries.map((e) => `${e.mode} ${stateText(e.state, e.blocked)}`).join(' · ')
             )
           : null
       ),

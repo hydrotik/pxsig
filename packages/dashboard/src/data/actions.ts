@@ -4,7 +4,8 @@ import { type Refusal, withProject } from './request';
 
 /**
  * A decision's answer (server.md): `notice` says what was not kept (a reject's reason, while the
- * store's reports/ is not git-ignored).
+ * store's reports/ is not git-ignored or git could not say) or not restored (an undo's accepted
+ * list, changed since).
  */
 export interface DecisionAnswer {
   notice?: string;
@@ -24,6 +25,14 @@ export async function reviewAction(
   note?: string
 ): Promise<DecisionAnswer> {
   return await decide(`/__pxsig/${action}`, withNote({ id }, note));
+}
+
+/**
+ * "Mark reviewed": a person vouches for a passing baseline no person approved, as it is. `sha256`
+ * names the bytes shown (the ledger's); the server refuses other ones. Writes no baseline.
+ */
+export async function markReviewed(id: string, sha256: string): Promise<DecisionAnswer> {
+  return await decide('/__pxsig/mark-reviewed', withProject({ id, sha256 }));
 }
 
 /** `unaccept` takes `rule` (or every rule) off the entry's accepted list; `reject` takes `note`. */

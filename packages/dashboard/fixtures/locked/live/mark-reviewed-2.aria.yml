@@ -1,0 +1,99 @@
+- main: 12 of 12
+- dialog "components-button--primary":
+  - text: Pass
+  - group "Mode":
+    - radio "light" [checked]
+    - radio "dark"
+  - text: Latest check · light
+  - heading "components-button--primary" [level=2]
+  - paragraph: Within the gate
+  - button "Previous story (←)": ‹
+  - text: 7 / 12
+  - button "Next story (→)": ›
+  - button "Report to pxsig"
+  - button "Re-check"
+  - button "Undo"
+  - text: Reviewed
+  - button "Reject" [disabled]
+  - button "Mark reviewed" [disabled]
+  - button "Close"
+  - group "Compare mode":
+    - radio "Side by side" [checked]
+    - radio "Swipe"
+    - radio "Onion skin"
+    - radio "Pixel diff"
+    - radio "Signature cells"
+  - button "Zoom out (−)": −
+  - text: 200%
+  - button "Zoom in (+)": +
+  - button "Fit"
+  - button "1:1"
+  - switch "Show the original images without analysis"
+  - text: Originals
+  - switch "Highlight changed pixels" [checked]
+  - text: Highlight
+  - switch "Outline changed regions" [checked]
+  - text: Regions
+  - button "Previous change (⇧N)" [disabled]: ‹
+  - text: No changes
+  - button "Next change (N)" [disabled]: ›
+  - group "Image comparison. Drag to pan, scroll to zoom.": Baseline render Latest render
+  - text: 1–5 mode F fit 0 1:1 + − zoom N ⇧N next / previous change O originals ← → story A approve R reject Esc close
+  - complementary:
+    - heading "Pixel" [level=3]
+    - link "Storybook":
+      - /url: http://127.0.0.1:1/?path=/story/components-button--primary
+    - text: Hover over the image to read pixel values. Before — After — Max channel Δ —
+    - heading "Pixel Changes" [level=3]
+    - text: Tolerance
+    - group "Tolerance":
+      - slider "Tolerance": "16"
+    - term: Changed pixels
+    - definition: 0 (0.00%)
+    - term: Regions
+    - definition: "0"
+    - term: Max channel Δ
+    - definition: "0"
+    - term: Size
+    - definition: 151×68
+    - list:
+      - listitem: No pixel differs by more than 16.
+    - heading "Text" [level=3]
+    - paragraph: "Text not compared: text is compared only within one environment, and this render's environment is not its baseline's. Labels appear once a render from this environment is approved as the baseline."
+    - text: Labels only. The gate and the decision are unchanged.
+    - heading "Metrics" [level=3]
+    - term: SSIM
+    - definition: "1"
+    - term: Cells over 24
+    - definition: 0 (0%)
+    - term: Max cell Δ
+    - definition: "0"
+    - term: Edge Δ
+    - definition: 0%
+    - term: Detail tiles changed
+    - definition: "0"
+    - term: New edges
+    - definition: "0"
+    - term: Max block Δ
+    - definition: "0"
+    - text: Signature images and the diff page are written only for entries that fail the gate.
+    - heading "Files" [level=3]
+    - list:
+      - listitem:
+        - link "Baseline render (opens in a new tab)":
+          - /url: /p/example-single/renders/base/components-button--primary.png
+        - text: 2.4 KB
+        - 'button "Copy path: Baseline render"': Copy path
+      - listitem:
+        - link "Latest render (opens in a new tab)":
+          - /url: /p/example-single/renders/latest/components-button--primary.png
+        - text: 2.4 KB
+        - 'button "Copy path: Latest render"': Copy path
+      - listitem:
+        - link "Baseline record (JSON) (opens in a new tab)":
+          - /url: /p/example-single/sig/components-button--primary
+        - text: 0.0 KB
+        - 'button "Copy path: Baseline record (JSON)"': Copy path
+      - listitem:
+        - link "Open in Storybook (opens in a new tab)":
+          - /url: http://127.0.0.1:1/?path=/story/components-button--primary

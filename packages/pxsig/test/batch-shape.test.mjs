@@ -18,7 +18,7 @@ import { BATCH_RE, migrateBatch, newBatch, ownBatch } from '../src/lib/approvals
 import { readToken } from '../src/lib/guard.mjs';
 import { buildPlan } from '../src/lib/prune.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
-import { fixture, hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
+import { fixture, markChanged, hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
 import { startServer } from './server-proc.mjs';
 import { skipUnless } from './strict.mjs';
 
@@ -140,6 +140,7 @@ test(
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async () => {
     const f = fixture();
+    markChanged(f.px, [f.ids.a11y, f.ids.drift]);
     const S = await serve(f);
     try {
       // `pxsig approve apply` posts one batch for every entry of its plan (approve.mjs).

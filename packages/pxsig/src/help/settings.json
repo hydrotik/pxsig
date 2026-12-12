@@ -606,7 +606,7 @@
     "rejections": {
       "file": "pxsig.config.json",
       "meaning": "A rejection's note and its packet: reports/rejected/<id>/ with rejection.md, rejection.json, the images and full-size crops of the changed regions, in the store's git-ignored reports/.",
-      "operation": "See rejections.note.ask, rejections.packet, rejections.crop and rejections.structure. Nothing is written while reports/ is not git-ignored (pxsig doctor: reports-not-ignored)."
+      "operation": "See rejections.note.ask, rejections.packet, rejections.crop and rejections.structure. Nothing is written while reports/ is not git-ignored, or git could not say (pxsig doctor: reports-not-ignored)."
     },
     "rejections.note": {
       "file": "pxsig.config.json",

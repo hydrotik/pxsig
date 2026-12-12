@@ -84,6 +84,9 @@ pub struct DetailRecord {
     pub sel: String,
     /// base64 of the block bytes.
     pub blocks: String,
+    /// Keys this version does not know, kept after the keys above (see `SpecConfig::extra`).
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -281,6 +284,7 @@ impl Detail {
             energy: STANDARD.encode(&self.energy),
             sel: STANDARD.encode(sel),
             blocks: STANDARD.encode(&self.blocks),
+            extra: serde_json::Map::new(),
         }
     }
 }

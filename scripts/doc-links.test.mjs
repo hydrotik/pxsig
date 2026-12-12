@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { leftLinks, versionLinks } from './lib/doc-links.mjs';
+import { darkSources, leftLinks, lightOnly, versionLinks } from './lib/doc-links.mjs';
 
 const script = fileURLToPath(new URL('./pack-manifest.mjs', import.meta.url));
 const U = 'https://github.com/hydrotik/pxsig';
@@ -69,6 +69,81 @@ test('images go to raw.githubusercontent.com at the tag; HTML src and href are p
   assert.deepEqual(leftLinks(out, held), ['../out.md']);
 });
 
+test("a <picture> source's srcset is pinned to raw.githubusercontent.com like an img src", () => {
+  const R = 'https://raw.githubusercontent.com/hydrotik/pxsig';
+  const md = [
+    '<picture>',
+    '  <source media="(prefers-color-scheme: dark)" srcset="docs/shots/w-dark.png">',
+    '  <img src="docs/shots/w-light.png" width="900" alt="W">',
+    '</picture>',
+  ].join('\n');
+  const none = () => false;
+  assert.deepEqual(leftLinks(md, none), ['docs/shots/w-light.png', 'docs/shots/w-dark.png']);
+  const out = versionLinks(md, { version: '0.7.8', source: 'README.md', held: none });
+  assert.ok(out.includes(`srcset="${R}/v0.7.8/docs/shots/w-dark.png"`), out);
+  assert.ok(out.includes(`src="${R}/v0.7.8/docs/shots/w-light.png"`), out);
+  assert.deepEqual(leftLinks(out, none), []);
+});
+
+test('a srcset that is not one bare URL (descriptor, several URLs, padding, empty) is left as written, and reported', () => {
+  const attrs = [
+    'srcset="a.png 1x, b.png 2x"',
+    'srcset="c.png 2x"',
+    'srcset=" a.png "',
+    'srcset="a.png,b.png"',
+    'srcset=""',
+    // Other spellings: upper case, spaces around `=`, unquoted.
+    'SRCSET="a.png"',
+    'srcset = "a.png"',
+    'srcset=a.png',
+    "SrcSet='a.png'",
+  ];
+  const md = attrs.map((a) => `<source ${a}>`).join('\n');
+  const none = () => false;
+  assert.equal(versionLinks(md, { version: '0.7.8', source: 'README.md', held: none }), md);
+  assert.deepEqual(
+    leftLinks(md, none),
+    attrs.map((a) => `${a} (not one URL: not pinned)`)
+  );
+});
+
+test('data-srcset is not a srcset: never pinned', () => {
+  const md = '<img data-srcset="a.png" src="b.png">';
+  const out = versionLinks(md, { version: '0.7.8', source: 'README.md', held: () => false });
+  assert.ok(out.includes('data-srcset="a.png"'), out);
+  assert.deepEqual(
+    leftLinks(md, () => false),
+    ['b.png']
+  );
+});
+
+test('a single-URL srcset is reported only while it is relative and not held', () => {
+  const R = 'https://raw.githubusercontent.com/hydrotik/pxsig';
+  const md = `<source srcset="held.png"> <source srcset="${R}/v0.7.8/x.png"> <source srcset="gone.png">`;
+  assert.deepEqual(
+    leftLinks(md, (p) => p === 'held.png'),
+    ['gone.png']
+  );
+});
+
+test("lightOnly drops a picture's dark source line and keeps the img", () => {
+  const md = [
+    '<picture>',
+    '  <source media="(prefers-color-scheme: dark)" srcset="d.png">',
+    '  <img src="l.png" width="900" alt="W">',
+    '</picture>',
+  ].join('\n');
+  assert.deepEqual(darkSources(md), [
+    '<source media="(prefers-color-scheme: dark)" srcset="d.png">',
+  ]);
+  const out = lightOnly(md);
+  assert.equal(
+    out,
+    ['<picture>', '  <img src="l.png" width="900" alt="W">', '</picture>'].join('\n')
+  );
+  assert.deepEqual(darkSources(out), []);
+});
+
 test(
   'pack-manifest pins a README by its repository.directory; --check fails one that links to main',
   {
@@ -96,7 +171,9 @@ test(
           repository: { type: 'git', url: `git+${U}.git`, directory: 'packages/fixture' },
         })
       );
-      const readme = `[cli](${U}/blob/main/docs/cli.md) [guide](../../docs/guide.md)\n`;
+      const dark =
+        '<source media="(prefers-color-scheme: dark)" srcset="https://example.com/d.png">';
+      const readme = `[cli](${U}/blob/main/docs/cli.md) [guide](../../docs/guide.md)\n<picture>\n  ${dark}\n  <img src="https://example.com/l.png">\n</picture>\n`;
       writeFileSync(join(pkg, 'README.md'), readme);
       writeFileSync(join(pkg, 'LICENSE'), 'MIT\n');
       assert.equal(pack(pkg, join(dir, 'a')).status, 0);
@@ -111,10 +188,12 @@ test(
         /README\.md: https:\/\/github\.com\/hydrotik\/pxsig\/blob\/main\//
       );
       assert.match(before.stderr, /README\.md: \.\.\/\.\.\/docs\/guide\.md/);
+      // A packed README that still has a dark-theme <source> fails the check.
+      assert.ok(before.stderr.includes(`README.md: ${dark}`), before.stderr);
       assert.equal(spawnSync(process.execPath, [script, pkg]).status, 0);
       assert.equal(
         readFileSync(join(pkg, 'README.md'), 'utf8'),
-        `[cli](${U}/blob/v1.2.3/docs/cli.md) [guide](${U}/blob/v1.2.3/docs/guide.md)\n`
+        `[cli](${U}/blob/v1.2.3/docs/cli.md) [guide](${U}/blob/v1.2.3/docs/guide.md)\n<picture>\n  <img src="https://example.com/l.png">\n</picture>\n`
       );
       assert.equal(pack(pkg, join(dir, 'b')).status, 0);
       const after = spawnSync(

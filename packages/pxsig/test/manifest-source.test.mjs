@@ -3,7 +3,8 @@
 // stand-in on a port this file starts, or a static build pxsig serves itself.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { manifestWarnings } from '../src/lib/setup.mjs';
@@ -119,9 +120,65 @@ test(
     const json = await run(['manifest', '--json'], root);
     assert.equal(json.status, 0, json.stderr);
     const r = JSON.parse(json.stdout);
-    assert.equal(r.source.staticDir, join(realpathSync(root), 'storybook-static'));
+    assert.equal(r.source.staticDir, 'storybook-static');
+    assert.equal(r.path, '.pxsig/manifest.json');
     assert.match(r.source.url, /^http:\/\/127\.0\.0\.1:\d+\/index\.json$/);
     const md = await run(['manifest'], root);
     assert.match(md.stdout, /· from storybook-static \(served at http:\/\/127\.0\.0\.1:\d+\)/);
+  }
+);
+
+test('manifest takes the store lock: beside a server holding it, it refuses and writes nothing', async () => {
+  const root = tree({
+    'pxsig.config.json': { srcRoot: 'src', storybook: { url: 'http://127.0.0.1:1' } },
+    'src/A/A.stories.tsx': '',
+  });
+  mkdirSync(join(root, '.pxsig', 'reports'), { recursive: true });
+  writeFileSync(
+    join(root, '.pxsig', 'reports', '.lock'),
+    `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), host: hostname(), holder: 'serve', command: 'pxsig serve', url: 'http://127.0.0.1:1' })}\n`
+  );
+  const r = await run(['manifest'], root);
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(
+    r.stderr,
+    /the pxsig server at http:\/\/127\.0\.0\.1:1 .*: wait for it to finish, or stop the server/
+  );
+  assert.equal(existsSync(join(root, '.pxsig', 'manifest.json')), false);
+});
+
+test(
+  'manifest stops before it writes when its lock was taken over while it read the stories',
+  { skip: !chromium && 'no Chromium' },
+  async () => {
+    /** @type {string} */
+    let root = '';
+    let taken = false;
+    // Reading a story's parameters (the iframe) happens after the lock is taken: another holder
+    // takes it over then.
+    const sb = await fakeStorybook([story], {
+      onRequest: (path) => {
+        if (taken || path !== '/iframe.html') return;
+        taken = true;
+        writeFileSync(
+          join(root, '.pxsig', 'reports', '.lock'),
+          `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), host: hostname(), holder: 'serve', command: 'pxsig serve', url: 'http://127.0.0.1:1', nonce: 'another' })}\n`
+        );
+      },
+    });
+    try {
+      root = tree({
+        'pxsig.config.json': { srcRoot: 'src', storybook: { url: sb.url } },
+        'src/A/A.stories.tsx': '',
+      });
+      mkdirSync(join(root, '.pxsig', 'reports'), { recursive: true });
+      const r = await run(['manifest'], root);
+      assert.ok(taken, 'the stand-in served a story');
+      assert.equal(r.status, 2, r.stdout + r.stderr);
+      assert.match(r.stderr, /lock taken over by the pxsig server .*: nothing more was written/);
+      assert.equal(existsSync(join(root, '.pxsig', 'manifest.json')), false);
+    } finally {
+      sb.close();
+    }
   }
 );

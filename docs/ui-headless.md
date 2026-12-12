@@ -35,7 +35,9 @@ packages/dashboard/src/
 - **Build-time selection:** `PXSIG_UI_ADAPTER=<name>` or, in a consumer project,
   `pxsig.config.json` → `"dashboard": { "ui": "./pxsig-ui" }` (a path to an adapter module). Vite
   aliases `@ui-adapter` to it. An unknown name or path fails fast with a clear message. Default:
-  `hydrotik` when `PXSIG_DS_SOURCE` is set, else the built-in `plain` adapter.
+  `hydrotik` when `PXSIG_DS_SOURCE` is set, else the built-in `plain` adapter; this repository's
+  own build (`pnpm build:dashboard`) names `hydrotik` itself when no adapter is named, on the
+  design system pinned in `design-system.json`.
 - **Neutral names, minimal props.** Each contract component has a stable, minimal prop shape (only
   what the views pass) documented in `contract.ts`; the hydrotik adapter maps it to the real
   component. Generic names stay generic; domain names are neutral. Indicative groups (final list
@@ -129,8 +131,10 @@ is, also design-system-free.
   the code; every contract component has a prompt section and a conformance entry in the reference
   adapter; every feature references things that exist. Adding a feature or a contract component
   without its documentation fails CI.
-- Screenshots are generated locally (`pxsig dashboard screenshots`), never committed (the repository
-  forbids images).
+- Screenshots of the screens are generated locally (`pxsig dashboard check`, under its `--out`),
+  never committed: the repository allows png, jpg, webp, avif and gif files only in
+  `docs/product-shots/` (product screenshots), and pxsig's own screen baselines are committed as `.psig` records in
+  `packages/dashboard/.pxsig/` and `packages/dashboard/plain/.pxsig/`.
 - `docs/ui/` ships in the npm package, so a consumer's agent reads it from
   `node_modules/pxsig/docs/ui/`.
 
@@ -172,19 +176,27 @@ Starts after the Navbar dashboard (in review) is merged, since it reshapes the s
   `parts/StatusOf.tsx`, rule 2), `AppShell` and `AppMain` (the frame), `NavList`, `KeyValueList` /
   `KeyValueItem`, `ToolbarStart` / `ToolbarEnd` / `ToolbarField` / `ToolbarSummary`, `AlertTitle` /
   `AlertDescription`, `DialogTitle` / `DialogDescription`, and one `Chart`. `PageHeader`,
-  `SidePanel`, `Menu` and `Tooltip` are not in the contract: nothing in the dashboard renders them
-  (the tooltip provider lives in the adapter's `UiProvider`). 42 components, 17 required.
+  `SidePanel`, `Menu` and `Tooltip` were left out of the contract: nothing in the dashboard
+  rendered them then (the tooltip provider lives in the adapter's `UiProvider`). 42 components, 17
+  required.
 - **`Heatmap`** (added after phase 4): an optional chart, tiles coloured by a share on one
   sequential scale in five steps, for stale entries by component. 43 components, 17 required.
+- **Since then** (minor contract versions, [ui/contract-changes.md](ui/contract-changes.md)):
+  `Tooltip` (1.1.0), `SidePanelLayout`, `SidePanelMain` and `SidePanel` (1.3.0) and `TextField`
+  (1.5.0) joined the contract; `PageHeader` and `Menu` are still not in it. 48 components, 17
+  required (`src/ui/contract-lock.json`).
 - **Diff viewer:** besides the parts the plan names, `Pane` (one view; side by side has two),
   `Frame` (the moved and scaled image box) and `SwipeHandle`.
 - **Tokens:** the reference adapter mapped `motion.fast` to a literal 120ms (the design system's
   fastest duration is 100ms) so nothing rendered differently; since 0.7.7 it is the design
   system's own `motion.duration.fast`.
-- **Serving a rebuilt dashboard:** `PXSIG_DASHBOARD_DIR`; `pxsig serve` and `pxsig report` are
-  otherwise unchanged.
+- **Serving a rebuilt dashboard:** `PXSIG_DASHBOARD_DIR`, or, without it, `pxsig serve` serves the
+  build `pxsig dashboard build` wrote for a served project whose `pxsig.config.json` names an adapter
+  in `dashboard.ui`, while that build is current ([ui/build-adapter.md](ui/build-adapter.md)).
+  `pxsig report` copies the prebuilt dashboard unless `PXSIG_DASHBOARD_DIR` names another.
 
-- **Contract version** (added after phase 4): `CONTRACT_VERSION` (1.0.0) in `contract.ts`, held to
+- **Contract version** (added after phase 4): `CONTRACT_VERSION` in `contract.ts` (1.0.0 then,
+  1.11.0 now), held to
   `src/ui/contract-lock.json` by `pnpm ui:check`; adapters record theirs in `conformance.json`;
   new tokens and icons can carry defaults (`TOKEN_DEFAULTS`, `ICON_DEFAULTS`) so adding one is a
   minor change. See [ui/contract-changes.md](ui/contract-changes.md).

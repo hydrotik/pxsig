@@ -22,7 +22,7 @@
  * No LLM, no heuristics that guess: each step has a precondition it checks right before acting.
  */
 export { guardWrite, logRepair } from './repair/core.mjs';
-export { ACTIONS, planRepairs } from './repair/plan.mjs';
+export { ACTIONS, planRepairs, WRITES_BASELINES } from './repair/plan.mjs';
 export { DASHBOARD_PLAN, repairSummary } from './repair/summary.mjs';
 export {
   entriesOfStory,

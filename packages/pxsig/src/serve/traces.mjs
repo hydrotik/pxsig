@@ -11,7 +11,7 @@ import { join } from 'node:path';
 /** @import { ProjectState } from './projects.mjs' */
 
 /** The passes that may reuse: their trigger changes no source file and no manifest entry. */
-export const REUSE = new Set(['baselines changed', 'renders changed']);
+export const REUSE = new Set(['baselines changed', 'renders changed', 'decision']);
 
 /**
  * One project's kept traces: `tracer()` wraps its `affected` for one pass, `clear()` forgets them.

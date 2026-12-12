@@ -11,6 +11,7 @@ import * as s from '../dashboard.css';
 import type { ModeGroupState, ZoomState } from '../diff-viewer';
 import type { Analysis } from './analyse';
 import type { InspectTarget, Loaded } from './Inspector';
+import { decisionsOpen } from './decision-rules';
 import { blockedLine } from './masks';
 import { MODES } from './prefs';
 import type { Mode } from './Stage';
@@ -363,7 +364,13 @@ export function Undo({
         emphasis="ghost"
         disabled={busy || !review}
         onClick={() => act('unreview')}
-        title={review?.state === 'approved' ? t('inspector.review.undoTitle') : undefined}
+        title={
+          review?.state === 'approved'
+            ? t('inspector.review.undoTitle')
+            : review?.state === 'reviewed'
+              ? t('inspector.review.unmarkTitle')
+              : undefined
+        }
       >
         {t('inspector.review.undo')}
       </Button>
@@ -380,7 +387,6 @@ export const ReviewButtons = memo(function ReviewButtons({
   review,
   act,
   newA11y,
-  changed,
   row,
   a11yDecision,
   storyOpen,
@@ -389,6 +395,7 @@ export const ReviewButtons = memo(function ReviewButtons({
   readOnly = false,
   pending = null,
   armed = true,
+  mark = null,
 }: {
   canReview: boolean;
   idle: boolean;
@@ -396,13 +403,17 @@ export const ReviewButtons = memo(function ReviewButtons({
   a11yMode: boolean;
   busy: boolean;
   /** The decision the server is answering: its button names it ("Approving…"). */
-  pending?: 'approve' | 'reject' | null;
+  pending?: 'approve' | 'reject' | 'mark-reviewed' | null;
+  /**
+   * "Mark reviewed" in Approve's place: a passing baseline no person approved (`by` wrote it), or
+   * one marked reviewed (`marked`), while a check keeps the review (lib/kept-decisions.mjs).
+   */
+  mark?: { by: string | null; marked: boolean; run: () => Promise<void> } | null;
   /** The entry's images are drawn: until then Reject and Approve stay disabled. */
   armed?: boolean;
   review: Data['review'][string] | NonNullable<Data['a11yReview']>[string] | undefined;
   act: (action: 'approve' | 'reject' | 'unreview', a11y?: boolean) => Promise<void>;
   newA11y: number;
-  changed: boolean;
   row: Row;
   a11yDecision: NonNullable<Data['a11yReview']>[string] | undefined;
   storyOpen: Row[];
@@ -414,9 +425,10 @@ export const ReviewButtons = memo(function ReviewButtons({
   const undo = <Undo review={review} busy={busy || readOnly} act={act} />;
   const why = readOnly ? t('inspector.review.readOnlyTitle') : undefined;
   const off = readOnly || busy || !armed;
+  const open = decisionsOpen(row, review, a11yMode, mark ? mark.marked : null);
   // Each decision button in a box that shows the progress cursor and is aria-busy while its request
   // runs (the button itself is disabled then, and a disabled button takes no pointer).
-  const decision = (action: 'approve' | 'reject', button: ReactNode) => (
+  const decision = (action: 'approve' | 'reject' | 'mark-reviewed', button: ReactNode) => (
     <span className={s.decision} aria-busy={pending === action || undefined}>
       {button}
     </span>
@@ -445,7 +457,7 @@ export const ReviewButtons = memo(function ReviewButtons({
         <Button
           size="sm"
           emphasis="outline"
-          disabled={off || idle || review?.state === 'rejected'}
+          disabled={off || !open.reject}
           onClick={() => act('reject')}
           title={why ?? t('inspector.review.rejectA11yTitle')}
         >
@@ -456,7 +468,7 @@ export const ReviewButtons = memo(function ReviewButtons({
         'approve',
         <Button
           size="sm"
-          disabled={off || idle || review?.state === 'accepted'}
+          disabled={off || !open.approve}
           onClick={() => act('approve')}
           title={why ?? t('inspector.review.acceptTitle')}
         >
@@ -492,36 +504,67 @@ export const ReviewButtons = memo(function ReviewButtons({
       {newA11y && !a11yDecision && !review ? (
         <span className={s.micro}>{t('inspector.review.approveA11y', { count: newA11y })}</span>
       ) : null}
+      {mark ? (
+        <span className={s.micro}>
+          {mark.marked ? t('inspector.review.reviewed') : unreviewedLine(mark.by)}
+        </span>
+      ) : null}
       {decision(
         'reject',
         <Button
           size="sm"
           emphasis="outline"
-          disabled={off || idle || review?.state === 'rejected'}
+          disabled={off || !open.reject}
           onClick={() => act('reject')}
           title={why ?? t('inspector.review.rejectTitle')}
         >
           {rejectLabel}
         </Button>
       )}
-      {decision(
-        'approve',
-        <Button
-          size="sm"
-          disabled={off || review?.state === 'approved' || !!row.error || (row.pass && !changed)}
-          onClick={() => act('approve')}
-          title={why ?? t('inspector.review.approveTitle')}
-        >
-          <DecisionLabel
-            label={t('inspector.review.approve')}
-            busyLabel={t('inspector.review.approving')}
-            busy={pending === 'approve'}
-          />
-        </Button>
-      )}
+      {/* A passing baseline no person approved: "Mark reviewed" in Approve's place. */}
+      {mark
+        ? decision(
+            'mark-reviewed',
+            <Button
+              size="sm"
+              disabled={off || mark.marked}
+              onClick={() => void mark.run()}
+              title={why ?? t('inspector.review.markReviewedTitle')}
+            >
+              <DecisionLabel
+                label={t('inspector.review.markReviewed')}
+                busyLabel={t('inspector.review.markingReviewed')}
+                busy={pending === 'mark-reviewed'}
+              />
+            </Button>
+          )
+        : decision(
+            'approve',
+            <Button
+              size="sm"
+              disabled={off || !open.approve}
+              onClick={() => act('approve')}
+              title={why ?? t('inspector.review.approveTitle')}
+            >
+              <DecisionLabel
+                label={t('inspector.review.approve')}
+                busyLabel={t('inspector.review.approving')}
+                busy={pending === 'approve'}
+              />
+            </Button>
+          )}
     </>
   );
 });
+
+/** What wrote an unreviewed baseline, as the ledger's `by` names it, in words. */
+function unreviewedLine(by: string | null) {
+  if (!by) return t('inspector.review.unreviewedBare');
+  if (by === 'unlogged') return t('inspector.review.unreviewedUnlogged');
+  if (by === 'outside pxsig') return t('inspector.review.unreviewedOutside');
+  if (by === 'migrate') return t('inspector.review.unreviewedMigrate');
+  return t('inspector.review.unreviewed', { by });
+}
 
 /**
  * A decision button's label and its "…ing" form, stacked in one cell: the button is as wide as the

@@ -9,8 +9,8 @@ The dashboard renders through a UI contract (`src/ui/`, see [its README](src/ui/
 import components from `@ui`, and a UI adapter chosen at build time supplies them.
 
 pxsig has one UI: the reference adapter, `hydrotik`, built on the author's design system,
-`@hydrotik/design-system`, which is not published to npm. Every build in this repository uses it
-(scripts/dashboard-build.mjs): the build compiles the design system, its tokens and its theme
+`@hydrotik/design-system`, which is not published to npm. This repository's build uses it when no
+adapter is named (scripts/dashboard-build.mjs; naming one is below): the build compiles the design system, its tokens and its theme
 provider from a checkout of the monorepo that contains them, at the commit pinned in the root
 `design-system.json`, which the build fetches into the git-ignored `target/design-system` when it
 is missing or stale (`pnpm ds:fetch`). Name where to fetch it from once per clone:
@@ -66,9 +66,11 @@ PXSIG_UI_ADAPTER="$PWD/examples/custom-ui/pxsig-ui" pnpm --filter @pxsig/dashboa
 
 ## Sample data and screens
 
-`fixtures/scenarios.mjs` holds the sample report data (named scenarios: `clean`, `changed`,
-`first-approval`, `errors`, `a11y`, `flaky`, `stale`, `empty`, `several-projects`, `real-shaped` (a design system's long ids and setup warnings), and the server
-states `loading`, `load-error`, `offline`, `static`). The browser tests (`test/flows.test.mjs`) and
+`fixtures/scenarios.mjs` holds the sample report data: named scenarios (`clean`, `changed`,
+`first-approval`, `errors`, `a11y`, `flaky`, `stale`, `empty`, `several-projects`, `real-shaped` (a
+design system's long ids and setup warnings), the `react-…` states, `text`, `masks` and more;
+`scenarioNames()` lists them all), and the server states `loading`, `load-error`, `offline`,
+`static` and `read-only`, which use the `clean` data. The browser tests (`test/flows.test.mjs`) and
 `pxsig dashboard check` both use it. Each feature in `src/ui/features.ts` lists the screens the
 check renders; `node scripts/ui.mjs docs` writes them to `fixtures/screens.json`, which ships in
 the `pxsig` package (Node cannot strip types from a `.ts` file under `node_modules`).
@@ -99,11 +101,13 @@ these files and stays in English.
 Served, the app reads `/__pxsig/data?project=<name>` and listens to `/__pxsig/events`. A static
 report inlines the same data in `index.html`. See [docs/server.md](../../docs/server.md).
 
-MIT. Copyright (c) 2026 Hydrotik LLC.
-
 ## Baselines
 
 The dashboard's own screens have baselines here, in `.pxsig/` (the `pxsig` project,
-`pxsig.config.json`): see [docs/releasing.md](../../docs/releasing.md#pxsigs-own-baselines).
-`pnpm screens:check` checks them in pxsig's container, as the `screens` workflow does;
+`pxsig.config.json`), and the plain adapter's in `plain/.pxsig/`: see
+[docs/releasing.md](../../docs/releasing.md#pxsigs-own-baselines).
+`pnpm screens:check` checks them in pxsig's container (`--project plain` the plain ones), as the
+`screens` workflow does;
 `pxsig serve` in this folder reviews them.
+
+MIT. Copyright (c) 2026 Hydrotik LLC.

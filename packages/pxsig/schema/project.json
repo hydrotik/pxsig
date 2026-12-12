@@ -135,7 +135,7 @@
         },
         "extends": {
           "type": "string",
-          "description": "Another mode's name: its keys are copied first. One level only."
+          "description": "Another mode's name: its resolved keys are copied first, then this mode's. Chains of any length resolve; a cycle or an unknown name is a setup error."
         }
       }
     }

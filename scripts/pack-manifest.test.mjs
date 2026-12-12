@@ -159,11 +159,19 @@ test(
         const readme = readFileSync(join(pkg, 'README.md'), 'utf8');
         const root = readFileSync(join(repo, 'README.md'), 'utf8');
         assert.equal(readme.split('\n')[0], root.split('\n')[0]);
-        assert.equal(readme.split('\n').length, root.split('\n').length);
+        // Less each <picture>'s dark-theme <source> line: npm's page shows the light <img>.
+        const dark = (root.match(/<source\b[^>]*prefers-color-scheme:\s*dark/g) ?? []).length;
+        assert.equal(readme.split('\n').length, root.split('\n').length - dark);
+        assert.doesNotMatch(readme, /prefers-color-scheme:\s*dark/);
         const tag = `v${JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8')).version}`;
         assert.ok(
           readme.includes(
             `src="https://raw.githubusercontent.com/hydrotik/pxsig/${tag}/docs/product-shots/overview.png"`
+          )
+        );
+        assert.ok(
+          readme.includes(
+            `<picture>\n  <img src="https://raw.githubusercontent.com/hydrotik/pxsig/${tag}/docs/product-shots/workflow-light.png"`
           )
         );
         assert.ok(

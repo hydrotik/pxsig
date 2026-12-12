@@ -96,7 +96,7 @@ export async function update(S, sel, prep, run, cmp) {
   const step = S.steps.step('Writing baselines');
   // The write itself, shared with the pxsig repository's own screens (check/write-baselines.mjs).
   const reason = str('reason');
-  const { res, ignored } = writeBaselines({
+  const { res, ignored, state } = writeBaselines({
     P,
     engine: (a) => rust(a, { partial: true }).out,
     runPath,
@@ -132,7 +132,7 @@ export async function update(S, sel, prep, run, cmp) {
   // A masks change is never written unnamed (crates/pxsig-cli/src/batch/masks.rs).
   for (const m of res.masksChanged ?? [])
     if (m.written) console.error(`  ${m.id}: ${maskChange(m)} (written under --allow-masks)`);
-  if (reason && ok.length && !ignored) console.error(notKept(P));
+  if (reason && ok.length && !ignored) console.error(notKept(P, 'Reason', state));
   process.exit(res.summary.failed || renderErrors ? 2 : refused.length ? 1 : 0);
 }
 

@@ -2,11 +2,12 @@
  * lib/rejections.mjs — open rejections: the reason a reviewer gives on Reject (the note), kept past
  * the entry's next check, so whoever fixes the entry still has it.
  *
- * A re-check clears the decision itself (review.json, a11y-review.json), as it always has: the
- * entry waits for a person again. The open rejection stays in `reports/rejections.json` until it
- * closes: the entry passes a check (`passed`), a person approves it or accepts its violations
- * (`approved`, `accepted`), the rejection is undone (`undone`), a person dismisses the reason
- * (`dismissed`), or the entry leaves the manifest (`removed`). `reports/rejections.ndjson` keeps
+ * A re-check drops the decision itself (review.json, a11y-review.json): the entry waits for a person
+ * again (a person's approval, review or accept whose bytes are unchanged stays: lib/kept-decisions.mjs).
+ * The open rejection stays in `reports/rejections.json` until it closes: the entry passes a check
+ * (`passed`), a person approves it or accepts its violations (`approved`, `accepted`), the
+ * rejection is undone (`undone`), a person dismisses the reason (`dismissed`), or the entry leaves
+ * the manifest (`removed`). `reports/rejections.ndjson` keeps
  * every event (`rejected`, `note`, `checked`, `closed`), so a reason outlives its rejection.
  *
  * Both files sit in the store's `reports/`, which the store's .gitignore leaves out: the reason is
@@ -32,8 +33,11 @@ import { appendLine, readJson, writeJson } from './files.mjs';
 export const NOTE_MAX = 280;
 /** @type {readonly RejectionKind[]} */
 export const REJECTION_KINDS = ['visual', 'a11y'];
-/** Notes and checks kept per open rejection. */
-const KEEP = 20;
+/**
+ * Notes and checks kept per open rejection. A person's newest note and newest reason are always
+ * among the notes kept (`keepNotes`), so an assistant's notes never push them out.
+ */
+export const KEEP = 20;
 
 /**
  * A reason as stored: one line of plain text, cut at 280 characters (lib/decisions.mjs
@@ -88,9 +92,31 @@ export const lead = (notes) => notes.find((n) => n.via !== 'mcp') ?? notes[0];
 
 /**
  * Whether a person gave any of the rejection's reasons: then an assistant may not close it.
+ * `person` stays set once a person rejects; a record written before it had the field is a
+ * person's when its leading reason is.
  * @param {Rejection | undefined} r
  */
-export const byPerson = (r) => !!r && r.via !== 'mcp';
+export const byPerson = (r) => !!r && (r.person === true || r.via !== 'mcp');
+
+/**
+ * The notes an open rejection keeps, newest first: the newest KEEP, but a person's newest note and
+ * a person's newest reason (a note with text: a re-reject may carry none) always stay. When they are
+ * older than those, they take the last places (at most two), so an assistant's notes never push
+ * them out.
+ * @param {RejectionNote[]} notes newest first
+ * @returns {RejectionNote[]}
+ */
+export function keepNotes(notes) {
+  const person = notes.find((n) => n.via !== 'mcp');
+  const reason = notes.find((n) => n.via !== 'mcp' && n.note);
+  const keep = new Set([person, reason].filter((n) => n !== undefined));
+  const kept = notes.slice(0, KEEP);
+  const missing = [...keep].filter((n) => !kept.includes(n));
+  if (!missing.length) return kept;
+  // Make room from the oldest end, never dropping a note that must stay; newest first throughout.
+  const rest = kept.filter((n) => !keep.has(n)).slice(0, KEEP - keep.size);
+  return notes.filter((n) => keep.has(n) || rest.includes(n));
+}
 
 /**
  * Open a rejection of `id`, or add a reason to the open one (a reject again edits the reason).
@@ -113,14 +139,16 @@ export function openRejection(
   const kept = note && (ignored ?? reportsIgnored(P)) ? note : null;
   /** @type {RejectionNote} */
   const added = { at, via, ref: ref ?? decisionRef(), note: kept };
-  const notes = [added, ...(was?.notes ?? [])].slice(0, KEEP);
+  const notes = keepNotes([added, ...(was?.notes ?? [])]);
   const first = lead(notes);
+  const person = byPerson(was) || notes.some((n) => n.via !== 'mcp');
   /** @type {Rejection} */
   const record = {
     at: was?.at ?? added.at,
     ref: was?.ref ?? added.ref,
     via: first.via,
     note: first.note,
+    ...(person ? { person: /** @type {const} */ (true) } : {}),
     notes,
     checks: was?.checks ?? [],
     packet: was?.packet ?? null,

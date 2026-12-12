@@ -8,7 +8,7 @@ how closely it matches.
 
 To map another design system onto the dashboard:
 
-1. Filter `components` for `usedBy: ["pxsig"]`: the 23 families the dashboard renders, with the
+1. Filter `components` for `usedBy: ["pxsig"]`: the 26 families the reference adapter uses, with the
    components it uses in `pxsigParts`.
 2. Read each family's `aliases` for your system, or its `summary`, `use` and `tags`.
 3. Check `collisions`: names such as Dropdown, Badge and Table mean different components in

@@ -9,7 +9,7 @@ import { ask, emit, humanAtTerminal, progress, whyNotPerson } from '../lib/term.
 import { relPath } from '../lib/paths.mjs';
 import { applyPrune, confirmPrune } from '../lib/prune.mjs';
 import { newBatch } from '../lib/approvals.mjs';
-import { notKept, reasonText, reportsIgnored } from '../lib/decisions.mjs';
+import { notKept, reasonText, reportsState } from '../lib/decisions.mjs';
 
 /** @import { LockHandle } from '../types.js' */
 /** @import { Block } from '../types/t6.js' */
@@ -112,7 +112,8 @@ export function a11yPruneParts(cli) {
     const batch = newBatch('prune');
     const P = ctx().P;
     // Asked only with a reason; the server asks again for its own write.
-    const ignored = reason ? reportsIgnored(P) : false;
+    const state = reason ? reportsState(P) : null;
+    const ignored = state?.ignored ?? false;
     const held = readLock(P);
     /** @type {{ rules: number, entries: number } | undefined} */
     let r;
@@ -176,7 +177,7 @@ export function a11yPruneParts(cli) {
       // A plan made stale by a decision since is refused whole: plan again (exit 1, as a wrong phrase).
       if (err) fail(err.message, err.exit ?? (err.status === 409 ? 1 : 2));
     }
-    if (reason && !ignored) process.stderr.write(`${notKept(P)}\n`);
+    if (reason && !ignored) process.stderr.write(`${notKept(P, 'Reason', state)}\n`);
     // `r` is set in both branches above; a failure has exited.
     emit(
       format,

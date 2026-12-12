@@ -1,9 +1,11 @@
 /** The run manifest (workspace.mjs): the entries plus the resolved settings Rust reads for a run. */
 /** @import { Manifest, Project, RunManifest } from '../../types.js' */
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { shortPath, toPosix } from '../paths.mjs';
 import { writeAtomic } from '../files.mjs';
+import { readLock } from '../lock.mjs';
 import { SetupError } from './core.mjs';
 import { textTolerances } from '../text/config.mjs';
 
@@ -100,7 +102,22 @@ export function runManifest(P, manifest, { suite = null } = {}) {
 }
 
 /**
- * Write the run manifest Rust reads (entries + resolved settings) to `<store>/reports/.run/` and
+ * Where a process that does not hold the store lock writes its run manifest: null (the store's
+ * `reports/.run/`) unless another live process holds the lock (the server, a check), whose
+ * `.run/manifest.json` it would overwrite; then a new temporary folder, which the caller removes.
+ * @param {Project} P
+ * @returns {string | null}
+ */
+export function runDirFor(P) {
+  const held = readLock(P);
+  if (!held || held.stale || (held.pid === process.pid && !held.foreign)) return null;
+  return mkdtempSync(join(tmpdir(), 'pxsig-run-'));
+}
+
+/**
+ * Write the run manifest Rust reads (entries + resolved settings) to `<store>/reports/.run/`, or to
+ * `dir` (a temporary folder: runDirFor's beside another holder of the lock, the server's own when it
+ * lacks the lock), and
  * return its path. The committed manifest holds entries only, so it can't disagree with config.
  * @param {Project} P
  * @param {string} [manifestPath]
@@ -121,7 +138,7 @@ export function writeRunManifest(P, manifestPath = P.manifestPath(), { dir: runD
   const run = runManifest(P, m, {
     suite: basename(manifestPath).match(/^manifest\.(.+)\.json$/)?.[1] ?? null,
   });
-  // `dir`: elsewhere than the store (a server without the store lock writes nothing in it).
+  // `dir`: a temporary folder (runDirFor's beside another holder of the lock; the server's own).
   const dir = runDir ?? join(P.store.reports, '.run');
   mkdirSync(dir, { recursive: true });
   const out = join(dir, basename(manifestPath));

@@ -1,14 +1,20 @@
 /**
  * repair-apply.test.mjs — the repairs that write (lib/repair.mjs), on fixture projects in temp dirs:
  * restore only when the gate passes, a stale render, applyRepairs, prune, running without hooks,
- * and the write guard. Gate tests need the Rust binary and are skipped without it.
+ * the write guard, and the baseline writes that need a person (`pxsig doctor --repair --apply` at
+ * a terminal stops when the server it runs through left no token file). Gate tests need the Rust
+ * binary and are skipped without it.
  *
  *   node --test packages/pxsig/test/repair-apply.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { detectAgent } from '../src/lib/agents.mjs';
+import { NEEDS_PERSON_REPAIR, tokenFile } from '../src/lib/guard.mjs';
 import { reconcile } from '../src/lib/integrity.mjs';
 import { readSection } from '../src/lib/psig.mjs';
 import {
@@ -18,7 +24,10 @@ import {
   pruneOrphans,
   restoreBaselineImages,
 } from '../src/lib/repair.mjs';
-import { fixture, hashSignatures, hasRust } from './fixture.mjs';
+import { findWorkspace } from '../src/lib/workspace.mjs';
+import { createPxsigServer } from '../src/serve/create.mjs';
+import { tools } from '../src/tools/index.mjs';
+import { fixture, hashSignatures, hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
 import { codesOf, statusOf } from './integrity-helpers.mjs';
 import { skipUnless } from './strict.mjs';
 /** @import { ManifestEntry } from '../src/types.js' */
@@ -103,6 +112,7 @@ test(
     const baselines = hashSignatures(join(f.px, 'baselines'));
     const led = await reconcile(f.ctx, { index: f.index, affected: f.affected });
     const plan = planRepairs(led, {
+      person: true,
       server: { up: true },
       only: ['register', 'recheck', 'restore-baseline-image'],
     });
@@ -185,6 +195,35 @@ test('applyRepairs without hooks: prune is not confirmed, a register or re-check
   );
 });
 
+test('without a person the repairs that write baseline files are blocked; pxsig_doctor refuses one by name', async () => {
+  const f = fixture();
+  const led = await reconcile(f.ctx, { index: f.index, affected: f.affected });
+  const only = ['restore-baseline-image', 'convert-legacy'];
+  for (const s of planRepairs(led, { only, person: true }).steps)
+    assert.equal(s.blocked, null, s.action);
+  // Fails closed: a caller that does not say it is a person is not one.
+  const plan = planRepairs(led, { only });
+  const restore = plan.steps.find((s) => s.action === 'restore-baseline-image');
+  assert.ok(restore?.ids.includes(f.ids.restorable));
+  for (const s of plan.steps) assert.equal(s.blocked, NEEDS_PERSON_REPAIR, s.action);
+  const res = await applyRepairs(f.ctx, plan, {
+    reconcileOpts: { index: f.index, affected: f.affected },
+  });
+  assert.deepEqual(
+    res.steps.map((s) => s.result),
+    plan.steps.map(() => 'blocked')
+  );
+  assert.ok(!f.hasBaseImage(f.ids.restorable), 'no baseline image written');
+
+  const doctor = tools.find((x) => x.name === 'pxsig_doctor');
+  for (const action of only)
+    await assert.rejects(
+      /** @type {NonNullable<typeof doctor>} */ (doctor).run({ repair: 'apply', only: [action] }),
+      { message: `refused: ${action}: ${NEEDS_PERSON_REPAIR}` }
+    );
+  assert.ok(!f.hasBaseImage(f.ids.restorable));
+});
+
 test('the write guard refuses baselines and the baselines folder', () => {
   const f = fixture({ withSigs: false });
   assert.throws(
@@ -203,4 +242,46 @@ test('the write guard refuses baselines and the baselines folder', () => {
     guardWrite(f.ctx, join(f.px, 'renders', 'latest', 'x.png')),
     join(f.px, 'renders', 'latest', 'x.png')
   );
+});
+
+test('`pxsig doctor --repair --apply` at a terminal beside a server that left no token file exits 2', async (t) => {
+  const f = fixture({ t });
+  const app = createPxsigServer({
+    ws: findWorkspace({ cwd: f.repo }),
+    flags: {},
+    port: 0,
+    open: false,
+  });
+  await app.start();
+  try {
+    const url = /** @type {string} */ (app.srv.url);
+    rmSync(tokenFile(app.srv.ws.root, url), { force: true });
+    // A person at a terminal: TTYs (a preload, as a file URL for Windows), no CI, no assistant.
+    const preload = join(f.repo, 'tty-preload.mjs');
+    writeFileSync(preload, 'process.stdin.isTTY = true;\nprocess.stdout.isTTY = true;\n');
+    /** @type {Record<string, string | undefined>} */
+    const env = { ...testEnv(testHome), PXSIG_URL: url, PXSIG_BIN: rustBin, PXSIG_FORMAT: 'plain' };
+    delete env.CI;
+    for (let a = detectAgent(env); a; a = detectAgent(env)) delete env[a.variable];
+    const cli = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'cli.mjs');
+    const child = spawn(
+      process.execPath,
+      ['--import', pathToFileURL(preload).href, cli, 'doctor', '--repair', '--apply'],
+      { cwd: f.repo, env, timeout: 60_000 }
+    );
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    child.stdin.end();
+    // Async: the server in this process answers the CLI.
+    const status = await new Promise((ok) => child.on('close', ok));
+    assert.equal(status, 2, out);
+    assert.match(
+      out,
+      /no token file from the pxsig server at .+: restart pxsig serve, then run this again/
+    );
+    assert.ok(!f.hasBaseImage(f.ids.restorable), 'nothing written');
+  } finally {
+    await app.stop();
+  }
 });

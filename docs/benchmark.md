@@ -68,8 +68,10 @@ The threshold is 30% (`RELEASE_RATIO`), and at least 25 ms (`RELEASE_FLOOR_MS`).
 2026-11-02 (macOS, three full runs of `main` against 0.7.3 with the same engine binary): within one
 run the two medians differed by at most 3.6% per step, while the same step moved by up to 11%
 between runs (`affected` 314 → 280 ms). 30% leaves room for that spread several times over and
-still catches a real slowdown. On the Linux runner, the two nightly runs with the release in the
-same job (41392549344 and 41508925861) put `main` at most 1.6% slower than 0.7.3 on any step (`plan`, 513 against 505 ms).
+still catches a real slowdown. On the Linux runner, two runs with the release in the
+same job, both started by hand on 2026-11-02 (41392549344 on the branch that added the comparison,
+41508925861 on `main`), put the code under test at most 1.6% slower than 0.7.3 on any step (`plan`,
+513 against 505 ms).
 
 The floor is for a step so fast that 30% of it is a few milliseconds of process start-up: it only
 decides under about 83 ms (25 / 0.3). Above that, every step is held to 30%, `list` (about 100 ms on
@@ -132,8 +134,9 @@ Measured on 2026-11-04 with a full check of hydrotik's static Storybook build (1
 pages, Chromium, macOS), twice with the setting off and twice on, alternating: 106.3 s off and
 106.9 s on both times, +0.65 s (0.6%), about 4.8 ms of page time per entry, most of it the wait
 after a capture that followed a commit (`settled`, [spec.md](spec.md#render-counts)). The hook's
-own walk of a commit is about 0.5 ms for 5,000 components, which
-`packages/pxsig/test/react-renders.test.mjs` asserts stays within 5 ms. Both pairs gave the same
+own walk of a commit is about 0.5 ms for 5,000 components;
+`packages/pxsig/test/react-renders.test.mjs` asserts that it stays within 25% of React's own time
+for the same commit (the least of seven mounts of a 1,000-row grid). Both pairs gave the same
 verdict for every entry, and the renders that differed between off and on differed as much
 between two runs with the setting off.
 
@@ -145,8 +148,8 @@ an Apple M4 Max (14 cores), Node 22.22, `babel-plugin-react-compiler` 1.0.0 unde
 7.29, `react.lint` on (two compiler passes per file side), 4 worker threads. The fixture: 10
 component files of 8 components each (80 functions), every one changed since `main`.
 
-| Case                         | Budget (design) | Measured | Notes                                                                        |
-| ---------------------------- | --------------- | -------- | ---------------------------------------------------------------------------- |
-| Nothing to analyse           | no worker       | 0.31 s   | No worker thread is started and Babel is not loaded (a test checks it).      |
-| 10 changed files, cold cache | 1.5 s           | 1.41 s   | 20 file sides compiled.                                                      |
-| 10 changed files, warm cache | -               | 0.58 s   | Every side from `<store>/cache/react`: the plan, the hashes and the compare. |
+| Case                         | Budget (design) | Measured | Notes                                                                                               |
+| ---------------------------- | --------------- | -------- | --------------------------------------------------------------------------------------------------- |
+| Nothing to analyse           | no worker       | 0.31 s   | No worker thread is started (a test checks it), so Babel, which only a worker loads, is not loaded. |
+| 10 changed files, cold cache | 1.5 s           | 1.41 s   | 20 file sides compiled.                                                                             |
+| 10 changed files, warm cache | -               | 0.58 s   | Every side from `<store>/cache/react`: the plan, the hashes and the compare.                        |

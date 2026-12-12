@@ -8,7 +8,8 @@
  * Covers: the plan pin (a render changed since planning), no server, a check running, a successful
  * apply (baselines replaced, snapshotted, one log line per entry), undo (restored, `-undo` lines with
  * `before`, the lock released), and undo's refusals (not confirmed, the store locked by the server,
- * a first baseline rewritten since). Needs the Rust binary; skipped without it.
+ * a first baseline rewritten since), and undo of a review batch (its review.json record goes, so
+ * a check cannot keep a voided review). Needs the Rust binary; skipped without it.
  */
 import { strict as assert } from 'node:assert';
 import { spawn } from 'node:child_process';
@@ -18,7 +19,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { detectAgent } from '../src/lib/agents.mjs';
-import { paths, readLog, sha256 } from '../src/lib/approvals.mjs';
+import { paths, readLog, record, sha256 } from '../src/lib/approvals.mjs';
 import { readReasons } from '../src/lib/decisions.mjs';
 import { lockPath, readLock } from '../src/lib/lock.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
@@ -289,5 +290,36 @@ test(
     assert.deepEqual(readFileSync(p.sig), rewritten, 'the rewritten baseline is left in place');
     assert.equal(readLog(P).filter((l) => l.batch.endsWith('-undo')).length, 0, 'no -undo line');
     assert.ok(!existsSync(lockPath(P)), 'the store lock is released');
+  }
+);
+
+test(
+  "undo of a review batch voids the review and drops its review.json record, a check's then",
+  { skip },
+  async (t) => {
+    const f = fixture({ t });
+    const P = openProject({ cwd: f.repo, env: { PXSIG_BIN: rustBin } });
+    const id = f.ids.ok;
+    const other = f.ids.drift;
+    const entry = /** @type {ManifestEntry} */ (f.manifest.stories.find((e) => e.id === id));
+    const sig = readFileSync(f.sig(id));
+    const hash = String(sha256(f.sig(id)));
+    const batch = '2026-12-06T00-00-00-000Z-dashboard';
+    // What the dashboard's Mark reviewed left: the log line and the record (serve/review.mjs).
+    record(P, entry, { batch, via: 'dashboard', kind: 'review', before: hash, gitHead: 'abc1234' });
+    const reviewPath = join(P.store.reports, 'review.json');
+    const mark = { state: 'reviewed', at: '2026-12-06T00:00:00.000Z', batch, after: hash };
+    const kept = { state: 'rejected', at: '2026-12-06T00:00:00.000Z' };
+    writeFileSync(reviewPath, JSON.stringify({ [id]: mark, [other]: kept }));
+    const r = await person(f, ['undo', batch], { input: 'UNDO\n' });
+    assert.equal(r.status, 0, out(r));
+    assert.match(out(r), /Reviews taken back/);
+    assert.deepEqual(readFileSync(f.sig(id)), sig, 'no baseline written');
+    assert.deepEqual(
+      JSON.parse(readFileSync(reviewPath, 'utf8')),
+      { [other]: kept },
+      "the voided review's record goes; another entry's stays"
+    );
+    assert.deepEqual(readLog(P).at(-1)?.undo, { in: 'terminal', from: 'none' });
   }
 );

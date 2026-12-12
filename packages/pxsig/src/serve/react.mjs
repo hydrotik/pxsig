@@ -229,7 +229,12 @@ function runAnalysis(srv, S, trigger, sel) {
  * @param {RouteContext} cx
  */
 export const linked = ({ srv, req }) =>
-  hasLink(req.headers, srv.links, /** @type {AddressInfo} */ (srv.server.address()).port);
+  hasLink(
+    req.headers,
+    srv.links,
+    /** @type {AddressInfo} */ (srv.server.address()).port,
+    `http://${req.headers.host}`
+  );
 
 /** @param {RouteContext} cx */
 const noLink = ({ res }) => json(res, 403, { error: NEEDS_LINK_RUN, code: NEEDS_LINK_CODE });

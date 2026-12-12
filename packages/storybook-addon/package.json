@@ -29,6 +29,7 @@
     "panel-style.mjs",
     "server-pick.mjs",
     "snapshot-view.mjs",
+    "status-map.mjs",
     "test/installed",
     "README.md",
     "LICENSE"

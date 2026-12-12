@@ -154,6 +154,23 @@ test('an approval stopped after its .psig, before its log line, is interrupted, 
   assert.deepEqual([later.mismatched.map((x) => x.id), later.interrupted], [[id], []]);
 });
 
+test('an undo of a batch whose file already holds the logged bytes counts it unchanged', () => {
+  const f = fixture();
+  const id = f.ids.ok;
+  const { P } = approved(f, id);
+  // A snapshot from a batch that logged no line (a crash before the .psig): the file still holds
+  // the bytes the log last approved.
+  const batch = newBatch('dashboard');
+  snapshot(
+    P,
+    /** @type {ManifestEntry} */ (f.manifest.stories.find((s) => s.id === id)),
+    batch
+  );
+  const u = undo(P, f.manifest, batch);
+  // `pxsig approve undo` and the dashboard's undo log a line for the restored and removed only.
+  assert.deepEqual([u.restored, u.unchanged, u.refused], [[], [id], []]);
+});
+
 test('a crash after the snapshot leaves the baseline and the log as they were', () => {
   const f = fixture();
   const id = f.ids.ok;

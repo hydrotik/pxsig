@@ -29,6 +29,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appendLine, readJson } from '../files.mjs';
 import { mismatched, pairsOf } from '../pairs.mjs';
+import { reviewLines } from '../integrity/unreviewed.mjs';
 import { spawnSync } from '../spawn.mjs';
 import { runManifest } from '../workspace/run-manifest.mjs';
 import { decisionRef, newBatch, paths, readLog, sha256, snapshot, stamp } from './core.mjs';
@@ -154,7 +155,10 @@ export function planRecordRepair(P, manifest) {
     if (!rendered) reasons.push('no latest render');
     else if (!x.pixels || x.latestPixels !== x.pixels)
       reasons.push('the latest render is not the baseline image pixel for pixel');
-    const own = lines.get(x.id) ?? [];
+    // A review logs bytes another line wrote: what wrote them is read past it.
+    const all = lines.get(x.id) ?? [];
+    const review = reviewLines(all);
+    const own = all.filter((l) => !review(l));
     const vias = [...new Set(own.filter((l) => l.via !== 'migrate').map((l) => l.via))];
     if (!own.length) reasons.push('no approval log line');
     else if (vias.length) reasons.push(`approved by more than pxsig migrate (${vias.join(', ')})`);
@@ -304,7 +308,9 @@ export function applyRecordRepair(P, manifest, items, { via, check = () => {} })
 export function brokenRepairs(P, manifestPath) {
   /** @type {Map<string, ApprovalLine>} */
   const last = new Map();
-  for (const l of readLog(P)) last.set(l.id, l);
+  const log = readLog(P);
+  const review = reviewLines(log);
+  for (const l of log) if (!review(l)) last.set(l.id, l);
   const ids = [...last.values()].filter((l) => l.kind === REPAIR_KIND).map((l) => l.id);
   if (!ids.length) return [];
   const got = pairsOf(P.rustBin, manifestPath, P.workspaceRoot, { only: ids });

@@ -28,7 +28,7 @@ import {
   reportProblems,
   warnModeProblems,
   conflictProblems,
-  decisionProblems,
+  configProblems,
   tornProblems,
   setupProblems,
 } from './problems.mjs';
@@ -542,7 +542,7 @@ export async function reconcile(ctx, opts = {}) {
       ...tornProblems(rel(ctx.files.approvals), torn),
       ...unloggedProblems(unlogged, ctx),
       ...conflictProblems(ctx),
-      ...decisionProblems(ctx),
+      ...configProblems(ctx),
       ...reportProblems(report, ctx),
       ...warnModeProblems(ctx),
     ],

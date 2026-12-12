@@ -7,9 +7,12 @@
  * One result per entry and rule that is not on the entry's accepted list (`a11y.json`), located at
  * the entry's story file, with the entry id as the logical location. Rules carry axe's help text and
  * its documentation link. With `masks`, also the masks findings (crates/pxsig-cli/src/batch/masks.rs),
- * one per entry: an error (`pxsig/mask-limit`) where masks cover over half the capture together or
- * the story root, which no approval clears; a warning (`pxsig/masks-changed`) where they differ from
- * the baseline's; a warning (`pxsig/large-mask`) where they cover over a quarter of it together.
+ * one per entry: an error (`pxsig/mask-limit`) where masks cover more than 50% of the capture
+ * together, a mask on the story root covers 95% or more of the capture, or a mask fails the mask
+ * check (a `data-volatile` mask on a container, with no reason or with content outside its box, or
+ * a mask not measured), which no approval clears; a warning (`pxsig/masks-changed`) where they
+ * differ from the baseline's; a warning (`pxsig/large-mask`) where they cover over a quarter of it
+ * together.
  * With `drift` (check.json's `summary.drift`), one note for the run (`pxsig/drift`): how many
  * entries pass while their render differs from the baseline (lib/drift.mjs).
  */
@@ -27,16 +30,19 @@ const helpUri = (id) => `https://dequeuniversity.com/rules/axe/latest/${encodeUR
  * A masks rule.
  * @param {string} id
  * @param {string} text
+ * @param {string} [full] the longer description, when the short one leaves the causes out
  */
-const maskRule = (id, text) => ({
+const maskRule = (id, text, full) => ({
   id,
   shortDescription: { text },
+  ...(full ? { fullDescription: { text: full } } : {}),
   helpUri: 'https://github.com/hydrotik/pxsig/blob/main/docs/configuration.md#masks',
   properties: { tags: ['visual', 'pxsig'] },
 });
 const MASK_LIMIT = maskRule(
   'pxsig/mask-limit',
-  'Masks cover more than 50% of the capture, or the story root: no approval passes the entry'
+  'Masks no approval passes: over 50% of the capture, a story-root mask on 95% or more, or a mask the capture may not apply',
+  'Masks cover more than 50% of the capture together, a mask on the story root covers 95% or more of the capture, or a mask fails the mask check (a data-volatile mask on a container, with no reason or with content outside its box, or a mask not measured): no approval passes the entry'
 );
 const MASKS_CHANGED = maskRule('pxsig/masks-changed', 'The masks differ from the baseline’s');
 const LARGE_MASK = maskRule('pxsig/large-mask', 'Masks cover more than 25% of the capture');

@@ -3,16 +3,17 @@
  * it), a Storybook that answers with a healthy index, the `--only` names registered, the render
  * environments and `--strict-env`.
  */
+import { rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { browserPool } from '../lib/capture.mjs';
 import { fetchStoryIndex, loadStoryIndex, resolveContext } from '../lib/integrity.mjs';
-import { describeLock, readLock, takeLock } from '../lib/lock.mjs';
+import { describeLock, serverHolds, takeLock } from '../lib/lock.mjs';
 import { harvestParameters } from '../lib/manifest.mjs';
 import { registerNamed } from '../lib/repair.mjs';
 import { ensureStorybook } from '../lib/static.mjs';
 import { PXSIG_VERSION, writeRunManifest } from '../lib/workspace.mjs';
 import { envConfig, strictEnvCheck, strictFromEnv } from '../lib/env.mjs';
-import { viaServer } from './via-server.mjs';
+import { besideServer, viaServer } from './via-server.mjs';
 import { browserReady, storybookReady } from './steps.mjs';
 /** @import { CheckSetup, Die } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
@@ -25,18 +26,21 @@ import { browserReady, storybookReady } from './steps.mjs';
  * @param {Selection} sel
  */
 export async function prepare(S, sel) {
-  const { P, flags, suite, manifest, manifestPath, rust, enf } = S;
+  const { P, flags, manifest, manifestPath, rust, enf } = S;
   const { entries, selected, unregistered, only, modes } = sel;
   /** @type {Die} */
   const die = S.die;
   // --- one writer per store: take the lock, or hand the run to the server that holds it ----------------
-  const held = readLock(P);
-  if (held && !held.stale && held.holder === 'serve' && !held.foreign) {
-    if (flags.update || suite || flags['no-server'])
+  const held = serverHolds(P);
+  if (held) {
+    // A flag or setting the server's check does not apply refuses here rather than being dropped.
+    const beside = besideServer(S);
+    if (beside.refused)
       die(
-        `${describeLock(P, held)}: ${flags.update ? '--update' : suite ? '--suite' : 'this check'} cannot run beside it. Approve in the dashboard, or stop the server and run again.`
+        `${describeLock(P, held)}: ${beside.refused} cannot run beside it. ${beside.fix}, or stop the server and run again.`
       );
-    await viaServer(S, held.url ?? P.serverUrl(), [...selected], unregistered);
+    for (const n of beside.notes) console.log(`[check] ${n}`);
+    await viaServer(S, held.url ?? P.serverUrl(), [...selected], unregistered, beside.notes);
   }
   let lock;
   try {
@@ -45,6 +49,22 @@ export async function prepare(S, sel) {
     // takeLock throws an Error with the exit code to take (`exit`) when another writer holds the store.
     console.error(`[check] ${/** @type {Error & { exit?: number }} */ (e).message}`);
     process.exit(/** @type {Error & { exit?: number }} */ (e).exit ?? 2);
+  }
+  // The run manifest went to a temporary folder while another process held the lock (setup.mjs):
+  // now that this check holds it, it goes to .run/, where the engine and the rest of the run read it.
+  if (S.runDir) {
+    let run;
+    try {
+      run = writeRunManifest(P, manifestPath);
+    } catch (e) {
+      // writeRunManifest throws an Error that says what is wrong.
+      die(/** @type {Error} */ (e).message);
+    }
+    S.runPath = run.path;
+    Object.assign(manifest, run.manifest);
+    rmSync(S.runDir, { recursive: true, force: true });
+    S.runDir = null;
+    for (const [ev, fn] of S.runDirListeners) process.off(ev, fn);
   }
   /** Before each batch of store writes: stop if the lock was taken over meanwhile. */
   const fence = () => {
@@ -84,7 +104,16 @@ export async function prepare(S, sel) {
       console.log(
         `[check] registered ${reg.stories.join(', ')}: ${reg.added.length} NEW entries (no signature: a person approves their first render)`
       );
-      Object.assign(manifest, writeRunManifest(P, manifestPath).manifest);
+      // Where the rest of the run reads it (S.runPath: .run/, this check holds the lock).
+      let run;
+      try {
+        run = writeRunManifest(P, manifestPath);
+      } catch (e) {
+        // writeRunManifest throws an Error that says what is wrong.
+        die(/** @type {Error} */ (e).message);
+      }
+      S.runPath = run.path;
+      Object.assign(manifest, run.manifest);
       for (const e of manifest.stories)
         if (
           reg.added.includes(e.id) &&

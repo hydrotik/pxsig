@@ -6,10 +6,10 @@
  * (scripts/lib/screens-retake.mjs, `--update --kind environment`) both write through it. The
  * callers ask the person first; this asks nothing.
  */
-import { rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { newBatch, record, snapshot } from '../lib/approvals.mjs';
-import { reportsIgnored } from '../lib/decisions.mjs';
+import { reportsState } from '../lib/decisions.mjs';
 import { byId } from '../lib/env.mjs';
 /** @import { ManifestEntry, Project } from '../types.js' */
 /** @import { EnvRecord } from '../types/env.js' */
@@ -97,9 +97,36 @@ export function writeBaselines({
   }
   // `pxsig baseline --json`.
   const res = /** @type {BaselineResult} */ (JSON.parse(out));
-  // Only what was written is logged as approved.
-  const written = ids.filter((x) => !(res.failedIds ?? []).some((f) => f === x));
-  const ignored = reason ? reportsIgnored(P) : false;
+  // Only what the engine wrote is logged as approved: an id the run manifest lacks is a failure
+  // (the engine skips it without a word, and an old .psig of it may still be there), as is one
+  // whose .psig is not there.
+  // The ids the run manifest has; null when it cannot be read (a caller's stand-in engine), and then
+  // only the .psig decides.
+  /** @type {Set<string> | null} */
+  let inRun = null;
+  try {
+    const run = /** @type {{ stories?: { id: string }[] }} */ (
+      JSON.parse(readFileSync(runPath, 'utf8'))
+    );
+    inRun = new Set((run.stories ?? []).map((e) => e.id));
+  } catch {
+    // no run manifest to read
+  }
+  const unwritten = ids.filter(
+    (x) =>
+      !(res.failedIds ?? []).includes(x) &&
+      ((inRun && !inRun.has(x)) || !existsSync(resolve(P.workspaceRoot, entryOf(x).sig)))
+  );
+  if (unwritten.length) {
+    res.failedIds = [...(res.failedIds ?? []), ...unwritten];
+    res.errors = [...(res.errors ?? []), ...unwritten.map((x) => `${x}: not written`)];
+  }
+  const written = ids.filter((x) => !(res.failedIds ?? []).includes(x));
+  // The counts as the caller prints them (`Wrote <stories - failed>`): the ids asked for.
+  res.summary.stories = ids.length;
+  res.summary.failed = ids.length - written.length;
+  const state = reason ? reportsState(P) : null;
+  const ignored = state?.ignored ?? false;
   /** @type {Map<string, BaselineResult['masksChanged'][number]>} */
   const masked = new Map((res.masksChanged ?? []).map((m) => [m.id, m]));
   for (const id of written)
@@ -114,5 +141,5 @@ export function writeBaselines({
       before: before.get(id),
       gitHead,
     });
-  return { res, written, batch, ignored };
+  return { res, written, batch, ignored, state };
 }

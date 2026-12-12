@@ -18,7 +18,7 @@ import { readToken } from '../src/lib/guard.mjs';
 import { openRejection, readRejections } from '../src/lib/rejections.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
 import { prebuiltDashboardDir, useDashboard, writeStaticReport } from '../src/report.mjs';
-import { fixture, hasRust, rustBin, tempDir } from './fixture.mjs';
+import { fixture, markChanged, hasRust, rustBin, tempDir } from './fixture.mjs';
 import { fakeStorybook, needs, serve, src } from './server-helpers.mjs';
 import { skipUnless } from './strict.mjs';
 
@@ -238,6 +238,7 @@ test(
   { skip: rust },
   async (t) => {
     const f = fixture({ t });
+    markChanged(f.px, [f.ids.drift, f.ids.a11y]);
     const S = await serve(f);
     try {
       const v = f.ids.drift;

@@ -114,9 +114,22 @@ export interface Row {
 }
 export interface CheckReport {
   generatedAt: string;
-  manifest: {
+  /**
+   * Absent from a check.json a server created before 0.7.8, or while the project's manifest did not
+   * load.
+   */
+  manifest?: {
     grid: number;
-    gate: Record<string, number> | null;
+    /**
+     * The project's gate (built-in defaults merged in); a story can override it. Absent when no CLI
+     * check, and no server check of every entry, has written this check.json.
+     */
+    gate?: Record<string, unknown> | null;
+    /**
+     * `false` when the project writes no detail channel into new baselines (0.7.8 and later; absent
+     * before). Baselines that already carry one are still checked.
+     */
+    detail?: boolean;
     modes: Record<
       string,
       { globals: string; colorScheme: string; viewport?: number[]; browser?: string }
@@ -263,12 +276,13 @@ export interface HistoryRun {
   failedIds: string[];
 }
 export interface ReviewEntry {
-  state: 'approved' | 'rejected';
+  /** `reviewed`: a passing baseline marked reviewed as it is (the entry's status stays its verdict's). */
+  state: 'approved' | 'rejected' | 'reviewed';
   at: string;
   sha256?: string;
   /** A reject's reason: one line, at most 280 characters. */
   note?: string;
-  /** False: the reason was not kept, the store's reports/ is not git-ignored. */
+  /** False: the reason was not kept (reports/ not git-ignored, or git could not say). */
   noteKept?: false;
 }
 /** An accessibility decision (a11y-review.json). */
@@ -313,7 +327,7 @@ export interface IntegrityEntry {
   issues: IntegrityIssue[];
   files: { sig: string; sigExists: boolean; baseImage: boolean; latestRender: boolean } | null;
   /** No person approved its baseline: its place in the review queue, or written since it closed. */
-  unreviewed?: { queue?: number; new?: boolean; by: string };
+  unreviewed?: { queue?: number; new?: boolean; by: string; sha256?: string };
 }
 export interface IntegrityComponent {
   component: string;

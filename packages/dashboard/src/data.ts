@@ -74,6 +74,7 @@ export {
 export { useProjects, type ProjectInfo } from './data/projects';
 export {
   reviewAction,
+  markReviewed,
   a11yAction,
   dismissRejection,
   recheck,

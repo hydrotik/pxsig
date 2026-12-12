@@ -4,7 +4,7 @@
  */
 /** @import { ConfigFile, PackageJson, Project, ProjectRef, SetupProblem, Workspace, WorkspaceFile } from '../../types.js' */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { shortPath, toPosix } from '../paths.mjs';
 import { SetupError, readJsonFile } from './core.mjs';
 import { isObj } from './layers.mjs';
@@ -136,7 +136,7 @@ export function pickProject(ws, { project = null, cwd = process.cwd() } = {}) {
     const byDir = ws.projects.find((p) => p.dir === abs);
     if (byDir) return byDir;
     throw new SetupError(
-      `no project "${project}" in ${ws.file ?? ws.root} (projects: ${ws.projects.map((p) => p.name).join(', ')})`
+      `no project "${project}" in ${ws.file ? shortPath(cwd, ws.file) : basename(ws.root)} (projects: ${ws.projects.map((p) => p.name).join(', ')})`
     );
   }
   const here = resolve(cwd) + sep;
