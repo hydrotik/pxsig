@@ -162,3 +162,20 @@ test('a carried row with a review decision reads the decision', () => {
     no: 'rejected',
   });
 });
+
+test('an entry marked reviewed reads as its check, pass when carried', () => {
+  const left = { checkedAt: '2026-12-01T00:00:00.000Z', skipped: true, inherited: true };
+  const out = statuses(
+    srv(
+      [
+        row('now', 'light', { pass: true, metrics: { ssim: 1 } }),
+        row('kept', 'light', { ...left, pass: true, metrics: { ssim: 1 } }),
+      ],
+      { 'now@light': { state: 'reviewed' }, 'kept@light': { state: 'reviewed' } }
+    )
+  );
+  assert.deepEqual(Object.fromEntries(Object.entries(out).map(([id, s]) => [id, s.status])), {
+    now: 'pass',
+    kept: 'pass',
+  });
+});
