@@ -160,6 +160,7 @@ export function record(
     undo,
     person,
     gitHead,
+    after,
   }
 ) {
   const p = paths(P, entry);
@@ -175,7 +176,7 @@ export function record(
       ...(passed ? { passed: true } : {}),
       gitHead: gitHead ?? git(P.workspaceRoot, 'rev-parse', '--short', 'HEAD'),
       before,
-      after: sha256(p.sig),
+      after: after ?? sha256(p.sig),
       // An approval of a masks change: its own kind, and what changed (selectors only).
       ...(masks ? { kind: 'masks', masks: maskDiff(masks) } : {}),
       ...(undo ? { undo } : {}),

@@ -142,7 +142,8 @@ export function statusOf(
   // queue, still failing (inspector/masks.ts says why).
   if (r.masksBlocked && !r.pass && !r.skipped) return 'blocked';
   const rv = review[r.id];
-  if (rv) return rv.state;
+  // A review vouches for a passing baseline: the status stays the verdict's.
+  if (rv && rv.state !== 'reviewed') return rv.state;
   if (r.skipped) return 'skipped';
   if (r.new) return 'new';
   if (r.error) return 'error';

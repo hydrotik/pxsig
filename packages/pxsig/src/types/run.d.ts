@@ -142,6 +142,8 @@ export interface CheckRow {
   /** The render's env id (lib/env.mjs `annotateRow`). */
   env?: string | null;
   baselineEnv?: string | null;
+  /** The sha256 of the baseline file the engine compared (0.7.8 and later). */
+  baselineSha256?: string;
   envMatch?: EnvMatch;
   envDiff?: string[];
   envFonts?: string[];

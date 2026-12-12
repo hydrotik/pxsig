@@ -187,3 +187,28 @@ test(
     }
   }
 );
+
+test(
+  'mark-reviewed without the bytes the page showed is 400 "sha256 required"',
+  { skip },
+  async () => {
+    const f = fixture();
+    const S = await serve(f);
+    try {
+      const token = /** @type {string} */ (readToken(f.repo, S.url));
+      // 65 characters: never compared by its first 64.
+      for (const sha256 of [undefined, 'nope', 'A'.repeat(64), 'a'.repeat(65)]) {
+        const r = await raw(S.port, {
+          method: 'POST',
+          path: '/__pxsig/mark-reviewed',
+          body: { id: f.ids.ok, sha256 },
+          headers: { 'x-pxsig-token': token },
+        });
+        assert.equal(r.status, 400, r.text);
+        assert.deepEqual(r.json(), { error: 'sha256 required' });
+      }
+    } finally {
+      await S.stop();
+    }
+  }
+);

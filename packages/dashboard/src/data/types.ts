@@ -276,7 +276,8 @@ export interface HistoryRun {
   failedIds: string[];
 }
 export interface ReviewEntry {
-  state: 'approved' | 'rejected';
+  /** `reviewed`: a passing baseline marked reviewed as it is (the entry's status stays its verdict's). */
+  state: 'approved' | 'rejected' | 'reviewed';
   at: string;
   sha256?: string;
   /** A reject's reason: one line, at most 280 characters. */
@@ -326,7 +327,7 @@ export interface IntegrityEntry {
   issues: IntegrityIssue[];
   files: { sig: string; sigExists: boolean; baseImage: boolean; latestRender: boolean } | null;
   /** No person approved its baseline: its place in the review queue, or written since it closed. */
-  unreviewed?: { queue?: number; new?: boolean; by: string };
+  unreviewed?: { queue?: number; new?: boolean; by: string; sha256?: string };
 }
 export interface IntegrityComponent {
   component: string;

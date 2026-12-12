@@ -28,8 +28,10 @@ function candidateRevs(file, gitHead) {
 
 /**
  * Restore every entry a batch approved (or only `ids` of them) to the baseline it replaced. Returns
- * `{ restored: [id], removed: [id], unchanged: [id], refused: [{ id, why }], source }`; `source` is `history` (the
- * local snapshot) or `git`. With neither available for an entry, it is refused, never guessed.
+ * `{ restored: [id], removed: [id], unmarked: [id], unchanged: [id], refused: [{ id, why }], source }`;
+ * `source` is `history` (the local snapshot) or `git`. With neither available for an entry, it is
+ * refused, never guessed. `unmarked`: reviews ("Mark reviewed") in the batch, which wrote no
+ * baseline and restore none: their undo line voids them.
  * @param {Project} P
  * @param {{ stories: readonly EntryPaths[] }} manifest
  * @param {string} batch
@@ -51,6 +53,7 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
   const out = {
     restored: [],
     removed: [],
+    unmarked: [],
     unchanged: [],
     refused: [],
     source: local ? 'history' : 'git',
@@ -108,6 +111,11 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
         id,
         why: `approved again in batch ${newer.batch} after this one: undo that batch first`,
       });
+      continue;
+    }
+    // A review ("Mark reviewed") wrote no baseline: its undo restores none, and its line voids it.
+    if (l?.kind === 'review' && !snaps.has(id)) {
+      out.unmarked.push(id);
       continue;
     }
     // A baseline written since the logged approval, outside pxsig (an edit, a checkout): refused.

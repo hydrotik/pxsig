@@ -3,7 +3,7 @@
  * the entry's next check, so whoever fixes the entry still has it.
  *
  * A re-check drops the decision itself (review.json, a11y-review.json): the entry waits for a person
- * again (a person's approval or accept whose bytes are unchanged stays: lib/kept-decisions.mjs).
+ * again (a person's approval, review or accept whose bytes are unchanged stays: lib/kept-decisions.mjs).
  * The open rejection stays in `reports/rejections.json` until it closes: the entry passes a check
  * (`passed`), a person approves it or accepts its violations (`approved`, `accepted`), the
  * rejection is undone (`undone`), a person dismisses the reason (`dismissed`), or the entry leaves

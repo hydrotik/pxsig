@@ -16,7 +16,7 @@ import { reconcile } from '../src/lib/integrity.mjs';
 import { readHeader } from '../src/lib/psig.mjs';
 import { readToken } from '../src/lib/guard.mjs';
 import { engineProblems, openProject, writeRunManifest } from '../src/lib/workspace.mjs';
-import { fixture, hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
+import { fixture, markChanged, hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
 import { src, env, needs } from './env-helpers.mjs';
 import { startServer } from './server-proc.mjs';
 import { skipUnless } from './strict.mjs';
@@ -142,6 +142,7 @@ test(
   async () => {
     const f = fixture();
     const id = f.ids.changed;
+    markChanged(f.px, [f.ids.drift]);
     const renderEnv = env({ render: { timezone: 'Pacific/Auckland' } });
     const checkPath = join(f.px, 'reports', 'check.json');
     const check = JSON.parse(readFileSync(checkPath, 'utf8'));

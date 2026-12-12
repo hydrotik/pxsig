@@ -56,6 +56,13 @@ test('an approval stays while the baseline holds the approved bytes and the rend
   const { after: _after, ...noAfter } = approval;
   assert.equal(keepsApproval(noAfter, pass, 'aa'), false, 'no bytes on record');
   assert.equal(keepsApproval({ state: 'rejected', at, after: 'aa' }, pass, 'aa'), false);
+  // A person's review ("Mark reviewed") stays on the same terms: an assistant's check would
+  // otherwise clear it and let the assistant's reject take its place.
+  const reviewed = { state: /** @type {const} */ ('reviewed'), at, batch: 'b2', after: 'aa' };
+  assert.equal(keepsApproval(reviewed, pass, 'aa'), true, 'a review stays');
+  assert.equal(keepsApproval(reviewed, pass, 'bb'), false, 'other bytes since');
+  assert.equal(keepsApproval(reviewed, { id: 'x', pass: false }, 'aa'), false, 'render changed');
+  assert.equal(keepsApproval(reviewed, { ...pass, flaky: true }, 'aa'), false, 'flaky');
 });
 
 test('an accept stays while a11y.json holds its list and no violation is off it', () => {

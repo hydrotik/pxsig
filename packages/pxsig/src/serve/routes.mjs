@@ -7,7 +7,7 @@
  * ids). Writes are same-origin, or (a check only) a project's Storybook: the CLI and the MCP use
  * checks and repairs, the Storybook addon only `check`; none of them approves. A repair that
  * writes baseline files needs a person, as a decision does (serve/repair.mjs). Decisions
- * (approve, approve-story, reject, unreview, a11y-*, rejection-dismiss, record-repair) also need the dashboard link's cookie (a page
+ * (approve, approve-story, reject, mark-reviewed, unreview, a11y-*, rejection-dismiss, record-repair) also need the dashboard link's cookie (a page
  * opened with the link this server prints) or the CLI's token (`x-pxsig-token`, `pxsig approve
  * apply`): an agent or a script posting to the server, or reading the page, is refused with 403
  * (lib/guard.mjs). A decision's `via` in the log is what it carried (`dashboard` or `cli`); a
@@ -379,6 +379,7 @@ export const APPROVE_KINDS = new Set(['colour', 'shape', 'masks']);
  *   POST /__pxsig/approve {id, batch?, reason?, kind?}: the latest render becomes the baseline
  *   POST /__pxsig/reject {id, note?} · /__pxsig/unreview {id}: unreviewing an approval restores the
  *     old baseline; a reject's note (its reason) stays open past the check (serve/rejections.mjs)
+ *   POST /__pxsig/mark-reviewed {id, sha256}: a passing unreviewed baseline, as it is
  *   POST /__pxsig/a11y-accept {id} · a11y-reject {id, note?} · a11y-unreview: the axe violations
  *   POST /__pxsig/a11y-unaccept {id, rule?}: a rule (or all) off the entry's accepted list
  * Any other name is 404 "unknown action", once the id is checked.
@@ -411,6 +412,8 @@ async function decide({ srv, res, action, body, S, auth }) {
     rule,
     // Cut to one line of 280 characters where it is stored (lib/rejections.mjs `sanitizeNote`).
     note: s(body.note, 4096),
+    // Mark reviewed's, checked in serve/review.mjs `markReviewed`; 65 so a longer one fails.
+    sha256: s(body.sha256, 65),
     notices: /** @type {string[]} */ ([]),
   };
   const entry = action.startsWith('a11y-')

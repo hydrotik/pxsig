@@ -10,7 +10,8 @@
  * A step's actions: `{ click }` and `{ press }` as in fixtures/screens.json, and the live ones:
  * `{ type: 'text' }` type into the focused field (the reason's) · `{ pair: id }` make that baseline a
  * record and an image from two renders, logged by migrate only (scripts/live/pair.mjs) ·
- * `{ link: '#hash' }` open a fresh dashboard link (the ticket traded by the page) · `{ cli: [...] }`
+ * `{ link: '#hash' }` open a fresh dashboard link (the ticket traded by the page) on a tab
+ * (`#overview`) or an entry (`#inspect=<id>`) · `{ cli: [...] }`
  * run the pxsig CLI in the staged folder, against this server · `{ change: true }` the scripted
  * change (Badge.jsx written, Storybook swapped for the "after" build) · `{ react: true }` the
  * scripted React change (Badge reads a ref during render: the compiler skips it, nothing drawn
@@ -114,6 +115,13 @@ export const FEATURES = [
     purpose:
       'A baseline whose record and image come from two renders, as an earlier migrate left them: the coverage banner opens Review Stories on it, and Repair 1 record writes its record from that image, approving no change, then queues a re-check of it.',
     covers: ['record-repair-plan', 'record-repair'],
+  },
+  {
+    id: 'live.mark-reviewed',
+    title: 'Mark a baseline reviewed',
+    purpose:
+      'The baseline live.record-repair left passes and is unreviewed (written by pxsig migrate): the inspector offers Mark reviewed in place of Approve; marking it logs a review and writes no baseline.',
+    covers: ['mark-reviewed'],
   },
   {
     id: 'live.offline',
@@ -275,6 +283,19 @@ export const STEPS = [
     n: 2,
     actions: [{ click: { role: 'button', name: 'Repair 1 record', exact: true } }],
     wait: { text: 'Repaired 1 · not written 0', exact: false },
+  },
+  {
+    feature: 'live.mark-reviewed',
+    n: 1,
+    // A fresh page on the entry live.record-repair repaired and re-checked.
+    actions: [{ link: '#inspect=components-button--primary' }],
+    wait: { role: 'button', name: 'Mark reviewed', exact: true },
+  },
+  {
+    feature: 'live.mark-reviewed',
+    n: 2,
+    actions: [{ click: { role: 'button', name: 'Mark reviewed', exact: true } }],
+    wait: { text: 'Reviewed', exact: true },
   },
   {
     feature: 'live.offline',

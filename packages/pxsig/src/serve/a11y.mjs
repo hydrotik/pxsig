@@ -12,6 +12,7 @@ import { needLock } from './projects.mjs';
 import { checkPatch, updateCheckRows } from './report-rows.mjs';
 import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './rejections.mjs';
 import { agentMayClear, refuseBlocked } from './review.mjs';
+import { scheduleIntegrity } from './integrity.mjs';
 import { serialise } from './serialise.mjs';
 import { LIST_LEFT } from '../lib/kept-decisions.mjs';
 /** @import { Project } from '../types.js' */
@@ -170,6 +171,8 @@ async function a11yDecide(srv, S, action, id, meta) {
     a11y: av[id] ?? null,
     ...checkPatch(written, id),
   });
+  // The ledger follows, as after a visual decision (serve/review.mjs).
+  scheduleIntegrity(srv, S, 'decision');
   return av[id] ?? null;
 }
 
@@ -208,5 +211,7 @@ export async function a11yPrune(srv, S, body, via) {
     `[serve] ${S.name}: pruned ${r.rules} accepted a11y rules from ${r.entries} entries (batch ${batch}, via ${via})`
   );
   srv.broadcast('data', { project: S.name });
+  // A prune writes a11y.json only, which no file watch reschedules integrity for.
+  scheduleIntegrity(srv, S, 'decision');
   return { batch, entries: r.entries, rules: r.rules };
 }

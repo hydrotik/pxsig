@@ -20,6 +20,7 @@ import * as s from '../dashboard.css';
 import { MODES, useInspectorPrefs } from './prefs';
 import { useInspectorActions } from './useInspectorActions';
 import { useInspectorKeys } from './useInspectorKeys';
+import { decisionsOpen, idleOf } from './decision-rules';
 import { useDetailOnly } from './detailOnly';
 import { masksOnly } from './masks';
 import {
@@ -221,7 +222,8 @@ export function Inspector({
     onNavigate,
     setBusy,
   });
-  const { siblings, storyOpen, note, notice, checking, pending, act, dismiss, dismissed } = actions;
+  const { siblings, storyOpen, note, notice, checking, pending, act, dismiss, dismissed, mark } =
+    actions;
   const { unaccept, recheckOne, approveAll } = actions;
   // Reject (button or R) opens the reason's row; `decide` is `act` with that step.
   const { asking, setAsking, decide, edit, submit } = useRejectNote({ data, row, act, a11yMode });
@@ -239,8 +241,9 @@ export function Inspector({
     stepRegion,
     step,
     canReview,
-    busy: busy || !settled,
-    row,
+    // Without the link the buttons are disabled: A and R decide nothing either.
+    busy: busy || !settled || readOnly,
+    open: row ? decisionsOpen(row, review, a11yMode, mark ? mark.marked : null) : null,
     act: decide,
     originals,
     setOriginals,
@@ -305,13 +308,9 @@ export function Inspector({
   );
   const storyNav = <StoryNav list={list} index={index} step={step} />;
   const newA11y = row.a11y?.new ?? 0;
-  // Rows from older reports may lack `changed`: a failed verdict is a change.
-  // A render error has no image of the story: nothing to approve (older reports still
-  // mark these changed).
-  const changed = !row.error && (row.changed ?? !row.pass);
   // In the dialog the group stays (disabled) on an entry with nothing to decide, so the story
   // arrows beside it do not move between a changed entry and a passing one.
-  const idle = a11yMode ? !(newA11y || review) : !(changed || review);
+  const idle = idleOf(row, review, a11yMode);
   const reviewButtons = (
     <ReviewButtons
       canReview={canReview}
@@ -324,13 +323,13 @@ export function Inspector({
       review={review}
       act={decide}
       newA11y={newA11y}
-      changed={changed}
       row={row}
       a11yDecision={a11yDecision}
       storyOpen={storyOpen}
       target={target}
       approveAll={approveAll}
       readOnly={readOnly}
+      mark={mark}
     />
   );
   const recheckButton = screens ? null : (

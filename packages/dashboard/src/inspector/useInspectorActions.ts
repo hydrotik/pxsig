@@ -1,5 +1,5 @@
 /**
- * The inspector's decisions (Inspector.tsx): approve, reject (with its reason) and undo, dismiss
+ * The inspector's decisions (Inspector.tsx): approve, reject (with its reason), mark reviewed and undo, dismiss
  * an earlier rejection's reason, take a rule off the accepted list, re-check the entry, approve the
  * story; and the note they leave under the header.
  */
@@ -9,6 +9,7 @@ import {
   type Row,
   a11yAction,
   approveStory,
+  markReviewed,
   dismissRejection,
   recheck,
   reviewAction,
@@ -67,7 +68,7 @@ export function useInspectorActions({
         : t('inspector.review.failed', { action, error: (e as Error).message })
     );
   // The decision under way, which its button names ("Approving…") until the server answers.
-  const [pending, setPending] = React.useState<'approve' | 'reject' | null>(null);
+  const [pending, setPending] = React.useState<'approve' | 'reject' | 'mark-reviewed' | null>(null);
   // What the server said it did not keep (a reject's reason, reports/ not known to be ignored):
   // shown under the header until the next decision, past the move to the next entry.
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -256,6 +257,44 @@ export function useInspectorActions({
     setBusy(false);
   });
 
+  // "Mark reviewed" (docs/integrity.md): a baseline no person approved whose entry passes, and the
+  // bytes the ledger assessed; or one marked reviewed, while a check keeps the review (its Undo).
+  const unreviewed = row
+    ? data.integrity?.entries.find((x) => x.id === row.id)?.unreviewed
+    : undefined;
+  const marked = !a11yMode && !!row && data.review[row.id]?.state === 'reviewed';
+  const sha = unreviewed?.sha256;
+  const markable =
+    !a11yMode &&
+    !!row &&
+    !!sha &&
+    row.pass &&
+    // A pass on a retry shows its failed first render; a check keeps no review on it.
+    !row.flaky &&
+    !row.error &&
+    !row.changed &&
+    !data.review[row.id];
+  const markOne = useStableCallback(async () => {
+    // Not the same bytes twice before the server's data says so. Another decision made here (a
+    // reject since dropped by a check), or other bytes (a review a baseline change dropped), go on.
+    if (!row || !sha || decidedHere.current.get(key(false, row.id)) === `mark-reviewed:${sha}`)
+      return;
+    setBusy(true);
+    setNotice(null);
+    setNote(null);
+    setPending('mark-reviewed');
+    await attempt(
+      async () => {
+        await markReviewed(row.id, sha);
+        decidedHere.current.set(key(false, row.id), `mark-reviewed:${sha}`);
+      },
+      (e) => refused(e, t('inspector.review.markReviewed'))
+    );
+    setBusy(false);
+    setPending(null);
+  });
+  const mark = marked || markable ? { by: unreviewed?.by ?? null, marked, run: markOne } : null;
+
   return {
     siblings,
     storyOpen,
@@ -269,5 +308,6 @@ export function useInspectorActions({
     unaccept,
     recheckOne,
     approveAll,
+    mark,
   };
 }

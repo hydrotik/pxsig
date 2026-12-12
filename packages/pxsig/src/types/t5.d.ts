@@ -142,7 +142,8 @@ export interface Engine {
 
 /** One entry's visual decision (review.json, entry id → this). */
 export interface ReviewEntry extends Partial<EngineCapture> {
-  state: 'approved' | 'rejected';
+  /** `reviewed`: a person marked a passing baseline no person approved as reviewed (0.7.8). */
+  state: 'approved' | 'rejected' | 'reviewed';
   at: string;
   /** How a rejection reached the server (`dashboard`, `cli`, `mcp`). */
   via?: string;
@@ -196,6 +197,8 @@ export interface DecisionMeta {
   rule?: string;
   /** A reject's reason, as sent: lib/rejections.mjs `sanitizeNote` makes it one line. */
   note?: unknown;
+  /** "Mark reviewed": the sha256 of the baseline the dashboard showed (64 hex characters). */
+  sha256?: string;
   /** Filled by the decision: what its answer tells the person (`notice`). */
   notices?: string[];
 }

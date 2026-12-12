@@ -155,14 +155,20 @@ pub fn load_baseline(sig: &Path) -> Result<Baseline> {
         bail!("baseline signature not found: {}", sig.display());
     }
     let raw = fs::read(sig).with_context(|| format!("reading {}", sig.display()))?;
-    let (record, image, env, boxes, masks) = if pxsig_core::psig::is_psig(&raw) {
-        let p = pxsig_core::psig::decode(&raw).map_err(|e| anyhow!("{}: {e}", sig.display()))?;
+    baseline_from(&raw, sig)
+}
+
+/// A baseline from bytes already read (`sig` names it in errors): the check compares the very
+/// bytes whose sha256 its row records (`baselineSha256`).
+pub fn baseline_from(raw: &[u8], sig: &Path) -> Result<Baseline> {
+    let (record, image, env, boxes, masks) = if pxsig_core::psig::is_psig(raw) {
+        let p = pxsig_core::psig::decode(raw).map_err(|e| anyhow!("{}: {e}", sig.display()))?;
         let env = p.header.get("env").filter(|e| e.is_object()).cloned();
         let masks = p.header.get("masks").filter(|m| m.is_object()).cloned();
         let boxes = p.sections.into_iter().find(|s| s.name() == "boxes");
         (p.record, p.image, env, boxes, masks)
     } else {
-        let r: PxsigRecord = serde_json::from_slice(&raw)
+        let r: PxsigRecord = serde_json::from_slice(raw)
             .map_err(|e| anyhow!("baseline is not valid JSON ({}): {e}", sig.display()))?;
         (r, None, None, None, None)
     };

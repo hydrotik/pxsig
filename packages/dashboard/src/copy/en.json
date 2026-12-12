@@ -610,7 +610,7 @@
       },
       "unreviewed-new": {
         "title": "New unreviewed baselines",
-        "help": "Baselines no person approved, written since the review queue closed (by a migration, check --update, an adoption, an assistant or outside pxsig). Nothing fails on them; approve each after looking at it."
+        "help": "Baselines no person approved, written since the review queue closed (by a migration, check --update, an adoption, an assistant or outside pxsig). Nothing fails on them; after looking at each, approve it, or mark it reviewed in the inspector when it passes."
       },
       "review-order": {
         "title": "Review order unreadable",
@@ -1537,6 +1537,16 @@
       "linkTiming": "5 minutes to access the link; it works once. Once opened, this browser can approve, with no time limit, until pxsig serve stops or the browser closes.",
       "readOnlyTitle": "Read only: approving needs the dashboard link (the note under the header says how)",
       "undoTitle": "Restore the previous baseline",
+      "markReviewed": "Mark reviewed",
+      "markingReviewed": "Marking…",
+      "markReviewedTitle": "Log a review of this baseline's image as it is; writes no image.",
+      "unreviewed": "Unreviewed: written by {by}",
+      "unreviewedBare": "Unreviewed",
+      "unreviewedUnlogged": "Unreviewed: no approval logged",
+      "unreviewedOutside": "Unreviewed: changed outside pxsig",
+      "unreviewedMigrate": "Unreviewed: written by pxsig migrate",
+      "reviewed": "Reviewed",
+      "unmarkTitle": "Take the review back: the baseline is unreviewed again",
       "approveA11y": {
         "one": "Approving accepts {count} new a11y violation",
         "other": "Approving accepts {count} new a11y violations"

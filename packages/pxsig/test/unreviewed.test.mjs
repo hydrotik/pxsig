@@ -91,6 +91,54 @@ test('reviewState: a person logged these bytes; anything else is unreviewed, que
   });
 });
 
+test('reviewState: "Mark reviewed" reviews the bytes it logged, until its batch is undone', () => {
+  const id = 'components-a--b';
+  const migrated = line({ id, after: 'h1', via: 'migrate', pxsig: '0.5.0' });
+  const batch = '2026-12-06T00-00-00-000Z-dashboard';
+  const mark = line({ id, after: 'h1', before: 'h1', kind: 'review', batch, pxsig: '0.7.8' });
+  const undone = line({
+    id,
+    after: 'h1',
+    before: 'h1',
+    kind: 'review',
+    via: 'undo',
+    batch: `${batch}-undo`,
+    undo: { in: 'dashboard', from: 'none' },
+    pxsig: '0.7.8',
+  });
+  assert.deepEqual(reviewState([migrated, mark], 'h1'), { reviewed: true });
+  // Undone: unreviewed again, and what wrote the bytes is still the migration (the queue).
+  assert.deepEqual(reviewState([migrated, mark, undone], 'h1'), {
+    reviewed: false,
+    new: false,
+    by: 'migrate',
+  });
+  // An undo from a terminal (`pxsig approve undo`) voids it too; so does an undo line with no kind.
+  const terminal = /** @type {ApprovalLine} */ ({
+    ...undone,
+    undo: { in: 'terminal', from: 'none' },
+  });
+  assert.equal(reviewState([migrated, mark, terminal], 'h1').reviewed, false);
+  const { kind: _kind, ...bare } = terminal;
+  assert.equal(
+    reviewState([migrated, mark, /** @type {ApprovalLine} */ (bare)], 'h1').reviewed,
+    false
+  );
+  // A review of other bytes reviews nothing here; with no other line, the bytes stay unlogged.
+  assert.deepEqual(reviewState([migrated, { ...mark, after: 'h0', before: 'h0' }], 'h1'), {
+    reviewed: false,
+    new: false,
+    by: 'migrate',
+  });
+  assert.deepEqual(reviewState([mark, undone], 'h1'), {
+    reviewed: false,
+    new: false,
+    by: 'unlogged',
+  });
+  // An assistant's review line is no review.
+  assert.equal(reviewState([migrated, { ...mark, agent: 'an-assistant' }], 'h1').reviewed, false);
+});
+
 test('reviewState: a passed environment re-take keeps the review of the bytes it replaced', () => {
   const id = 'components-a--b';
   const env = { via: 'check-update', kind: 'environment', passed: true };
@@ -210,9 +258,11 @@ test('the ledger flags each unreviewed baseline, keeps every status, and counts 
   );
   const after = await reconcile(ctx, offline);
   assert.equal(after.entries.find((e) => e.id === ids.ok)?.unreviewed, undefined);
+  // `sha256`: the bytes assessed, which "Mark reviewed" sends back.
   assert.deepEqual(after.entries.find((e) => e.id === ids.drift)?.unreviewed, {
     new: true,
     by: 'check-update',
+    sha256: sha256(sig(ids.drift)),
   });
   assert.equal(after.summary.unreviewed?.queue, flagged.length - 2);
   assert.equal(after.summary.unreviewed?.new, 1);

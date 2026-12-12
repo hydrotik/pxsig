@@ -234,8 +234,8 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   };
   fence();
   writeJson(join(reports, `${outName}.json`), report);
-  // A fresh verdict replaces a decision on the old one, except a person's approval or accept
-  // whose bytes are unchanged (lib/kept-decisions.mjs); an entry this run did not render keeps its
+  // A fresh verdict replaces a decision on the old one, except a person's approval, review or
+  // accept whose bytes are unchanged (lib/kept-decisions.mjs); an entry this run did not render keeps its
   // decision with its carried row, and one gone from the manifest loses it. Open rejections
   // outlive the decisions (lib/rejections.mjs): a pass closes one, else it gains the check.
   if (outName === 'check') {

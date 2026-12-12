@@ -1,9 +1,10 @@
 /**
  * lib/kept-decisions.mjs — what a check keeps of the decisions on the entries it checked
  * (reports/review.json, reports/a11y-review.json). A fresh verdict replaces a decision on the old
- * one, except a person's approval or accept whose bytes are unchanged:
+ * one, except a person's approval, review or accept whose bytes are unchanged:
  *
- * - an approval stays while the entry's baseline file still holds the bytes the approval wrote (the
+ * - an approval, or a review ("Mark reviewed", which wrote none: its `after` is the bytes it
+ *   vouched for), stays while the entry's baseline file still holds the bytes the approval wrote (the
  *   record's `after`, their sha256) and the new render passes against them at the first try (a
  *   flaky row, which passed on a retry, drops it). A drifting row passes, so it keeps it; so does
  *   another decision that wrote the same bytes again;
@@ -15,8 +16,8 @@
  * check has axe results or an error): a rejection (its open rejection, with the reasons, stays in
  * reports/rejections.json), an approval or accept without `after`, and an approval that wrote an
  * accessibility list but recorded no `a11yAfter` (pxsig 0.7.7's).
- * Approvals and accepts are a person's only (lib/guard.mjs: the MCP's token may reject, never
- * approve or accept). A check needs no token (the MCP's pxsig_check, a project's Storybook page):
+ * Approvals, reviews and accepts are a person's only (lib/guard.mjs: the MCP's token may reject,
+ * never approve, mark reviewed or accept). A check needs no token (the MCP's pxsig_check, a project's Storybook page):
  * clearing a person's approval there would let an assistant's reject take its place
  * (serve/review.mjs `agentMayClear` reads the record) and drop the approval's one-click undo.
  */
@@ -43,14 +44,14 @@ export const LIST_LEFT = (id) =>
 const checked = (row) => !!row && !row.skipped && !row.error;
 
 /**
- * Whether a check keeps a person's approval: the baseline still holds the approved bytes, and the
- * new render passes against them at the first try.
+ * Whether a check keeps a person's approval or review: the baseline still holds the approved (or
+ * reviewed) bytes, and the new render passes against them at the first try.
  * @param {ReviewEntry | undefined} d the entry's review.json record
  * @param {Partial<CheckRow> | undefined} row the check's new row
  * @param {string | null} sha the sha256 of the entry's baseline file now (null: no file)
  */
 export const keepsApproval = (d, row, sha) =>
-  d?.state === 'approved' &&
+  (d?.state === 'approved' || d?.state === 'reviewed') &&
   typeof d.after === 'string' &&
   d.after === sha &&
   // One that wrote an accessibility list has kept it since `a11yAfter`, without which its undo

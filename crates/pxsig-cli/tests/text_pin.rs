@@ -1,17 +1,19 @@
 //! Pin: text records are labels only. On a fixture corpus, `pxsig check` gives every row the same
 //! gate, reasons, `pass`, note, metrics, detail, pixels and error, and the same exit code, whether
-//! the renders and baselines carry text records or not. Only `textDiff` may differ.
+//! the renders and baselines carry text records or not. Only `textDiff` may differ, and
+//! `baselineSha256`, the hash of the baseline file, which holds the text record or not.
 
 mod text_corpus;
 
 use serde_json::Value;
 use text_corpus::{build_in, check, rows, scratch};
 
-/// A row without the keys text may add.
+/// A row without the keys text may add or change.
 fn verdict(r: &Value) -> Value {
     let mut r = r.clone();
     if let Some(o) = r.as_object_mut() {
         o.remove("textDiff");
+        o.remove("baselineSha256");
     }
     r
 }

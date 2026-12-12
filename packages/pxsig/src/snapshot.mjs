@@ -34,7 +34,8 @@ const git = (/** @type {string} */ dir, /** @type {string[]} */ ...args) => {
 /** @type {Record<string, string>} */
 const EVENT = { undo: 'undone', adopt: 'adopted', migrate: 'migrated' };
 const eventOf = (/** @type {ApprovalLine} */ l) =>
-  EVENT[l.via] ?? (l.before == null ? 'first baseline' : 'approved');
+  EVENT[l.via] ??
+  (l.kind === 'review' ? 'reviewed' : l.before == null ? 'first baseline' : 'approved');
 
 /**
  * Every committed manifest of a project: `manifest.json` and each suite's `manifest.<suite>.json`.

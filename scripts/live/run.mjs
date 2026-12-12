@@ -184,7 +184,9 @@ async function runOnce({ browser, ws, dashboard, axe, out, log, want, text }) {
   let page = main;
   const address = (/** @type {string} */ hash, /** @type {string | null} */ ticket) => {
     const tab = hash.replace(/^#/, '');
-    const frag = [tab ? `tab=${tab}` : '', ticket ? `ticket=${ticket}` : ''].filter(Boolean);
+    const frag = [/=|^$/.test(tab) ? tab : `tab=${tab}`, ticket ? `ticket=${ticket}` : ''].filter(
+      Boolean
+    );
     return `${url}/report/?theme=${theme}${frag.length ? `#${frag.join('&')}` : ''}`;
   };
   /** @param {LiveAction} a */

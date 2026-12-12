@@ -225,7 +225,10 @@ export interface ApprovalLine {
   ref?: string;
   /** Only on a line written before 0.7.6: since, the reason stays in `reports/decisions.ndjson`. */
   reason?: string | null;
-  /** `masks` (0.7.7): an approval of a masks change, with `masks`, what changed. */
+  /**
+   * `masks` (0.7.7): an approval of a masks change, with `masks`, what changed. `review` (0.7.8): a
+   * person's "Mark reviewed", logging the bytes the baseline holds (`before` = `after`).
+   */
   kind?: string | null;
   /** A re-take that passed the gate against the baseline it replaced (`kind: environment`, 0.7.8). */
   passed?: boolean;

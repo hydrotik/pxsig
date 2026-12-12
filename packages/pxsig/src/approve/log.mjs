@@ -2,12 +2,15 @@
  * approve/log.mjs — `pxsig approve log` and `pxsig approve undo` (approve.mjs hands each its
  * context): the approvals by batch, and a batch's previous baselines put back.
  */
+import { join } from 'node:path';
 import { paths, readLog, record, sha256, traceLog, undo as undoBatch } from '../lib/approvals.mjs';
 import { readReasons } from '../lib/decisions.mjs';
+import { readJson, writeJson } from '../lib/files.mjs';
 import { takeLock } from '../lib/lock.mjs';
 import { ask, emit } from '../lib/term.mjs';
 /** @import { LockHandle, ManifestEntry } from '../types.js' */
 /** @import { UndoResult } from '../types/t2.js' */
+/** @import { ReviewFile } from '../types/t5.js' */
 /** @import { ApproveContext } from '../approve.mjs' */
 
 /**
@@ -137,16 +140,47 @@ export async function undoCommand(cx) {
       },
       before: before.get(id) ?? null,
     });
+  const r = /** @type {UndoResult} */ (res);
+  // A review wrote no baseline: its undo line voids it, restores nothing and needs no re-check.
+  for (const id of r.unmarked)
+    record(P, /** @type {ManifestEntry} */ (byId.get(id)), {
+      batch: `${batch}-undo`,
+      via: 'undo',
+      kind: 'review',
+      undo: { in: 'terminal', from: 'none' },
+      before: before.get(id) ?? null,
+    });
+  // The dashboard's record of each review goes too: a review wrote no bytes, so a check would keep
+  // it (lib/kept-decisions.mjs) and the inspector would read "Reviewed" over a voided review.
+  if (r.unmarked.length) {
+    const reviewPath = join(P.store.reports, 'review.json');
+    // review.json is pxsig's own file: entry id → its decision.
+    const rv = /** @type {ReviewFile | null} */ (readJson(reviewPath, null));
+    const voided = r.unmarked.filter(
+      (id) => rv?.[id]?.state === 'reviewed' && rv[id].batch === batch
+    );
+    for (const id of voided) delete (/** @type {ReviewFile} */ (rv)[id]);
+    if (voided.length) writeJson(reviewPath, rv, { pretty: true });
+  }
   /** @type {LockHandle} */ (lock).release();
   if (/** @type {UndoResult} */ (res).restored.length)
     await run('check', { ids: /** @type {UndoResult} */ (res).restored }).catch(() => null);
   emit(
     format,
     [
-      {
-        h: 'Restored',
-        sub: `${/** @type {UndoResult} */ (res).restored.length} baselines from ${batch} (${/** @type {UndoResult} */ (res).source === 'git' ? 'git history' : 'local snapshot'})${/** @type {UndoResult} */ (res).removed.length ? ` · ${/** @type {UndoResult} */ (res).removed.length} first baselines moved to trash/` : ''}`,
-      },
+      // A batch of reviews only restores nothing: no "Restored 0" line.
+      r.restored.length || r.removed.length || !r.unmarked.length
+        ? {
+            h: 'Restored',
+            sub: `${/** @type {UndoResult} */ (res).restored.length} baselines from ${batch} (${/** @type {UndoResult} */ (res).source === 'git' ? 'git history' : 'local snapshot'})${/** @type {UndoResult} */ (res).removed.length ? ` · ${/** @type {UndoResult} */ (res).removed.length} first baselines moved to trash/` : ''}`,
+          }
+        : {},
+      /** @type {UndoResult} */ (res).unmarked.length
+        ? {
+            h: 'Reviews taken back',
+            sub: `${/** @type {UndoResult} */ (res).unmarked.length} from ${batch} · no baseline written`,
+          }
+        : {},
       /** @type {UndoResult} */ (res).unchanged.length
         ? {
             note: `Unchanged, nothing written or logged (already the approved bytes): ${/** @type {UndoResult} */ (res).unchanged.join(', ')}`,
@@ -160,7 +194,7 @@ export async function undoCommand(cx) {
               : 'Nothing to re-check.',
           },
       /** @type {UndoResult} */ (res).refused.length
-        ? { list: /** @type {UndoResult} */ (res).refused.map((r) => `${r.id} — ${r.why}`) }
+        ? { list: /** @type {UndoResult} */ (res).refused.map((x) => `${x.id} — ${x.why}`) }
         : {},
     ],
     res

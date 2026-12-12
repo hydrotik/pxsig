@@ -1,7 +1,7 @@
 /**
  * guard.mjs — who may write through `pxsig serve`.
  *
- * Decisions (approve, approve a story, reject, unreview, the a11y decisions, pruning accepted a11y
+ * Decisions (approve, approve a story, reject, mark reviewed, unreview, the a11y decisions, pruning accepted a11y
  * rules, dismissing a rejection's reason, repairing baseline records) need a person: the dashboard (or the Storybook panel that embeds it), or `pxsig approve
  * apply` / `pxsig a11y --prune` at a terminal. Pruning accepted rules is the terminal's only
  * (CLI_ONLY). A safe repair that writes baseline files needs a person too (`personVia`,
@@ -22,9 +22,9 @@
  *
  * The MCP's token is an agent's, so it decides less: it may mark entries rejected and clear a
  * rejection (AGENT_DECISIONS), nothing that writes a baseline or an accepted list, and the server
- * refuses its unreview of a person's approval, accept or rejection (serve/rejections.mjs), and its
- * reject over a person's approval or accept (serve/review.mjs `agentMayClear`). A rejection only
- * asks for attention.
+ * refuses its unreview of a person's approval, accept, review or rejection (serve/rejections.mjs), and
+ * its reject over a person's approval, accept or review (serve/review.mjs `agentMayClear`). A
+ * rejection only asks for attention.
  *
  * Every write also refuses a request a browser sent from another origin (CSRF): an Origin that
  * is not the server's own (or, for a check only, a project's Storybook: STORYBOOK_WRITES), or a
@@ -50,6 +50,7 @@ export const DECISIONS = new Set([
   'approve',
   'approve-story',
   'reject',
+  'mark-reviewed',
   'unreview',
   'a11y-accept',
   'a11y-reject',
