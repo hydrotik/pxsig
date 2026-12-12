@@ -5,25 +5,178 @@ semantic versioning.
 
 ## Unreleased
 
-## 0.7.8 - 2026-12-06
+## 0.7.8 - 2026-12-12
 
-A patch for re-takes, record repairs and large stores. `pxsig check --full` shows its steps as
-it runs. An environment re-take (`--update --kind environment`) compares first, writes only the
-entries that pass, and keeps the review of the baselines it replaces. The dashboard's record repair
-opens in Review Stories, where each eligible entry opens the inspector, and queues a re-check of
-what it repaired. `pxsig doctor` and `check` no longer re-hash a baseline whose file's size, times
-and inode are unchanged. The shipped dashboard is compiled with the React Compiler. `pxsig browser
-start --platform linux/amd64` lets an arm64 machine such as Apple silicon render with the amd64
-browser CI uses, emulated.
+A patch that guards a person's decisions and adds Mark reviewed. An assistant can no longer reject
+a person's approval or accept, a re-check keeps a person's approval or accept while the baseline
+holds the approved bytes and the render passes, a project's Storybook may post only a check, and
+the repairs that write baseline files run only for a person. In the dashboard, **Mark reviewed**
+clears an unreviewed baseline that passes; an entry last checked before 0.7.8 is re-checked once
+before it can be marked. `pxsig check --full` beside the server refuses the flags and variables
+the server's check would drop, shows its steps as it runs, and counts new entries and render
+errors on their own. An environment re-take (`--update --kind environment`) compares first,
+writes only the entries that pass, and keeps the review of the baselines it replaces. The
+dashboard's record repair opens in Review Stories, where each eligible entry opens the inspector,
+and queues a re-check of what it repaired. `pxsig browser start` picks a release image with the
+project's Playwright major.minor. `pxsig doctor` and `check` no longer re-hash a baseline whose
+file's size, times and inode are unchanged. The shipped dashboard is compiled with the React
+Compiler. `pxsig browser start --platform linux/amd64` lets an arm64 machine such as Apple
+silicon render with the amd64 browser CI uses, emulated.
 
 ### Upgrading from 0.7.7
 
+- **`pxsig browser start` picks an image that exists.** For an image dispatched by hand for this pxsig, pass `--image ghcr.io/hydrotik/pxsig:<pxsig>-pw<version>`.
+- **`pxsig check --full` beside the server refuses what the server's check would drop.** A script that passes these flags with the server running stops the server first, or drops the flags; with `env.strict`, `PXSIG_STRICT_ENV` or a gate variable the engine reads set, run the full check with the server stopped, or unset it.
+- **The repairs that write baseline files need a person.** Run `pxsig doctor --repair --apply` yourself in a terminal, or use Run safe repairs in the dashboard, for missing baseline images and legacy baselines. Until a person does, `missing-baseline-image` (an error) stays, so `pxsig doctor --ci` in CI fails on it where a CI repair used to restore the image. A CI job that ran the repairs still registers and re-checks; drop `restore-baseline-image` and `convert-legacy` from any `--only`.
+- **The server refuses to approve an entry that passes.** Nothing to do in the dashboard. A script that approved a passing entry to refresh its baseline runs `pxsig check --update` for it instead; a baseline no person approved is cleared with Mark reviewed.
+- **An assistant's reject of an entry a person approved or accepted is refused.** Ask the person to undo the approval in the dashboard (Undo restores the old baseline), and to reject the change too if it should stay flagged.
+- **`pxsig approve undo` and the dashboard's undo refuse a baseline changed since.** Put the approved bytes back (for example git checkout the .psig) and undo again, or keep the current file and approve it instead of undoing.
+- **`pxsig doctor --repair --apply` at a terminal stops when the server left no token file.** Restart pxsig serve, then run it again.
+- **CORS headers only on the routes the Storybook addon uses.** Nothing to do for the Storybook addon: it reads only those routes and event names; a Storybook page that read other routes reads them from the dashboard instead.
+- **`record-repair` is no longer accepted as an approval's kind.** Nothing to do for the dashboard and `pxsig approve apply`: they send no other kind; a script that posts its own `kind` sends one of the three, or none.
+- **`POST /__pxsig/a11y-unaccept` refuses a `rule` that is not a rule id.** Nothing to do for the dashboard: it sends a rule id or no rule; a script leaves `rule` out to take every rule off.
+- **`pxsig manifest` takes the store lock.** Stop `pxsig serve` (or wait for the check) before `pxsig manifest`; a story the server should check without a new manifest can be named to `pxsig check <story id>`, which registers it.
+- **The check's summary line counts new entries and render errors on their own.** A script that reads the count before `changed` from the `[check]` line and expects it to include new entries and render errors adds the `new` and `errors` counts, or, for a check of every entry, reads `summary.failed` from `check.json`; one that matches ` CHANGED <id>` also matches ` NEW <id>` and ` ERROR <id>` (the kind is padded to 7 characters).
+- **Undoing an approval a re-check kept queues one more check of the entry.** Nothing to do; with Storybook down, re-check the entry once it is up, then approve it again if needed.
 - **`pxsig check --update --kind environment` writes only what passes, and keeps its review.** Approve the changed entries in the dashboard first; the re-take then writes the ones that pass. An entry it names as not re-taken needs a decision in the dashboard. Baselines re-taken before 0.7.8 stay unreviewed (their lines cannot show they passed): review them from the "Unreviewed" tile in the dashboard's Coverage view.
+- **Mark reviewed needs a check made by 0.7.8.** A check row from before 0.7.8 records no `baselineSha256`, so Mark reviewed refuses the entry ("checked before 0.7.8; re-check it first") until it has been re-checked once after the upgrade.
+- **State names, mode names and actions are checked: a warning for now.** Rename such states and modes, and fix such actions, before 0.8.0. A renamed state, or a renamed mode other than the default mode, gives its entries new ids, which arrive NEW for a person to approve; the old baselines are left without an entry, and `pxsig doctor` lists them as orphaned.
+- **`pxsig projects`, `pxsig setup --json` and `pxsig manifest --json` no longer print absolute paths.** A script that read an absolute path from these fields resolves it from the workspace root, the folder that holds `pxsig.workspace.json` (or, without one, `pxsig.config.json`).
 - **The dashboard's record repair opens in Review Stories, and re-checks what it repaired.** A script that clicks "Repair baseline records" clicks "Review records to repair", then "Repair `<n>` records"; nothing else to do.
-- **Nothing to do:** `pxsig check --full` shows its steps as it runs.
+- **Storybook's sidebar shows a story with no baseline as new, one blocked by masks as an error, and each story as its worst entry.** Nothing to do with the addon of the same release. A client of `/__pxsig/status` now sees `new` for entries and stories without a baseline (where it read `changed`); `rejected` for a story where it read `changed`; `skipped` for a story whose entries a check without the server all left out, none with a review decision (where it read `pass`); and `blocked: true` on entries and stories.
+- **Nothing to do:** `POST /__pxsig/a11y-prune` takes the CLI's token only; The quick check says what the server does not apply; `pxsig_review` sends a repeated id once, and its error names the id; An open rejection records `person: true` once a person rejects; An assistant's refusals name the dashboard where no terminal command does it; A re-check keeps a person's approval or accept while its bytes are unchanged and the render still passes; A server check waits for the decisions already under way; An accept's undo recounts its row, and leaves a list changed since; An open rejection keeps a person's newest note and newest reason past the newest 20; A check without axe results leaves every accessibility decision; `pxsig check` keeps the decisions on the entries it did not render; A project's Storybook may post only a check; `pxsig check --full` shows its steps as it runs; check.json records the gate for Help; Stopping `pxsig serve` finishes a rejection's packet first.
+
+### Breaking changes
+
+- **The server refuses to approve an entry that passes.** `POST /__pxsig/approve` on an entry
+  whose last check passed, with no change and not new, now answers 409 `<id> passes: nothing to
+  approve`, and writes nothing. Before, it wrote the entry's latest render over its baseline: the
+  dashboard's A key did this on a passing entry whose Approve button was disabled. `pxsig approve
+  plan` already refused such an entry.
+  To update: nothing to do in the dashboard. A script that approved a passing entry to refresh its
+  baseline runs `pxsig check --update` for it instead; a baseline no person approved is cleared
+  with Mark reviewed.
+- **`pxsig browser start` picks an image that exists.** Without `--image` it named the tag from the
+  project's exact Playwright version (`<pxsig>-pw1.58.0`), for which no image is built unless that
+  exact version is in the list the image workflow builds. It now picks the built version with the
+  project's Playwright major.minor (Playwright needs only that to match a browser server), the
+  highest patch when several, from the list that now ships in the package
+  (`src/lib/playwright-versions.json`, moved from `docker/`). When no built version has that
+  major.minor, it exits 2: `pxsig <v>'s release images have no Playwright <major.minor> (this
+  project resolves …); they have Playwright …. Use one of those in the project, or pass --image
+  <tag> (docs/container.md)`. `--image` still overrides
+  ([container.md](docs/container.md#mode-ii-only-the-browser-in-the-container)).
+  To update: for an image dispatched by hand for this pxsig, pass
+  `--image ghcr.io/hydrotik/pxsig:<pxsig>-pw<version>`.
+- **`pxsig check --full` beside the server refuses what the server's check would drop.** When the
+  pxsig server holds the store, the full check hands the run to it, and that run used to drop,
+  without a word: `--out`, `--sarif`, `--no-a11y`, `--retries`, `--concurrency`, `--link-base`, the
+  configuration flags (`--storybook-url`, `--storybook-static`, `--storybook-config`, `--grid`,
+  `--min-cell-px`, `--settle-ms`, `--browser`, `--no-text`), strict env (`--strict-env`,
+  `env.strict`, `PXSIG_STRICT_ENV`), whose refusal never ran, and the gate variables
+  `PXSIG_THRESHOLD`, `PXSIG_MIN_SSIM`, `PXSIG_MAX_CHANGED_PCT`, `PXSIG_MAX_EDGE_PCT` and
+  `PXSIG_MIN_CELLS` when set to a value the engine reads (one it ignores, such as `lots`, is ignored
+  here too), which the server's engine reads from its own environment, not this one. Each now
+  refuses (exit 2, nothing queued), as `--update` and `--suite` already did, and, `--update`,
+  `--suite` and `--no-server` aside (each named alone, as before), every refusal is named at once,
+  each with what to do, for example `<the server>: --sarif, PXSIG_THRESHOLD cannot run beside it.
+  Run without --sarif; unset PXSIG_THRESHOLD, or stop the server and run again.` With the env gate
+  on warn, strict env is a note instead (`[check] env (warn mode): … is not applied beside the
+  server`), as it would be a warning without a server. `PXSIG_STORYBOOK_URL`, `PXSIG_GRID`,
+  `PXSIG_BROWSER_WS` and `PXSIG_PLAYWRIGHT` set in the environment, and `PXSIG_TEXT=off`, are named
+  in a note (`[check] not applied beside the server: …`): the server renders with the configuration
+  it started with. So is React off from `--no-react` or `PXSIG_REACT=off`: the server's render
+  counting follows its own configuration, and with `--since` or `--changed` only that comparison's
+  compiler analysis is turned off ([cli.md](docs/cli.md#pxsig-check---full)).
+  To update: a script that passes these flags with the server running stops the server first, or
+  drops the flags; with `env.strict`, `PXSIG_STRICT_ENV` or a gate variable the engine reads set,
+  run the full check with the server stopped, or unset it.
+- **The repairs that write baseline files need a person.** `restore-baseline-image` and
+  `convert-legacy` write `.psig` files, so they now run only for the dashboard's **Run safe
+  repairs** (with the dashboard link) or `pxsig doctor --repair --apply` run by a person at a
+  terminal (stdin and stdout a terminal, `CI` not set, no assistant's marker). Anywhere else (the
+  MCP's `pxsig_doctor`, CI, a script without the CLI's token, `POST /__pxsig/repair` without the
+  link's cookie or the CLI's token) they are planned blocked with the reason, and the other steps
+  run. Naming one in `--only` with `--apply` exits 3 in the CLI, and `pxsig_doctor` refuses it
+  with an error; the server answers 403 to a request with `apply: true` whose `only` names one
+  ([integrity.md](docs/integrity.md#repairs)).
+  To update: run `pxsig doctor --repair --apply` yourself in a terminal, or use Run safe repairs in
+  the dashboard, for missing baseline images and legacy baselines. Until a person does,
+  `missing-baseline-image` (an error) stays, so `pxsig doctor --ci` in CI fails on it where a CI
+  repair used to restore the image. A CI job that ran the repairs still registers and re-checks;
+  drop `restore-baseline-image` and `convert-legacy` from any `--only`.
+- **An assistant's reject of an entry a person approved or accepted is refused** (403, "rejecting
+  an approval needs a person: use the dashboard", "rejecting an accept needs a person: use the
+  dashboard"; see Security).
+  To update: ask the person to undo the approval in the dashboard (Undo restores the old
+  baseline), and to reject the change too if it should stay flagged.
+- **`pxsig approve undo` and the dashboard's undo refuse a baseline changed since.** An entry whose
+  baseline file is neither the bytes the batch approved nor the ones it replaced (written since,
+  outside pxsig) is refused ("the baseline changed after this batch: not restoring it"; the
+  dashboard's undo answers 409, as docs/server.md said); before, the snapshot was written over it.
+  A snapshot whose batch logged no line for the entry is restored only for an approval a crash cut
+  short (what `pxsig approve verify` lists as interrupted), or when the baseline file is gone; the
+  bytes that crash wrote are not recorded, so an edit made after it is not detected.
+  To update: put the approved bytes back (for example git checkout the .psig) and undo again, or
+  keep the current file and approve it instead of undoing.
+- **`pxsig doctor --repair --apply` at a terminal stops when the server left no token file.**
+  Through a running server, a person at a terminal sends the server's CLI token so the repairs
+  that write baseline files can run; when that file is missing and the run could include one of
+  them (`--only` empty or naming one), it now stops (exit 2) with "no token file from the pxsig
+  server at <url> (it writes one when it starts): restart pxsig serve, then run this again".
+  To update: restart pxsig serve, then run it again.
+- **A project's Storybook may post only a check.** From a served project's Storybook origin the
+  server now accepts `POST /__pxsig/check` and refuses every other write (403, "cross-origin"), and
+  the dashboard link's cookie counts only on a request from the server's own origin (see Security).
+  To update: nothing to do for the Storybook addon: it posts only checks.
+- **CORS headers only on the routes the Storybook addon uses.** A served project's Storybook gets
+  CORS headers on `GET /__pxsig/status`, `GET /__pxsig/events` and `POST /__pxsig/check` only, and
+  its event stream carries no `rejection` events and only `project` and `id` on `review` events
+  (see Security).
+  To update: nothing to do for the Storybook addon: it reads only those routes and event names; a
+  Storybook page that read other routes reads them from the dashboard instead.
+- **`record-repair` is no longer accepted as an approval's kind.** `POST /__pxsig/approve` takes a
+  `kind` of `colour`, `shape` or `masks` (what `pxsig approve apply` sends), or none, and refuses
+  any other (400); `pxsig check --update --kind record-repair` exits 2 (other words stay
+  accepted). Before, any short word was logged as the line's kind, and a line with
+  `kind: "record-repair"` is read as a record repair (see Security).
+  To update: nothing to do for the dashboard and `pxsig approve apply`: they send no other kind; a
+  script that posts its own `kind` sends one of the three, or none.
+- **`POST /__pxsig/a11y-unaccept` refuses a `rule` that is not a rule id.** A `rule` with nothing
+  left once characters other than letters, digits, `_` and `-` are dropped (or one that is not a
+  string) is refused (400, "bad rule"). Before, such a rule took every rule off the entry's
+  accepted list.
+  To update: nothing to do for the dashboard: it sends a rule id or no rule; a script leaves `rule`
+  out to take every rule off.
+- **`POST /__pxsig/a11y-prune` takes the CLI's token only.** The dashboard has no prune; a request
+  with the dashboard link's cookie is now refused (403), as the a11y-prune row of docs/server.md
+  already said (its Guards section said otherwise).
+  To update: nothing to do: `pxsig a11y --prune` sends the CLI's token.
+- **`pxsig manifest` takes the store lock.** It wrote the manifest without it, so it could rewrite
+  the manifest while the pxsig server or a check was using the store. It now writes under
+  `<store>/reports/.lock`, like `check`, `migrate --apply` and `doctor --repair --apply`: while
+  another writer holds the lock, it names the holder, writes nothing and exits 2. When the holder's
+  heartbeat stopped more than 10 minutes ago, a person at a terminal may type `TAKE OVER`; without a
+  person it exits 3, and when the phrase is not typed, 1; when its own lock is taken over while it
+  reads the stories, it writes nothing and exits 2
+  ([cli.md](docs/cli.md#pxsig-manifest---suite-name)).
+  To update: stop `pxsig serve` (or wait for the check) before `pxsig manifest`; a story the server
+  should check without a new manifest can be named to `pxsig check <story id>`, which registers it.
 
 ### Behaviour changes
 
+- **The quick check says what the server does not apply.** When the quick check (`pxsig check
+  <ids>`, `pxsig_check`) falls back to the full check while the server holds the store (the server
+  did not answer where it looked), the run is handed over as before, and its log says what is not
+  applied there, before the hand-off and again after the result lines, so the log's last lines
+  (`log`) hold it: strict env from `env.strict` or `PXSIG_STRICT_ENV` (`[check] env: …` or, with the
+  env gate on warn, `[check] env (warn mode): … is not applied beside the server`), the gate
+  variables, React off from `PXSIG_REACT=off`, and `PXSIG_STORYBOOK_URL`, `PXSIG_GRID`,
+  `PXSIG_BROWSER_WS`, `PXSIG_PLAYWRIGHT` or `PXSIG_TEXT=off` when set (`[check] not applied beside
+  the server: …`). A repair's re-check hands over the same way, but its log is not shown. Only this
+  fallback reports them: when the server answers where the quick check looks, the check is posted to
+  it directly, with no such lines.
+  To update: nothing to do: the run is handed over as before, and only its log says more.
 - **`pxsig check --full` shows its steps as it runs.** The full check (also `--update`,
   `--suite`, `--modes`) used to print nothing while it rendered, for minutes on a large project. It
   now prints each step on stderr: Storybook, the browser (`Browser ready · chromium <version>`),
@@ -31,18 +184,99 @@ browser CI uses, emulated.
   comparison with baselines, each retry, and the report. On a terminal each step is one line with
   a spinner, then `✓` or `✗` and its time (`m:ss` from a minute); in CI, a pipe or under a coding
   assistant (`plain`), one line at a step's start and one with its time at its end (`: failed`
-  when it failed), with no colour codes or redraws; with `--json`, nothing. The `[check]` lines
-  on stdout, the reports and the exit codes are unchanged
+  when it failed), with no colour codes or redraws; with `--json`, nothing. Progress output does
+  not change the `[check]` lines on stdout, the reports or the exit codes
   ([cli.md](docs/cli.md#pxsig-check---full)).
   To update: nothing to do; a log that reads the check's stderr sees the new step lines.
+- **The check's summary line counts new entries and render errors on their own.**
+  `pxsig check --full` and a check handed to the server counted every entry that did not pass as
+  `changed` and listed each as `CHANGED` (the server's re-check line counted them the same way), so
+  a first run or a broken render read as a visual change. The line now reads `<n> changed`, then
+  `<n> new` and `<n> errors` when there are any (`2 changed · 1 new · 1 error`), and each listed
+  entry is `CHANGED`, `NEW` or `ERROR` (an entry with no verdict to approve: the render failed, the
+  engine could not compare it, or its render was identical to many other failing entries', which
+  points at an error overlay or a blank preview, not a design change), counted once as the first of
+  error, new, changed that applies. A check handed to the server no longer counts or lists an entry
+  approved since its verdict (one left from a cancelled check, or approved while it ran); the local
+  check and the re-check line only see rows they just checked. This change leaves the exit code, the
+  reports and `summary` in `check.json` as they were ([cli.md](docs/cli.md#pxsig-check---full)).
+  To update: a script that reads the count before `changed` from the `[check]` line and expects it
+  to include new entries and render errors adds the `new` and `errors` counts, or, for a check of
+  every entry, reads `summary.failed` from `check.json`; one that matches `  CHANGED <id>` also
+  matches `  NEW     <id>` and `  ERROR   <id>` (the kind is padded to 7 characters).
+- **`pxsig_review` sends a repeated id once, and its error names the id.** `pxsig_review`'s error
+  now reads `<id>: <the server's refusal>` (with `; done before it: <ids>` when any were).
+  To update: nothing to do: the ids it stops at and the refusal are the same, only named.
+- **An open rejection records `person: true` once a person rejects** (with or without a reason, in
+  the store's `reports/rejections.json`). A record written before it has no such field and is read
+  as before.
+  To update: nothing to do: an old record is read as before.
+- **An assistant's refusals name the dashboard where no terminal command does it.** "clearing a
+  person's rejection", "rejecting an approval", "clearing an accept" and "rejecting an accept" now
+  end "needs a person: use the dashboard": no terminal command rejects or clears a rejection, and
+  no terminal command accepts one entry's violations alone (`pxsig check --update --only <id>`
+  also writes its baseline). "clearing an approval" still names `pxsig approve` too.
+  To update: nothing to do: the refusal text only.
+- **A re-check keeps a person's approval or accept while its bytes are unchanged and the render
+  still passes** (see Security). After an approval, a re-check that passes now leaves the entry
+  **Approved**, with its Undo, where it used to read **Pass**: `/__pxsig/status`, `pxsig_list` and
+  the dashboard say `approved`, also where the row drifts (it passes while its pixels differ), and
+  the Storybook sidebar shows success, as it does for a passing or drifting row. An approval goes
+  when the render fails, is flaky (passed on a retry) or errors; an accept goes when the render
+  errors or has a violation off its list; a check without accessibility results leaves it. An accept
+  a pxsig before this one recorded has no `after` and goes at its next check, as before. An approval
+  a pxsig before this one recorded with an accessibility list goes at its next check, as before.
+  To update: nothing to do: a re-check that does not keep a decision drops it as before; read a
+  drifting entry's drift from the check's counts or `pxsig doctor` while it stays approved.
+- **Undoing an approval a re-check kept queues one more check of the entry.** The last check
+  compared the render with the approved baseline, which the undo replaced. The re-check needs a
+  reachable Storybook; until it runs, the entry's row still shows the result against the approved
+  baseline, and until it finishes, approving the entry again answers 409 ("being re-checked"). The
+  undo puts back the accepted list from before the approval only while `a11y.json` still holds
+  exactly the list the approval wrote: any change since (an accept, an unaccept, a prune) stays, and
+  the answer's `notice` says so (a record from an earlier pxsig, without that list, restores as
+  before).
+  To update: nothing to do; with Storybook down, re-check the entry once it is up, then approve it
+  again if needed.
+- **A server check waits for the decisions already under way.** A check starts rendering once the
+  decisions sent before it have finished (an approval awaiting its capture, the undo that queued
+  it), so the render is judged against the baseline they leave.
+  To update: nothing to do: a check may start a moment later while a decision is being recorded.
+- **An accept's undo recounts its row, and leaves a list changed since.** Undoing an accept restores
+  the previous accepted list and now also recounts the entry's new violations in `check.json`
+  against it, only while `a11y.json` still holds exactly the list the accept wrote: any change since
+  (an unaccept, a prune, an approval) stays, and the answer's `notice` says so (a record from an
+  earlier pxsig, without that list, restores as before).
+  To update: nothing to do: the row's count matches the restored list at once instead of at the next
+  check.
+- **An open rejection keeps a person's newest note and newest reason past the newest 20.** A
+  rejection keeps 20 reasons, newest first; a person's newest note and newest reason now stay among
+  them however many an assistant adds (see Security).
+  To update: nothing to do: a rejection with 20 or fewer reasons reads as before.
+- **A check without axe results leaves every accessibility decision.** `pxsig check --no-a11y`
+  (or a render axe did not run on) checks no accessibility, so it now leaves the entry's
+  accessibility decision, an accept or a rejection, as it leaves an entry it did not render; a
+  render error still drops it. Before, any check of the entry dropped it.
+  To update: nothing to do; to clear an accessibility decision with a check, run one with axe (the
+  default).
+- **`pxsig check` keeps the decisions on the entries it did not render.** It used to delete
+  `review.json` and `a11y-review.json` whole, so `pxsig check --only <id>` (which the MCP's
+  `pxsig_check` runs when no server serves the workspace) dropped every entry's decision. Now it
+  applies the re-check's rule to the entries it rendered, leaves the others' decisions with their
+  carried rows, and drops those of entries gone from the manifest (not with `--suite <name> --out
+  check`, whose manifest is not the main one: there it also leaves every open rejection outside the
+  suite).
+  To update: nothing to do: a full check renders every entry, so only the kept approvals and accepts
+  differ.
 - **`pxsig check --update --kind environment` writes only what passes, and keeps its review.** It
   used to write renders without comparing them, with `environment` only a label on the log line.
   It now compares first (no retries) and writes only the entries that pass the gate with a
   baseline from a different environment. It keeps, and counts, the passing entries whose
-  baseline's environment is the same or differs only in minor fields (a pxsig, Playwright or
-  container image version). It names each other entry with why (`not re-taken: <id>: fails the
-  gate`, `new`, `did not render or could not be compared`, `its masks changed`, `its masks are
-  blocked`) and exits 1 when it refused any (2 when a render or a write failed). The comparison is
+  baseline's environment is the same or differs only in minor fields (such as the pxsig, engine,
+  Node, Playwright or axe version, the browser version past its major number, the OS release or
+  the container image). It names each other entry with why (`not re-taken: <id>: fails the gate`,
+  `new: no baseline to re-take`, `did not render or could not be compared`, `its masks changed`,
+  `its masks are blocked`) and exits 1 when it refused any (2 when a render or a write failed). The comparison is
   logged in `reports/history.ndjson` like any check's. Each line it writes carries `passed: true`:
   a baseline it writes over a reviewed one keeps that review, so `pxsig doctor` no longer counts it
   under `unreviewed-new`; one written over an unreviewed baseline stays unreviewed
@@ -52,6 +286,39 @@ browser CI uses, emulated.
   that pass. An entry it names as not re-taken needs a decision in the dashboard. Baselines
   re-taken before 0.7.8 stay unreviewed (their lines cannot show they passed): review them from the
   "Unreviewed" tile in the dashboard's Coverage view.
+- **check.json records the gate for Help.** `check.json`'s `manifest` records `detail: false` when
+  the project's `detail` is `false` (absent otherwise). A server check of every entry
+  (`pxsig check --full` with no narrowing flag or `pxsig check --all` handed to the server, the MCP
+  `pxsig_check` with `all`, or any server re-check that covers every entry) now records
+  `manifest.gate` and `manifest.detail` from the project, as `pxsig check` does, keeping the other
+  `manifest` keys; a re-check of some entries leaves them ([server.md](docs/server.md)). A
+  `check.json` the server creates now also has `manifest`'s `grid`, `modes` and `defaultMode`.
+  Before, the server left `manifest` as it was, or wrote none.
+  To update: nothing to do; a reader of `check.json` that ignores unknown keys is unaffected.
+- **State names, mode names and actions are checked: a warning for now.** A state name, or the name
+  of a mode in an entry id (any mode an entry uses but the default mode, which is never in an id),
+  that is not lower-case letters, digits and hyphens makes entry ids that `pxsig_entry`,
+  `pxsig_review` and rejection packets refuse, and a state's `action` other than `hover`, `focus`,
+  `click`, `rightclick` or `press` captured the state with no interaction, without a word. `pxsig
+  manifest` now prints a warning line for each (in `warnings` with `--json`) and still writes the
+  manifest, and `pxsig doctor` reports them as the new setup problem `name-invalid` (warn;
+  `integrity.severity` overrides it)
+  ([configuration.md](docs/configuration.md#story-parameters)). These become an error in 0.8.0
+  ([decisions.md](docs/decisions.md#names-in-entry-ids-are-checked-a-warning-first-then-an-error)).
+  To update: rename such states and modes, and fix such actions, before 0.8.0. A renamed state, or a
+  renamed mode other than the default mode, gives its entries new ids, which arrive NEW for a person
+  to approve; the old baselines are left without an entry, and `pxsig doctor` lists them as
+  orphaned.
+- **`pxsig projects`, `pxsig setup --json` and `pxsig manifest --json` no longer print absolute
+  paths.** The `projects` heading and `workspace` in its `--json` (and in `pxsig_projects`) are
+  the workspace folder's name; `root` in `setup --json` is the repository relative to the current
+  folder (`.` for it), or its folder's name when it is outside; `path` and `source.staticDir` in
+  `manifest --json` (and the paths in its heading) are relative to the workspace (the folder's
+  name when it is outside it). An absolute path names the user. The MCP recipes `setup` prints
+  (its `files[].text`) still hold an absolute path: of `pxsig.mjs` for Windsurf and Cline, and of
+  the repository as Codex's `cwd`, as before: the assistant needs it to find the server.
+  To update: a script that read an absolute path from these fields resolves it from the workspace
+  root, the folder that holds `pxsig.workspace.json` (or, without one, `pxsig.config.json`).
 - **The dashboard's record repair opens in Review Stories, and re-checks what it repaired.** While
   `pxsig doctor` reports `baseline-pair-mismatch`, the coverage banner's button on a served page
   now reads "Review records to repair". It opens Review Stories on a new "Records to repair"
@@ -64,6 +331,30 @@ browser CI uses, emulated.
   again once the server's data changes ([cli.md](docs/cli.md#record-repairs)).
   To update: a script that clicks "Repair baseline records" clicks "Review records to repair",
   then "Repair `<n>` records"; nothing else to do.
+- **Stopping `pxsig serve` finishes a rejection's packet first.** A packet is written after the
+  reject's answer; Ctrl+C (or SIGTERM) could exit before it was written, leaving it unwritten until
+  the entry's next check. The server now waits for packets still being written, for 3 seconds at
+  most, before it releases the store lock and exits; a second Ctrl+C exits at once.
+  To update: nothing to do; a stop right after a reject can take up to 3 seconds longer.
+- **Storybook's sidebar shows a story with no baseline as new, one blocked by masks as an error, and
+  each story as its worst entry.** `GET /__pxsig/status` gave an entry with no baseline yet the
+  state `changed`; it now gives `new`, a verdict state the addon already knew (a warning dot). A
+  story whose worst entry has no baseline yet is `new`. An entry that is `changed` with masks no
+  approval passes (over half the capture together, a mask on the story root covering 95% or more of
+  the capture, or a mask failing a mask check) now carries `blocked: true`, and so does its story;
+  the addon draws its dot as an error (a `new` entry is not compared, so it is never marked blocked;
+  the same masks stop its first baseline from being written when it is approved). A story's status
+  is now its worst entry's whatever their order (`error`, then `rejected`, `changed`, `new`,
+  `flaky`, `drift`, `approved`, `pass`, `skipped`): `rejected` and `changed` ranked alike and the
+  first one listed won, so a rejected entry after a changed one (or one with no baseline) was hidden
+  behind a warning dot. The tooltip says `new, no baseline yet` and
+  `blocked by masks, no approval passes` ([storybook.md](docs/storybook.md#sidebar-statuses)).
+  To update: nothing to do with the addon of the same release. A client of `/__pxsig/status` now
+  sees `new` for entries and stories without a baseline (where it read `changed`); `rejected` for a
+  story where it read `changed`; `skipped` for a story whose entries a check without the server all
+  left out, none with a review decision (where it read `pass`), which the addon draws as Storybook's
+  pending mark, a pulsing grey dot, where it drew a green check, with the tooltip
+  `pxsig: not checked by the last check`; and `blocked: true` on entries and stories.
 
 ### Added
 
@@ -79,6 +370,33 @@ browser CI uses, emulated.
   ([container.md](docs/container.md#architecture)).
   To update: nothing to do; nothing changes unless you pass `--platform` or set
   `capture.browserPlatform`.
+- **UI contract 1.12.0: `DialogTitle` and `DialogDescription` take `title`.** The inspector cuts a
+  long entry id and its reasons with an ellipsis and passes the whole text as `title`, which the
+  contract did not list, so the plain adapter and `examples/custom-ui` dropped it and the cut text
+  had no tooltip. Both now forward it ([contract changes](docs/ui/contract-changes.md#1120)).
+  An adapter written for 1.11.0 keeps building; to show the tooltip, forward `title` and set
+  `"contract": "1.12.0"` in its `conformance.json`.
+- **Mark reviewed: clear an unreviewed baseline that passes.** A baseline no person approved
+  (written by `pxsig migrate`, `approve verify --adopt`, `check --update`, an assistant or a re-take
+  before 0.7.8, changed outside pxsig, or with no log line at all) could be cleared only by
+  approving a change, and an entry that passes has none: the inspector disables Approve on it. On
+  such an entry the inspector now says it is unreviewed and what wrote it, and shows **Mark
+  reviewed** in Approve's place. It needs the dashboard link, like Approve, and logs one line in
+  `approvals.ndjson` with `kind: "review"` and `before` = `after`, the baseline's sha256 as the page
+  was shown it (`POST /__pxsig/mark-reviewed {id, sha256}`). The server answers 400 without a
+  `sha256`, and refuses other bytes, an entry with no baseline, one with another decision, one being
+  checked or that does not pass (or passed only on a retry), bytes its last check did not compare
+  (each check row now records `baselineSha256`, the sha256 of the baseline file the engine compared:
+  a baseline written since, outside pxsig, keeps the old row's pass, so it is re-checked first; a
+  row from a check before 0.7.8 has none, so after the upgrade an entry is re-checked once before it
+  can be marked), and bytes already reviewed. It writes no baseline. A check keeps the review, as it
+  keeps a person's approval, while the baseline holds those bytes and the render passes at the first
+  try; until a check drops it the inspector's Undo takes it back, and after that `pxsig approve undo
+  <batch>` does (and removes its record from `reports/review.json`). Either logs an undo line that
+  voids it and restores nothing. The MCP cannot mark reviewed, clear a review or reject over one
+  (403, "rejecting a review needs a person: use the dashboard"). The ledger's `unreviewed` on an
+  entry carries the `sha256` it assessed ([integrity.md](docs/integrity.md#unreviewed-baselines),
+  [server.md](docs/server.md)).
 
 ### Changed
 
@@ -94,11 +412,55 @@ browser CI uses, emulated.
 
 ### Fixed
 
+- **`approve apply` says "Reason not kept" only while it is so.** It printed the line, and
+  `Reason: not kept (reports/ is not git-ignored)`, for every plan without a reason, also once
+  `reports/` was git-ignored. Now, while `reports/` is ignored, it prints neither and shows such a
+  plan as `Reason: none in the plan (not kept when it was made)`. `approve plan` and `approve apply`
+  name a git error, when git could not say whether `reports/` is ignored, instead of "not
+  git-ignored".
+- **The inspector's A and R keys do only what their buttons allow.** A approved a passing,
+  unchanged entry whose Approve button was disabled, writing its latest render over the baseline,
+  and R rejected an entry with nothing to decide. Both keys now follow the buttons' rules
+  (`inspector/decision-rules.ts`), in accessibility sessions too, and do nothing without the
+  dashboard link, where the buttons are disabled.
 - **docs/container.md no longer says the image runs as amd64 on Apple silicon.** Docker runs the
   multi-arch tag's arm64 variant there, natively, and its renders can differ slightly from CI's on
   x64; the page now says so, and how to opt in to amd64 for both modes
   ([container.md](docs/container.md#architecture)).
-- **`pxsig doctor` and `check` are faster on large stores.** The integrity pair check no longer
+- **The quick check (`pxsig check <story id>`, `pxsig_check`) through the server checks every mode
+  of a story id.** It used to queue only the entry whose id is the story id (the default mode); a
+  story id now goes to the server as a story, as it does without a server. An entry id of another
+  mode still checks that one entry. A name the manifest does not have yet registers its story, and
+  through the server every mode of it is checked.
+- **Stories the CLI's quick check registers through the server are logged as `cli`.** They were
+  logged as `mcp`; `pxsig_check` still logs `mcp`. When the server does not answer where the quick
+  check looks and the full check runs it instead, a story registered then is logged as `check`,
+  as before.
+- **A full check and the tools that trace edited files no longer overwrite the server's run
+  manifest.** `pxsig check --full` wrote `reports/.run/manifest.json` with its own flags and
+  environment before it took the store lock or handed the run over, so beside the server it replaced
+  the file the server's engine reads (for checks, `affected`, React analysis and gate reports), even
+  when it then refused; `pxsig_affected` and the tools that trace edited files (`pxsig_check` with
+  `changed_files` or `since`, `pxsig_stale`, `pxsig_status`, `pxsig a11y --prune` and `pxsig_a11y`
+  with `prune_plan`, and the CLI commands that run them) wrote it without the lock too. While
+  another live process holds the lock, they now write it to a temporary folder instead, removed when
+  they finish (a check also on a signal); a full check that takes the lock after all writes it to
+  `.run/` then and runs on that.
+- **`check --update` counts an entry as written only when the engine wrote it.** An entry its run
+  manifest lacked was skipped by the engine without a word, yet logged as approved (the step said
+  `Wrote 0 baselines` and the run exited 0); such an entry is now named `<id>: not written` and the
+  run exits 2.
+- **An undo could overwrite a baseline changed since its approval** (see Breaking changes).
+- **A decision made during a server check could bring back a record the check dropped.** The
+  check's write of `review.json` and `a11y-review.json` now waits for the decisions before it, as
+  the decisions do for each other; an approval of another entry awaiting its capture wrote back the
+  records it had read.
+- **A decision refreshes the integrity ledger.** After Approve, Reject, Mark reviewed, an
+  accessibility decision or prune, or an undo, the server now runs the integrity pass (debounced),
+  so the dashboard's Unreviewed count and each entry's integrity state follow within a couple of
+  seconds. Before, a decision that wrote no baseline left them as they were until the next check or a
+  watched file changed: after Mark reviewed the Coverage view's Unreviewed tile kept its count.
+- **`pxsig doctor` and `check` no longer re-hash unchanged baselines.** The integrity pair check no longer
   reads and hashes every `.psig` on each run: its cache in the store's `cache/` folder also keeps
   each baseline's size, mtime, ctime and inode with the sha256 its bytes hashed to, and reuses that
   sha256 while all four are unchanged. The engine's answer is still kept by the content's sha256,
@@ -112,15 +474,158 @@ browser CI uses, emulated.
   none of which said to install. The build now checks the folder first and stops with one line:
   the design-system folder (`PXSIG_DS_SOURCE`) has no installed dependencies, run `pnpm install` in
   that folder. Its messages no longer print the folder's path.
+- **Help › Gate shows the project's gate.** The whole-image rule fell back to `minCells` 2 and
+  `threshold` 32 when the report recorded no gate, which are not pxsig's defaults (`minCells` 3,
+  `threshold` 24); the detail channel's values were fixed text, and `maxEdgePct` was never shown.
+  The section now shows the project's gate as the last check recorded it (the `PXSIG_*` gate
+  variables, the binary's gate flags and a story's own gate can override it for a run or a
+  story): SSIM, the share of cells that differ by more than the threshold, `maxEdgePct` when set,
+  the cell-count clause (left out when `minCells` is `0`), the detail rule's `minTiles`,
+  `blockDelta` and `energyDelta`, and the color rule's clauses (each left out when its `minArea`
+  or `minCells` is `0`), each value missing from the report taken from the built-in defaults
+  ([configuration.md](docs/configuration.md#gate)). The detail rule reads "Off" when the
+  gate's `detail` is `false`, which wins: no detail is then checked at all. Otherwise it reads
+  "Off for new baselines" when the project's `detail` is `false`: no detail channel is written
+  into new baselines, while baselines that already carry one are still checked.
+- **On Windows, reading or creating the store lock's files tries again while another process
+  replaces or removes them.** When several pxsig processes raced to take over a stale store lock,
+  one of them could stop with `EPERM: operation not permitted, open '…\reports\.lock.claim-…'`:
+  Windows can refuse to open a file while another process renames over it or deletes it. Reading
+  the lock or a claim, and creating one where a hard link was refused, now try again up to four
+  times (50 to 200 ms apart) on EPERM, EBUSY or EACCES; a refusal that lasts is still reported as
+  before.
+- **A process waiting for a live store lock no longer changes the store on every try.** A `pxsig
+  serve` started beside another process that holds a project's store lock tries to take it every 2
+  s. Each try created its token file (`reports/.lock-<token>`) and a temporary lock file
+  (`reports/.lock.<pid>.<hex>.new`) before it found the lock held, then deleted both, so the store's
+  `reports/` folder briefly changed every 2 s while that server was read-only. A command refused by
+  a live lock did the same once. pxsig now reads and judges the lock first and gives up while the
+  lock is live, before it creates any file; a stale lock, or a quiet one a person takes over, is
+  still taken over as before.
+- **An unknown `--project` and `setup`'s "not installed" note name no absolute path.** The error
+  names the workspace file relative to the current folder, or by its file name when that would
+  need `../`; with no workspace file, it names the workspace folder's name. The note names the
+  repository's `node_modules` relative to the current folder, or by its folder's name.
+- **A held store lock names its holder with no absolute path.** The lock recorded the command line
+  as run (`/…/node_modules/pxsig/pxsig.mjs manifest`), and the "… holds the store" message printed
+  it whole. A lock now records the command's name (`pxsig manifest`, `pxsig check --update`, `pxsig
+  serve`), without its arguments, and one written by an earlier version that holds a path is named
+  by its holder instead. The message names a store outside the workspace by its folder's name, and
+  another machine's lock as "on another machine", without its host name.
+- **"Reason not kept" and `reports-not-ignored` name a store outside the workspace by its
+  folder's name.** They gave its path relative to the workspace (`../../…`), which can name the
+  user, and the server sends the line in its answer to a reject.
+- **The engine writes each `history.ndjson` line in one write call, and `browser.json` whole.** The
+  check's history line was handed to the file in several writes, so a forced stop could leave part
+  of a line; it is now one write call, as [platforms.md](docs/platforms.md#stopping-the-server)
+  says of every log line. `pxsig browser start` writes `node_modules/.cache/pxsig/browser.json` to a
+  temporary file and renames it into place.
+- **`pxsig attach` and `pxsig pack` keep record keys a later version adds.** A key this version does
+  not know inside a baseline's record, its `config` or its `detail` was dropped when the record was
+  written back, and the read-back check did not notice. Such keys are now kept (after the keys this
+  version knows), and both commands compare the record they write with the one they read key for
+  key, a `"detail": null` counting as no detail, so a dropped key fails the command. `attach` checks
+  before it writes, so a failed check leaves the file as it was. Baselines written by earlier
+  versions are written back byte for byte, as before ([spec.md](docs/spec.md#writing-rules)).
+- **A failed `.psig` write leaves no temporary file.** The engine writes a `.psig` to a temporary
+  file beside it (`<name>.tmp<pid>`) and renames it into place, but left that file behind when the
+  write or the rename failed. Each write now uses a new temporary name (`<name>.tmp<pid>-<n>`),
+  syncs it to disk before the rename, and removes it when the write or the rename fails.
 - **The environment warning on pxsig's own screens names a re-take that works.** For a project of
   the dashboard's own screens (`source: dashboard-screens`), the `env-mismatch` setup warning in
   `pxsig doctor` and the dashboard's Overview suggested `pxsig check --full --update --kind
   environment`, which `pxsig check` refuses for such a project. It now names the pxsig
   repository's `pnpm screens:check --update --kind environment` (with `PXSIG_LIVE_BIN`, and
   `--project plain` for the plain store). The warning for a Storybook project is unchanged.
+- **A story none of whose entries the last check covered no longer shows as passing.** An entry that
+  a `pxsig check` run without the server left out (`--since`, `--changed` or `--only`) is carried
+  forward as `skipped`, and keeps its review decision, which wins where there is one; a story every
+  one of whose entries was left out read `pass`, a green dot. With no decision on any of them, it
+  now reads `skipped`, which the addon shows as a pulsing grey dot (Storybook's pending mark) with
+  the tooltip `pxsig: not checked by the last check`; a story with some checked entries reads its
+  worst checked entry. A check in the server leaves the other entries' verdicts as they were
+  ([storybook.md](docs/storybook.md#sidebar-statuses)).
+
+### Security
+
+- **An assistant could push a person's reason out of an open rejection, then clear it.** A
+  rejection keeps 20 reasons; 20 rejects of one entry through the MCP server dropped the person's
+  reason from them, after which an MCP unreview cleared the person's rejection. A person's newest
+  note and newest reason (a re-reject may carry none) now always stay among the 20 kept, and a
+  rejection a person made stays a person's, so the MCP's unreview of it is refused (403).
+- **An assistant could replace a person's approval or accept with its rejection, then remove it.**
+  The MCP's `reject` replaced the entry's approval record in `review.json` (and `a11y-reject` an
+  accept's record in `a11y-review.json`, with the `before` list the accept's undo restores), and its
+  unreview then removed that record: the baseline, `a11y.json` and the approval log were untouched,
+  but the entry showed as waiting for a decision again and lost its one-click undo. Both rejects are
+  now refused, and a re-check (which needs no token: the MCP's `pxsig_check`, a project's Storybook
+  page, `pxsig check`) no longer deletes the record first: it keeps a person's approval while the
+  entry's baseline still holds the approved bytes (the record's `after`, their sha256) and the new
+  render passes against them, and an accept while `a11y.json` holds its list (the record's new
+  `after`) and axe found nothing off it. An approval goes when the render fails, is flaky (passed on
+  a retry) or errors; an accept goes when the render errors or has a violation off its list; a check
+  without accessibility results leaves it. Every other decision on the entries a check renders goes,
+  as before; an accessibility decision only where the check has axe results or a render error
+  (`--no-a11y` leaves every accessibility decision, a rejection included). Approvals and accepts are
+  a person's only, so a re-check never keeps an assistant's decision. A re-check that drops the
+  record (for an approval a failing, flaky or erroring render; for an accept a render error or a
+  violation off its list) can be caused by the MCP: a check, the MCP's `pxsig_check` included,
+  renders `storybook.staticDir` when nothing answers at `storybook.url`, and that build may be
+  stale; a story may also render differently between runs. After that the MCP's reject is accepted.
+  The baseline, `a11y.json` and the approval log stay; `pxsig approve undo <batch>` restores the old
+  baseline (with the server stopped: it takes the store's lock), and an accept's list stays until a
+  person changes it (the dashboard's unaccept, `pxsig a11y --prune`).
+- **A Storybook page could run writes as the dashboard.** A served project's Storybook origin
+  could post any write that is not a decision (repairs, React runs, Measure renders, Cancel), and
+  the browser sends the dashboard link's cookie to another port of the same host (the same site),
+  so such a page could run them as the dashboard, including the repairs that write baseline files.
+  It may now post only a check, and the cookie counts only on a request from the server's own
+  origin.
+- **A Storybook page could read the reviewers' reasons.** Every route answered a served project's
+  Storybook origin with CORS headers, so its page could read `/__pxsig/data`, reasons included,
+  and the event stream's `rejection` and `review` events. Only the addon's three routes answer it
+  now, and its event stream carries no reasons ([server.md](docs/server.md#guards)).
+- **A baseline write's `kind` could change how its review is counted.** `pxsig doctor` reads a
+  line with `kind: "record-repair"` as a record repair: not a review, and carrying the review state
+  of the bytes it replaced. Through `POST /__pxsig/approve` it made a person's approval read as not
+  a review; through `pxsig check --update --kind record-repair`, a bulk write took the state of the
+  baseline it replaced, so it could read as reviewed. Both are refused now.
+- **A git error no longer lets a reason into a folder git may commit.** A reason given with a
+  decision, a rejection's note and a rejection packet are kept only when the store's `reports/` is
+  git-ignored. Any answer from `git check-ignore` other than "not ignored" counted as ignored, so
+  inside a repository a git error (exit 128: "dubious ownership", a broken index) or git that did
+  not start let them be written into `reports/` even when it was not ignored. Now only "ignored"
+  (exit 0) keeps them, and so does a store in no git repository (git says so, asked in the C locale
+  so its words are the same in any language, and no `.git` file or `.git` folder with a `HEAD` is
+  above the store), as before; any other answer keeps none. The "not kept" line and the
+  `reports-not-ignored` warning in `pxsig doctor` then say git could not tell, and why
+  ([decisions.md](docs/decisions.md#reasons-stay-on-the-machine)).
+- **The engine builds with serde_json 1.0.157.** serde_json 1.0.154 carries two advisories:
+  [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649) (deserializing a
+  `RawValue` from a `Map` skips JSON validation) and
+  [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650) (parsing a `Value` from
+  input that uses the `RawValue` marker key can overflow the stack); 1.0.157 fixes both. Neither
+  reached pxsig's engine: both code paths exist only when serde_json's `raw_value` feature is on
+  (the engine enables serde_json's default features and preserve_order, never raw_value), so the
+  engine reads that marker key as an ordinary object key. The update clears `cargo deny check`.
+  The JSON pxsig writes is unchanged.
 
 ### Documentation
 
+- **The README shows the workflow.** Below the two screenshots, an infographic in three lanes.
+  Local, the only place a baseline is approved: edit a component, `pxsig check --full`, review
+  and approve in the dashboard, commit the baselines. Pull Request / CI: pxsig as a required
+  check on the affected stories (`pxsig check --full --since` and `pxsig approve verify`); a pass
+  merges, and a change goes back to a person, who approves it locally and pushes the baselines.
+  pxsig's Own Release: how pxsig itself is released (`ci.yml`, then `release.yml`). On GitHub the
+  image follows the reader's light or dark theme (a `<picture>`). npm shows the packed README with
+  its own styles, so the packed README drops the dark-theme `<source>` and keeps the light
+  `<img>` only (GitHub keeps both). A `<picture>` source's `srcset="…"` that is one bare URL is
+  pinned to the release's tag like an `<img src>`; any other srcset (a descriptor, several URLs,
+  padding, an empty value, another spelling) is left as written, and `pack-manifest.mjs --check`
+  flags it.
+  `scripts/workflow-shot.mjs` draws the infographic on the design system the dashboard uses
+  ([docs/product-shots/README.md](docs/product-shots/README.md)).
 - **SECURITY.md's capability table names the current files.** The "Network: requests" row lists
   every module that calls `fetch` (`src/check/via-server.mjs` and `src/lib/repair/apply.mjs`, where
   that code now lives), and the "Dynamic import" row adds the React analysis worker
