@@ -2,7 +2,7 @@
  * serve/status.mjs — one entry's state for `GET /__pxsig/status` (the Storybook addon's sidebar),
  * and the rank that makes a story's status its worst entry's, whatever the order.
  *
- * A review decision wins. An entry with no baseline yet is `new`. An entry check/report.mjs
+ * A review decision wins, except Mark reviewed's, which reads as the check. An entry with no baseline yet is `new`. An entry check/report.mjs
  * carried forward reads `skipped` unless review.json holds a decision on it (the check keeps
  * those: lib/kept-decisions.mjs `keepOnDisk`), so a story whose entries were all carried, none
  * decided, reads `skipped`, not `pass`.
@@ -40,20 +40,22 @@ export const outranks = (state, status) => (RANK[state] ?? 0) > (RANK[status] ??
  * @returns {{ state: string, blocked: boolean }}
  */
 export function entryStatus(r, decision) {
+  const verdict = r.skipped
+    ? 'skipped'
+    : r.error
+      ? 'error'
+      : r.flaky
+        ? 'flaky'
+        : r.pass
+          ? drifts(r)
+            ? 'drift'
+            : 'pass'
+          : r.new
+            ? 'new'
+            : 'changed';
+  // Mark reviewed is no verdict the addon knows: the entry reads as its check, as in the dashboard.
+  // A check keeps a review only on a pass, so a carried reviewed entry reads `pass`.
   const state =
-    decision ??
-    (r.skipped
-      ? 'skipped'
-      : r.error
-        ? 'error'
-        : r.flaky
-          ? 'flaky'
-          : r.pass
-            ? drifts(r)
-              ? 'drift'
-              : 'pass'
-            : r.new
-              ? 'new'
-              : 'changed');
+    decision === 'reviewed' ? (verdict === 'skipped' ? 'pass' : verdict) : (decision ?? verdict);
   return { state, blocked: state === 'changed' && !!r.masksBlocked };
 }
