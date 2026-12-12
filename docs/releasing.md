@@ -7,6 +7,25 @@ to npm.
 
 ## Versions
 
+### Which number goes up
+
+pxsig is 0.x: npm's and Cargo's `^` ranges take a new patch (`^0.7.7` takes 0.7.8) but not a new
+minor (0.8.0), so a minor is the release a project chooses to take.
+
+- **Patch (`0.7.x`):** bug fixes, security fixes and hardening, documentation, and small features
+  that add without changing what exists. A fix that refuses something that was never meant to work
+  (a bug, or a way around the rule that only a person approves or writes baselines) is a patch,
+  even though the changelog files it under **Breaking changes**, because a script that relied on it
+  now gets a refusal.
+- **Minor (`0.x.0`):** significant new features, or deliberate changes to the workflow, to what a
+  command or the dashboard does, or to the API. The next minor, 0.8.0, is planned around responsive
+  captures and React render performance in the dashboard.
+
+Either way, every entry under **Breaking changes** or **Behaviour changes** carries a `To update:`
+line, and `docs/migrating.md` gets the release's steps ([Changelog](#the-changelog)).
+
+### Where the version is set
+
 Every released version must agree with the tag:
 
 - `Cargo.toml`, `[workspace.package] version`. This is the source: the three crates
