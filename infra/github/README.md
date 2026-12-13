@@ -33,8 +33,8 @@ files to match.
 ## Apply
 
 A repository admin applies, with a fine-grained token of their own (repository: hydrotik/pxsig;
-permissions: Administration, Environments and Contents read and write, Metadata read). CI never
-holds a token that can change the settings.
+permissions: Administration and Environments, read and write; GitHub adds Metadata, read). CI
+never holds a token that can change the settings.
 
 ```sh
 GITHUB_TOKEN=<the admin token> tofu apply
