@@ -36,7 +36,8 @@
     "overrides": {
       "vite": "^8.3.6",
       "vite-node": "^6.0.0",
-      "ws@<8.23.0": "^8.23.1"
+      "ws@<8.23.0": "^8.23.1",
+      "css-what@<8.1.0": "^8.1.0"
     },
     "patchedDependencies": {
       "picomatch@4.0.7": "patches/picomatch@4.0.7.patch"
