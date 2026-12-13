@@ -1,0 +1,5 @@
+# Local state: rebuilt from GitHub with `tofu plan` (the import blocks), never committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan

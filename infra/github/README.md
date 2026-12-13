@@ -1,0 +1,54 @@
+# pxsig's GitHub settings
+
+The settings of [hydrotik/pxsig](https://github.com/hydrotik/pxsig), as OpenTofu files. A change
+to them is a pull request here, then `tofu apply` by a repository admin; the settings pages are
+for looking, not for changing.
+
+| File                   | Settings                                                                                                                                                  |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repository.tf`        | Features (issues, projects, wiki, discussions), merge buttons and commit messages, secret scanning and push protection, Dependabot alerts                 |
+| `rulesets.tf`          | **Main** (no deletion or force push on the default branch; the required checks) and **Release tags** (only an admin creates, moves or deletes a `v*` tag) |
+| `required-checks.json` | The checks Main requires                                                                                                                                  |
+| `environments.tf`      | **npm**: release.yml's publish job waits for the owner's approval, and runs only from `main` or a `v*` tag                                                |
+
+Secrets are not here: no file holds a secret's value. Branch protection rules are not used (the
+rulesets replace them).
+
+## Plan
+
+Any token that can read the repository will do; `gh`'s is enough:
+
+```sh
+brew install opentofu
+cd infra/github
+tofu init
+GITHUB_TOKEN=$(gh auth token) tofu plan
+```
+
+The state is local and not committed (`.gitignore`): the `import` blocks rebuild it from GitHub on
+the first plan, so a fresh checkout plans with no state at all. A plan that shows changes you did
+not make means someone changed the settings in GitHub: put them back with `apply`, or change the
+files to match.
+
+## Apply
+
+A repository admin applies, with a fine-grained token of their own (repository: hydrotik/pxsig;
+permissions: Administration, Environments and Contents read and write, Metadata read). CI never
+holds a token that can change the settings.
+
+```sh
+GITHUB_TOKEN=<the admin token> tofu apply
+```
+
+Read the plan it prints before answering `yes`.
+
+## Required checks
+
+`required-checks.json` is ci.yml's jobs (`scripts/required-checks.mjs`, `REQUIRED`) plus
+`Dashboard screens` (screens.yml); `scripts/check-github-settings.test.mjs` fails when they
+differ. After renaming or adding a CI job, change `required-checks.json`, then apply.
+
+The **github settings** workflow (`.github/workflows/github-settings.yml`) reads the Main ruleset
+every Monday, on `main` when these files change, and when run by hand, and fails when the checks it
+requires differ from `required-checks.json`
+(`node scripts/check-github-settings.mjs <ruleset.json>`).

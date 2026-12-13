@@ -41,7 +41,8 @@ Older pxsig on this store
 ```
 
 pxsig's **Main** ruleset also requires `Dashboard screens` (from `.github/workflows/screens.yml`):
-15 names in all.
+15 names in all. pxsig's own settings are applied from OpenTofu files, not these steps:
+[infra/github](../infra/github/README.md).
 
 GitHub suggests the names of checks that have already run on the repository. Run CI once (open a
 pull request) before adding a new job's name.
