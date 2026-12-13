@@ -41,7 +41,7 @@ import {
   id = "pxsig"
 }
 
-# Dependabot alerts.
+# Dependabot alerts and security updates.
 resource "github_repository_vulnerability_alerts" "pxsig" {
   repository = github_repository.pxsig.name
   enabled    = true
@@ -49,5 +49,15 @@ resource "github_repository_vulnerability_alerts" "pxsig" {
 
 import {
   to = github_repository_vulnerability_alerts.pxsig
+  id = "pxsig"
+}
+
+resource "github_repository_dependabot_security_updates" "pxsig" {
+  repository = github_repository.pxsig.name
+  enabled    = true
+}
+
+import {
+  to = github_repository_dependabot_security_updates.pxsig
   id = "pxsig"
 }

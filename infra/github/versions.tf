@@ -9,7 +9,7 @@ terraform {
   }
 }
 
-# The token comes from GITHUB_TOKEN (README.md: read-only for plan, Administration: write for apply).
+# The token comes from GITHUB_TOKEN (README.md: Administration read for plan, Administration write for apply).
 provider "github" {
   owner = "hydrotik"
 }

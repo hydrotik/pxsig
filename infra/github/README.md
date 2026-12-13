@@ -1,6 +1,6 @@
 # pxsig's GitHub settings
 
-The settings of [hydrotik/pxsig](https://github.com/hydrotik/pxsig), as OpenTofu files. A change
+The main settings of [hydrotik/pxsig](https://github.com/hydrotik/pxsig), as OpenTofu files. A change
 to them is a pull request here, then `tofu apply` by a repository admin; the settings pages are
 for looking, not for changing.
 
@@ -11,12 +11,14 @@ for looking, not for changing.
 | `required-checks.json` | The checks Main requires                                                                                                                                  |
 | `environments.tf`      | **npm**: release.yml's publish job waits for the owner's approval, and runs only from `main` or a `v*` tag                                                |
 
-Secrets are not here: no file holds a secret's value. Branch protection rules are not used (the
+Not here: secrets (no file holds a secret's value), Actions variables and permissions. Branch protection rules are not used (the
 rulesets replace them).
 
 ## Plan
 
-Any token that can read the repository will do; `gh`'s is enough:
+Plan needs admin read on the repository: a fine-grained token with Administration: read, or the `gh`
+token of a repository admin. With less, Dependabot alerts and secret scanning cannot be read and
+the plan shows changes that are not there.
 
 ```sh
 brew install opentofu
@@ -33,7 +35,7 @@ files to match.
 ## Apply
 
 A repository admin applies, with a fine-grained token of their own (repository: hydrotik/pxsig;
-permissions: Administration and Environments, read and write; GitHub adds Metadata, read). CI
+permission: Administration, read and write; GitHub adds Metadata, read). CI
 never holds a token that can change the settings.
 
 ```sh

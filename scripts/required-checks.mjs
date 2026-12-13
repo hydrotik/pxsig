@@ -7,7 +7,7 @@
  *
  * REQUIRED is the one list of the required checks: ci.yml's jobs, each matrix leg by the name
  * GitHub shows (`Rust (ubuntu-latest)`). Its test reads ci.yml, so the two cannot drift. The Main
- * ruleset (set in the repository settings) must include every REQUIRED name, and may add more.
+ * ruleset (infra/github/rulesets.tf, required-checks.json) must include every REQUIRED name, and may add more.
  * For each name, the latest run on the commit must have concluded `success`.
  * Exit: 0 all passed · 1 one is missing, failed or still running (each named) · 2 usage.
  */
