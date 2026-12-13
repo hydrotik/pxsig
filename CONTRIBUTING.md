@@ -295,8 +295,9 @@ The jobs in `.github/workflows/ci.yml` are required checks, matched by their exa
 their matrix legs: fourteen in all). Renaming, adding or removing a job, or changing its `name:`,
 leaves a required check waiting forever and blocks every pull request. New checks go in as steps
 inside an existing job. The Main ruleset also requires `Dashboard screens` (`screens.yml`), so the
-same holds for that job's name. [docs/github-setup.md](docs/github-setup.md) walks through the
-ruleset that requires them, and lists the names. Every third-party action is pinned by its full commit SHA, with a
+same holds for that job's name. The ruleset is applied from
+[infra/github](infra/github/README.md): a job renamed or added changes
+`infra/github/required-checks.json` in the same pull request, and a repository admin applies it. Every third-party action is pinned by its full commit SHA, with a
 `# vX.Y.Z` comment.
 
 ## Dependencies
