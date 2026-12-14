@@ -35,3 +35,18 @@ export const storyOf = (id) => String(id).replace(/(__[^@]+)?(@.+)?$/, '');
  * @param {string} id
  */
 export const withoutMode = (id) => id.replace(/@[a-z0-9-]+$/, '');
+
+/**
+ * A width suite entry's id and group: `<story>[__<state>]@<mode>-<width>`, the mode always named
+ * (the default mode too), and the group, the id without `-<width>`. An id of this form is an
+ * entry id: the width rides in the mode segment.
+ * @param {string} story
+ * @param {string | null | undefined} state
+ * @param {string} mode
+ * @param {number} width
+ * @returns {{ id: string, group: string }}
+ */
+export function widthEntryId(story, state, mode, width) {
+  const group = `${story}${state ? `__${state}` : ''}@${mode}`;
+  return { id: `${group}-${width}`, group };
+}

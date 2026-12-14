@@ -20,6 +20,7 @@ import {
 } from './layers.mjs';
 import { componentOfImport } from './run-manifest.mjs';
 import { configMasks } from '../capture/masks.mjs';
+import { checkResponsiveConfig, withBuiltInSuite } from '../responsive.mjs';
 import { rustBinary, serverUrlFor } from './peers.mjs';
 
 /**
@@ -223,6 +224,9 @@ export function loadProject(ws, ref, { flags = {}, env = process.env } = {}) {
         : 'built-in modes'
   );
   const defaultMode = config.defaultMode ?? Object.keys(modes)[0];
+  // capture.widths, the width suites and responsive.* (lib/responsive.mjs); then the built-in suite.
+  checkResponsiveConfig(config, modes, ref.name);
+  config.suites = withBuiltInSuite(config);
   const srcRoot = expand(ws, root, config.srcRoot);
   const affects = [
     ...(config.affects.workspaceDeps ? workspaceDepRoots(ws, root) : []),

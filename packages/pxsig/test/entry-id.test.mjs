@@ -8,6 +8,7 @@ import {
   isStoryId,
   STORY_ID,
   storyOf,
+  widthEntryId,
   withoutMode,
 } from '../src/lib/entry-id.mjs';
 
@@ -88,5 +89,25 @@ test('withoutMode strips only the mode as before', () => {
   for (const [id, , , bare] of TABLE) {
     assert.equal(withoutMode(id), oldWithoutMode(id), id);
     assert.equal(withoutMode(id), bare, id);
+  }
+});
+
+test('widthEntryId names the mode, the default too, and its id is an entry id of its story', () => {
+  for (const [story, state, mode, width, id, group] of /** @type {const} */ ([
+    ['button--primary', null, 'dark', 390, 'button--primary@dark-390', 'button--primary@dark'],
+    [
+      'menu--default',
+      'open',
+      'dark',
+      390,
+      'menu--default__open@dark-390',
+      'menu--default__open@dark',
+    ],
+    ['a--b', undefined, 'default', 1280, 'a--b@default-1280', 'a--b@default'],
+  ])) {
+    assert.deepEqual(widthEntryId(story, state, mode, width), { id, group });
+    assert.equal(isEntryId(id), true, id);
+    assert.equal(isEntryId(group), true, group);
+    assert.equal(storyOf(id), story, id);
   }
 });
