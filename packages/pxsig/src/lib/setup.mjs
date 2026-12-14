@@ -21,6 +21,7 @@ import { CONFIG_FILE, entryConfig, SetupError, WORKSPACE_FILE } from './workspac
 import { shortPath, toPosix } from './paths.mjs';
 import { writeJson } from './files.mjs';
 import { badNameLines, invalidNames } from './names.mjs';
+import { suiteWidths } from './responsive.mjs';
 /** @import { ManifestEntry, Project, WorkspaceFile } from '../types.js' */
 /** @import { BuiltManifest, DescribedConfig, InitConfig } from '../types/t6.js' */
 export {
@@ -155,22 +156,27 @@ export function initProject({
 }
 
 /**
- * A suite's entry options: `{ modes: [...] }` means exactly those modes.
+ * A suite's entry options: `{ modes: [...] }` means exactly those modes, `"all"` every mode. A
+ * width suite (`widths`, lib/responsive.mjs) gives its widths and its modes, the default mode when
+ * it names none. The built-in `responsive` suite always resolves: with no widths it has none.
  * @param {Project} P
  * @param {string | null} suite
- * @returns {{ addModes?: string[], modes?: string[] }}
+ * @returns {{ addModes?: string[], modes?: string[], widths?: number[], widthModes?: 'default' | 'all' | string[] }}
  */
-function suiteOptions(P, suite) {
+export function suiteOptions(P, suite) {
   if (!suite) return {};
   const s = P.config.suites?.[suite];
-  if (!s)
+  const widths = suiteWidths(P.config, suite);
+  if (!s && !widths)
     throw new SetupError(
       `project "${P.name}" has no suite "${suite}" (suites: ${Object.keys(P.config.suites ?? {}).join(', ') || 'none'})`
     );
-  const modes = s.modes ?? s.addModes ?? [];
+  const named = s?.modes ?? s?.addModes;
+  const modes = named === 'all' ? Object.keys(P.modes) : (named ?? []);
   const unknown = modes.filter((m) => !P.modes[m]);
   if (unknown.length)
     throw new SetupError(`suite "${suite}" names unknown modes: ${unknown.join(', ')}`);
+  if (widths) return { widths, widthModes: named == null ? 'default' : modes };
   return { addModes: modes, modes };
 }
 

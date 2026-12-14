@@ -23,6 +23,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { decisionRef, readLog, sha256, stamp } from './approvals.mjs';
 import { keepReason } from './decisions.mjs';
+import { ENTRY_ID } from './entry-id.mjs';
 import { appendLine, readJson, readLines, writeJson } from './files.mjs';
 import { relPath } from './paths.mjs';
 /** @import { A11yResult, A11yViolation, CheckRow, Project } from '../types.js' */
@@ -31,7 +32,7 @@ import { relPath } from './paths.mjs';
 /** @type {PruneClass[]} */
 export const CLASSES = ['prunable', 'still-fires', 'stale', 'not-covered'];
 export const PRUNE_RULE = /^[\w.-]{1,80}$/;
-export const PRUNE_ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
+export const PRUNE_ID = ENTRY_ID;
 
 /** @param {Pick<Project, 'store'>} P */
 export const decisionsPath = (P) => join(dirname(P.store.a11y), 'a11y-decisions.ndjson');

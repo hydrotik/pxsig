@@ -15,6 +15,7 @@
  * the first render becomes its baseline, logged with `before: null`. The review routes and the
  * decisions are serve/routes-review.mjs.
  */
+import { storyOf } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import { filterLedger } from '../lib/integrity.mjs';
 import { repairSummary } from '../lib/repair.mjs';
@@ -305,7 +306,7 @@ const table = [
         const queued = results.flatMap((r) => r.queued);
         const skipped = results.flatMap((r) => r.skipped);
         // Split across projects, a name only one project knows is not skipped by the others.
-        const named = new Set(queued.flatMap((id) => [id, id.replace(/(__[^@]+)?(@.+)?$/, '')]));
+        const named = new Set(queued.flatMap((id) => [id, storyOf(id)]));
         return json(res, 202, {
           ok: true,
           queued,

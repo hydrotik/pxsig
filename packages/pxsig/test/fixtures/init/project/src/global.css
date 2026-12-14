@@ -1,0 +1,30 @@
+/* Plain CSS: min-width, max-width (767.98px opens the 768 band), rem, range syntax, a container. */
+.page {
+  padding: 1rem;
+}
+@media (min-width: 768px) {
+  .page {
+    padding: 2rem;
+  }
+}
+@media screen and (max-width: 767.98px) {
+  .page {
+    padding: 0.5rem;
+  }
+}
+@media (min-width: 64rem) {
+  .page {
+    max-inline-size: 60rem;
+  }
+}
+@media (width >= 1280px) {
+  .page {
+    max-inline-size: 72rem;
+  }
+}
+/* @media (min-width: 999px) { a commented-out query counts for nothing } */
+@container card (min-width: 400px) {
+  .title {
+    font-size: 1.25rem;
+  }
+}

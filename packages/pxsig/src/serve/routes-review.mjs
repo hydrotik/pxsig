@@ -5,6 +5,7 @@
  * need the dashboard link's cookie or the CLI's token (serve/routes.mjs, lib/guard.mjs).
  */
 import { ownBatch } from '../lib/approvals.mjs';
+import { isEntryId, isStoryId } from '../lib/entry-id.mjs';
 import { a11yPrune, a11yReview } from './a11y.mjs';
 import { approveStory } from './approve-batch.mjs';
 import { json } from './http.mjs';
@@ -38,8 +39,7 @@ export const reviewRoutes = [
       project: 'body',
       async run({ srv, res, body, S, auth }) {
         const { story } = body;
-        if (typeof story !== 'string' || !/^[a-z0-9-]+--[a-z0-9-]+$/.test(story))
-          return json(res, 400, { error: 'bad story' });
+        if (!isStoryId(story)) return json(res, 400, { error: 'bad story' });
         /**
          * @param {unknown} v
          * @param {number} max
@@ -72,8 +72,7 @@ export const APPROVE_KINDS = new Set(['colour', 'shape', 'masks']);
  */
 export async function decide({ srv, res, action, body, S, auth }) {
   const { id } = body;
-  if (typeof id !== 'string' || !/^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/.test(id))
-    return json(res, 400, { error: 'bad id' });
+  if (!isEntryId(id)) return json(res, 400, { error: 'bad id' });
   /**
    * @param {unknown} v
    * @param {number} max

@@ -46,6 +46,9 @@ pub struct Run {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Element {
     pub path: String,
+    /// The element's tag (`button`, `svg`); empty in a record that has none.
+    #[serde(default)]
+    pub tag: String,
     #[serde(rename = "box")]
     pub bx: TextBox,
 }

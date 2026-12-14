@@ -6,7 +6,8 @@
 //!   ← {"id":1,"result":{"pass":true,"metrics":{…}}}
 //!
 //! Methods: ping · capture · compare (+ outDir: write artifacts) · check · baseline · trim · diff ·
-//! affected · react-plan · react-diff (the commands' parameters, `react.rs`).
+//! affected · react-plan · react-diff (the commands' parameters, `react.rs`) · perf (the
+//! performance signature's statistics, `pxsig_core::perf`).
 //! Paths are resolved against the process cwd (or `root` where a method takes one).
 
 use std::io::{BufRead, Write};
@@ -167,8 +168,55 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
         }
         "react-plan" => crate::react::serve_plan(p),
         "react-diff" => crate::react::serve_diff(p),
+        "perf" => perf_answer(p),
         other => Err(anyhow!("unknown method `{other}`")),
     }
+}
+
+/// `perf`: `timings` (each a `pxsig_core::perf::TimingInput`) and `counts` (each
+/// `{ anchor, current }`, maps of count metrics) → `{ timings, counts }`, one answer per item in
+/// order: its verdict (counts: the metrics that changed), or `{ error }` for that item alone.
+fn perf_answer(p: &Value) -> Result<Value> {
+    use pxsig_core::perf;
+    fn items(p: &Value, key: &str) -> Result<Vec<Value>> {
+        match &p[key] {
+            Value::Null => Ok(vec![]),
+            Value::Array(a) => Ok(a.clone()),
+            _ => Err(anyhow!("`{key}` must be an array")),
+        }
+    }
+    fn answer<T: serde::Serialize>(r: Result<T, String>) -> Value {
+        match r.and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())) {
+            Ok(v) => v,
+            Err(e) => json!({ "error": e }),
+        }
+    }
+    #[derive(serde::Deserialize)]
+    struct Counts {
+        anchor: std::collections::BTreeMap<String, f64>,
+        current: std::collections::BTreeMap<String, f64>,
+    }
+    let timings = items(p, "timings")?
+        .into_iter()
+        .map(|t| {
+            answer(
+                serde_json::from_value::<perf::TimingInput>(t)
+                    .map_err(|e| e.to_string())
+                    .and_then(|t| perf::evaluate(&t)),
+            )
+        })
+        .collect::<Vec<_>>();
+    let counts = items(p, "counts")?
+        .into_iter()
+        .map(|c| {
+            answer(
+                serde_json::from_value::<Counts>(c)
+                    .map_err(|e| e.to_string())
+                    .and_then(|c| perf::counts(&c.anchor, &c.current)),
+            )
+        })
+        .collect::<Vec<_>>();
+    Ok(json!({ "timings": timings, "counts": counts }))
 }
 
 pub fn run() -> Result<u8> {
@@ -207,6 +255,8 @@ fn serve_lines(input: impl BufRead, out: &mut impl Write) -> Result<()> {
 
 #[cfg(test)]
 mod dispatch_tests;
+#[cfg(test)]
+mod perf_tests;
 #[cfg(test)]
 mod react_tests;
 

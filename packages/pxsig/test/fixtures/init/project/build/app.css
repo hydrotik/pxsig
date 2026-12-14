@@ -1,0 +1,6 @@
+/* Build output: never a source of widths. */
+@media (min-width: 1100px) {
+  .wide {
+    display: block;
+  }
+}
