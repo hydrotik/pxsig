@@ -5,8 +5,8 @@ differs from this plan.
 
 ## Goal
 
-The pxsig dashboard renders with one design system today, bundled into a black-box build. A team
-on a different design system should be able to build the same dashboard on theirs: the same views
+At sign-off the pxsig dashboard rendered with one design system, bundled into a black-box build. A
+team on a different design system should be able to build the same dashboard on theirs: the same views
 and behaviour, their components, selected **once at build time** (no switch in the UI), with an LLM
 doing most of the adapter work from prescriptive instructions.
 
@@ -159,9 +159,10 @@ maintainer in their own environment.
 Later, if wanted: pulling the views' logic into headless hooks so a team could replace whole
 views, not only components.
 
-Starts after the Navbar dashboard (in review) is merged, since it reshapes the shell.
+The plan was to start after the Navbar dashboard (then in review), since it reshaped the shell;
+phase 1 was built on top of it.
 
-## For sign-off
+## Signed off
 
 1. The four parts and phasing above.
 2. No extraction or publishing of `@hydrotik/design-system`; the dashboard's source ships in `pxsig`.
