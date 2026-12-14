@@ -24,9 +24,10 @@ use crate::color::{delta_e00, lab};
 pub const MATCH_SHARE: f64 = 0.10;
 /// The smallest weighted Jaccard index of two members' cluster sets that are the same.
 pub const MIN_JACCARD: f64 = 0.8;
-/// The share of a member's changed pixels an element needs to count as changed, when its geometry
-/// did not change, so a few anti-aliased pixels at one width are not a difference.
-pub const MIN_ELEMENT_SHARE: f64 = 0.02;
+/// The changed pixels an element needs to count as changed when its geometry did not change: an
+/// absolute count, so a small change at one member is never hidden by a large one elsewhere in the
+/// same capture, while a stray pixel or two is not a difference.
+pub const MIN_ELEMENT_PX: usize = 16;
 
 /// What differs about a member.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -106,10 +107,9 @@ pub(crate) fn colours(a: &[Swap], b: &[Swap]) -> (bool, Vec<Option<usize>>) {
 
 /// The elements that count as changed at a member, most changed pixels first.
 pub(crate) fn significant(d: &Description) -> impl Iterator<Item = &ElementChange> {
-    let floor = MIN_ELEMENT_SHARE * d.changed_px as f64;
     d.elements
         .iter()
-        .filter(move |e| e.geometry != Geometry::Same || (e.px > 0 && e.px as f64 >= floor))
+        .filter(|e| e.geometry != Geometry::Same || e.px >= MIN_ELEMENT_PX)
 }
 
 /// The same element among `d`'s changed ones: by id, else a run by its string.

@@ -293,6 +293,38 @@ fn members_that_each_agree_with_the_first_but_not_with_each_other_are_different(
     assert!(v.say.contains("aside unchanged"), "{}", v.say);
 }
 
+/// Review finding 2: a small change at one width is evidence even when a large change elsewhere
+/// is the same at every width. A full-width header recolours at every width; at 768 only, a 20×10
+/// badge turns from red to green (under 1% of that width's changed pixels).
+#[test]
+fn a_small_change_at_one_width_is_not_hidden_by_a_large_one() {
+    const RED: [u8; 3] = [220, 38, 38];
+    const GREEN: [u8; 3] = [22, 163, 74];
+    let shot = |w: usize, header, badge| Shot {
+        img: page(w, &[([0, 0, w, 30], header), ([10, 40, 20, 10], badge)]),
+        rec: Some(rec(
+            &[
+                ("header", "0/0", [0.0, 0.0, w as f64, 30.0]),
+                ("span", "0/1", [10.0, 40.0, 20.0, 10.0]),
+            ],
+            &[],
+        )),
+    };
+    let at = |w, badge| {
+        member(
+            w,
+            &shot(w, BLUE, RED),
+            &shot(w, DARK_BLUE, badge),
+            Some("e1"),
+        )
+    };
+    let v = verdict(&[at(390, RED), at(768, GREEN), at(1280, RED)]);
+    assert_eq!(v.verdict, Call::Different, "{}", v.say);
+    assert_eq!(v.open_on.as_deref(), Some("768"));
+    assert_eq!(v.members.0[1].1.differs, vec![Differ::Elements]);
+    assert_eq!(v.say, "Different at 768: span changed only here");
+}
+
 #[test]
 fn the_same_copy_change_everywhere_is_the_same_and_said() {
     let save = |s: &'static str| {

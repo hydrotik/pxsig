@@ -34,7 +34,7 @@ mod say;
 mod verdict;
 mod words;
 
-pub use agree::{Differ, MATCH_SHARE, MIN_ELEMENT_SHARE, MIN_JACCARD};
+pub use agree::{Differ, MATCH_SHARE, MIN_ELEMENT_PX, MIN_JACCARD};
 pub use colour::{Swap, CLUSTER_DELTA_E, MAX_SWAPS, MIN_LISTED_SHARE};
 pub use elements::{ElementChange, Geometry, Of};
 pub use shape::Kind;
