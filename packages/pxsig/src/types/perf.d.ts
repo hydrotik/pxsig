@@ -39,6 +39,16 @@ export interface ProbeTotals {
   dur: number | null;
 }
 
+/** The cumulative counts at a read of render counting (READ_RENDERS), ms since the window's start. */
+export interface ProbeSnap extends ProbeTotals {
+  t: number;
+}
+
+/** A count record whose `unmounted` is null when unmounts are unknown (React 17, or past the limit). */
+export type Unknowable<T extends { unmounted: number }> = Omit<T, 'unmounted'> & {
+  unmounted: number | null;
+};
+
 /** One component name, in the page. */
 export interface ProbeName {
   instances: number;
@@ -69,10 +79,16 @@ export interface ProbeRead {
   build: 'development' | 'production';
   react: string | null;
   broken: boolean;
+  /** Render counting's walk passed its limit. */
   over: boolean;
+  /** No `deletions` on React's fibers (React 17), or the deleted subtrees passed their limit. */
+  unmountsUnknown: boolean;
   marks: ProbeMarks;
   commits: ProbeCommit[];
   totals: Partial<Record<ProbePhase, ProbeTotals>>;
+  reads: ProbeSnap[];
+  /** The time of the last commit before the capture, past the commit cap too. */
+  lastBefore: number | null;
   dropped: { commits: number; spans: number };
   names: [string, ProbeName][];
   spans: ProbeSpanRaw[];
@@ -90,7 +106,8 @@ export interface ProbeMarks {
 /** The probe's state in the page (`window.__pxsigProbe`); the hook calls it on every commit. */
 export interface ProbeState {
   broken: boolean;
-  over: boolean;
+  noDeletions: boolean;
+  unmountsOver: boolean;
   start: number;
   phase: ProbePhase;
   /** Commits since the window started, capped or not (a span's `commit`). */
@@ -100,6 +117,9 @@ export interface ProbeState {
   commits: ProbeCommit[];
   totals: Partial<Record<ProbePhase, ProbeTotals>>;
   dropped: { commits: number; spans: number };
+  cum: ProbeTotals;
+  reads: ProbeSnap[];
+  lastBefore: number | null;
   names: Map<string, ProbeName>;
   spans: ProbeSpanRaw[];
   seen: WeakSet<object>;
@@ -109,6 +129,8 @@ export interface ProbeState {
   /** A fiber the hook's walk visited; `name` when it is a component that rendered in this commit. */
   fiber: (f: HookFiber, name: string | null) => void;
   end: () => void;
+  /** Take the cumulative counts now (READ_RENDERS calls it). */
+  snap: () => void;
   reset: () => void;
   mark: (name: 'interaction' | 'capture') => void;
 }
@@ -120,7 +142,8 @@ export interface PerfComponent {
   ours: boolean | null;
   instances: number;
   mounts: number;
-  unmounts: number;
+  /** null when unmounts are unknown (`unmountsUnknown`). */
+  unmounts: number | null;
   renders: number;
   /** ms, Σ selfBaseDuration and Σ actualDuration of its renders; null in production builds. */
   self: number | null;
@@ -148,14 +171,18 @@ export interface PerfRecord {
   broken?: true;
   /** The story was too large to walk: commits counted, components partial. */
   over?: true;
-  /** A cap was reached (500 commits, 2,000 spans, 256 KB): the rest left out. */
+  /** Unmounts are unknown (React 17 has no `deletions`, or the deleted subtrees passed the limit). */
+  unmountsUnknown?: true;
+  /** Commits or spans were left out (the 500 and 2,000 caps, or the size limit). */
   truncated?: true;
   window: ProbeMarks;
-  totals: Partial<Record<ProbePhase, ProbeTotals>>;
-  commits: ProbeCommit[];
+  totals: Partial<Record<ProbePhase, Unknowable<ProbeTotals>>>;
+  /** The cumulative counts at each read of render counting: the row's counts. */
+  reads: Unknowable<ProbeSnap>[];
+  commits: Unknowable<ProbeCommit>[];
   components: PerfComponent[];
-  /** The components past the 200 kept, summed. */
-  folded?: { components: number; renders: number; mounts: number; unmounts: number };
+  /** The components folded (past the 200 kept, or by the size limit), summed. */
+  folded?: { components: number; renders: number; mounts: number; unmounts: number | null };
   spans: PerfSpan[];
   env: { build: PerfRecord['build']; react: string | null; samples: number; concurrency: number };
 }

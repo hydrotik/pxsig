@@ -165,6 +165,8 @@ export const READ_RENDERS = () => {
   const s = window.__pxsigRenders;
   if (!s) return undefined;
   if (!s.injected) return null;
+  // The React probe takes its counts at this same moment (react-probe.mjs).
+  window.__pxsigProbe?.snap();
   const walked = !s.over && !s.broken;
   const phase = {
     commits: s.commits,

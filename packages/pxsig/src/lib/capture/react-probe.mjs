@@ -13,13 +13,13 @@
 import { rmSync, writeFileSync } from 'node:fs';
 /** @import { Page } from 'playwright' */
 /** @import { HookContextItem, HookFiber } from '../../types/react.js' */
-/** @import { PerfComponent, PerfRecord, PerfRow, ProbeName, ProbeRead, ProbeState } from '../../types/perf.js' */
+/** @import { PerfComponent, PerfRecord, PerfRow, ProbeName, ProbeRead, ProbeState, Unknowable } from '../../types/perf.js' */
 
 /** Components kept by name in a record; the rest are folded. */
 export const KEEP = 200;
-/** The largest record written, in bytes; past it spans, then commits, are left out. */
+/** The largest record written, in bytes; past it spans, then commits, then components are left out. */
 export const MAX_BYTES = 256 * 1024;
-/** A component's name in a record, at most this many characters (a long `displayName` is cut). */
+/** A component or prop name in a record, at most this many characters (a long one is cut). */
 export const NAME_CHARS = 120;
 
 /**
@@ -39,7 +39,8 @@ export function reactProbe() {
   /** @type {ProbeState} */
   const p = {
     broken: false,
-    over: false,
+    noDeletions: false,
+    unmountsOver: false,
     start: 0,
     phase: 'mount',
     count: 0,
@@ -48,6 +49,9 @@ export function reactProbe() {
     commits: [],
     totals: {},
     dropped: { commits: 0, spans: 0 },
+    cum: { commits: 0, rendered: 0, mounted: 0, unmounted: 0, dur: null },
+    reads: [],
+    lastBefore: null,
     names: new Map(),
     spans: [],
     seen: new WeakSet(),
@@ -74,7 +78,10 @@ export function reactProbe() {
       const c = p.cur;
       if (p.broken || !c) return;
       try {
-        if (Array.isArray(f.deletions)) for (const d of f.deletions) unmounted(d, c);
+        // React 18 and later list a parent's removed children in `deletions` (null when none);
+        // React 17's fibers have no such field: its unmounts are unknown, never 0.
+        if (!('deletions' in f)) p.noDeletions = true;
+        else if (Array.isArray(f.deletions)) for (const d of f.deletions) unmounted(d, c);
         if (name == null) return;
         const alt = f.alternate;
         const n = stat(name);
@@ -114,24 +121,39 @@ export function reactProbe() {
       const c = p.cur;
       p.cur = null;
       if (p.broken || !c) return;
-      const s = (p.totals[c.phase] ??= {
-        commits: 0,
-        rendered: 0,
-        mounted: 0,
-        unmounted: 0,
-        dur: null,
-      });
-      s.commits++;
-      s.rendered += c.rendered;
-      s.mounted += c.mounted;
-      s.unmounted += c.unmounted;
-      if (c.dur != null) s.dur = r2((s.dur ?? 0) + c.dur);
-      if (p.commits.length < COMMITS) p.commits.push(c);
-      else p.dropped.commits++;
-      p.count++;
+      try {
+        const s = (p.totals[c.phase] ??= {
+          commits: 0,
+          rendered: 0,
+          mounted: 0,
+          unmounted: 0,
+          dur: null,
+        });
+        for (const t of [s, p.cum]) {
+          t.commits++;
+          t.rendered += c.rendered;
+          t.mounted += c.mounted;
+          t.unmounted += c.unmounted;
+          if (c.dur != null) t.dur = r2((t.dur ?? 0) + c.dur);
+        }
+        if (c.phase !== 'after') p.lastBefore = c.t;
+        if (p.commits.length < COMMITS) p.commits.push(c);
+        else p.dropped.commits++;
+        p.count++;
+      } catch {
+        p.broken = true;
+      }
+    },
+    snap() {
+      // Called by READ_RENDERS in the same task as its read: the row's counts are taken here.
+      try {
+        if (p.reads.length < 16) p.reads.push({ t: r2(performance.now() - p.start), ...p.cum });
+      } catch {
+        p.broken = true;
+      }
     },
     reset() {
-      p.broken = p.over = false;
+      p.broken = p.noDeletions = p.unmountsOver = false;
       p.start = performance.now();
       p.phase = 'mount';
       p.count = p.visited = 0;
@@ -139,6 +161,9 @@ export function reactProbe() {
       p.commits = [];
       p.totals = {};
       p.dropped = { commits: 0, spans: 0 };
+      p.cum = { commits: 0, rendered: 0, mounted: 0, unmounted: 0, dur: null };
+      p.reads = [];
+      p.lastBefore = null;
       p.names = new Map();
       p.spans = [];
       p.seen = new WeakSet();
@@ -183,7 +208,8 @@ export function reactProbe() {
       const f = stack.pop();
       if (!f) continue;
       if (++p.visited > LIMIT) {
-        p.over = true;
+        // Only the unmounts are past counting: every other count stays exact.
+        p.unmountsOver = true;
         return;
       }
       if (COMPONENT.has(f.tag)) {
@@ -276,10 +302,13 @@ export const READ_PROBE = () => {
     build: s.build,
     react: s.react,
     broken: p.broken || s.broken,
-    over: p.over || s.over,
+    over: s.over,
+    unmountsUnknown: p.noDeletions || p.unmountsOver,
     marks: p.marks,
     commits: p.commits,
     totals: p.totals,
+    reads: p.reads,
+    lastBefore: p.lastBefore,
     dropped: p.dropped,
     names: [...p.names],
     spans: p.spans,
@@ -293,11 +322,13 @@ export const READ_PROBE = () => {
 export const readProbe = (page) => page.evaluate(READ_PROBE).catch(() => undefined);
 
 const r1 = (/** @type {number} */ x) => Math.round(x * 10) / 10;
+/** @param {string} name */
+const cut = (name) => (name.length > NAME_CHARS ? `${name.slice(0, NAME_CHARS - 1)}…` : name);
 
 /**
  * The performance record from a read: the components past `KEEP` (by self time in development
- * builds, else by renders) folded, names cut at `NAME_CHARS`, then spans and commits halved until
- * it fits in `maxBytes`.
+ * builds, else by renders) folded, names cut at `NAME_CHARS`, then spans and commits halved, then
+ * the last components folded, until it fits in `maxBytes`.
  * @param {ProbeRead} r
  * @param {{ settled: boolean, samples?: number, concurrency?: number, maxBytes?: number }} at
  * @returns {PerfRecord}
@@ -314,18 +345,19 @@ export function perfRecord(r, { settled, samples = 0, concurrency = 1, maxBytes 
   const rest = sorted.slice(KEEP);
   /** @type {Map<string, number>} */
   const index = new Map(kept.map(([name], i) => [name, i]));
+  const unknown = r.unmountsUnknown;
   /** @type {PerfComponent[]} */
   const components = kept.map(([name, n]) => ({
-    name: name.length > NAME_CHARS ? `${name.slice(0, NAME_CHARS - 1)}…` : name,
+    name: cut(name),
     ours: null,
     instances: n.instances,
     mounts: n.mounts,
-    unmounts: n.unmounts,
+    unmounts: unknown ? null : n.unmounts,
     renders: n.renders,
     self: n.timed ? r1(n.self) : null,
     total: n.timed ? r1(n.total) : null,
     why: { ...n.why },
-    whyKeys: [...n.keys],
+    whyKeys: n.keys.map(cut),
     compiled: n.compiled,
   }));
   const spans = r.spans.flatMap((s) => {
@@ -335,9 +367,15 @@ export function perfRecord(r, { settled, samples = 0, concurrency = 1, maxBytes 
       : [{ c, commit: s.commit, start: s.start, self: s.self, total: s.total }];
   });
   const marks = { ...r.marks };
-  // Once React had settled: its last commit before the capture (the window's start with none).
-  const before = r.commits.filter((c) => c.phase !== 'after');
-  if (settled) marks.settled = before.length ? before[before.length - 1].t : 0;
+  // Once React had settled: its last commit before the capture (the window's start with none),
+  // kept in the page past the commit cap.
+  if (settled) marks.settled = r.lastBefore ?? 0;
+  /**
+   * @template {{ unmounted: number }} T
+   * @param {T} x
+   * @returns {Unknowable<T>}
+   */
+  const blank = (x) => (unknown ? { ...x, unmounted: null } : x);
   /** @type {PerfRecord} */
   const rec = {
     v: 1,
@@ -345,10 +383,12 @@ export function perfRecord(r, { settled, samples = 0, concurrency = 1, maxBytes 
     react: r.react,
     ...(r.broken ? { broken: /** @type {const} */ (true) } : {}),
     ...(r.over ? { over: /** @type {const} */ (true) } : {}),
+    ...(unknown ? { unmountsUnknown: /** @type {const} */ (true) } : {}),
     ...(r.dropped.commits || r.dropped.spans ? { truncated: /** @type {const} */ (true) } : {}),
     window: marks,
-    totals: r.totals,
-    commits: r.commits,
+    totals: Object.fromEntries(Object.entries(r.totals).map(([k, v]) => [k, blank(v)])),
+    reads: r.reads.map(blank),
+    commits: unknown ? r.commits.map(blank) : r.commits,
     components,
     ...(rest.length
       ? {
@@ -356,20 +396,32 @@ export function perfRecord(r, { settled, samples = 0, concurrency = 1, maxBytes 
             components: rest.length,
             renders: rest.reduce((a, [, n]) => a + n.renders, 0),
             mounts: rest.reduce((a, [, n]) => a + n.mounts, 0),
-            unmounts: rest.reduce((a, [, n]) => a + n.unmounts, 0),
+            unmounts: unknown ? null : rest.reduce((a, [, n]) => a + n.unmounts, 0),
           },
         }
       : {}),
     spans,
     env: { build: r.build, react: r.react, samples, concurrency },
   };
-  while (
-    Buffer.byteLength(JSON.stringify(rec)) > maxBytes &&
-    (rec.spans.length || rec.commits.length)
-  ) {
+  const size = () => Buffer.byteLength(JSON.stringify(rec));
+  while (size() > maxBytes && (rec.spans.length || rec.commits.length)) {
     rec.truncated = true;
     if (rec.spans.length) rec.spans = rec.spans.slice(0, rec.spans.length >> 1);
     else rec.commits = rec.commits.slice(0, rec.commits.length >> 1);
+  }
+  // Still too large (long names, many prop names): the last components are folded, one by one.
+  while (size() > maxBytes && rec.components.length) {
+    const c = /** @type {PerfComponent} */ (rec.components.pop());
+    const f = (rec.folded ??= {
+      components: 0,
+      renders: 0,
+      mounts: 0,
+      unmounts: unknown ? null : 0,
+    });
+    f.components++;
+    f.renders += c.renders;
+    f.mounts += c.mounts;
+    if (f.unmounts != null && c.unmounts != null) f.unmounts += c.unmounts;
   }
   return rec;
 }
@@ -386,10 +438,19 @@ export function rowPerf(rec, interaction) {
   if (rec === null) return null;
   const settled = rec.window.settled !== undefined;
   if (rec.broken) return { v: 1, counts: null, settled, broken: true };
-  const zero = { commits: 0, rendered: 0, mounted: 0, unmounted: 0, dur: null };
-  const m = rec.totals.mount ?? zero;
-  const i = rec.totals.interaction ?? zero;
+  const zero = { t: 0, commits: 0, rendered: 0, mounted: 0, unmounted: 0, dur: null };
+  // Taken at the same moments as `renders` (READ_RENDERS): the mount read, then the interaction's.
+  const m = rec.reads[0] ?? zero;
+  const at = rec.reads[1] ?? m;
+  /** @param {number | null} a @param {number | null} b */
+  const less = (a, b) => (a == null || b == null ? null : a - b);
   const walked = !rec.over;
+  const i = {
+    commits: at.commits - m.commits,
+    rendered: at.rendered - m.rendered,
+    unmounted: less(at.unmounted, m.unmounted),
+    dur: less(at.dur, m.dur),
+  };
   /** @type {PerfRow} */
   const row = {
     v: 1,
@@ -403,7 +464,7 @@ export function rowPerf(rec, interaction) {
       ...(interaction
         ? { interaction: { commits: i.commits, rendered: walked ? i.rendered : null } }
         : {}),
-      unmounted: walked ? m.unmounted + i.unmounted : null,
+      unmounted: rec.unmountsUnknown ? null : interaction ? at.unmounted : m.unmounted,
     },
     settled,
   };

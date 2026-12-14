@@ -10,17 +10,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeEach, test } from 'node:test';
-import {
-  READ_RENDERS,
-  RESET_RENDERS,
-  reactHook,
-  rowRenders,
-} from '../src/lib/capture/react-hook.mjs';
+import { READ_RENDERS, reactHook, rowRenders } from '../src/lib/capture/react-hook.mjs';
 import {
   KEEP,
   MAX_BYTES,
   NAME_CHARS,
-  PROBE_MARK,
   READ_PROBE,
   perfFile,
   perfRecord,
@@ -31,123 +25,13 @@ import {
 import { perfProbe, reactSettings } from '../src/lib/react/config.mjs';
 import { buildRow } from '../src/lib/rows.mjs';
 import { tempDir } from './fixture.mjs';
+import { App, Item, Leaf, again, fiber, g, page, scenario } from './react-probe-helpers.mjs';
 /** @import { HookFiber, RenderRead } from '../src/types/react.js' */
 /** @import { ProbeRead } from '../src/types/perf.js' */
 
-const g = /** @type {{ window?: unknown }} */ (globalThis);
-
-/** A fresh page: no hook, no probe; then both, as the init scripts run, and React injected. */
-function page(build = 'development') {
-  g.window = {};
-  reactHook();
-  reactProbe();
-  const hook = /** @type {NonNullable<Window['__REACT_DEVTOOLS_GLOBAL_HOOK__']>} */ (
-    window.__REACT_DEVTOOLS_GLOBAL_HOOK__
-  );
-  /** @type {NonNullable<typeof hook.inject>} */ (hook.inject)({
-    bundleType: build === 'development' ? 1 : 0,
-    reconcilerVersion: '19.2.0',
-  });
-  RESET_RENDERS();
-  const start = /** @type {NonNullable<Window['__pxsigProbe']>} */ (window.__pxsigProbe).start;
-  /** @param {HookFiber} root */
-  const commit = (root) =>
-    /** @type {NonNullable<typeof hook.onCommitFiberRoot>} */ (hook.onCommitFiberRoot)(1, {
-      current: root,
-    });
-  return { commit, start };
-}
 beforeEach(() => {
   g.window = undefined;
 });
-
-/**
- * A fiber. `kids` are linked as child and siblings.
- * @param {number} tag
- * @param {unknown} type
- * @param {Partial<HookFiber>} [x]
- * @param {HookFiber[]} [kids]
- * @returns {HookFiber}
- */
-function fiber(tag, type, x = {}, kids = []) {
-  /** @type {HookFiber} */
-  const f = {
-    tag,
-    flags: 0,
-    type,
-    elementType: type,
-    alternate: null,
-    child: kids[0] ?? null,
-    sibling: null,
-    memoizedProps: {},
-    memoizedState: null,
-    ...x,
-  };
-  kids.forEach((k, i) => (k.sibling = kids[i + 1] ?? null));
-  return f;
-}
-const App = { name: 'App' };
-const Item = { name: 'Item' };
-const Leaf = { name: 'Leaf' };
-const Reader = { name: 'Reader' };
-const effect = () => ({ create() {}, deps: [] });
-/** A state hook holding `n`, then an effect (a fresh object every render: never a cause). */
-const hooks = (/** @type {number} */ n) => ({
-  memoizedState: n,
-  queue: {},
-  next: { memoizedState: effect(), queue: null, next: null },
-});
-/** A worked fiber: rendered again in this commit, against `alt`. */
-const again = (/** @type {HookFiber} */ alt, /** @type {Partial<HookFiber>} */ x = {}) => {
-  const f = fiber(alt.tag, alt.type, { ...x, alternate: alt, flags: 1 });
-  alt.alternate = f;
-  return f;
-};
-
-/**
- * Mount (App > div > Item a, Item b, Item c > Leaf, Reader), an interaction that changes Item a's
- * label, keeps Item b's props equal, removes Item c and changes Reader's context, and a commit
- * after the capture.
- */
-function scenario(build = 'development') {
-  const { commit, start } = page(build);
-  const t = (/** @type {number} */ ms) =>
-    build === 'development' ? { actualStartTime: start + ms } : {};
-  const d = (/** @type {number} */ self, /** @type {number} */ total) =>
-    build === 'development' ? { selfBaseDuration: self, actualDuration: total } : {};
-  const leaf = fiber(0, Leaf, { ...t(4), ...d(0.5, 0.5) });
-  const a = fiber(0, Item, { memoizedProps: { label: 'SECRET-a' }, ...t(2), ...d(1, 1) });
-  const b = fiber(0, Item, { memoizedProps: { label: 'b' }, ...t(3), ...d(1, 1) });
-  const c = fiber(0, Item, { memoizedProps: { label: 'c' }, ...t(3.5), ...d(1, 1.5) }, [leaf]);
-  const reader = fiber(0, Reader, {
-    dependencies: { firstContext: { memoizedValue: 'light', next: null } },
-    ...t(5),
-    ...d(0.25, 0.25),
-  });
-  const div = fiber(5, 'div', {}, [a, b, c, reader]);
-  const app = fiber(0, App, { memoizedState: hooks(0), ...t(1), ...d(0.5, 4.75) }, [div]);
-  commit(fiber(3, null, build === 'development' ? { actualDuration: 3 } : {}, [app]));
-  const mountRead = /** @type {RenderRead} */ (READ_RENDERS());
-  PROBE_MARK('interaction');
-  const a2 = again(a, { memoizedProps: { label: 'SECRET-A' }, ...t(12), ...d(1, 1) });
-  const b2 = again(b, { memoizedProps: { label: 'b' }, ...t(13), ...d(1, 1) });
-  const reader2 = again(reader, {
-    dependencies: { firstContext: { memoizedValue: 'dark', next: null } },
-    ...t(14),
-    ...d(0.25, 0.25),
-  });
-  const div2 = fiber(5, 'div', { alternate: div, deletions: [c] }, [a2, b2, reader2]);
-  const app2 = again(app, { memoizedState: hooks(1), ...t(11), ...d(0.5, 2.75) });
-  app2.child = div2;
-  commit(fiber(3, null, build === 'development' ? { actualDuration: 2 } : {}, [app2]));
-  const second = /** @type {RenderRead} */ (READ_RENDERS());
-  PROBE_MARK('capture');
-  // After the capture: App renders again, nothing under it.
-  const app3 = again(app2, { memoizedState: hooks(2) });
-  app3.child = div2;
-  commit(fiber(3, null, {}, [app3]));
-  return { mountRead, second, read: /** @type {ProbeRead} */ (READ_PROBE()) };
-}
 
 test('commits, phases and times; mounts, unmounts through deletions; why, by name only', () => {
   const { read } = scenario();
@@ -348,29 +232,30 @@ test('writePerf: the record beside the PNG, an older one removed when nothing wa
   assert.equal(existsSync(perfFile(png)), false);
 });
 
-test('perf.probe: off by default, turns render counting on, off with React; bad values warn', () => {
+test('perf.probe: on by default; an explicit false in either key, or React off, turns it off', () => {
   /** @type {string[]} */
   const lines = [];
   const warn = (/** @type {string} */ l) => lines.push(l);
   const s = (/** @type {Record<string, unknown>} */ config, env = {}) =>
     reactSettings(config, { env, warn });
-  assert.deepEqual(perfProbe(undefined), { probe: false, problem: null });
-  assert.deepEqual(perfProbe({}), { probe: false, problem: null });
-  assert.deepEqual(s({}), { off: null, renders: false });
+  assert.deepEqual(perfProbe(undefined), { probe: true, problem: null });
+  assert.deepEqual(perfProbe({}), { probe: true, problem: null });
+  assert.deepEqual(perfProbe({ probe: false }), { probe: false, problem: null });
+  assert.deepEqual(s({}), { off: null, renders: true });
   assert.deepEqual(s({ perf: { probe: true } }), { off: null, renders: true });
-  // react.renders is its older name: either one on turns both on.
+  assert.deepEqual(s({ perf: { probe: false } }), { off: null, renders: false });
+  // react.renders is its older name: an explicit false in either key turns both off.
+  assert.deepEqual(s({ react: { renders: false } }), { off: null, renders: false });
   assert.deepEqual(s({ react: { renders: true }, perf: { probe: false } }), {
     off: null,
-    renders: true,
-  });
-  assert.deepEqual(s({ react: false, perf: { probe: true } }), {
-    off: 'react: false',
     renders: false,
   });
-  assert.deepEqual(s({ perf: { probe: true } }, { PXSIG_REACT: 'off' }), {
-    off: 'PXSIG_REACT=off',
+  assert.deepEqual(s({ react: { renders: false }, perf: { probe: true } }), {
+    off: null,
     renders: false,
   });
+  assert.deepEqual(s({ react: false }), { off: 'react: false', renders: false });
+  assert.deepEqual(s({}, { PXSIG_REACT: 'off' }), { off: 'PXSIG_REACT=off', renders: false });
   assert.equal(lines.length, 0);
   assert.deepEqual(s({ perf: { probe: 'yes' } }), { off: null, renders: false });
   assert.deepEqual(s({ perf: true }), { off: null, renders: false });
