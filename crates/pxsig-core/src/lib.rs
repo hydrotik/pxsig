@@ -9,6 +9,8 @@
 //! - [`record::PxsigRecord`] — serde model for the spec v1 record.
 //! - [`psig`] — the `.psig` container: record, raw signature and baseline image.
 //! - [`compare::compare`] — diff a current render against a baseline signature.
+//! - [`same::describe`] — describe one change (colour swaps, the elements it touched) for
+//!   comparison with another.
 //!
 //! IO (PNG decode, files, diff artifacts) lives in `pxsig-cli`.
 
@@ -20,6 +22,8 @@ pub mod metrics;
 pub mod pixeldiff;
 pub mod psig;
 pub mod record;
+pub mod same;
+pub mod shape;
 pub mod signature;
 pub mod text;
 pub mod trim;
