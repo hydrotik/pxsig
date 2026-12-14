@@ -1,7 +1,7 @@
 /**
  * init/answer-readers.mjs — how lib/init/questions.mjs reads an answer: a typed string, or a JSON
  * value from an answers file, to a checked value; a bad one is a SetupError naming the key. Also
- * the dotted-path helpers its patches are made with. Pure.
+ * getPath, and how an answer is shown in a refusal. Pure.
  */
 import { SetupError } from '../workspace/core.mjs';
 
@@ -42,38 +42,10 @@ export function getPath(obj, path) {
 }
 
 /**
- * A patch holding one value at a dotted path.
- * @param {string} path
- * @param {unknown} value
- * @returns {Config}
- */
-export const at = (path, value) =>
-  /** @type {Config} */ (
-    path.split('.').reduceRight((/** @type {unknown} */ inner, k) => ({ [k]: inner }), value)
-  );
-
-/**
  * @param {unknown} v
  * @returns {v is Config}
  */
 export const isObject = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
-
-/**
- * `patch` merged into `config`: objects merge key by key, anything else (arrays included) replaces.
- * Neither input is changed.
- * @param {Config} config
- * @param {Config} patch
- * @returns {Config}
- */
-export function mergePatch(config, patch) {
-  /** @type {Config} */
-  const out = { ...config };
-  for (const [k, v] of Object.entries(patch)) {
-    const was = out[k];
-    out[k] = isObject(v) && isObject(was) ? mergePatch(was, v) : v;
-  }
-  return out;
-}
 
 /** @param {string} key */
 export const text =

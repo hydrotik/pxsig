@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   getPath,
-  mergePatch,
+  applyOps,
   plan,
   question,
   QUESTIONS,
@@ -49,7 +49,7 @@ test('plan: defaults come from the config, else what was detected, else the buil
   assert.equal(q.name.set, false);
   assert.equal(q.srcRoot.default, 'lib');
   assert.equal(q['storybook.configDir'].default, '.storybook');
-  assert.deepEqual(q.defaultMode.default, 'light');
+  assert.deepEqual(q.defaultMode.default, 'default'); // detected modes are not written by Enter
   assert.deepEqual(q['capture.widths'].default, [390, 640, 1024, 1280]);
   assert.deepEqual(q['capture.widths'].detected, detected.widths.candidates);
   assert.equal(q['responsive.defaultWidth'].default, 'desktop');
@@ -87,26 +87,16 @@ test('plan: width questions do not apply with no widths', () => {
   ]);
 });
 
-test('every default: the patch leaves out built-in defaults', () => {
-  const r = resolveAnswers({ dirName: 'web' });
-  assert.deepEqual(r.patch, { srcRoot: 'src' });
-  assert.deepEqual(r.refused, []);
-  assert.deepEqual(r.actions, []);
-  assert.ok(!r.asked.includes('responsive.defaultWidth'));
+test('Enter on every question writes nothing, detected values or not', () => {
+  for (const d of [undefined, detected]) {
+    const r = resolveAnswers({ dirName: 'web', detected: d });
+    assert.deepEqual(r.ops, []);
+    assert.deepEqual(r.refused, []);
+    assert.deepEqual(r.actions, []);
+  }
 });
 
-test('every default with detected values: the detected ones are written', () => {
-  const r = run();
-  assert.deepEqual(r.patch, {
-    srcRoot: 'lib',
-    storybook: { configDir: '.storybook' },
-    modes: detected.modes,
-    capture: { widths: [1280, 1024, 640, 390] },
-    responsive: { defaultWidth: 1280, sweep: { hints: [640, 1024] } },
-  });
-});
-
-test('typed answers are read: Enter keeps the default, text becomes the value', () => {
+test('typed answers become operations on exactly their keys', () => {
   const r = run({
     name: 'shop',
     label: '',
@@ -125,30 +115,50 @@ test('typed answers are read: Enter keeps the default, text becomes the value', 
     'storybook.configDir': 'none',
     assistant: 'y',
   });
-  assert.equal(r.patch.name, 'shop');
-  assert.equal(r.patch.label, undefined); // the name: the built-in label
-  assert.deepEqual(r.patch.store, { layout: 'colocated' });
-  assert.deepEqual(getPath(r.patch, 'modes.dark'), { globals: 'theme:dark;density:compact' });
-  assert.equal(r.patch.defaultMode, 'dark');
-  assert.equal(r.patch.a11y, false);
-  assert.equal(r.patch.text, false);
-  assert.deepEqual(r.patch.capture, { widths: [360, 1440] });
-  assert.deepEqual(r.patch.responsive, { defaultWidth: 360, reviewEveryWidth: true });
-  assert.deepEqual(r.patch.suites, { responsive: { widths: true, modes: 'all' } });
-  assert.deepEqual(r.patch.perf, {
-    samples: 3,
-    gate: { default: 'report', ci: 'fail', container: 'warn' },
+  assert.deepEqual(r.config, {
+    name: 'shop',
+    storybook: { configDir: null },
+    store: { layout: 'colocated' },
+    modes: { light: { globals: 'theme:light' }, dark: { globals: 'theme:dark;density:compact' } },
+    defaultMode: 'dark',
+    a11y: false,
+    text: false,
+    capture: { widths: [360, 1440] },
+    responsive: { defaultWidth: 360, reviewEveryWidth: true },
+    suites: { responsive: { widths: true, modes: 'all' } },
+    perf: { samples: 3, gate: { default: 'report', ci: 'fail', container: 'warn' } },
   });
-  assert.equal(r.patch.storybook, undefined);
   assert.deepEqual(r.actions, ['setup-assistant']);
+  assert.ok(r.ops.every((o) => o.op === 'set'));
 });
 
-test('JSON answers are taken as they are', () => {
-  const r = run({ 'capture.widths': [], a11y: false, 'perf.gate': { default: 'warn' } });
-  assert.equal(r.patch.capture, undefined);
-  assert.equal(getPath(r.patch, 'responsive.defaultWidth'), undefined);
-  assert.equal(r.patch.a11y, false);
-  assert.equal(getPath(r.patch, 'perf.gate.default'), 'warn');
+test('JSON answers are taken as they are; null removes', () => {
+  const config = { capture: { widths: [390] }, a11y: false, perf: { samples: 2 } };
+  const r = run({ 'capture.widths': [], a11y: null, 'perf.gate': { default: 'warn' } }, { config });
+  assert.deepEqual(r.ops, [
+    { op: 'remove', key: 'a11y' },
+    { op: 'remove', key: 'capture.widths' },
+    { op: 'set', key: 'perf.gate', value: { default: 'warn', ci: 'warn', container: 'warn' } },
+  ]);
+  assert.deepEqual(r.config, {
+    perf: { samples: 2, gate: { default: 'warn', ci: 'warn', container: 'warn' } },
+  });
+});
+
+test('applyOps sets whole values, removes keys and the parents they empty, changes no input', () => {
+  const config = {
+    react: false,
+    modes: { a: {}, b: {} },
+    suites: { responsive: { modes: 'all' } },
+  };
+  const ops = /** @type {const} */ ([
+    { op: 'set', key: 'react.compiler', value: 'babel' },
+    { op: 'set', key: 'modes', value: { c: {} } },
+    { op: 'remove', key: 'suites.responsive.modes' },
+    { op: 'remove', key: 'not.there' },
+  ]);
+  assert.deepEqual(applyOps(config, [...ops]), { react: { compiler: 'babel' }, modes: { c: {} } });
+  assert.deepEqual(config.modes, { a: {}, b: {} });
 });
 
 test('bad answers are setup errors naming the key', () => {
@@ -161,7 +171,7 @@ test('bad answers are setup errors naming the key', () => {
     ['store.layout', 'flat', /must be one of package, colocated/],
     ['a11y', 'maybe', /must be yes or no/],
     ['modes', 'Dark=theme:dark', /"Dark" must be lowercase/],
-    ['defaultMode', 'sepia', /defaultMode: must be one of light, dark/],
+    ['defaultMode', 'sepia', /defaultMode: must be one of default/],
     ['perf.samples', '9', /must be 0 to 5/],
     ['perf.gate', 'staging=warn', /unknown environment "staging"/],
     ['perf.gate', 'ci=loud', /perf\.gate\.ci: must be one of off, report, warn, fail/],
@@ -201,15 +211,12 @@ test('an agent: person-only answers are refused with the command, the default ke
       ],
     ]
   );
-  assert.equal(getPath(r.patch, 'perf.gate'), undefined);
-  assert.equal(getPath(r.patch, 'perf.samples'), 2);
-  assert.equal(r.patch.approvals, undefined);
-  assert.equal(r.patch.enforcement, undefined);
+  assert.deepEqual(r.config, { perf: { samples: 2 } });
   // the same answers from a person are written
   const p = run(answers);
   assert.deepEqual(p.refused, []);
-  assert.deepEqual(p.patch.enforcement, { gates: { visual: 'warn', a11y: 'warn' } });
-  assert.equal(getPath(p.patch, 'approvals.byStory'), true);
+  assert.deepEqual(p.config.enforcement, { gates: { visual: 'warn', a11y: 'warn' } });
+  assert.equal(getPath(p.config, 'approvals.byStory'), true);
 });
 
 test('an agent may raise a perf gate, or keep the defaults, but not lower one', () => {
@@ -218,13 +225,6 @@ test('an agent may raise a perf gate, or keep the defaults, but not lower one', 
   const config = { perf: { gate: { ci: 'fail' } } };
   const r = run({ 'perf.gate': 'ci=warn' }, { agent: true, config });
   assert.equal(r.refused[0]?.key, 'perf.gate');
-});
-
-test('mergePatch merges objects, replaces arrays and changes neither input', () => {
-  const a = { capture: { widths: [1], settleMs: 5 }, x: 1 };
-  const b = { capture: { widths: [2] }, y: { z: 1 } };
-  assert.deepEqual(mergePatch(a, b), { capture: { widths: [2], settleMs: 5 }, x: 1, y: { z: 1 } });
-  assert.deepEqual(a, { capture: { widths: [1], settleMs: 5 }, x: 1 });
 });
 
 test('question() finds a question by key', () => {
@@ -240,17 +240,15 @@ test('an agent may not turn off a11y or the perf probe; a person may', () => {
       ['perf.probe', 'ask your user to run: pxsig init --set perf.probe=no in a terminal'],
     ]
   );
-  assert.equal(r.patch.a11y, undefined);
-  assert.equal(r.patch.perf, undefined);
+  assert.deepEqual(r.ops, []);
   const p = run({ a11y: 'no', 'perf.probe': false });
   assert.deepEqual(p.refused, []);
-  assert.equal(p.patch.a11y, false);
-  assert.equal(getPath(p.patch, 'perf.probe'), false);
+  assert.deepEqual(p.config, { a11y: false, perf: { probe: false } });
 });
 
 test('gate names are written trimmed; plan defaults read the config', () => {
   const r = run({ 'enforcement.gates': [' visual'] });
-  assert.deepEqual(r.patch.enforcement, { gates: { visual: 'warn' } });
+  assert.deepEqual(r.config.enforcement, { gates: { visual: 'warn' } });
   const config = {
     capture: { widths: [390] },
     suites: { responsive: { modes: ['dark'] } },
@@ -259,8 +257,4 @@ test('gate names are written trimmed; plan defaults read the config', () => {
   const q = Object.fromEntries(plan({ dirName: 'web', config }).questions.map((x) => [x.key, x]));
   assert.deepEqual(q['suites.responsive.modes'].default, ['dark']);
   assert.deepEqual(q['enforcement.gates'].default, ['a11y']);
-  // Enter on that config writes no enforcement or suite change
-  const enter = run({}, { config });
-  assert.equal(enter.patch.enforcement, undefined);
-  assert.equal(enter.patch.suites, undefined);
 });

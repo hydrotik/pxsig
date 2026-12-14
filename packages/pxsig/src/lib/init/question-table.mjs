@@ -1,0 +1,364 @@
+/**
+ * init/question-table.mjs — the questions `pxsig init` asks, in order (design §3.12), as data.
+ * lib/init/questions.mjs applies the rules every question shares; each row here says only:
+ * - `current(c)`: the answer the config gives now, or undefined when the config does not set it;
+ * - `fallback(c)`: the default shown when it does not (what was detected, else the built-in);
+ * - `read`: an answer (typed text or a JSON value) to a checked value;
+ * - `ops(v, c)`: the operations an answer makes, each on one config key (default: set `key`);
+ * - `removes`: the keys a removal takes out (default: `key`);
+ * - `needed(c)`: Enter still writes the default, because an earlier answer changed what this one
+ *   depends on (new widths need an order; new modes need a default mode that is one of them);
+ * - `personOnly`: answers only a person may give, and when.
+ * `c.next` is the config with this run's operations so far, `c.changed` the keys they wrote.
+ */
+import {
+  PERF_ENVS,
+  PERF_LEVELS,
+  WIDTH_MAX,
+  WIDTH_MIN,
+  bad,
+  getPath,
+  isObject,
+  list,
+  oneOf,
+  pathOrNone,
+  readModes,
+  readPerfGate,
+  readWidths,
+  text,
+  yesNo,
+} from './answer-readers.mjs';
+
+/**
+ * @typedef {Record<string, unknown>} Config
+ * @typedef {{ op: 'set', key: string, value: unknown } | { op: 'remove', key: string }} Op
+ * @typedef {{ width: number, sources: { kind: string }[] }} WidthCandidate
+ * @typedef {{
+ *   srcRoot?: string | null,
+ *   storybook?: { configDir?: string | null, staticDir?: string | null },
+ *   modes?: Record<string, { globals?: string, colorScheme?: string }> | null,
+ *   reactCompiler?: string | null,
+ *   widths?: { candidates: WidthCandidate[], suggestion: number[] } | null,
+ * }} Detected
+ * @typedef {{ config: Config, next: Config, changed: Set<string>, dirName: string, detected: Detected }} Ctx
+ * @typedef {{
+ *   key: string,
+ *   ask: string,
+ *   choices?: (c: Ctx) => unknown[],
+ *   action?: string,
+ *   current: (c: Ctx) => unknown,
+ *   fallback: (c: Ctx) => unknown,
+ *   detect?: (c: Ctx) => unknown,
+ *   when?: (c: Ctx) => boolean,
+ *   needed?: (c: Ctx) => boolean,
+ *   personOnly?: { when: string, now: (c: Ctx) => boolean, refuse: (v: unknown, c: Ctx) => boolean },
+ *   read: (raw: unknown, c: Ctx) => unknown,
+ *   ops?: (v: unknown, c: Ctx) => Op[],
+ *   removes?: string[],
+ * }} Question
+ */
+
+const PERF_GATE_DEFAULT = { default: 'report', ci: 'warn', container: 'warn' };
+export const GATES = ['visual', 'a11y', 'verify', 'env', 'doctor', 'stale'];
+const BUILT_IN_MODES = { default: { globals: '', colorScheme: 'light' } };
+
+/** @param {string} key @param {unknown} value @returns {Op} */
+const set = (key, value) => ({ op: 'set', key, value });
+/** @param {string} key @returns {Op} */
+const remove = (key) => ({ op: 'remove', key });
+/** The config's value at a key. @param {string} key */
+const cfg = (key) => (/** @type {Ctx} */ c) => getPath(c.config, key);
+/** @param {unknown} v */
+const fixed = (v) => () => v;
+/** @param {readonly unknown[]} xs */
+const options = (xs) => () => [...xs];
+
+/** The widths after this run's answers so far. @param {Ctx} c */
+const widthsOf = (c) => {
+  const w = getPath(c.next, 'capture.widths');
+  return Array.isArray(w) ? /** @type {number[]} */ (w) : [];
+};
+const hasWidths = (/** @type {Ctx} */ c) => widthsOf(c).length > 0;
+/** The modes after this run's answers so far. @param {Ctx} c */
+const modesOf = (c) => {
+  const m = c.next.modes;
+  return isObject(m) ? m : BUILT_IN_MODES;
+};
+/** Whether the config turns every React feature off. @param {Ctx} c */
+const reactOff = (c) => c.config.react === false || c.config.react === 'off';
+/** perf.gate as the config sets it, over the defaults. @param {Ctx} c */
+function gateOf(c) {
+  const g = getPath(c.config, 'perf.gate');
+  return { ...PERF_GATE_DEFAULT, ...(isObject(g) ? g : {}) };
+}
+/** The gates the config has on warn, by gates or by default (a11y aside: enforcement/resolve.mjs). @param {Ctx} c */
+function warnedGates(c) {
+  const e = c.config.enforcement;
+  const g = isObject(e) && isObject(e.gates) ? e.gates : {};
+  const d = isObject(e) ? e.default : undefined;
+  return GATES.filter((k) => (g[k] ?? (k === 'a11y' ? undefined : d)) === 'warn');
+}
+/** Turning a check off loosens it, as lowering a gate does. @param {string} key */
+function offIsPersonOnly(key) {
+  const on = (/** @type {Ctx} */ c) => getPath(c.config, key) !== false;
+  return {
+    when: 'turning it off',
+    now: on,
+    refuse: (/** @type {unknown} */ v, /** @type {Ctx} */ c) => v === false && on(c),
+  };
+}
+/** A width list: set, or removed when empty. @param {string} key */
+const widthOps = (key) => (/** @type {unknown} */ v) =>
+  Array.isArray(v) && v.length ? [set(key, v)] : [remove(key)];
+
+/** A plain question: the config's value is the answer. @param {string} key @param {Partial<Question>} rest @returns {Question} */
+const plain = (key, rest) => ({
+  key,
+  ask: key,
+  current: cfg(key),
+  fallback: fixed(null),
+  read: text(key),
+  ...rest,
+});
+
+/** @type {Question[]} */
+export const QUESTIONS = [
+  plain('name', { ask: 'Project name', fallback: (c) => c.dirName }),
+  plain('label', {
+    ask: 'Title in the dashboard',
+    fallback: (c) => c.next.name ?? c.dirName,
+    read: text('label', { max: 60 }),
+  }),
+  plain('srcRoot', {
+    ask: 'Stories folder',
+    fallback: (c) => c.detected.srcRoot ?? 'src',
+    detect: (c) => c.detected.srcRoot ?? null,
+  }),
+  plain('storybook.url', { ask: 'Storybook URL', fallback: fixed('http://localhost:6006') }),
+  .../** @type {const} */ (['configDir', 'staticDir']).map((k) =>
+    plain(`storybook.${k}`, {
+      ask: k === 'configDir' ? 'Storybook config folder' : 'Built Storybook folder',
+      fallback: (c) => c.detected.storybook?.[k] ?? null,
+      detect: (c) => c.detected.storybook?.[k] ?? null,
+      read: pathOrNone(`storybook.${k}`),
+    })
+  ),
+  plain('store.layout', {
+    ask: 'Store layout',
+    choices: options(['package', 'colocated']),
+    fallback: fixed('package'),
+    read: oneOf('store.layout', ['package', 'colocated']),
+  }),
+  plain('modes', {
+    ask: 'Theme modes',
+    fallback: (c) => c.detected.modes ?? BUILT_IN_MODES,
+    detect: (c) => c.detected.modes ?? null,
+    read: readModes,
+  }),
+  {
+    key: 'defaultMode',
+    ask: 'The default mode',
+    choices: (c) => Object.keys(modesOf(c)),
+    // a default mode the modes no longer have is not a setting
+    current: (c) => {
+      const d = c.config.defaultMode;
+      return typeof d === 'string' && d in modesOf(c) ? d : undefined;
+    },
+    fallback: (c) => Object.keys(modesOf(c))[0],
+    needed: (c) => c.changed.has('modes') && c.config.defaultMode != null,
+    read: (raw, c) => oneOf('defaultMode', Object.keys(modesOf(c)))(raw),
+    // the first mode is the default mode with no key
+    ops: (v, c) =>
+      v === Object.keys(modesOf(c))[0] ? [remove('defaultMode')] : [set('defaultMode', v)],
+  },
+  plain('a11y', {
+    ask: 'Accessibility checks',
+    fallback: fixed(true),
+    personOnly: offIsPersonOnly('a11y'),
+    read: yesNo('a11y'),
+  }),
+  plain('text', {
+    ask: 'Text capture',
+    // an object (text.ignore, …) is on
+    current: (c) => {
+      const t = c.config.text;
+      return t == null ? undefined : t !== false && t !== 'off';
+    },
+    fallback: fixed(true),
+    read: yesNo('text'),
+  }),
+  plain('react.compiler', {
+    ask: 'React compiler analysis',
+    choices: options(['auto', 'babel', 'oxc', 'off']),
+    // `react: false | "off" | true` sets every React feature, the compiler included
+    current: (c) => {
+      const v = getPath(c.config, 'react.compiler');
+      if (reactOff(c) || v === false) return 'off';
+      if (v === true || (v == null && c.config.react === true)) return 'auto';
+      return v ?? undefined;
+    },
+    fallback: fixed('auto'),
+    detect: (c) => c.detected.reactCompiler ?? null,
+    read: oneOf('react.compiler', ['auto', 'babel', 'oxc', 'off']),
+  }),
+  plain('capture.widths', {
+    ask: 'Breakpoint widths',
+    fallback: (c) => c.detected.widths?.suggestion ?? [],
+    detect: (c) => c.detected.widths?.candidates ?? [],
+    read: (raw) => readWidths('capture.widths', raw),
+    ops: widthOps('capture.widths'),
+  }),
+  {
+    key: 'responsive.defaultWidth',
+    ask: 'Widths in review: mobile first or desktop first?',
+    choices: options(['mobile', 'desktop', 'keep']),
+    when: hasWidths,
+    // what the config shows first now (its defaultWidth, else its first width); none for new widths
+    current: (c) => {
+      const w = widthsOf(c);
+      if (c.changed.has('capture.widths') || !w.length) return undefined;
+      const first = getPath(c.config, 'responsive.defaultWidth') ?? w[0];
+      return first === Math.min(...w) ? 'mobile' : first === Math.max(...w) ? 'desktop' : 'keep';
+    },
+    fallback: fixed('desktop'),
+    needed: (c) => c.changed.has('capture.widths'),
+    read: oneOf('responsive.defaultWidth', ['mobile', 'desktop', 'keep']),
+    // new widths are put in that order; a config's own list keeps its order
+    ops: (v, c) => {
+      if (v === 'keep') return [];
+      const asc = [...widthsOf(c)].sort((a, b) => a - b);
+      const ordered = v === 'mobile' ? asc : asc.reverse();
+      const shows = getPath(c.config, 'responsive.defaultWidth') ?? widthsOf(c)[0];
+      // one width is both ends: what it shows first already
+      if (!c.changed.has('capture.widths') && shows === ordered[0]) return [];
+      return [
+        ...(c.changed.has('capture.widths') ? [set('capture.widths', ordered)] : []),
+        set('responsive.defaultWidth', ordered[0]),
+      ];
+    },
+  },
+  plain('responsive.reviewEveryWidth', {
+    ask: 'Review every changed width before approving?',
+    when: hasWidths,
+    fallback: fixed(false),
+    personOnly: {
+      when: 'turning it off when the config has it on',
+      now: (c) => getPath(c.config, 'responsive.reviewEveryWidth') === true,
+      refuse: (v, c) => v === false && getPath(c.config, 'responsive.reviewEveryWidth') === true,
+    },
+    read: yesNo('responsive.reviewEveryWidth'),
+  }),
+  plain('suites.responsive.modes', {
+    ask: 'Responsive suite themes: default only or all?',
+    choices: options(['default', 'all']),
+    when: hasWidths,
+    fallback: fixed('default'),
+    // a config's own list of modes reads as itself
+    read: (raw) =>
+      Array.isArray(raw)
+        ? raw.map(String)
+        : oneOf('suites.responsive.modes', ['default', 'all'])(raw),
+    // "all" on no suite makes the width suite; a configured suite keeps its widths
+    ops: (v, c) =>
+      v !== 'all'
+        ? [remove('suites.responsive.modes')]
+        : [
+            ...(getPath(c.config, 'suites.responsive')
+              ? []
+              : [set('suites.responsive.widths', true)]),
+            set('suites.responsive.modes', 'all'),
+          ],
+  }),
+  plain('responsive.sweep.hints', {
+    ask: 'Breakpoint sweep hints',
+    fallback: (c) =>
+      (c.detected.widths?.candidates ?? [])
+        .filter((w) => w.sources.some((s) => s.kind !== 'storybook-viewport'))
+        .map((w) => w.width)
+        .filter((w) => w >= WIDTH_MIN && w <= WIDTH_MAX),
+    detect: (c) => c.detected.widths?.candidates ?? [],
+    read: (raw) => readWidths('responsive.sweep.hints', raw),
+    ops: widthOps('responsive.sweep.hints'),
+  }),
+  plain('perf.probe', {
+    ask: 'Performance probe',
+    fallback: fixed(true),
+    personOnly: offIsPersonOnly('perf.probe'),
+    read: yesNo('perf.probe'),
+  }),
+  plain('perf.samples', {
+    ask: 'Extra perf samples per capture',
+    fallback: fixed(0),
+    read: (raw) => {
+      const n = Number(typeof raw === 'string' ? raw.trim() : raw);
+      if (!Number.isInteger(n) || n < 0 || n > 5) throw bad('perf.samples', 'must be 0 to 5');
+      return n;
+    },
+  }),
+  plain('perf.gate', {
+    ask: 'Perf gate per environment',
+    choices: options(PERF_LEVELS),
+    current: (c) => (getPath(c.config, 'perf.gate') === undefined ? undefined : gateOf(c)),
+    fallback: fixed(PERF_GATE_DEFAULT),
+    personOnly: {
+      when: 'setting an environment lower than its current level (the config, else the default)',
+      now: () => true,
+      refuse: (v, c) => {
+        const was = gateOf(c);
+        const now = isObject(v) ? v : {};
+        const rank = (/** @type {unknown} */ l) => PERF_LEVELS.findIndex((x) => x === l);
+        return PERF_ENVS.some((e) => rank(now[e]) < rank(was[e]));
+      },
+    },
+    read: (raw, c) => readPerfGate(raw, gateOf(c)),
+  }),
+  plain('approvals.byStory', {
+    ask: "Approve a story's entries together",
+    fallback: fixed(false),
+    personOnly: {
+      when: 'any answer other than the current one',
+      now: () => true,
+      refuse: (v, c) => v !== (getPath(c.config, 'approvals.byStory') ?? false),
+    },
+    read: yesNo('approvals.byStory'),
+  }),
+  plain('enforcement.gates', {
+    ask: 'Gates on warn while adopting',
+    choices: options(GATES),
+    current: (c) => (c.config.enforcement == null ? undefined : warnedGates(c)),
+    fallback: fixed([]),
+    personOnly: {
+      when: 'a gate the config does not already have on warn (only the committed config, or a person, lowers a gate)',
+      now: () => true,
+      refuse: (v, c) => Array.isArray(v) && v.some((g) => !warnedGates(c).includes(String(g))),
+    },
+    read: (raw) => {
+      const gates = list(raw);
+      if (!gates) throw bad('enforcement.gates', 'must be a list of gates, or none', GATES);
+      const picked = gates.map((g) => oneOf('enforcement.gates', GATES)(g));
+      return GATES.filter((g) => picked.includes(g));
+    },
+    // the answered gates on warn, a warned gate left off back to enforce, any other entry kept
+    ops: (v, c) => {
+      const now = /** @type {string[]} */ (v);
+      const was = warnedGates(c);
+      const had = getPath(c.config, 'enforcement.gates');
+      /** @type {Config} */
+      const gates = { ...(isObject(had) ? had : {}) };
+      for (const g of GATES)
+        if (now.includes(g)) gates[g] = 'warn';
+        else if (was.includes(g)) gates[g] = 'enforce';
+      return [set('enforcement.gates', gates)];
+    },
+  }),
+  {
+    key: 'assistant',
+    ask: 'Set up the coding assistant now?',
+    action: 'setup-assistant',
+    current: () => undefined,
+    fallback: fixed(false),
+    read: yesNo('assistant'),
+    ops: () => [],
+    removes: [],
+  },
+];
