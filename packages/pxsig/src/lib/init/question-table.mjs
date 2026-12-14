@@ -174,15 +174,18 @@ export const QUESTIONS = [
     key: 'defaultMode',
     ask: 'The default mode',
     choices: (c) => Object.keys(modesOf(c)),
-    // a default mode the modes no longer have is not a setting
+    // a default mode the modes no longer have is not a setting; with no modes in the config (they
+    // come from the workspace) it is shown as it is until this run changes the modes
     current: (c) => {
       const d = c.config.defaultMode;
-      return typeof d === 'string' && d in modesOf(c) ? d : undefined;
+      if (typeof d !== 'string') return undefined;
+      return d in modesOf(c) || (c.config.modes == null && !c.changed.has('modes')) ? d : undefined;
     },
     fallback: (c) => Object.keys(modesOf(c))[0],
     // an answered set of modes that drops the configured default mode
     needed: (c) => c.explicit.has('modes') && c.config.defaultMode != null,
-    read: (raw, c) => oneOf('defaultMode', Object.keys(modesOf(c)))(raw),
+    read: (raw, c) =>
+      oneOf('defaultMode', [...new Set([...Object.keys(modesOf(c)), c.config.defaultMode])])(raw),
     // the first mode is the default mode with no key
     ops: (v, c) =>
       v === Object.keys(modesOf(c))[0] ? [remove('defaultMode')] : [set('defaultMode', v)],
@@ -237,11 +240,14 @@ export const QUESTIONS = [
     ask: 'Widths in review: mobile first or desktop first?',
     choices: options(['mobile', 'desktop', 'keep']),
     when: hasWidths,
-    // what the config shows first now (its defaultWidth, else its first width); none for new widths
+    // what the config shows first now (its defaultWidth, else its first width); none for answered
+    // widths, or for widths Enter wrote with no defaultWidth to keep
     current: (c) => {
       const w = widthsOf(c);
-      if (c.changed.has('capture.widths') || !w.length) return undefined;
-      const first = getPath(c.config, 'responsive.defaultWidth') ?? w[0];
+      const dw = getPath(c.config, 'responsive.defaultWidth');
+      if (!w.length || c.explicit.has('capture.widths')) return undefined;
+      if (c.changed.has('capture.widths') && dw == null) return undefined;
+      const first = dw ?? w[0];
       return first === Math.min(...w) ? 'mobile' : first === Math.max(...w) ? 'desktop' : 'keep';
     },
     fallback: fixed('desktop'),

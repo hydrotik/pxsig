@@ -217,7 +217,13 @@ function walk(input, answers, agent, onlyMissing, seen) {
   for (const q of QUESTIONS) {
     const applies = q.when?.(c) ?? true;
     const current = q.current(c);
-    const kept = current === undefined ? q.fallback(c) : current;
+    const builtIn = () => q.fallback({ ...c, detected: {} });
+    // the default shown: the config's answer, else what was detected unless Enter could not write
+    // it (under a value that is not an object, or leaving a key the config has invalid), else the
+    // built-in
+    let kept = current === undefined ? q.fallback(c) : current;
+    const under = getPath(c.config, q.key) === undefined && occupied(c.config, q.key);
+    if (current === undefined && (under || (q.enterOk && !q.enterOk(kept, c)))) kept = builtIn();
     seen?.(q, c, current, kept, applies);
     if (!applies) continue;
     values[q.key] = kept;
@@ -229,8 +235,7 @@ function walk(input, answers, agent, onlyMissing, seen) {
     // the built-in default (nothing to write) or would make a key the config has invalid
     if (enter && !q.needed?.(c)) {
       if (current !== undefined || getPath(c.config, q.key) !== undefined) continue;
-      if (same(kept, q.fallback({ ...c, detected: {} }))) continue;
-      if (q.enterOk && !q.enterOk(kept, c)) continue;
+      if (same(kept, builtIn())) continue;
     }
     const value = enter ? kept : raw === null ? REMOVE : q.read(raw, c);
     if (value !== REMOVE && current !== undefined && same(value, current)) continue;
@@ -240,6 +245,10 @@ function walk(input, answers, agent, onlyMissing, seen) {
       continue;
     }
     const mine = opsOf(q, value, c);
+    // Enter never writes under a value of the config that is not an object (`storybook: "x"`)
+    const blocked = (/** @type {Op} */ o) =>
+      occupied(c.config, o.key) && getPath(c.config, o.key) === undefined;
+    if (enter && mine.some(blocked)) continue;
     // an answer that writes nothing is never refused
     const say = agent && mine.length ? refusal(q, value, mine, c, enter) : null;
     if (say) {

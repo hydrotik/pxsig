@@ -46,6 +46,9 @@ const CONFIGS = [
   { responsive: { defaultWidth: 375 } },
   { srcRoot: 'src', defaultMode: 'dark' },
   { defaultMode: 'x' },
+  // not what the schema accepts: a value that is not an object where one is expected
+  { storybook: 'x' },
+  { responsive: false, capture: {} },
   {
     name: 'shop',
     label: 'Shop',
@@ -102,7 +105,10 @@ function current(key, C) {
   }
   if (key === 'perf.gate') return has(C, 'perf.gate') ? gateNow(C) : undefined;
   if (key === 'enforcement.gates') return C.enforcement == null ? undefined : warned(C);
-  if (key === 'defaultMode') return C.defaultMode in modesIn(C) ? C.defaultMode : undefined;
+  if (key === 'defaultMode') {
+    const d = C.defaultMode;
+    return typeof d === 'string' && (d in modesIn(C) || C.modes == null) ? d : undefined;
+  }
   if (key === 'responsive.defaultWidth') {
     const w = widths(C);
     if (!w.length) return undefined;
@@ -136,6 +142,9 @@ function personOps(key, v, C) {
   switch (key) {
     case 'capture.widths': {
       if (!a.length) return listOrRemove();
+      // the follow-up never writes under a value that is not an object
+      if (held(C, 'responsive.defaultWidth') && !has(C, 'responsive.defaultWidth'))
+        return { [key]: set(key, a) };
       const desc = [...a].sort((x, y) => y - x);
       return {
         [key]: set(key, desc),
@@ -206,22 +215,81 @@ function follows(key, v, C) {
 function enterOps(C) {
   /** @type {Obj} */
   const ops = {};
-  if (!has(C, 'srcRoot')) ops.srcRoot = set('srcRoot', 'lib');
-  if (!has(C, 'storybook.configDir'))
+  // a key is free when nothing in the config is at it or above it
+  const free = (/** @type {string} */ k) => !held(C, k);
+  if (free('srcRoot')) ops.srcRoot = set('srcRoot', 'lib');
+  if (free('storybook.configDir'))
     ops['storybook.configDir'] = set('storybook.configDir', '.storybook');
-  if (!has(C, 'modes') && (C.defaultMode == null || C.defaultMode in detected.modes))
+  if (free('modes') && (C.defaultMode == null || C.defaultMode in detected.modes))
     ops.modes = set('modes', detected.modes);
   const dw = get(C, 'responsive.defaultWidth');
   const s = detected.widths.suggestion;
-  if (!has(C, 'capture.widths') && (dw == null || s.includes(dw))) {
-    const w = dw == null ? [...s].sort((x, y) => y - x) : s;
+  if (free('capture.widths') && (dw == null || s.includes(dw))) {
+    const order = dw == null && free('responsive.defaultWidth');
+    const w = order ? [...s].sort((x, y) => y - x) : s;
     ops['capture.widths'] = set('capture.widths', w);
-    if (dw == null) ops['responsive.defaultWidth'] = set('responsive.defaultWidth', w[0]);
+    if (order) ops['responsive.defaultWidth'] = set('responsive.defaultWidth', w[0]);
   }
-  if (!has(C, 'responsive.sweep.hints'))
+  if (free('responsive.sweep.hints'))
     ops['responsive.sweep.hints'] = set('responsive.sweep.hints', [640, 1024]);
   return ops;
 }
+
+/** The built-in default of each question. @param {string} key @param {Obj} C */
+function builtIn(key, C) {
+  /** @type {Obj} */
+  const B = {
+    name: 'web',
+    label: C.name ?? 'web',
+    srcRoot: 'src',
+    'storybook.url': 'http://localhost:6006',
+    'storybook.configDir': null,
+    'storybook.staticDir': null,
+    'store.layout': 'package',
+    modes: ONE_MODE,
+    defaultMode: Object.keys(modesIn(C))[0],
+    a11y: true,
+    text: true,
+    'react.compiler': 'auto',
+    'capture.widths': [],
+    'responsive.defaultWidth': 'desktop',
+    'responsive.reviewEveryWidth': false,
+    'suites.responsive.modes': 'default',
+    'responsive.sweep.hints': [],
+    'perf.probe': true,
+    'perf.samples': 0,
+    'perf.gate': gateNow({}),
+    'approvals.byStory': false,
+    'enforcement.gates': [],
+    assistant: false,
+  };
+  return B[key];
+}
+const WIDTH_QUESTIONS = [
+  'responsive.defaultWidth',
+  'responsive.reviewEveryWidth',
+  'suites.responsive.modes',
+];
+/** What the plan shows for a question: whether it applies, and its default. @param {string} key @param {Obj} C */
+const shownOf = (key, C) => ({
+  applies: !WIDTH_QUESTIONS.includes(key) || widths(C).length > 0,
+  default: norm(current(key, C) ?? builtIn(key, C)),
+});
+/** The config with set operations applied (the oracle's own). @param {Obj} C @param {Obj} ops */
+function applied(C, ops) {
+  const out = structuredClone(C);
+  for (const o of Object.values(ops)) {
+    const path = o.key.split('.');
+    const last = path.pop();
+    let at = out;
+    for (const k of path) at = isObj(at[k]) ? at[k] : (at[k] = {});
+    at[last] = o.value;
+  }
+  return out;
+}
+/** @param {unknown} v */
+const norm = (v) =>
+  Array.isArray(v) && v.every((x) => typeof x === 'number') ? [...v].sort((a, b) => a - b) : v;
 
 /** @param {unknown[]} xs @returns {() => [unknown, unknown][]} */
 const as =
@@ -279,8 +347,27 @@ test('every config, question, answer and role: exactly the operations and refusa
       const d = resolveAnswers({ dirName: 'web', config: C, detected, agent });
       assert.deepEqual(byKey(d.ops), enterOps(C), `${at}: Enter, detected`);
       assert.deepEqual(d.refused, [], `${at}: Enter, detected`);
+      // the defaults shown with detected values are what Enter leaves, and so is each answer
+      // Enter reports (but for a defaultWidth under `responsive: false`, which Enter cannot write)
+      if (C.responsive === false) continue;
+      const A = applied(C, enterOps(C));
+      for (const p of plan({ dirName: 'web', config: C, detected }).questions) {
+        const want = shownOf(p.key, A);
+        assert.deepEqual(
+          { applies: p.applies !== false, default: norm(p.default) },
+          want,
+          `${at} ${p.key}: shown, detected`
+        );
+        if (want.applies && !p.action)
+          assert.deepEqual(norm(d.values[p.key]), want.default, `${at} ${p.key}: values`);
+      }
     }
     for (const p of plan({ dirName: 'web', config: C }).questions) {
+      assert.deepEqual(
+        { applies: p.applies !== false, default: norm(p.default), set: p.set },
+        { ...shownOf(p.key, C), set: !p.action && current(p.key, C) !== undefined },
+        `${at} ${p.key}: shown`
+      );
       if (p.applies === false || p.action) continue;
       /** @type {[unknown, unknown][]} */
       const answers = [...ALTS[p.key](C), [null, REMOVE]];
