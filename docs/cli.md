@@ -123,15 +123,29 @@ step with this page, [configuration.md](configuration.md) and the code.
 
 ### `pxsig init [dir]`
 
-Set a package up. Writes `pxsig.config.json` (unless one exists), the store with its
-`.gitignore` and `.gitattributes`, and, when a `pxsig.workspace.json` exists above the folder,
-the project's entry in it.
+Set a package up. Writes `pxsig.config.json`, the store with its `.gitignore` and
+`.gitattributes`, and, when a `pxsig.workspace.json` exists above the folder, the project's entry
+in it.
 
-A new config also records what init finds in the folder, and says so: `.storybook/` as
-`storybook.configDir`, and a `storybook-static/` build folder as `storybook.staticDir` (only when
-the folder exists). A flag for the same key wins. Paths in the config are relative to the package
-folder. With a `staticDir`, `manifest`, `check` and the server serve that build themselves when
-nothing answers at `storybook.url`, so no Storybook needs to be running:
+**The questions.** A person at a terminal is asked the setup questions one at a time, each with its
+default in brackets; Enter keeps it. They cover the project name, the dashboard title, the stories
+folder, Storybook's URL and folders, the store layout, theme modes and the default mode,
+accessibility checks, text capture, React compiler analysis, breakpoint widths and the width shown
+first, reviewing every changed width, the responsive suite's themes, approving a story's entries
+together, gates on warn while adopting, and whether to set the coding assistant up now (which runs
+`pxsig setup assistant`). A question whose setting this version of pxsig does not read yet is not
+asked. `--yes` asks nothing and keeps every default. CI, piped output, an assistant and `--json` are
+never asked: every question takes its default, as with `--yes`. A default is written only when it
+differs from the built-in one (`srcRoot` is always written).
+
+The defaults come from what init finds in the folder, and init lists every setting it writes:
+`.storybook/` as `storybook.configDir`, a `storybook-static/` build folder as
+`storybook.staticDir`, the folder all stories are under (from that build's `index.json`) as
+`srcRoot`, and as `capture.widths` the widths suggested from the breakpoints of `@media` and
+`@container` queries and design-system breakpoint tokens (the person also sees Storybook's
+viewport presets beside them). Paths in the config are relative to the
+package folder. With a `staticDir`, `manifest`, `check` and the server serve that build themselves
+when nothing answers at `storybook.url`, so no Storybook needs to be running:
 
 ```sh
 npx storybook build                        # writes storybook-static/
@@ -139,15 +153,40 @@ pxsig init --storybook-static storybook-static
 pxsig manifest && pxsig check --full
 ```
 
-| Flag                            | Meaning                                                                                                                                                                                                                                                                                                                                                        |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--name <name>`                 | Project name (default: the folder name).                                                                                                                                                                                                                                                                                                                       |
-| `--label <text>`                | `label`: the project's label, the dashboard title after "pxsig •" when the workspace has none (1 to 60 characters; default: the project name). A person at a terminal setting up a new config who leaves it out is asked once (Enter keeps the name); CI, an assistant or piped output is never asked. An existing config is not edited: change `label` there. |
-| `--src <dir>`                   | `srcRoot` (default `src`).                                                                                                                                                                                                                                                                                                                                     |
-| `--storybook-url <url>`         | `storybook.url`.                                                                                                                                                                                                                                                                                                                                               |
-| `--storybook-config <dir>`      | `storybook.configDir`. `$workspace/` paths are kept as written.                                                                                                                                                                                                                                                                                                |
-| `--storybook-static <dir>`      | `storybook.staticDir`: a Storybook build (`index.json` + `iframe.html`), served on a free port when nothing answers at `storybook.url`.                                                                                                                                                                                                                        |
-| `--layout <package\|colocated>` | `store.layout`. With `colocated` (here or in the workspace defaults), init also adds `*.psig binary diff=psig` to the root `.gitattributes` (the workspace's, else the package's) if no line there sets attributes for `*.psig`.                                                                                                                               |
+**For an agent.** `pxsig init --plan --json` writes nothing and prints
+`{ existing, questions: [{ key, ask, default, detected?, choices?, personOnly, personOnlyWhen?, set, applies?, action? }] }`:
+each question with its default, what was detected, and whether only a person may give the answer
+(`personOnly`, and `personOnlyWhen` for when). `--answers <file.json>` (`{ "<key>": answer }`, null
+removes a key), `--set key=value` (repeatable, as typed at the prompt) and the flags below answer
+questions; the rest keep their defaults. Without a person, an answer may only fill a key the config
+does not have and never be one only a person may give (turning `a11y` off, turning
+`responsive.reviewEveryWidth` off where the config has it on, changing `approvals.byStory`,
+putting a gate on warn): such an
+answer is refused, listed under `refused` with the command for the person ("ask your user to run:
+pxsig init --set approvals.byStory=yes in a terminal"), and its default kept. A bad answer, or a key
+that is no question, exits 2 and writes nothing.
+
+**An existing config.** Init never changes a key the config sets unless a person answers it. It
+asks only the questions the config does not answer, shows the settings it would add, and writes them
+after a typed `yes`; anything else keeps the file as it is. `--write` writes them without asking.
+Without a person and without `--write`, the config is not changed: the settings are listed (in
+`--json`, `changes` with `written: false`) with `pxsig init --write` as the next step. A config that
+does not parse is left as it is. The store files and the workspace entry are written either way.
+
+| Flag                            | Meaning                                                                                                                                                                                                                          |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--name <name>`                 | Project name (default: the folder name).                                                                                                                                                                                         |
+| `--label <text>`                | `label`: the project's label, the dashboard title after "pxsig •" when the workspace has none (1 to 60 characters; default: the project name).                                                                                   |
+| `--src <dir>`                   | `srcRoot` (default `src`).                                                                                                                                                                                                       |
+| `--storybook-url <url>`         | `storybook.url`.                                                                                                                                                                                                                 |
+| `--storybook-config <dir>`      | `storybook.configDir`. `$workspace/` paths are kept as written.                                                                                                                                                                  |
+| `--storybook-static <dir>`      | `storybook.staticDir`: a Storybook build (`index.json` + `iframe.html`), served on a free port when nothing answers at `storybook.url`.                                                                                          |
+| `--layout <package\|colocated>` | `store.layout`. With `colocated` (here or in the workspace defaults), init also adds `*.psig binary diff=psig` to the root `.gitattributes` (the workspace's, else the package's) if no line there sets attributes for `*.psig`. |
+| `--yes`                         | Ask nothing: every question keeps its default.                                                                                                                                                                                   |
+| `--plan`                        | Print the questions, defaults, detected values and person-only answers; write nothing (`--json` for data).                                                                                                                       |
+| `--answers <file.json>`         | Answers from a file: `{ "<key>": answer }`. The other flags win over it.                                                                                                                                                         |
+| `--set <key>=<value>`           | One answer, as typed at the prompt; repeatable, and wins over `--answers` and the flags above.                                                                                                                                   |
+| `--write`                       | On an existing config, write the missing settings without asking for `yes`.                                                                                                                                                      |
 
 ### `pxsig projects`
 

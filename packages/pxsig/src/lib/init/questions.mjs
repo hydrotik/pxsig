@@ -30,7 +30,8 @@ export { getPath, QUESTIONS };
  * @typedef {import('./question-table.mjs').Ctx} Ctx
  * @typedef {import('./question-table.mjs').Detected} Detected
  * @typedef {import('./question-table.mjs').Question} Question
- * @typedef {{ config?: Config, dirName: string, detected?: Detected }} Input
+ * @typedef {{ config?: Config, dirName: string, detected?: Detected, skip?: string[] }} Input
+ *   `skip`: keys not asked at all (settings this version of pxsig does not read yet).
  */
 
 /** A removal: the JSON answer null (a read answer can itself be null: a path set to none). */
@@ -137,13 +138,14 @@ function advance(c, ops) {
  * The plan: every question in order, with the default shown (the config's setting, else what was
  * detected, else the built-in), what was detected, the choices, whether an agent's answer to it
  * may be person-only now, and whether the config sets it. Later questions are planned after the
- * earlier defaults are accepted, as Enter on each accepts them. Nothing is written.
- * @param {Input} input
+ * earlier answers (`answers`, as resolveAnswers takes them; Enter on the rest accepts their
+ * defaults). Nothing is written.
+ * @param {Input & { answers?: Record<string, unknown> }} input
  */
-export function plan(input) {
+export function plan({ answers = {}, ...input }) {
   /** @type {{ key: string, ask: string, default: unknown, detected?: unknown, choices?: unknown[], personOnly: boolean, personOnlyWhen?: string, set: boolean, applies?: false, action?: string }[]} */
   const questions = [];
-  walk(input, {}, false, false, (q, c, current, shown, applies) => {
+  walk(input, answers, false, false, (q, c, current, shown, applies) => {
     const detected = q.detect?.(c);
     questions.push({
       key: q.key,
@@ -190,7 +192,9 @@ function refusal(q, value, ops, c, enter) {
  * @param {Input & { answers?: Record<string, unknown>, agent?: boolean, onlyMissing?: boolean }} input
  */
 export function resolveAnswers({ answers = {}, agent = false, onlyMissing = false, ...input }) {
-  for (const k of Object.keys(answers)) question(k);
+  for (const k of Object.keys(answers))
+    if (question(k) && input.skip?.includes(k))
+      throw bad(k, 'is not a setting this version of pxsig reads yet');
   return walk(input, answers, agent, onlyMissing);
 }
 
@@ -215,6 +219,7 @@ function walk(input, answers, agent, onlyMissing, seen) {
   /** @type {string[]} */
   const asked = [];
   for (const q of QUESTIONS) {
+    if (input.skip?.includes(q.key)) continue;
     const applies = q.when?.(c) ?? true;
     const current = q.current(c);
     const builtIn = () => q.fallback({ ...c, detected: {} });

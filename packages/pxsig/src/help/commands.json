@@ -948,9 +948,11 @@
       "seeAlso": ["config"]
     },
     "init": {
-      "summary": "Set a package up: pxsig.config.json, its store and, in a monorepo, the workspace entry.",
+      "summary": "Set a package up: pxsig.config.json, its store and, in a monorepo, the workspace entry. A person is asked the setup questions; an agent answers them with flags.",
       "usage": [
-        "pxsig init [dir] [--name x] [--label text] [--src src] [--storybook-url url] [--storybook-config dir] [--storybook-static dir] [--layout package|colocated]"
+        "pxsig init [dir] [--yes] [--name x] [--label text] [--src src] [--storybook-url url] [--storybook-config dir] [--storybook-static dir] [--layout package|colocated]",
+        "pxsig init [dir] --plan [--json]",
+        "pxsig init [dir] [--answers file.json] [--set key=value]… [--write]"
       ],
       "flags": [
         {
@@ -963,7 +965,7 @@
           "name": "label",
           "value": "text",
           "default": "the project name",
-          "meaning": "The project's label (1 to 60 characters): the dashboard title after \"pxsig •\" when the workspace has none. A person at a terminal who leaves it out is asked once; CI, an assistant or piped output is never asked.",
+          "meaning": "The project's label (1 to 60 characters): the dashboard title after \"pxsig •\" when the workspace has none. The answer to the label question.",
           "setting": "label"
         },
         {
@@ -997,6 +999,28 @@
           "default": "package",
           "meaning": "store.layout. colocated also adds `*.psig binary diff=psig` to the root .gitattributes.",
           "setting": "store.layout"
+        },
+        {
+          "name": "yes",
+          "meaning": "Ask nothing: every question keeps its default (Enter on each). Without a person (CI, piped output, an assistant, --json) nothing is asked either way."
+        },
+        {
+          "name": "plan",
+          "meaning": "Print the questions in order with their defaults, what was detected, and which answers only a person may give; write nothing. With --json, as data."
+        },
+        {
+          "name": "answers",
+          "value": "file",
+          "meaning": "A JSON file of answers: { \"<key>\": answer }; null removes a key. Read before the other flags, which win."
+        },
+        {
+          "name": "set",
+          "value": "key=value",
+          "meaning": "One answer, as typed at the prompt (repeatable). Without a person, an answer may only fill a key the config does not have, and never one only a person may give: that answer is refused, named, and the default kept."
+        },
+        {
+          "name": "write",
+          "meaning": "On an existing config, write the missing settings without asking (a person is otherwise asked for a typed yes; without one, nothing in the config changes)."
         }
       ],
       "effects": ["writes-files"],
@@ -1012,6 +1036,14 @@
         {
           "cmd": "pxsig init --storybook-static storybook-static",
           "shows": "A project checked against its Storybook build, with no Storybook running"
+        },
+        {
+          "cmd": "pxsig init --plan --json",
+          "shows": "The setup questions, defaults and detected values, as data; nothing written"
+        },
+        {
+          "cmd": "pxsig init --set capture.widths=390,768,1280 --write",
+          "shows": "An agent's answer: added to the config when it does not set capture.widths"
         }
       ],
       "seeAlso": ["manifest", "config"]

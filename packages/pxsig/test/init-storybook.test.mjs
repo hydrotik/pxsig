@@ -1,8 +1,9 @@
 // `pxsig init` records the package's Storybook folders: `--storybook-static`, and `.storybook/` and
 // `storybook-static/` when the folder has them. The written config opens as a valid project. No
-// Storybook, no server: nothing here makes a request.
+// Storybook, no server: nothing here makes a request. The CLI runs piped, so as an agent: its
+// plan, its answers and what it may not answer (the questions themselves: init-session.test.mjs).
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
@@ -108,4 +109,71 @@ test('init and a missing config name no absolute path: the folder by its name', 
     '.pxsig/.gitignore',
     '.pxsig/.gitattributes',
   ]);
+});
+
+test('init --plan --json lists the questions and writes nothing', () => {
+  const dir = tree({ 'src/a.css': '@media (min-width: 900px) { a { color: red } }' });
+  const r = cli(['init', '--plan', '--json'], dir);
+  assert.equal(r.status, 0, r.stderr);
+  const { existing, questions } = JSON.parse(r.stdout);
+  assert.equal(existing, false);
+  /** @type {Record<string, { default: unknown, detected?: unknown, personOnly: boolean, personOnlyWhen?: string }>} */
+  const by = Object.fromEntries(questions.map((/** @type {{ key: string }} */ q) => [q.key, q]));
+  assert.equal(by.name.default, basename(dir));
+  assert.deepEqual(by['capture.widths'].default, [390, 900, 1280]);
+  assert.equal(by['approvals.byStory'].personOnly, true);
+  assert.equal(by.a11y.personOnly, true, 'a11y is on: turning it off is a person’s');
+  assert.match(String(by.a11y.personOnlyWhen), /turning it off/);
+  assert.equal(by['perf.gate'], undefined, 'a setting the schema does not have yet is not asked');
+  assert.deepEqual(readdirSync(dir).sort(), ['.git', 'src']);
+});
+
+test('an agent fills what the config lacks; a person-only answer is refused and named', () => {
+  const dir = tree({});
+  const r = cli(
+    ['init', '--set', 'approvals.byStory=yes', '--set', 'capture.widths=390,1280', '--json'],
+    dir
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out.refused, [
+    {
+      key: 'approvals.byStory',
+      value: true,
+      say: 'ask your user to run: pxsig init --set approvals.byStory=yes in a terminal',
+    },
+  ]);
+  assert.equal(config(dir).approvals, undefined);
+  assert.deepEqual(config(dir).capture, { widths: [1280, 390] });
+  // a bad answer exits 2 and writes nothing
+  const none = tree({});
+  const bad = cli(['init', '--set', 'store.layout=flat'], none);
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /store\.layout: must be one of package, colocated/);
+  assert.deepEqual(readdirSync(none), ['.git']);
+});
+
+test('an existing config: the missing settings are listed, and written only with --write', () => {
+  const dir = tree({ 'pxsig.config.json': { version: 1, srcRoot: 'src', label: 'Old' } });
+  const args = ['init', '--set', 'label=New', '--answers', 'answers.json', '--json'];
+  writeFileSync(join(dir, 'answers.json'), JSON.stringify({ 'store.layout': 'colocated' }));
+  const r = cli(args, dir);
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out.changes, [{ op: 'set', key: 'store.layout', value: 'colocated' }]);
+  assert.equal(out.written, false);
+  assert.match(out.refused[0].say, /^the config already sets label: ask your user to run/);
+  assert.deepEqual(config(dir), { version: 1, srcRoot: 'src', label: 'Old' });
+  const w = cli([...args, '--write'], dir);
+  assert.equal(w.status, 0, w.stderr);
+  assert.equal(JSON.parse(w.stdout).written, true);
+  assert.deepEqual(config(dir), {
+    version: 1,
+    srcRoot: 'src',
+    label: 'Old',
+    store: { layout: 'colocated' },
+  });
+  const plain = cli(['init', '--set', 'a11y=yes', '--plain'], dir);
+  assert.match(plain.stdout, /Settings to add \(not written\)/);
+  assert.match(plain.stdout, /pxsig init --write/);
 });
