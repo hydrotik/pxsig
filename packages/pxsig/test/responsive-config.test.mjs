@@ -110,6 +110,14 @@ test('checkResponsiveConfig: each bad value is a setup error naming the key', ()
       /responsive\.defaultWidth 768 is not one of the responsive suite's widths \(390, 1280\)/,
     ],
     [{ responsive: { defaultWidth: 390 } }, /\(none set\)/],
+    [
+      {
+        capture: { widths: [390] },
+        suites: { responsive: { modes: ['dark'] } },
+        responsive: { defaultWidth: 390 },
+      },
+      /suites\.responsive has no widths: add "widths": true to it/,
+    ],
   ]))
     assert.throws(
       () => checkResponsiveConfig(cfg({ suites: {}, ...c }), MODES, 'ui'),

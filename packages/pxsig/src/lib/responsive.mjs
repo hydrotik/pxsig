@@ -125,6 +125,10 @@ export function checkResponsiveConfig(config, modes, project) {
       bad('responsive.reviewEveryWidth must be true or false');
     if (r.defaultWidth != null) {
       const { widths } = responsiveSettings(config);
+      if (config.suites?.[RESPONSIVE_SUITE] && suiteWidths(config, RESPONSIVE_SUITE) == null)
+        bad(
+          `responsive.defaultWidth is set, but suites.${RESPONSIVE_SUITE} has no widths: add "widths": true to it`
+        );
       if (!widths.includes(r.defaultWidth))
         bad(
           `responsive.defaultWidth ${JSON.stringify(r.defaultWidth)} is not one of the responsive suite's widths (${widths.join(', ') || 'none set'})`
