@@ -169,3 +169,15 @@ fn breakpoints_and_findings_serialise() {
     assert_eq!(v["kind"], "moved");
     assert_eq!(v["to"], 700);
 }
+
+#[test]
+fn what_is_compared_as_a_multiset() {
+    // Two groups making the same change are not one group making it.
+    let twice = ["div: beside → below", "div: beside → below"];
+    let f = match_breakpoints(&[bp(767, 768, &twice)], &[bp(767, 768, &twice[..1])], 8);
+    let Finding::Changed { added, removed, .. } = &f[0] else {
+        panic!("{f:?}")
+    };
+    assert!(added.is_empty());
+    assert_eq!(removed, &vec![twice[0].to_string()]);
+}

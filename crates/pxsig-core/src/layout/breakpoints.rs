@@ -3,15 +3,14 @@
 //!
 //! A breakpoint is an interval `lo..=hi` of widths (the layout at `lo` differs from the one at
 //! `hi`) and `what` changed, as [`super::compare`] says it (no width in it). A found breakpoint
-//! matches a stored one when their `what` sets are equal and their intervals are at most
+//! matches a stored one when their `what` lists are equal as multisets (order does not count,
+//! repeats do) and their intervals are at most
 //! `precision` px apart. The rest, in this order:
 //! - **moved**: the same `what` further away ("moved 768 → 700"), the nearest first;
 //! - **changed**: intervals within `precision`, a different `what`;
 //! - **new** (found only) and **gone** (stored only).
 //!
 //! Ties are broken by the order of the lists, so the same inputs always give the same findings.
-
-use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
@@ -44,8 +43,11 @@ impl Breakpoint {
         })
     }
 
-    fn whats(&self) -> BTreeSet<&str> {
-        self.what.iter().map(String::as_str).collect()
+    /// `what`, sorted: equal for two breakpoints exactly when their lists are equal as multisets.
+    fn whats(&self) -> Vec<&str> {
+        let mut w: Vec<&str> = self.what.iter().map(String::as_str).collect();
+        w.sort_unstable();
+        w
     }
 
     /// How far apart two intervals are, px (0 when they overlap).
@@ -95,6 +97,21 @@ impl Finding {
     pub fn is_finding(&self) -> bool {
         !matches!(self, Finding::Matched { .. })
     }
+}
+
+/// The lines of sorted `x` not in sorted `y`, each as often as `x` has it more than `y`.
+fn minus(x: &[&str], y: &[&str]) -> Vec<String> {
+    let mut rest: Vec<&str> = y.to_vec();
+    let mut out = Vec::new();
+    for w in x {
+        match rest.iter().position(|r| r == w) {
+            Some(i) => {
+                rest.remove(i);
+            }
+            None => out.push((*w).to_string()),
+        }
+    }
+    out
 }
 
 fn span(b: &Breakpoint) -> String {
@@ -169,8 +186,7 @@ pub fn match_breakpoints(
     for (i, j) in changed {
         let (s, f) = (&stored[i], &found[j]);
         let (sw, fw) = (s.whats(), f.whats());
-        let added: Vec<String> = fw.difference(&sw).map(|w| (*w).to_string()).collect();
-        let removed: Vec<String> = sw.difference(&fw).map(|w| (*w).to_string()).collect();
+        let (added, removed) = (minus(&fw, &sw), minus(&sw, &fw));
         let say = format!(
             "at {}: {} → {}",
             span(f),
