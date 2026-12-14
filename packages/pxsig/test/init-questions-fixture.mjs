@@ -1,4 +1,4 @@
-/** Shared by init-questions*.test.mjs: detected values and a resolveAnswers shorthand. */
+/** Shared by init-questions*.test.mjs: detected values, and a resolveAnswers shorthand (no detected values). */
 import { resolveAnswers } from '../src/lib/init/questions.mjs';
 
 export const detected = {
@@ -17,4 +17,4 @@ export const detected = {
 
 /** @param {Record<string, unknown>} [answers] @param {object} [more] */
 export const run = (answers = {}, more = {}) =>
-  resolveAnswers({ dirName: 'web', detected, answers, ...more });
+  resolveAnswers({ dirName: 'web', answers, ...more });

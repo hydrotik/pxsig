@@ -1,7 +1,11 @@
 /**
  * init/questions.mjs's shared rules, checked over existing configs × every question × (Enter, the
  * same answer, a new answer, a removal) × (with and without detected values) × (person, agent):
- * - Enter writes nothing, and nothing is refused;
+ * - Enter never touches a key the config has; on an absent key it writes the default shown, and
+ *   only when that is not the built-in default (so with no detected values, nothing at all); a
+ *   person and an agent make the same operations, nothing is refused, and a second Enter on the
+ *   config it makes writes nothing;
+ * The answers below are given to the config Enter makes (every default accepted):
  * - an answer equal to the config's setting writes nothing, and nothing is refused;
  * - a person's new answer writes only that question's keys, and the config it makes reads back as
  *   that answer; a removal only removes that question's keys, and only ones the config has;
@@ -93,14 +97,19 @@ test('Enter, the same answer, a new answer and a removal follow the rules', () =
   let checked = 0;
   for (const config of CONFIGS)
     for (const d of [undefined, detected]) {
-      const base = { dirName: 'web', config, detected: d };
-      for (const agent of [false, true]) {
-        const enter = resolveAnswers({ ...base, agent });
-        assert.deepEqual([enter.ops, enter.refused], [[], []], JSON.stringify(config));
-      }
+      const where = `${JSON.stringify(config)}${d ? ' detected' : ''}`;
+      const enter = resolveAnswers({ dirName: 'web', config, detected: d });
+      const agentEnter = resolveAnswers({ dirName: 'web', config, detected: d, agent: true });
+      assert.deepEqual(agentEnter.ops, enter.ops, where);
+      assert.deepEqual([enter.refused, agentEnter.refused], [[], []], where);
+      for (const o of enter.ops)
+        assert.ok(!occupied(config, o.key), `${where}: Enter set ${o.key}`);
+      if (!d) assert.deepEqual(enter.ops, [], where);
+      const base = { dirName: 'web', config: enter.config, detected: d };
+      assert.deepEqual(resolveAnswers(base).ops, [], `${where}: a second Enter`);
       for (const p of plan(base).questions) {
         if (p.applies === false || p.action) continue;
-        const at = `${JSON.stringify(config)} ${d ? 'detected ' : ''}${p.key}`;
+        const at = `${where} ${p.key}`;
         /** @param {unknown} answer @param {boolean} agent */
         const answer = (answer, agent) =>
           resolveAnswers({ ...base, agent, answers: { [p.key]: answer } });
@@ -121,7 +130,7 @@ test('Enter, the same answer, a new answer and a removal follow the rules', () =
           const now = back.find((x) => x.key === p.key);
           assert.deepEqual(norm(now?.default), norm(person.values[p.key]), `${at}: reads back`);
           const agent = answer(alt, true);
-          if (person.ops.some((o) => occupied(config, o.key))) {
+          if (person.ops.some((o) => occupied(base.config, o.key))) {
             assert.match(agent.refused[0]?.say ?? '', /^the config already sets /, at);
             assert.deepEqual(agent.ops, [], at);
           } else if (agent.refused.length) {
@@ -136,7 +145,7 @@ test('Enter, the same answer, a new answer and a removal follow the rules', () =
         const gone = answer(null, false);
         for (const o of gone.ops) {
           assert.equal(o.op, 'remove', at);
-          assert.ok(mine(p.key, o.key) && occupied(config, o.key), `${at}: removes ${o.key}`);
+          assert.ok(mine(p.key, o.key) && occupied(base.config, o.key), `${at}: removes ${o.key}`);
         }
         const agentGone = answer(null, true);
         if (gone.ops.length) {

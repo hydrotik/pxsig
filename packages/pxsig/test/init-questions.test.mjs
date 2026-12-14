@@ -49,7 +49,7 @@ test('plan: defaults come from the config, else what was detected, else the buil
   assert.equal(q.name.set, false);
   assert.equal(q.srcRoot.default, 'lib');
   assert.equal(q['storybook.configDir'].default, '.storybook');
-  assert.deepEqual(q.defaultMode.default, 'default'); // detected modes are not written by Enter
+  assert.deepEqual(q.defaultMode.default, 'light'); // after the detected modes are accepted
   assert.deepEqual(q['capture.widths'].default, [390, 640, 1024, 1280]);
   assert.deepEqual(q['capture.widths'].detected, detected.widths.candidates);
   assert.equal(q['responsive.defaultWidth'].default, 'desktop');
@@ -87,13 +87,25 @@ test('plan: width questions do not apply with no widths', () => {
   ]);
 });
 
-test('Enter on every question writes nothing, detected values or not', () => {
-  for (const d of [undefined, detected]) {
-    const r = resolveAnswers({ dirName: 'web', detected: d });
-    assert.deepEqual(r.ops, []);
+test('Enter on every question: the built-in defaults write nothing, detected ones are written', () => {
+  const none = resolveAnswers({ dirName: 'web' });
+  assert.deepEqual([none.ops, none.refused, none.actions], [[], [], []]);
+  for (const agent of [false, true]) {
+    const r = resolveAnswers({ dirName: 'web', detected, agent });
     assert.deepEqual(r.refused, []);
-    assert.deepEqual(r.actions, []);
+    assert.deepEqual(r.config, {
+      srcRoot: 'lib',
+      storybook: { configDir: '.storybook' },
+      modes: detected.modes,
+      capture: { widths: [1280, 1024, 640, 390] },
+      responsive: { defaultWidth: 1280, sweep: { hints: [640, 1024] } },
+    });
   }
+  // a key the config has keeps its value
+  const config = { srcRoot: 'src', capture: { widths: [390] } };
+  const kept = resolveAnswers({ dirName: 'web', detected, config });
+  assert.equal(kept.config.srcRoot, 'src');
+  assert.deepEqual(getPath(kept.config, 'capture.widths'), [390]);
 });
 
 test('typed answers become operations on exactly their keys', () => {

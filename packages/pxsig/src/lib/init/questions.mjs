@@ -5,9 +5,10 @@
  * the one place they are applied.
  *
  * The rules every question shares:
- * - Enter (no answer, or empty text) keeps the config as it is: no operation. What was detected
- *   only fills in the default shown. The one exception is a question an earlier answer made
- *   necessary (`needed`): new widths get their order, new modes a default mode among them.
+ * - Enter (no answer, or empty text) on a key the config has: no operation. On a key it does not
+ *   have, Enter accepts the default shown (what was detected, else the built-in) and writes it,
+ *   unless it is the built-in default. A question an earlier answer made necessary (`needed`)
+ *   takes its default too: new widths get their order, new modes a default mode among them.
  * - An answer equal to the config's current setting: no operation.
  * - A person's answer: the operations that set (or remove) exactly that setting.
  * - An agent's answer: the same operations, only when every key they touch is absent from the
@@ -134,23 +135,19 @@ function advance(c, ops) {
 /**
  * The plan: every question in order, with the default shown (the config's setting, else what was
  * detected, else the built-in), what was detected, the choices, whether an agent's answer to it
- * may be person-only now, and whether the config sets it. Defaults and choices read the config as
- * it is (Enter writes nothing, so a later question depends on the config, not on a default shown
- * earlier). Nothing is written.
+ * may be person-only now, and whether the config sets it. Later questions are planned after the
+ * earlier defaults are accepted, as Enter on each accepts them. Nothing is written.
  * @param {Input} input
  */
 export function plan(input) {
-  const c = ctxOf(input);
+  /** @type {{ key: string, ask: string, default: unknown, detected?: unknown, choices?: unknown[], personOnly: boolean, personOnlyWhen?: string, set: boolean, applies?: false, action?: string }[]} */
   const questions = [];
-  for (const q of QUESTIONS) {
-    const current = q.current(c);
-    const value = current === undefined ? q.fallback(c) : current;
+  walk(input, {}, false, false, (q, c, current, shown, applies) => {
     const detected = q.detect?.(c);
-    const applies = q.when?.(c) ?? true;
     questions.push({
       key: q.key,
       ask: q.ask,
-      default: value,
+      default: shown,
       ...(detected != null ? { detected } : {}),
       ...(q.choices ? { choices: q.choices(c) } : {}),
       personOnly: q.personOnly?.now(c) ?? false,
@@ -159,7 +156,7 @@ export function plan(input) {
       ...(applies ? {} : { applies: false }),
       ...(q.action ? { action: q.action } : {}),
     });
-  }
+  });
   return { questions };
 }
 
@@ -190,6 +187,18 @@ function refusal(q, value, ops, c) {
  */
 export function resolveAnswers({ answers = {}, agent = false, onlyMissing = false, ...input }) {
   for (const k of Object.keys(answers)) question(k);
+  return walk(input, answers, agent, onlyMissing);
+}
+
+/**
+ * The questions in order, each answer applied by the rules above; `seen` sees each question first.
+ * @param {Input} input
+ * @param {Record<string, unknown>} answers
+ * @param {boolean} agent
+ * @param {boolean} onlyMissing
+ * @param {(q: Question, c: Ctx, current: unknown, shown: unknown, applies: boolean) => void} [seen]
+ */
+function walk(input, answers, agent, onlyMissing, seen) {
   const c = ctxOf(input);
   /** @type {Op[]} */
   const ops = [];
@@ -202,15 +211,22 @@ export function resolveAnswers({ answers = {}, agent = false, onlyMissing = fals
   /** @type {string[]} */
   const asked = [];
   for (const q of QUESTIONS) {
-    if (q.when && !q.when(c)) continue;
+    const applies = q.when?.(c) ?? true;
     const current = q.current(c);
     const kept = current === undefined ? q.fallback(c) : current;
+    seen?.(q, c, current, kept, applies);
+    if (!applies) continue;
     values[q.key] = kept;
     if (onlyMissing && current !== undefined) continue;
     asked.push(q.key);
     const raw = answers[q.key];
     const enter = raw === undefined || (typeof raw === 'string' && raw.trim() === '');
-    if (enter && !q.needed?.(c)) continue;
+    // Enter: a key the config has stays; an absent one takes the default shown, unless that is
+    // the built-in default (nothing to write)
+    if (enter && !q.needed?.(c)) {
+      if (current !== undefined) continue;
+      if (same(kept, q.fallback({ ...c, detected: {} }))) continue;
+    }
     const value = enter ? kept : raw === null ? REMOVE : q.read(raw, c);
     if (value !== REMOVE && current !== undefined && same(value, current)) continue;
     if (q.action) {
