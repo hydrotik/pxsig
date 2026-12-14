@@ -14,7 +14,7 @@ resource "github_repository" "pxsig" {
   allow_rebase_merge          = true
   allow_auto_merge            = false
   allow_update_branch         = false
-  delete_branch_on_merge      = false
+  delete_branch_on_merge      = true
   merge_commit_title          = "MERGE_MESSAGE"
   merge_commit_message        = "PR_TITLE"
   squash_merge_commit_title   = "COMMIT_OR_PR_TITLE"
