@@ -310,8 +310,9 @@ fn the_ink_test_matches_shape_mjs() {
     );
 }
 
-/// A `w × h` page whose every pixel is its own colour at one luminance (128), so every pixel is
-/// flat and every changed pixel is its own pair: the worst case for clustering.
+/// A `w × h` page of pseudo-random colours at one luminance (128; at most 65,536 colours), so every
+/// pixel is flat and nearly every changed pixel is its own colour pair: the worst case for
+/// clustering.
 fn many_colours(w: usize, h: usize, seed: u64) -> Vec<u8> {
     let mut d = vec![255u8; w * h * 4];
     let mut s = seed;
