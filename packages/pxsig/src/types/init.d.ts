@@ -34,7 +34,7 @@ export interface ViewportPreset {
 }
 
 export interface DetectWidthsOptions {
-  /** The project folder; every path read and reported is under it. */
+  /** The project folder. Nothing outside it is read (a root that resolves outside, through `..` or a symlink, is skipped); every path reported is relative to it. */
   dir: string;
   /** The stories folder, relative to `dir` (`srcRoot`). Default `src`. */
   srcRoot?: string;
@@ -42,6 +42,8 @@ export interface DetectWidthsOptions {
   configDir?: string | null;
   /** The built Storybook, relative to `dir`: its CSS is scanned too. */
   staticDir?: string | null;
+  /** The pxsig store folder, relative to `dir`: never read. */
+  storeDir?: string | null;
   /** Viewport presets read from the running preview; when given, the preview file is not scanned. */
   viewports?: Record<string, ViewportPreset> | null;
 }

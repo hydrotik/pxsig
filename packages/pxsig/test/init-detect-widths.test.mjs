@@ -198,16 +198,16 @@ test('detectWidths: the fixture project, every source, relative paths only', () 
     { kind: 'media', count: 4, files: 3 },
     { kind: 'storybook-viewport', name: 'Tablet' },
     { kind: 'token', file: 'src/breakpoints.ts', name: 'breakpoints.md' },
-    { kind: 'token', file: 'tokens/breakpoints.tokens.json', name: 'size.breakpoint.md' },
     { kind: 'token', file: 'tailwind.config.js', name: 'screens.md' },
+    { kind: 'token', file: 'tokens/breakpoints.tokens.json', name: 'size.breakpoint.md' },
   ]);
   assert.deepEqual(at(375), [{ kind: 'storybook-viewport', name: 'Phone' }]);
   assert.deepEqual(at(481), [{ kind: 'container', count: 1, files: 1 }]);
   assert.deepEqual(at(1024), [
     { kind: 'media', count: 2, files: 2 },
     { kind: 'token', file: 'src/breakpoints.ts', name: 'breakpoints.lg' },
-    { kind: 'token', file: 'tokens/breakpoints.tokens.json', name: 'size.breakpoint.lg' },
     { kind: 'token', file: 'tailwind.config.js', name: 'screens.tablet.max' },
+    { kind: 'token', file: 'tokens/breakpoints.tokens.json', name: 'size.breakpoint.lg' },
   ]);
   assert.deepEqual(at(1280), [
     { kind: 'media', count: 1, files: 1 },
@@ -287,4 +287,166 @@ test('detectWidths: srcRoot "." scans the whole project; a stories folder elsewh
     detectWidths({ dir, srcRoot: '.' }).candidates.map((c) => c.width),
     [720, 800]
   );
+});
+
+test('detectWidths: srcRoot "." skips coverage, build and the static folder; a nested preview.* is not read', () => {
+  const r = detectWidths({
+    dir: project,
+    srcRoot: '.',
+    configDir: '.storybook',
+    staticDir: 'storybook-static',
+  });
+  const widths = r.candidates.map((c) => c.width);
+  for (const w of [641, 1100, 2400, 999]) assert.ok(!widths.includes(w), String(w));
+  assert.deepEqual(r.candidates.find((c) => c.width === 1440)?.sources, [
+    { kind: 'media', count: 1, files: 1 },
+  ]);
+});
+
+test('detectWidths: output folders and the pxsig store are never read', (t) => {
+  const q = (/** @type {number} */ w) => `@media (min-width: ${w}px) {}`;
+  const dir = tree(t, {
+    'src/a.css': q(700),
+    'src/dist/b.css': q(701),
+    'out/c.css': q(702),
+    'target/d.css': q(703),
+    'src/__pxsig__/e.css': q(704),
+    'visual/f.css': q(705),
+    'dist/tokens/g.json': JSON.stringify({
+      breakpoints: { $type: 'dimension', a: { $value: '706px' } },
+    }),
+  });
+  const r = detectWidths({ dir, srcRoot: '.', storeDir: 'visual' });
+  assert.deepEqual(
+    r.candidates.map((c) => c.width),
+    [700]
+  );
+});
+
+test('detectWidths: a root outside the project, through .., an absolute path or a symlink, is not read', (t) => {
+  const outer = tree(t, {
+    'outside/x/a.css': '@media (min-width: 705px) {}',
+    'outside/x/preview.ts': `{ p: { name: 'Out', styles: { width: '706px' } } }`,
+    'proj/src/a.css': '@media (min-width: 700px) {}',
+  });
+  const dir = join(outer, 'proj');
+  let linked = true;
+  try {
+    symlinkSync(join(outer, 'outside'), join(dir, 'srclink'));
+  } catch {
+    linked = false; // no symlinks here (Windows without the privilege)
+  }
+  const only700 = (/** @type {import('../src/types/init.js').DetectWidthsOptions} */ o) =>
+    assert.deepEqual(
+      detectWidths(o).candidates.map((c) => c.width),
+      o.srcRoot === 'src' ? [700] : [],
+      JSON.stringify(o)
+    );
+  only700({ dir, srcRoot: '../outside' });
+  only700({ dir, srcRoot: join(outer, 'outside') });
+  only700({ dir, srcRoot: 'src', staticDir: '../outside/x', configDir: '../outside/x' });
+  if (linked) only700({ dir, srcRoot: 'srclink' });
+  // an absolute root inside the project is read, and reported relative to it
+  const r = detectWidths({ dir, srcRoot: join(dir, 'src') });
+  assert.deepEqual(r.candidates, [
+    { width: 700, sources: [{ kind: 'media', count: 1, files: 1 }] },
+  ]);
+});
+
+test('suggestWidths: breakpoints 1px apart are one, the heavier width kept', () => {
+  assert.deepEqual(
+    suggestWidths([
+      { width: 768, weight: 3 },
+      { width: 769, weight: 2 },
+    ]),
+    [390, 768, 1280]
+  );
+  assert.deepEqual(
+    suggestWidths([
+      { width: 640, weight: 1 },
+      { width: 641, weight: 2 },
+    ]),
+    [390, 641, 1280]
+  );
+  // a tie keeps the narrower
+  assert.deepEqual(
+    suggestWidths([
+      { width: 1024, weight: 1 },
+      { width: 1025, weight: 1 },
+    ]),
+    [390, 1024, 1280]
+  );
+});
+
+test('suggestWidths: the lower width and the desktop come from every breakpoint, not the four chosen', () => {
+  assert.deepEqual(
+    suggestWidths([
+      { width: 360, weight: 1 },
+      { width: 600, weight: 5 },
+      { width: 700, weight: 5 },
+      { width: 900, weight: 5 },
+      { width: 1000, weight: 5 },
+      { width: 1440, weight: 1 },
+    ]),
+    [359, 600, 700, 900, 1000]
+  );
+});
+
+test('suggestWidths: nothing outside 200..3840, the range capture.widths accepts', () => {
+  assert.deepEqual(suggestWidths([{ width: 150, weight: 3 }]), []);
+  assert.deepEqual(
+    suggestWidths([
+      { width: 200, weight: 1 },
+      { width: 5000, weight: 1 },
+    ]),
+    [200, 1280]
+  );
+  assert.deepEqual(
+    suggestWidths([
+      { width: 150, weight: 9 },
+      { width: 768, weight: 1 },
+    ]),
+    [390, 768, 1280]
+  );
+});
+
+test('previewViewports: a name written after styles belongs to its own preset', () => {
+  const text = `a: { styles: { width: '375px' }, name: 'Phone' },
+    b: { styles: { width: '1280px' }, name: 'Desktop' },
+    c: { styles: { width: '768px' } }`;
+  assert.deepEqual(previewViewports(text), [
+    { name: 'Phone', width: 375 },
+    { name: 'Desktop', width: 1280 },
+    { name: null, width: 768 },
+  ]);
+});
+
+test('comments are ignored and case does not matter', () => {
+  const css = `/* @media (min-width: 999px) {} */
+    // "@media (max-width: 600px)"
+    @MEDIA (MIN-WIDTH: 700PX) {} a { background: url(https://example.test/x.png) }`;
+  assert.deepEqual(queryWidths(css), [{ width: 700, kind: 'media' }]);
+  assert.deepEqual(
+    exportedBreakpoints('export const breakpoints = { sm: 640 /* small */, md: 768 };'),
+    [
+      { name: 'breakpoints.sm', width: 640 },
+      { name: 'breakpoints.md', width: 768 },
+    ]
+  );
+  assert.deepEqual(cssTokenWidths('/* --breakpoint-x: 1px */ --Breakpoint-SM: 40REM;'), [
+    { name: '--Breakpoint-SM', width: 640 },
+  ]);
+});
+
+test('queryWidths: one pass, so a megabyte stays fast with or without an at-rule', () => {
+  const css = '@media (min-width:768px){.a{b:c}}'.repeat(32 * 1024);
+  const js = 'matchMedia("(min-width: 768px)");'.repeat(32 * 1024);
+  for (const text of [css, js]) {
+    const t0 = performance.now();
+    const found = queryWidths(text);
+    const ms = performance.now() - t0;
+    assert.equal(found.length, 32 * 1024);
+    // an earlier version rescanned the text before each match: seconds on a megabyte
+    assert.ok(ms < 1000, `${Math.round(ms)} ms`);
+  }
 });

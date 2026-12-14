@@ -7,11 +7,12 @@
  *   read of `width: 'Npx'` in `<configDir>/preview.*`;
  * - design-system breakpoint tokens: DTCG groups named `breakpoint(s)` / `screen(s)`, exports named
  *   `breakpoints` / `screens`, Tailwind's `theme.screens` and `--breakpoint-*` custom properties.
- * It reads files and writes nothing; every path it reports is relative to the project folder.
+ * It reads files and writes nothing, never outside the project folder (walk.mjs); every path it
+ * reports is relative to that folder. Comments are ignored, and so is case.
  * A width is the first pixel of a band: `min-width: 768px` and `max-width: 767.98px` are both 768.
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
+import { files, projectBase, read, rootIn } from './walk.mjs';
 /** @import { DetectedWidths, DetectWidthsOptions, ViewportPreset, WidthCandidate, WidthSource } from '../../types/init.js' */
 
 /** rem and em resolve against the 16px default. */
@@ -19,11 +20,11 @@ const ROOT_PX = 16;
 /** Widths outside this range are not breakpoints (a typo, a print size). */
 const MIN_W = 1;
 const MAX_W = 8192;
-/** Files larger than this are skipped (bundles, generated output). */
-const MAX_BYTES = 1024 * 1024;
-/** A walk stops after this many files. */
-const MAX_FILES = 20000;
+/** The widths `capture.widths` accepts (design §2): a suggestion stays inside them. */
+const CAPTURE_MIN = 200;
+const CAPTURE_MAX = 3840;
 const STYLE_EXT = /\.(css|scss|sass|less|css\.ts|ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
+const PREVIEW_FILE = /^preview\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const SCRIPT_EXT = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/;
 const NUM = String.raw`(\d+(?:\.\d+)?|\.\d+)`;
 const UNIT = '(px|rem|em)';
@@ -36,7 +37,7 @@ const UNIT = '(px|rem|em)';
 function toPx(n, unit) {
   const v = Number(n);
   if (!Number.isFinite(v)) return null;
-  if (!unit || unit === 'px') return v;
+  if (!unit || unit.toLowerCase() === 'px') return v;
   return v * ROOT_PX;
 }
 
@@ -51,17 +52,30 @@ function bandStart(px, inclusiveLower) {
   return w >= MIN_W && w <= MAX_W ? w : null;
 }
 
-const MIN_MAX = new RegExp(
-  String.raw`\(\s*(min|max)-(?:width|inline-size)\s*:\s*${NUM}${UNIT}`,
-  'g'
-);
-const RANGE_AFTER = new RegExp(
-  String.raw`(?:width|inline-size)\s*(>=|<=|>|<)\s*${NUM}${UNIT}`,
-  'g'
-);
-const RANGE_BEFORE = new RegExp(
-  String.raw`${NUM}${UNIT}\s*(>=|<=|>|<)\s*(?:width|inline-size)`,
-  'g'
+/**
+ * Text without its comments: `/* … *\/` everywhere, and `//` to the end of the line when it starts
+ * a line or follows a space or `;{}` (so `https://` in a string stays).
+ * @param {string} text
+ */
+export function stripComments(text) {
+  return text.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[\s;{}])\/\/[^\n]*/g, '$1');
+}
+
+const SIZE = '(?:width|inline-size)';
+const OP = '(>=|<=|>|<)';
+/**
+ * One pass over a text: an at-rule name, `(min-|max-width: N)`, `width OP N`, or `N OP width` (the
+ * size only looked ahead at, so `400px <= width < 700px` gives both bounds).
+ */
+const QUERY = new RegExp(
+  [
+    '(@container)',
+    '(@media)',
+    String.raw`\(\s*(min|max)-${SIZE}\s*:\s*${NUM}${UNIT}`,
+    String.raw`${SIZE}\s*${OP}\s*${NUM}${UNIT}`,
+    String.raw`${NUM}${UNIT}\s*${OP}\s*(?=${SIZE})`,
+  ].join('|'),
+  'gi'
 );
 /** `width OP N`: `>=` and `<` give an inclusive lower bound for the band at N. */
 const INCLUSIVE = new Set(['>=', '<']);
@@ -71,39 +85,34 @@ const FLIP = { '>=': '<=', '<=': '>=', '>': '<', '<': '>' };
 /**
  * The width conditions in a style or script text, each as the band it opens and whether it sits in
  * a container query (the nearest `@container` / `@media` before it decides; neither is a media query,
- * as in a vanilla-extract `'@media'` key's condition string after it).
+ * as in a vanilla-extract `'@media'` key's condition string after it). One pass, front to back.
  * @param {string} text
  * @returns {{ width: number, kind: 'media' | 'container' }[]}
  */
 export function queryWidths(text) {
-  /** @type {{ width: number, kind: 'media' | 'container', at: number }[]} */
+  /** @type {{ width: number, kind: 'media' | 'container' }[]} */
   const found = [];
-  /** @param {number} at @param {number | null} w */
-  const add = (at, w) => {
-    if (w == null) return;
-    const before = text.slice(0, at);
-    const kind =
-      before.lastIndexOf('@container') > before.lastIndexOf('@media') ? 'container' : 'media';
-    found.push({ width: w, kind, at });
-  };
-  for (const m of text.matchAll(MIN_MAX)) {
-    const px = toPx(m[2], m[3]);
-    if (px != null) add(m.index, bandStart(px, m[1] === 'min'));
+  /** @type {'media' | 'container'} */
+  let kind = 'media';
+  for (const m of stripComments(text).matchAll(QUERY)) {
+    if (m[1] || m[2]) {
+      kind = m[1] ? 'container' : 'media';
+      continue;
+    }
+    /** @type {number | null} */
+    let w = null;
+    if (m[3]) w = bandStart(/** @type {number} */ (toPx(m[4], m[5])), m[3].toLowerCase() === 'min');
+    else if (m[6]) w = bandStart(/** @type {number} */ (toPx(m[7], m[8])), INCLUSIVE.has(m[6]));
+    else if (m[11])
+      w = bandStart(/** @type {number} */ (toPx(m[9], m[10])), INCLUSIVE.has(FLIP[m[11]]));
+    if (w != null) found.push({ width: w, kind });
   }
-  for (const m of text.matchAll(RANGE_AFTER)) {
-    const px = toPx(m[2], m[3]);
-    if (px != null) add(m.index, bandStart(px, INCLUSIVE.has(m[1])));
-  }
-  for (const m of text.matchAll(RANGE_BEFORE)) {
-    const px = toPx(m[1], m[2]);
-    if (px != null) add(m.index, bandStart(px, INCLUSIVE.has(FLIP[m[3]])));
-  }
-  return found.sort((a, b) => a.at - b.at).map(({ width, kind }) => ({ width, kind }));
+  return found;
 }
 
 const CSS_TOKEN = new RegExp(
   String.raw`(--(?:breakpoint|screen)s?-[\w-]+)\s*:\s*${NUM}${UNIT}`,
-  'g'
+  'gi'
 );
 
 /**
@@ -113,7 +122,7 @@ const CSS_TOKEN = new RegExp(
  */
 export function cssTokenWidths(text) {
   const out = [];
-  for (const m of text.matchAll(CSS_TOKEN)) {
+  for (const m of stripComments(text).matchAll(CSS_TOKEN)) {
     const px = toPx(m[2], m[3]);
     const width = px == null ? null : bandStart(px, true);
     if (width != null) out.push({ name: m[1], width });
@@ -140,7 +149,7 @@ function block(text, start) {
 
 const ENTRY = new RegExp(
   String.raw`(?:([\w$-]+|'[^']+'|"[^"]+")\s*:\s*)?(['"\x60]?)${NUM}(px|rem|em)?\2\s*(?=[,}\]\n]|$)`,
-  'g'
+  'gi'
 );
 
 /**
@@ -170,7 +179,7 @@ function literalWidths(body) {
   return out;
 }
 
-const EXPORT = /export\s+(?:const|let|var)\s+(breakpoints|screens)\b[^=;]*=\s*/g;
+const EXPORT = /export\s+(?:const|let|var)\s+(breakpoints|screens)\b[^=;]*=\s*/gi;
 
 /**
  * Lengths exported as `breakpoints` or `screens` from a JS/TS module.
@@ -178,6 +187,7 @@ const EXPORT = /export\s+(?:const|let|var)\s+(breakpoints|screens)\b[^=;]*=\s*/g
  * @returns {{ name: string, width: number }[]}
  */
 export function exportedBreakpoints(text) {
+  text = stripComments(text);
   const out = [];
   for (const m of text.matchAll(EXPORT)) {
     const at = m.index + m[0].length;
@@ -195,6 +205,7 @@ export function exportedBreakpoints(text) {
  * @returns {{ name: string, width: number }[]}
  */
 export function tailwindScreens(text) {
+  text = stripComments(text);
   const out = [];
   for (const m of text.matchAll(/\bscreens\s*:\s*\{/g)) {
     const body = block(text, m.index + m[0].length - 1);
@@ -210,12 +221,12 @@ export function tailwindScreens(text) {
  */
 function dimensionPx(v) {
   if (typeof v === 'string') {
-    const m = new RegExp(String.raw`^\s*${NUM}${UNIT}\s*$`).exec(v);
+    const m = new RegExp(String.raw`^\s*${NUM}${UNIT}\s*$`, 'i').exec(v);
     return m ? toPx(m[1], m[2]) : null;
   }
   if (v && typeof v === 'object' && 'value' in v && 'unit' in v) {
     const { value, unit } = v;
-    if (typeof value === 'number' && (unit === 'px' || unit === 'rem' || unit === 'em'))
+    if (typeof value === 'number' && typeof unit === 'string' && /^(px|rem|em)$/i.test(unit))
       return toPx(String(value), unit);
   }
   return null;
@@ -256,24 +267,43 @@ export function dtcgBreakpoints(doc) {
   return out;
 }
 
-const PREVIEW_WIDTH = new RegExp(String.raw`\bwidth\s*:\s*['"\x60]${NUM}px['"\x60]`, 'g');
-const PREVIEW_NAME = /\bname\s*:\s*(['"`])([^'"`]+)\1/g;
+const PREVIEW_WIDTH = new RegExp(String.raw`\bwidth\s*:\s*['"\x60]${NUM}px['"\x60]`, 'gi');
+const PREVIEW_NAME = /\bname\s*:\s*(['"`])([^'"`]+)\1/i;
+
+/**
+ * The index of the `{` that encloses `at`, or -1.
+ * @param {string} text
+ * @param {number} at
+ */
+function enclosing(text, at) {
+  let depth = 0;
+  for (let i = at - 1; i >= 0; i--) {
+    if (text[i] === '}') depth++;
+    else if (text[i] === '{' && depth-- === 0) return i;
+  }
+  return -1;
+}
 
 /**
  * Viewport widths written in a Storybook preview file (`styles: { width: '375px' }`), each with the
- * `name:` written before it in the same preset, when there is one.
+ * `name:` of the preset that holds it (the object around `styles`, written before or after it).
  * @param {string} text
  * @returns {{ name: string | null, width: number }[]}
  */
 export function previewViewports(text) {
+  text = stripComments(text);
   const out = [];
-  let from = 0;
   for (const m of text.matchAll(PREVIEW_WIDTH)) {
-    const names = [...text.slice(from, m.index).matchAll(PREVIEW_NAME)];
-    from = m.index + m[0].length;
-    const px = Number(m[1]);
-    const width = bandStart(px, true);
-    if (width != null) out.push({ name: names.length ? names[names.length - 1][2] : null, width });
+    const width = bandStart(Number(m[1]), true);
+    if (width == null) continue;
+    let open = enclosing(text, m.index);
+    if (open >= 0 && /\bstyles\s*:\s*$/i.test(text.slice(Math.max(0, open - 40), open)))
+      open = enclosing(text, open);
+    const body = open >= 0 ? block(text, open) : null;
+    // the preset's own keys: nested objects (its `styles`) taken out
+    let own = body ?? '';
+    for (let prev = ''; prev !== own;) [prev, own] = [own, own.replace(/\{[^{}]*\}/g, '')];
+    out.push({ name: PREVIEW_NAME.exec(own)?.[2] ?? null, width });
   }
   return out;
 }
@@ -301,75 +331,35 @@ export function viewportWidths(presets) {
 
 /**
  * The suggested `capture.widths` for breakpoints b₁ < … < bₙ (design §3.12): one width below the
- * first band, min(390, b₁ − 1); then each bᵢ, the first pixel of its band, at most four (the ones
+ * first band, min(390, b₁ − 1); then the bᵢ, the first pixel of each band, at most four (the ones
  * seen in the most files, ties to the narrower); then 1280 for a desktop when no bᵢ is above 1024.
+ * Breakpoints 1px apart are one (`max-width: 768px` and `min-width: 768px`): their weights add up
+ * and the heavier's width stays, ties to the narrower. Breakpoints and suggested widths outside
+ * 200..3840, the range `capture.widths` accepts, are left out.
  * @param {{ width: number, weight: number }[]} breakpoints
  * @returns {number[]}
  */
 export function suggestWidths(breakpoints) {
-  if (!breakpoints.length) return [];
-  const chosen = [...breakpoints]
+  /** @type {{ width: number, weight: number, top: number, last: number }[]} */
+  const merged = [];
+  for (const b of [...breakpoints]
+    .filter((b) => b.width >= CAPTURE_MIN && b.width <= CAPTURE_MAX)
+    .sort((a, b) => a.width - b.width)) {
+    const g = merged[merged.length - 1];
+    if (g && b.width - g.last <= 1) {
+      if (b.weight > g.top) [g.width, g.top] = [b.width, b.weight];
+      g.weight += b.weight;
+      g.last = b.width;
+    } else merged.push({ ...b, top: b.weight, last: b.width });
+  }
+  if (!merged.length) return [];
+  const chosen = [...merged]
     .sort((a, b) => b.weight - a.weight || a.width - b.width)
     .slice(0, 4)
-    .map((b) => b.width)
-    .sort((a, b) => a - b);
-  const below = Math.min(390, chosen[0] - 1);
-  const out = new Set(below >= MIN_W ? [below, ...chosen] : chosen);
-  if (chosen[chosen.length - 1] <= 1024) out.add(1280);
-  return [...out].sort((a, b) => a - b);
-}
-
-/**
- * The files under `rel` (relative to `dir`) whose names pass `keep`: no symlinks, no `node_modules`
- * or dot folders, nothing over MAX_BYTES, at most MAX_FILES visited.
- * @param {string} dir
- * @param {string} rel
- * @param {(name: string, rel: string) => boolean} keep
- * @param {Set<string>} [skip] relative folders not to enter
- * @returns {string[]} relative paths, `/`-separated, sorted
- */
-function files(dir, rel, keep, skip = new Set()) {
-  /** @type {string[]} */
-  const out = [];
-  let seen = 0;
-  /** @param {string} r */
-  const visit = (r) => {
-    /** @type {import('node:fs').Dirent[]} */
-    let entries;
-    try {
-      entries = readdirSync(join(dir, r), { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
-      if (seen >= MAX_FILES) return;
-      const p = r === '.' || r === '' ? e.name : `${r}/${e.name}`;
-      if (e.isDirectory()) {
-        if (e.name === 'node_modules' || e.name.startsWith('.') || skip.has(p)) continue;
-        visit(p);
-      } else if (e.isFile()) {
-        seen++;
-        if (keep(e.name, p)) out.push(p);
-      }
-    }
-  };
-  visit(rel.replace(/^\.\/+|\/+$/g, '') || '.');
-  return out;
-}
-
-/**
- * A file's text, or null when it is missing or too large.
- * @param {string} dir
- * @param {string} rel
- */
-function read(dir, rel) {
-  try {
-    const p = join(dir, rel);
-    if (statSync(p).size > MAX_BYTES) return null;
-    return readFileSync(p, 'utf8');
-  } catch {
-    return null;
-  }
+    .map((b) => b.width);
+  const out = new Set([Math.min(390, merged[0].width - 1), ...chosen]);
+  if (merged[merged.length - 1].width <= 1024) out.add(1280);
+  return [...out].filter((w) => w >= CAPTURE_MIN && w <= CAPTURE_MAX).sort((a, b) => a - b);
 }
 
 /**
@@ -383,6 +373,7 @@ export function detectWidths({
   srcRoot = 'src',
   configDir = null,
   staticDir = null,
+  storeDir = null,
   viewports = null,
 }) {
   /** @typedef {{ count: number, files: Set<string> }} Seen */
@@ -415,52 +406,56 @@ export function detectWidths({
     }
   };
 
-  const skip = new Set(staticDir ? [staticDir.replace(/^\.\/+|\/+$/g, '')] : []);
-  for (const f of files(dir, srcRoot, (n) => STYLE_EXT.test(n), skip)) {
-    const text = read(dir, f);
+  const base = projectBase(dir);
+  if (base == null) return { candidates: [], suggestion: [] };
+  const src = rootIn(base, srcRoot);
+  const built = staticDir ? rootIn(base, staticDir) : null;
+  const config = configDir ? rootIn(base, configDir) : null;
+  const store = storeDir ? rootIn(base, storeDir) : null;
+  /** @type {Set<string>} */
+  const skip = new Set();
+  for (const r of [built, store]) if (r != null && r !== '.') skip.add(r);
+  for (const f of src == null ? [] : files(base, src, (n) => STYLE_EXT.test(n), skip)) {
+    const text = read(base, f);
     if (text == null) continue;
     queries(f, text);
     tokens(f, cssTokenWidths(text));
     if (SCRIPT_EXT.test(f) && !basename(f).startsWith('tailwind.config.'))
       tokens(f, exportedBreakpoints(text));
   }
-  if (staticDir)
-    for (const f of files(dir, staticDir, (n) => n.endsWith('.css'))) {
-      const text = read(dir, f);
+  if (built != null)
+    for (const f of files(base, built, (n) => n.endsWith('.css'))) {
+      const text = read(base, f);
       if (text != null) queries(f, text);
     }
 
+  // `preview.*` at the top of the config folder only
+  const top = (/** @type {string} */ n) => (config === '.' ? n : `${config}/${n}`);
   const presets = viewports
     ? viewportWidths(viewports)
-    : configDir
-      ? files(dir, configDir, (n) => /^preview\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(n)).flatMap(
-          (f) => previewViewports(read(dir, f) ?? '')
+    : config != null
+      ? files(base, config, (n, f) => f === top(n) && PREVIEW_FILE.test(n)).flatMap((f) =>
+          previewViewports(read(base, f) ?? '')
         )
       : [];
   for (const v of presets) at(v.width).viewports.push({ kind: 'storybook-viewport', name: v.name });
 
-  for (const f of files(
-    dir,
-    '.',
-    (n, p) => n.endsWith('.tokens.json') || /(^|\/)tokens\/.*\.json$/.test(p),
-    skip
-  )) {
-    const text = read(dir, f);
+  // tokens files and Tailwind configs, in one walk of the project
+  const tailwind = /^tailwind\.config\.(js|cjs|mjs|ts|cts|mts)$/;
+  const tokenFile = (/** @type {string} */ n, /** @type {string} */ f) =>
+    n.endsWith('.tokens.json') || /(^|\/)tokens\/.*\.json$/.test(f);
+  for (const f of files(base, '.', (n, f) => tokenFile(n, f) || tailwind.test(n), skip)) {
+    const text = read(base, f);
     if (text == null) continue;
+    if (tailwind.test(basename(f))) {
+      tokens(f, tailwindScreens(text));
+      continue;
+    }
     try {
       tokens(f, dtcgBreakpoints(JSON.parse(text)));
     } catch {
       // not JSON: not a tokens file
     }
-  }
-  for (const f of files(
-    dir,
-    '.',
-    (n) => /^tailwind\.config\.(js|cjs|mjs|ts|cts|mts)$/.test(n),
-    skip
-  )) {
-    const text = read(dir, f);
-    if (text != null) tokens(f, tailwindScreens(text));
   }
 
   /** @type {WidthCandidate[]} */

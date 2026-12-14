@@ -22,6 +22,7 @@
     max-inline-size: 72rem;
   }
 }
+/* @media (min-width: 999px) { a commented-out query counts for nothing } */
 @container card (min-width: 400px) {
   .title {
     font-size: 1.25rem;
