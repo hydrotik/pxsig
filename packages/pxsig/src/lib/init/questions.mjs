@@ -104,6 +104,7 @@ const ctxOf = ({ config = {}, dirName, detected = {} }) => ({
   config,
   next: config,
   changed: new Set(),
+  explicit: new Set(),
   dirName,
   detected,
 });
@@ -119,11 +120,11 @@ function opsOf(q, v, c) {
   /** @type {Op[]} */
   const ops =
     v === REMOVE
-      ? (q.removes ?? [q.key]).map((key) => ({ op: 'remove', key }))
+      ? (q.removes?.(c) ?? [q.key]).map((key) => ({ op: 'remove', key }))
       : q.ops
         ? q.ops(v, c)
         : [{ op: 'set', key: q.key, value: v }];
-  return ops.filter((o) => o.op === 'set' || occupied(c.config, o.key));
+  return ops.filter((o) => o.op === 'set' || getPath(c.config, o.key) !== undefined);
 }
 
 /** @param {Ctx} c @param {Op[]} ops */
@@ -166,15 +167,18 @@ export function plan(input) {
  * @param {unknown} value
  * @param {Op[]} ops
  * @param {Ctx} c
+ * @param {boolean} enter
  */
-function refusal(q, value, ops, c) {
-  const held = ops.find((o) => occupied(c.config, o.key));
+function refusal(q, value, ops, c, enter) {
+  // an answer's follow-ups (Enter makes none on keys the config has: see `needed`)
+  const follows = value === REMOVE || enter ? [] : (q.follows?.(value, c) ?? []);
+  const held = [...ops.map((o) => o.key), ...follows].find((k) => occupied(c.config, k));
   if (!held && (value === REMOVE || !q.personOnly?.refuse(value, c))) return null;
   const how =
     value === REMOVE
       ? `ask your user to remove ${q.key} from the config`
       : `ask your user to run: pxsig init --set ${q.key}=${shown(value)} in a terminal`;
-  return held ? `the config already sets ${held.key}: ${how}` : how;
+  return held ? `the config already sets ${held}: ${how}` : how;
 }
 
 /**
@@ -222,10 +226,11 @@ function walk(input, answers, agent, onlyMissing, seen) {
     const raw = answers[q.key];
     const enter = raw === undefined || (typeof raw === 'string' && raw.trim() === '');
     // Enter: a key the config has stays; an absent one takes the default shown, unless that is
-    // the built-in default (nothing to write)
+    // the built-in default (nothing to write) or would make a key the config has invalid
     if (enter && !q.needed?.(c)) {
-      if (current !== undefined) continue;
+      if (current !== undefined || getPath(c.config, q.key) !== undefined) continue;
       if (same(kept, q.fallback({ ...c, detected: {} }))) continue;
+      if (q.enterOk && !q.enterOk(kept, c)) continue;
     }
     const value = enter ? kept : raw === null ? REMOVE : q.read(raw, c);
     if (value !== REMOVE && current !== undefined && same(value, current)) continue;
@@ -235,14 +240,19 @@ function walk(input, answers, agent, onlyMissing, seen) {
       continue;
     }
     const mine = opsOf(q, value, c);
-    const say = agent ? refusal(q, value, mine, c) : null;
+    // an answer that writes nothing is never refused
+    const say = agent && mine.length ? refusal(q, value, mine, c, enter) : null;
     if (say) {
-      refused.push({ key: q.key, value: value === REMOVE ? null : value, say });
+      // Enter is never refused: what it would write is left as it is
+      if (!enter) refused.push({ key: q.key, value: value === REMOVE ? null : value, say });
       continue;
     }
     values[q.key] = value === REMOVE ? q.fallback(c) : value;
+    if (!enter && mine.length) c.explicit.add(q.key);
     ops.push(...mine);
     advance(c, mine);
   }
-  return { ops, config: c.next, values, asked, refused, actions };
+  // one operation per key: the last (new widths are written, then written in order)
+  const last = ops.filter((o, i) => !ops.slice(i + 1).some((p) => p.key === o.key));
+  return { ops: last, config: c.next, values, asked, refused, actions };
 }

@@ -5,9 +5,13 @@
  * - `fallback(c)`: the default shown when it does not (what was detected, else the built-in);
  * - `read`: an answer (typed text or a JSON value) to a checked value;
  * - `ops(v, c)`: the operations an answer makes, each on one config key (default: set `key`);
- * - `removes`: the keys a removal takes out (default: `key`);
+ * - `removes(c)`: the keys a removal takes out (default: `key`);
  * - `needed(c)`: Enter still writes the default, because an earlier answer changed what this one
  *   depends on (new widths need an order; new modes need a default mode that is one of them);
+ * - `follows(v, c)`: keys of the config an answer's `needed` follow-up would change (an agent's
+ *   answer is refused whole when one is set);
+ * - `enterOk(v, c)`: whether Enter may write the default shown on an absent key without making a
+ *   key the config has invalid (detected widths without its defaultWidth, say);
  * - `personOnly`: answers only a person may give, and when.
  * `c.next` is the config with this run's operations so far, `c.changed` the keys they wrote.
  */
@@ -40,7 +44,7 @@ import {
  *   reactCompiler?: string | null,
  *   widths?: { candidates: WidthCandidate[], suggestion: number[] } | null,
  * }} Detected
- * @typedef {{ config: Config, next: Config, changed: Set<string>, dirName: string, detected: Detected }} Ctx
+ * @typedef {{ config: Config, next: Config, changed: Set<string>, explicit: Set<string>, dirName: string, detected: Detected }} Ctx
  * @typedef {{
  *   key: string,
  *   ask: string,
@@ -51,10 +55,12 @@ import {
  *   detect?: (c: Ctx) => unknown,
  *   when?: (c: Ctx) => boolean,
  *   needed?: (c: Ctx) => boolean,
+ *   follows?: (v: unknown, c: Ctx) => string[],
+ *   enterOk?: (v: unknown, c: Ctx) => boolean,
  *   personOnly?: { when: string, now: (c: Ctx) => boolean, refuse: (v: unknown, c: Ctx) => boolean },
  *   read: (raw: unknown, c: Ctx) => unknown,
  *   ops?: (v: unknown, c: Ctx) => Op[],
- *   removes?: string[],
+ *   removes?: (c: Ctx) => string[],
  * }} Question
  */
 
@@ -83,6 +89,13 @@ const hasWidths = (/** @type {Ctx} */ c) => widthsOf(c).length > 0;
 const modesOf = (c) => {
   const m = c.next.modes;
   return isObject(m) ? m : BUILT_IN_MODES;
+};
+/** Whether the config has a key. @param {Ctx} c @param {string} key */
+const has = (c, key) => getPath(c.config, key) !== undefined;
+/** Whether modes keep the config's default mode (or it has none). @param {Ctx} c @param {unknown} v */
+const keepsDefault = (c, v) => {
+  const d = c.config.defaultMode;
+  return d == null || (isObject(v) && typeof d === 'string' && d in v);
 };
 /** Whether the config turns every React feature off. @param {Ctx} c */
 const reactOff = (c) => c.config.react === false || c.config.react === 'off';
@@ -154,6 +167,8 @@ export const QUESTIONS = [
     fallback: (c) => c.detected.modes ?? BUILT_IN_MODES,
     detect: (c) => c.detected.modes ?? null,
     read: readModes,
+    follows: (v, c) => (keepsDefault(c, v) ? [] : ['defaultMode']),
+    enterOk: (v, c) => keepsDefault(c, v),
   }),
   {
     key: 'defaultMode',
@@ -165,7 +180,8 @@ export const QUESTIONS = [
       return typeof d === 'string' && d in modesOf(c) ? d : undefined;
     },
     fallback: (c) => Object.keys(modesOf(c))[0],
-    needed: (c) => c.changed.has('modes') && c.config.defaultMode != null,
+    // an answered set of modes that drops the configured default mode
+    needed: (c) => c.explicit.has('modes') && c.config.defaultMode != null,
     read: (raw, c) => oneOf('defaultMode', Object.keys(modesOf(c)))(raw),
     // the first mode is the default mode with no key
     ops: (v, c) =>
@@ -200,6 +216,8 @@ export const QUESTIONS = [
     fallback: fixed('auto'),
     detect: (c) => c.detected.reactCompiler ?? null,
     read: oneOf('react.compiler', ['auto', 'babel', 'oxc', 'off']),
+    // under `react: false | "off" | true`, removing the compiler's setting removes that one
+    removes: (c) => [isObject(c.config.react) ? 'react.compiler' : 'react'],
   }),
   plain('capture.widths', {
     ask: 'Breakpoint widths',
@@ -207,6 +225,12 @@ export const QUESTIONS = [
     detect: (c) => c.detected.widths?.candidates ?? [],
     read: (raw) => readWidths('capture.widths', raw),
     ops: widthOps('capture.widths'),
+    follows: (_v, c) => (has(c, 'responsive.defaultWidth') ? ['responsive.defaultWidth'] : []),
+    // detected widths must hold the width the config shows first
+    enterOk: (v, c) => {
+      const dw = getPath(c.config, 'responsive.defaultWidth');
+      return dw == null || (Array.isArray(v) && v.includes(dw));
+    },
   }),
   {
     key: 'responsive.defaultWidth',
@@ -221,7 +245,10 @@ export const QUESTIONS = [
       return first === Math.min(...w) ? 'mobile' : first === Math.max(...w) ? 'desktop' : 'keep';
     },
     fallback: fixed('desktop'),
-    needed: (c) => c.changed.has('capture.widths'),
+    // answered widths, or widths Enter wrote on a config with no defaultWidth
+    needed: (c) =>
+      c.explicit.has('capture.widths') ||
+      (c.changed.has('capture.widths') && !has(c, 'responsive.defaultWidth')),
     read: oneOf('responsive.defaultWidth', ['mobile', 'desktop', 'keep']),
     // new widths are put in that order; a config's own list keeps its order
     ops: (v, c) => {
@@ -258,15 +285,15 @@ export const QUESTIONS = [
       Array.isArray(raw)
         ? raw.map(String)
         : oneOf('suites.responsive.modes', ['default', 'all'])(raw),
-    // "all" on no suite makes the width suite; a configured suite keeps its widths
+    // "all" or a list on no suite makes the width suite; a configured suite keeps its widths
     ops: (v, c) =>
-      v !== 'all'
+      v === 'default'
         ? [remove('suites.responsive.modes')]
         : [
             ...(getPath(c.config, 'suites.responsive')
               ? []
               : [set('suites.responsive.widths', true)]),
-            set('suites.responsive.modes', 'all'),
+            set('suites.responsive.modes', v),
           ],
   }),
   plain('responsive.sweep.hints', {
@@ -359,6 +386,6 @@ export const QUESTIONS = [
     fallback: fixed(false),
     read: yesNo('assistant'),
     ops: () => [],
-    removes: [],
+    removes: () => [],
   },
 ];

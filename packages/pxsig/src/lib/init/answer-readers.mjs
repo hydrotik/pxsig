@@ -156,12 +156,14 @@ export function readPerfGate(raw, base) {
         .map((p) => /** @type {[string, string]} */ ([p.split('=')[0], p.split('=')[1] ?? '']))
     );
   else throw bad('perf.gate', 'must be e.g. default=report,ci=warn,container=warn');
+  /** @type {Record<string, unknown>} */
+  const levels = {};
   for (const [env, level] of Object.entries(given)) {
     if (!(/** @type {readonly string[]} */ (PERF_ENVS).includes(env)))
       throw bad('perf.gate', `unknown environment "${env}"`, [...PERF_ENVS]);
-    oneOf(`perf.gate.${env}`, PERF_LEVELS)(level);
+    levels[env] = oneOf(`perf.gate.${env}`, PERF_LEVELS)(level);
   }
-  return { ...base, ...given };
+  return { ...base, ...levels };
 }
 
 /**
