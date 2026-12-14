@@ -6,7 +6,7 @@
 //!   ← {"id":1,"result":{"pass":true,"metrics":{…}}}
 //!
 //! Methods: ping · capture · compare (+ outDir: write artifacts) · check · baseline · trim · diff ·
-//! affected · react-plan · react-diff (the commands' parameters, `react.rs`).
+//! affected · react-plan · react-diff (the commands' parameters, `react.rs`) · group (`group.rs`).
 //! Paths are resolved against the process cwd (or `root` where a method takes one).
 
 use std::io::{BufRead, Write};
@@ -167,6 +167,7 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
         }
         "react-plan" => crate::react::serve_plan(p),
         "react-diff" => crate::react::serve_diff(p),
+        "group" => crate::group::verdict(p),
         other => Err(anyhow!("unknown method `{other}`")),
     }
 }

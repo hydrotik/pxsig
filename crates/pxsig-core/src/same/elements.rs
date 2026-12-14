@@ -7,7 +7,7 @@
 //! unattributed. Identity across the baseline and the render: a run's `key` (a `data-testid` or a
 //! stable id), else the tag and path (a run: its path), else, for a run, its string.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use serde::Serialize;
 
@@ -57,6 +57,13 @@ pub struct ElementChange {
 pub(crate) struct Attribution {
     pub elements: Vec<ElementChange>,
     pub unattributed_px: usize,
+    /// Every item either record draws: its id, and a run's [`by_string`] key.
+    pub present: BTreeSet<String>,
+}
+
+/// The key a run is also known by, its string, for matching runs whose path differs.
+pub(crate) fn by_string(s: &str) -> String {
+    format!("\u{0}{s}")
 }
 
 /// One thing a record draws, on either side.
@@ -253,6 +260,11 @@ pub(crate) fn attribute(
             }
         }
     }
+    let present = items
+        .iter()
+        .flat_map(|it| [Some(it.id.clone()), it.s.as_deref().map(by_string)])
+        .flatten()
+        .collect();
     let mut elements: Vec<ElementChange> = items
         .into_iter()
         .enumerate()
@@ -271,6 +283,7 @@ pub(crate) fn attribute(
     Attribution {
         elements,
         unattributed_px,
+        present,
     }
 }
 

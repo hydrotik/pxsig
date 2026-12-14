@@ -207,11 +207,12 @@ pub use baseline::{
     baseline, capture_png, capture_png_policy, grid_for, parse_enforcement, parse_env_plan, trim,
     BaselineOpts, EnvPlan, TrimOpts,
 };
+pub use boxes::beside as boxes_beside;
 pub use check::{check, compare_png, detail_json, metrics_json, Artifacts, CheckOpts};
 pub use color::color_json;
 pub use masks::{
     annotate as annotate_masks, blocked_reasons as masks_blocked_reasons,
-    describe as describe_masks,
+    describe as describe_masks, record as masks_record,
 };
 
 #[cfg(test)]

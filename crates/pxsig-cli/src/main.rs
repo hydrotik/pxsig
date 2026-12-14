@@ -13,6 +13,7 @@
 //! - `pairs` / `rerecord` — check each baseline's record against its own image, and write a
 //!   record again from its image (`cmd_pairs.rs`);
 //! - `react-plan` / `react-diff` — React analysis: what to compile, then base vs now per function;
+//! - `group` — the "same change?" verdict on a group of entries (a story's widths);
 //! - `serve` — the engine as a stdio JSON-RPC daemon;
 //! - `detail-sweep` — raw material for calibrating the detail channel.
 //!
@@ -24,6 +25,7 @@ mod cmd_check;
 mod cmd_pairs;
 mod cmd_store;
 mod gate;
+mod group;
 mod io;
 mod react;
 mod react_compile;
@@ -308,6 +310,15 @@ enum Cmd {
         #[arg(long, hide = true)]
         worker: bool,
     },
+    /// The "same change?" verdict on a group of entries (a story's widths): `same`, `different`
+    /// (and the member to open on) or `unsure`, with its evidence. Informs only: exit code 0.
+    Group {
+        /// `{ members: [{ label, state, sig, png, env? }], tolerance?, movePx?, root? }`.
+        #[arg(long)]
+        input: PathBuf,
+        #[arg(long)]
+        json: bool,
+    },
     /// Long-lived engine: JSON requests on stdin, one JSON response per line.
     Serve,
     /// Detail-channel calibration data over base/current render pairs.
@@ -489,6 +500,7 @@ fn run(cmd: Cmd) -> anyhow::Result<u8> {
             read_only,
         } => react::cmd_diff(&plan, &results, &cache, &out, read_only),
         Cmd::ReactCompile { worker } => react_compile::run(worker),
+        Cmd::Group { input, json } => group::cmd_group(&input, json),
         Cmd::Serve => serve::run(),
         Cmd::DetailSweep { input } => cmd_sweep(&input),
     }

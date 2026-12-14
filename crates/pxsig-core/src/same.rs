@@ -1,6 +1,6 @@
 //! "Same change?": a width-independent description of one member's change, so the changes of a
-//! group's members (a story's widths; later its themes or states) can be compared without AI. This
-//! module describes one member; comparing the descriptions is not built yet.
+//! group's members (a story's widths; later its themes or states) can be compared without AI.
+//! [`describe`] describes one member; [`verdict`] compares a group's descriptions.
 //!
 //! The steps for one member (a baseline image and record, a render and its record, the masks):
 //! 1. **changed pixels**: [`pixel_diff`] with the gate's tolerance, masked rectangles left out.
@@ -10,24 +10,39 @@
 //!    old→new clusters by CIEDE2000, each with its share.
 //! 3. **elements** (`elements`): each changed pixel goes to the innermost recorded box holding it
 //!    (painted elements and text line boxes), and each element says how its geometry changed.
+//! 4. **text** (`words`): the text changes that do not depend on the width, and reflow.
+//! 5. **kind**: `colour` when no element's geometry changed, the size did not change and the ink
+//!    test ([`crate::shape`]) says colour; `shape` otherwise.
 //!
-//! It also carries the ink test ([`crate::shape`]). It informs and never decides: nothing here is
-//! read by the gate, a verdict or an exit code.
+//! Step 6, comparing the members, is `verdict`. It informs and never decides: nothing here is read
+//! by the gate, an approval or an exit code.
 
 use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 use serde::Serialize;
 
 use crate::color::{top_left, Rgba};
 use crate::pixeldiff::pixel_diff;
 use crate::shape::{self, Ink};
-use crate::text::Record;
+use crate::text::{Pixels, Record, Tolerances};
 
+mod agree;
 mod colour;
 mod elements;
+mod say;
+mod verdict;
+mod words;
 
+pub use agree::{Differ, MATCH_SHARE, MIN_ELEMENT_SHARE, MIN_JACCARD};
 pub use colour::{Swap, CLUSTER_DELTA_E, MAX_SWAPS, MIN_LISTED_SHARE};
-pub use elements::{ElementChange, Geometry};
+pub use elements::{ElementChange, Geometry, Of};
+pub use shape::Kind;
+pub use verdict::{
+    verdict, Call, Common, Confidence, ElementOut, GroupMember, MemberOut, Members, State, SwapOut,
+    Verdict, HIGH_UNATTRIBUTED, MEDIUM_UNATTRIBUTED, MIN_COVERAGE,
+};
+pub use words::{Reflow, TextChange, Words};
 
 /// A mask's box, `[x0, y0, x1, y1]`: x0 and y0 inside, x1 and y1 outside, in whole pixels, as the
 /// baseline header keeps them. A caller reading `<id>.masks.json` rounds and clips its `rects`
@@ -108,6 +123,15 @@ pub struct Description {
     pub records: Records,
     /// The ink test over the whole images.
     pub ink: Ink,
+    /// The text changes and reflow, when both records were there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<Words>,
+    /// Colour or shape (step 5).
+    pub kind: Kind,
+    /// Every item either record draws, by id and by a run's string: an element changed at another
+    /// member but not listed here is unchanged here when it is present, absent otherwise.
+    #[serde(skip)]
+    pub present: BTreeSet<String>,
 }
 
 /// Describe one member's change.
@@ -128,6 +152,28 @@ pub fn describe(m: &Member<'_>, p: &Params) -> Description {
     let changed_px = mask.iter().filter(|&&v| v != 0).count();
     let sw = colour::swaps(&mask, (&a, w, h), (&b, w, h));
     let att = elements::attribute(&mask, w, h, m.base_record, m.cur_record, &sw, p.move_px);
+    let t = Tolerances {
+        move_px: p.move_px,
+        ..Tolerances::default()
+    };
+    let px = Pixels::Mask {
+        w,
+        h,
+        m: &mask,
+        base: (bw, bh),
+        cur: (cw, ch),
+    };
+    let text = m
+        .base_record
+        .zip(m.cur_record)
+        .map(|(ra, rb)| words::words(ra, rb, px, &t));
+    let ink = shape::classify(m.base, m.cur);
+    let moved = att.elements.iter().any(|e| e.geometry != Geometry::Same);
+    let kind = if moved || size_changed.is_some() || ink.kind == Kind::Shape {
+        Kind::Shape
+    } else {
+        Kind::Colour
+    };
     Description {
         width: w,
         height: h,
@@ -146,7 +192,10 @@ pub fn describe(m: &Member<'_>, p: &Params) -> Description {
             truncated: m.base_record.is_some_and(|r| r.truncated)
                 || m.cur_record.is_some_and(|r| r.truncated),
         },
-        ink: shape::classify(m.base, m.cur),
+        ink,
+        text,
+        kind,
+        present: att.present,
     }
 }
 

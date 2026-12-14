@@ -1,6 +1,6 @@
 //! `pxsig serve`'s methods through `dispatch`, as the dashboard server and the addon call them:
 //! capture → compare (a pass, a fail, artifacts on demand), diff, trim, baseline → check, and
-//! affected; plus the errors a bad param gives.
+//! affected, group; plus the errors a bad param gives.
 
 use super::*;
 use std::fs;
@@ -258,4 +258,18 @@ fn compare_weighs_the_masks_as_check_does() {
         json!([{ "selector": ".clock", "source": "project", "area": 0.375 }])
     );
     let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn group_answers_a_verdict_and_needs_members() {
+    let r = dispatch(
+        "group",
+        &json!({ "members": [{ "label": "390", "state": "unchanged" },
+            { "label": "768", "state": "unchanged" }] }),
+    )
+    .unwrap();
+    assert_eq!(r["verdict"], "same");
+    assert_eq!(r["say"], "Unchanged at 390 and 768");
+    let e = dispatch("group", &json!({})).unwrap_err();
+    assert_eq!(e.to_string(), "missing array param `members`");
 }
