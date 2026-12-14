@@ -97,6 +97,11 @@ const keepsDefault = (c, v) => {
   const d = c.config.defaultMode;
   return d == null || (isObject(v) && typeof d === 'string' && d in v);
 };
+/** The modes, and the config's own default mode (modes from the workspace). @param {Ctx} c */
+const modeChoices = (c) => {
+  const d = c.config.defaultMode;
+  return [...new Set([...Object.keys(modesOf(c)), ...(typeof d === 'string' ? [d] : [])])];
+};
 /** Whether the config turns every React feature off. @param {Ctx} c */
 const reactOff = (c) => c.config.react === false || c.config.react === 'off';
 /** perf.gate as the config sets it, over the defaults. @param {Ctx} c */
@@ -173,7 +178,7 @@ export const QUESTIONS = [
   {
     key: 'defaultMode',
     ask: 'The default mode',
-    choices: (c) => Object.keys(modesOf(c)),
+    choices: (c) => modeChoices(c),
     // a default mode the modes no longer have is not a setting; with no modes in the config (they
     // come from the workspace) it is shown as it is until this run changes the modes
     current: (c) => {
@@ -184,8 +189,7 @@ export const QUESTIONS = [
     fallback: (c) => Object.keys(modesOf(c))[0],
     // an answered set of modes that drops the configured default mode
     needed: (c) => c.explicit.has('modes') && c.config.defaultMode != null,
-    read: (raw, c) =>
-      oneOf('defaultMode', [...new Set([...Object.keys(modesOf(c)), c.config.defaultMode])])(raw),
+    read: (raw, c) => oneOf('defaultMode', modeChoices(c))(raw),
     // the first mode is the default mode with no key
     ops: (v, c) =>
       v === Object.keys(modesOf(c))[0] ? [remove('defaultMode')] : [set('defaultMode', v)],
@@ -246,7 +250,8 @@ export const QUESTIONS = [
       const w = widthsOf(c);
       const dw = getPath(c.config, 'responsive.defaultWidth');
       if (!w.length || c.explicit.has('capture.widths')) return undefined;
-      if (c.changed.has('capture.widths') && dw == null) return undefined;
+      // a null defaultWidth is set: the first width shows first
+      if (c.changed.has('capture.widths') && !has(c, 'responsive.defaultWidth')) return undefined;
       const first = dw ?? w[0];
       return first === Math.min(...w) ? 'mobile' : first === Math.max(...w) ? 'desktop' : 'keep';
     },

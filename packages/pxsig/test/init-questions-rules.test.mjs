@@ -46,6 +46,9 @@ const CONFIGS = [
   { responsive: { defaultWidth: 375 } },
   { srcRoot: 'src', defaultMode: 'dark' },
   { defaultMode: 'x' },
+  { capture: {}, responsive: { defaultWidth: null } },
+  // not what the schema accepts: a default mode that is not text
+  { defaultMode: 5 },
   // not what the schema accepts: a value that is not an object where one is expected
   { storybook: 'x' },
   { responsive: false, capture: {} },
