@@ -22,6 +22,8 @@
  *       target: '#storybook-root',              // element to capture
  *       a11y: false,                            // skip the axe pass
  *       text: false,                            // record no text (docs/configuration.md#text)
+ *       widths: [390, 1280],                    // a width suite's widths for it (false: none)
+ *       widthModes: 'all',                      // its width entries' modes: 'default', 'all' or a list
  *     },
  *   }
  *
@@ -30,11 +32,14 @@
  * CSF declares — no parsing of TypeScript.
  *
  * Entry keys: `<storyId>[__<state>][@<mode>]`; the default mode keeps the bare id,
- * so existing baselines keep their names.
+ * so existing baselines keep their names. A width suite's entries are
+ * `<storyId>[__<state>]@<mode>-<width>`, the mode always named (lib/entry-id.mjs `widthEntryId`).
  */
 // The browser alone, not capture.mjs: its render pipeline is for `check`, not every command.
 import { launchBrowser } from './capture/browser.mjs';
 import { SetupError } from './workspace.mjs';
+import { widthEntryId } from './entry-id.mjs';
+import { isWidthList, widthModes, WIDTHS_ARE } from './responsive.mjs';
 /** @import { Browser } from 'playwright' */
 /** @import { EntryConfig, ManifestEntry, Mode, ManifestSkipped, Project, StoryParameters, StoryPxsigParameters, StorybookPreviewWindow, StoryRef } from '../types.js' */
 
@@ -141,6 +146,11 @@ const CHECKS = /** @type {Record<string, [(v: unknown) => boolean, string]>} */ 
   target: [(v) => typeof v === 'string', 'a selector'],
   a11y: [(v) => typeof v === 'boolean', 'true or false'],
   text: [(v) => typeof v === 'boolean', 'true or false'],
+  widths: [(v) => v === false || isWidthList(v), `false or ${WIDTHS_ARE}`],
+  widthModes: [
+    (v) => v === 'default' || v === 'all' || isStrings(v),
+    '"default", "all" or an array of mode names',
+  ],
 });
 
 /**
@@ -165,12 +175,15 @@ function checkParameters(id, px) {
  * Expand stories into manifest entries.
  * stories: [{ id, importPath, sigFor(key) }]; params: harvestParameters output.
  * Options: `modes` keeps only these modes; `addModes` adds modes to every story
- * (e.g. a cross-browser or mobile matrix run). A story's `parameters.pxsig` field of the wrong
- * type throws a SetupError naming the story and the field.
+ * (e.g. a cross-browser or mobile matrix run). `widths` makes a width suite's entries instead: each
+ * story at each width (its own `widths` replace the list; false or [] skips it), in the default
+ * mode, or in `widthModes` (its own `widthModes` replace them), with `width` and `group`, at the
+ * story's or mode's height. A story's `parameters.pxsig` field of the wrong type, or a width whose
+ * id is a mode's, throws a SetupError naming the story and the field.
  * @param {EntryConfig} config
  * @param {StoryRef[]} stories
  * @param {Record<string, StoryParameters>} params
- * @param {{ modes?: string[], addModes?: string[] }} [opts]
+ * @param {{ modes?: string[], addModes?: string[], widths?: number[], widthModes?: 'default' | 'all' | string[] }} [opts]
  * @returns {{ entries: ManifestEntry[], skipped: ManifestSkipped[], defaultMode: string }}
  */
 export function expandEntries(config, stories, params, opts = {}) {
@@ -195,40 +208,61 @@ export function expandEntries(config, stories, params, opts = {}) {
       });
       continue;
     }
-    let list = Array.isArray(px.modes)
-      ? px.modes
-      : [...byDefault, ...(px.addModes ?? []), ...(opts.addModes ?? [])];
+    // A width suite: the story's widths, else the suite's; none (false or []) leaves it out.
+    const widths = opts.widths ? (px.widths === false ? [] : (px.widths ?? opts.widths)) : [null];
+    if (!widths.length) {
+      if (px.widths != null) skipped.push({ id: s.id, reason: 'parameters.pxsig.widths' });
+      continue;
+    }
+    let list = opts.widths
+      ? widthModes(px.widthModes ?? opts.widthModes, modes, defaultMode)
+      : Array.isArray(px.modes)
+        ? px.modes
+        : [...byDefault, ...(px.addModes ?? []), ...(opts.addModes ?? [])];
     list = [...new Set(list)].filter((m) => modes[m]);
     // `opts.modes` was checked just before.
-    if (opts.modes) list = list.filter((m) => /** @type {string[]} */ (opts.modes).includes(m));
+    if (opts.modes && !opts.widths)
+      list = list.filter((m) => /** @type {string[]} */ (opts.modes).includes(m));
     const states = [null, ...(Array.isArray(px.states) ? px.states : [])];
     for (const mode of list) {
       const md = modes[mode];
-      for (const st of states) {
-        const key = keyOf(s.id, st?.name, mode, defaultMode);
-        entries.push({
-          id: key,
-          story: s.id,
-          mode,
-          state: st?.name ?? null,
-          sig: s.sigFor(key),
-          importPath: s.importPath,
-          globals: md.globals ?? config.globals ?? '',
-          colorScheme: md.colorScheme ?? config.colorScheme ?? 'dark',
-          viewport: px.viewport ?? md.viewport ?? config.viewport ?? [900, 600],
-          browser: md.browser ?? 'chromium',
-          ...(px.grid ? { grid: px.grid } : {}),
-          ...(px.gate ? { gate: px.gate } : {}),
-          ...(px.detail === false ? { detail: false } : {}),
-          ...(px.ignore?.length ? { ignore: px.ignore } : {}),
-          ...(st ? { interaction: st } : {}),
-          ...(px.delay ? { delay: px.delay } : {}),
-          ...(px.target ? { target: px.target } : {}),
-          ...(p.play ? { play: true } : {}),
-          a11y: px.a11y !== false && config.a11y !== false,
-          ...(px.text === false ? { text: /** @type {const} */ (false) } : {}),
-        });
-      }
+      const size = px.viewport ?? md.viewport ?? config.viewport ?? [900, 600];
+      for (const w of widths)
+        if (w != null && modes[`${mode}-${w}`])
+          throw new SetupError(
+            `story "${s.id}": width ${w} in mode "${mode}" makes the entry id of mode "${mode}-${w}" (@${mode}-${w}): rename that mode`
+          );
+      for (const st of states)
+        for (const w of widths) {
+          const { id: key, group } =
+            w == null
+              ? { id: keyOf(s.id, st?.name, mode, defaultMode), group: null }
+              : widthEntryId(s.id, st?.name, mode, w);
+          entries.push({
+            id: key,
+            story: s.id,
+            mode,
+            state: st?.name ?? null,
+            sig: s.sigFor(key),
+            importPath: s.importPath,
+            globals: md.globals ?? config.globals ?? '',
+            colorScheme: md.colorScheme ?? config.colorScheme ?? 'dark',
+            // A width replaces the width only: the height stays the story's, the mode's or the project's.
+            viewport: w == null ? size : [w, size[1]],
+            browser: md.browser ?? 'chromium',
+            ...(px.grid ? { grid: px.grid } : {}),
+            ...(px.gate ? { gate: px.gate } : {}),
+            ...(px.detail === false ? { detail: false } : {}),
+            ...(px.ignore?.length ? { ignore: px.ignore } : {}),
+            ...(st ? { interaction: st } : {}),
+            ...(px.delay ? { delay: px.delay } : {}),
+            ...(px.target ? { target: px.target } : {}),
+            ...(p.play ? { play: true } : {}),
+            a11y: px.a11y !== false && config.a11y !== false,
+            ...(px.text === false ? { text: /** @type {const} */ (false) } : {}),
+            ...(w == null ? {} : { width: w, group: /** @type {string} */ (group) }),
+          });
+        }
     }
   }
   return { entries, skipped, defaultMode };

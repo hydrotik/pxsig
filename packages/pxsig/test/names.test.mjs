@@ -57,6 +57,13 @@ test('invalidNames: the default mode is not flagged, whatever its name', () => {
   assert.deepEqual(invalidNames({ entries }), [{ what: 'mode', name: 'Dark', story: 'a--b' }]);
 });
 
+test('invalidNames: a width entry names its mode, the default mode too, so it is flagged', () => {
+  const entries = [{ id: 'a--b@Dark-390', story: 'a--b', state: null, mode: 'Dark', width: 390 }];
+  assert.deepEqual(invalidNames({ entries, defaultMode: 'Dark' }), [
+    { what: 'mode', name: 'Dark', story: 'a--b' },
+  ]);
+});
+
 test('name-invalid: a warning in the ledger naming the first three, singular for one; integrity.severity overrides it', async (t) => {
   const f = fixture({ withSigs: false, t });
   assert.deepEqual(nameProblems(f.ctx), [], 'the fixture names are of their form');
