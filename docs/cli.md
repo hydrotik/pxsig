@@ -544,8 +544,9 @@ it off; `--update` analyses nothing.
 pxsig server holds it, because it serves this project, the selection is queued on the server (`POST
 /__pxsig/check`), the check waits for the queue to drain and reports the server's rows. The
 selection (`--only`, `--modes`, `--since` / `--changed`) goes with it, `--react-sarif` is written
-here, and `--warn` / `--enforce` apply to the rows the server wrote. `--update`, `--suite` and
-`--no-server` refuse instead (exit 2), and so do the flags the server's check does not take, rather
+here, and `--warn` / `--enforce` apply to the rows the server wrote. With `--suite`, the server
+checks the suite's manifest and the rows are read from its `check-<suite>.json`; `--no-server` keeps
+the refusal. `--update` and `--no-server` refuse instead (exit 2), and so do the flags the server's check does not take, rather
 than being dropped: `--out`, `--sarif`, `--no-a11y`, `--retries`, `--concurrency`, `--link-base`,
 and the configuration flags `--storybook-url`, `--storybook-static`, `--storybook-config`, `--grid`,
 `--min-cell-px`, `--settle-ms`, `--browser` and `--no-text` (the server renders with the
@@ -561,8 +562,8 @@ engine gates with the environment it started with. `PXSIG_STORYBOOK_URL`, `PXSIG
 `PXSIG_BROWSER_WS` and `PXSIG_PLAYWRIGHT` set here, and `PXSIG_TEXT=off`, are named in a note
 (`[check] not applied beside the server: …`). So is React off from `--no-react` or
 `PXSIG_REACT=off`: the server's render counting follows its own configuration, and with `--since` or
-`--changed` only that comparison's compiler analysis is turned off. `--update`, `--suite` and
-`--no-server` are named alone, as before; the other refusals are named at once, each with what to
+`--changed` only that comparison's compiler analysis is turned off. `--update` and `--no-server`
+are named alone, as before; the other refusals are named at once, each with what to
 do, for example `<the server>: --sarif, PXSIG_THRESHOLD cannot run beside it. Run without --sarif;
 unset PXSIG_THRESHOLD, or stop the server and run again.` The notes are printed again after the
 result lines, so the end of the log has them. When another check holds the lock, the check exits 2

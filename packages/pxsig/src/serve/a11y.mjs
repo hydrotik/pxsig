@@ -14,6 +14,7 @@ import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './r
 import { agentMayClear, refuseBlocked } from './review.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
 import { serialise } from './serialise.mjs';
+import { suiteTag } from './suites.mjs';
 import { LIST_LEFT } from '../lib/kept-decisions.mjs';
 /** @import { Project } from '../types.js' */
 /**
@@ -167,6 +168,7 @@ async function a11yDecide(srv, S, action, id, meta) {
   console.log(`[serve] ${S.name}: ${action} ${id} (via ${via})`);
   srv.broadcast('review', {
     project: S.name,
+    ...suiteTag(S),
     id,
     a11y: av[id] ?? null,
     ...checkPatch(written, id),

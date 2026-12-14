@@ -36,6 +36,7 @@ import { needLock } from './projects.mjs';
 import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './rejections.mjs';
 import { checkPatch, updateCheckRows } from './report-rows.mjs';
 import { serialise } from './serialise.mjs';
+import { suiteTag } from './suites.mjs';
 /**
  * @import { A11yBaseline, CheckReport, DecisionMeta, ReviewEntry, ReviewFile } from '../types/t5.js'
  */
@@ -404,6 +405,7 @@ export async function decideInLock(srv, S, action, id, meta) {
   console.log(`[serve] ${S.name}: ${action} ${id} (via ${meta.via ?? 'dashboard'})`);
   srv.broadcast('review', {
     project: S.name,
+    ...suiteTag(S),
     id,
     entry: rv[id] ?? null,
     ...checkPatch(written, id),

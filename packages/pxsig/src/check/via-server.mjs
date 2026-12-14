@@ -119,8 +119,9 @@ export const gateValue = (k, raw) => {
 const gateSet = (env) => GATE_ENV.filter((k) => gateValue(k, env[k]));
 
 /**
- * Whether this check can be handed to the server that holds the store. `refused`: the words before
- * "cannot run beside it", and `fix` what to do instead, for `--update`, `--suite`, `--no-server`,
+ * Whether this check can be handed to the server that holds the store (a suite's too: the server
+ * checks it into the suite's report). `refused`: the words before
+ * "cannot run beside it", and `fix` what to do instead, for `--update`, `--no-server`,
  * a flag the server's check does not take (NOT_BESIDE), or strict env (`--strict-env`,
  * `env.strict`, `PXSIG_STRICT_ENV`): its refusal compares the selected baselines with the
  * environment of this process's browser before rendering, and the server renders with its own
@@ -132,18 +133,17 @@ const gateSet = (env) => GATE_ENV.filter((k) => gateValue(k, env[k]));
  * PXSIG_REACT=off: the server's render counting follows its own configuration, and it turns off
  * only the compiler analysis of a `--since` / `--changed` comparison). Under the hand-off marker,
  * strict env from the config or the environment and the gate variables are notes too.
- * @param {Pick<CheckSetup, 'flags' | 'suite' | 'P' | 'enf'>} S
+ * @param {Pick<CheckSetup, 'flags' | 'P' | 'enf'>} S
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {{ refused: string | null, fix: string, notes: string[] }}
  */
-export function besideServer({ flags, suite, P, enf }, env = process.env) {
+export function besideServer({ flags, P, enf }, env = process.env) {
   /** @type {string[]} */
   const notes = [];
   /** @param {string} refused @param {string} fix */
   const no = (refused, fix) => ({ refused, fix, notes });
   // These are not a matter of a flag to drop: each alone, as before.
   if (flags.update) return no('--update', 'Approve in the dashboard');
-  if (suite) return no('--suite', 'Approve in the dashboard');
   if (flags['no-server']) return no('this check', 'Approve in the dashboard');
   /** Each refused thing: what, what to do when it is the only one, and what to do among others. */
   /** @type {[string, string, string][]} */
@@ -253,7 +253,14 @@ export async function viaServer(S, url, ids, stories = [], notes = []) {
     await fetch(`${url}/__pxsig/check`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ project: P.name, ids, stories, via: 'check', ...comparedWith(S) }),
+      body: JSON.stringify({
+        project: P.name,
+        ...(S.suite ? { suite: S.suite } : {}),
+        ids,
+        stories,
+        via: 'check',
+        ...comparedWith(S),
+      }),
     }).catch(
       // fetch rejects with an Error (a TypeError) when the server does not answer.
       (/** @type {Error} */ e) => ({ ok: false, statusText: e.message })
@@ -286,9 +293,11 @@ export async function viaServer(S, url, ids, stories = [], notes = []) {
     if (Date.now() - t0 > (Number(flags['timeout-s']) || 1800) * 1000)
       die('timed out waiting for the server queue');
   }
-  // check.json, as the server wrote it.
+  // check.json (a suite's check-<suite>.json), as the server wrote it.
   const report = /** @type {CheckReport} */ (
-    JSON.parse(readFileSync(join(reports, 'check.json'), 'utf8'))
+    JSON.parse(
+      readFileSync(join(reports, S.suite ? `check-${S.suite}.json` : 'check.json'), 'utf8')
+    )
   );
   const want = new Set(ids);
   const rows = report.rows.filter((r) => want.has(r.id));

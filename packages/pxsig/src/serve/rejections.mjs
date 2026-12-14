@@ -21,6 +21,7 @@ import {
 import { packetFor, refreshPackets } from '../lib/rejections/packet.mjs';
 import { httpError, json } from './http.mjs';
 import { needLock } from './projects.mjs';
+import { knownIds } from './suites.mjs';
 /** @import { CheckRow } from '../types.js' */
 /** @import { DecisionMeta, ReviewFile } from '../types/t5.js' */
 /**
@@ -135,7 +136,8 @@ export function closeAfter(srv, S, kind, id, as, by = {}) {
 export function rejectionsAfterCheck(srv, S, rows) {
   const list = [...rows];
   /** @type {AfterCheck} */
-  const r = afterCheck(S.P, list, { known: new Set(S.manifest.stories.map((e) => e.id)) });
+  // Known: every entry of the project, in its manifest or a suite's (serve/suites.mjs).
+  const r = afterCheck(S.P, list, { known: knownIds(S) });
   for (const c of r.closed) tell(srv, S, c.kind, c.id, null);
   for (const c of r.checked) tell(srv, S, c.kind, c.id, c.record);
   if (r.checked.length)

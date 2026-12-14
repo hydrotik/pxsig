@@ -13,7 +13,9 @@
  * (lib/guard.mjs). A decision's `via` in the log is what it carried (`dashboard` or `cli`); a
  * `via` in the body is ignored. An approve works for an entry with no baseline yet (a NEW entry):
  * the first render becomes its baseline, logged with `before: null`. The review routes and the
- * decisions are serve/routes-review.mjs.
+ * decisions are serve/routes-review.mjs. A project's suites (serve/suites.mjs): a POST that names
+ * a `suite`, or an entry id only a suite's manifest has, acts on that suite's state, past the same
+ * guards; `suites` and `suite` read them, and a check takes `suite`.
  */
 import { storyOf } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
@@ -38,6 +40,15 @@ import { gateReportRoutes } from './gate-report.mjs';
 import { json, otherOrigin, readBody } from './http.mjs';
 import { runIntegrity, storyIntegrity } from './integrity.mjs';
 import { projectsList, stateFor } from './projects.mjs';
+import {
+  forRequest,
+  queuedCount,
+  suiteBrief,
+  suiteDetail,
+  suiteNames,
+  suitesData,
+  suiteTargets,
+} from './suites.mjs';
 import { linked, liveOf, reactRoutes } from './react.mjs';
 import { rejectionRoutes } from './rejections.mjs';
 import { recordRepairRoutes } from './record-repair.mjs';
@@ -145,7 +156,8 @@ const table = [
           running: [...srv.states.values()].some(
             (/** @type {{ running: unknown }} */ S) => S.running
           ),
-          queued: [...srv.states.values()].reduce((n, S) => n + S.queued.size, 0),
+          // The project's and its suites' (serve/suites.mjs).
+          queued: [...srv.states.values()].reduce((n, S) => n + queuedCount(S), 0),
           repairing: [...srv.states.values()].some(
             (/** @type {{ repairing: unknown }} */ S) => S.repairing
           ),
@@ -183,6 +195,38 @@ const table = [
         }),
     },
   ],
+  // GET /__pxsig/suites?project=: the project's suites, each with its manifest and report in brief
+  [
+    'suites',
+    {
+      methods: 'GET',
+      stage: 'open',
+      project: 'query',
+      run: ({ res, S }) =>
+        json(res, 200, {
+          project: S.name,
+          suites: suiteNames(S).map((name) => suiteBrief(S, name)),
+        }),
+    },
+  ],
+  // GET /__pxsig/suite?project=&suite=: one suite's manifest entries and report
+  [
+    'suite',
+    {
+      methods: 'GET',
+      stage: 'open',
+      project: 'query',
+      run({ res, q, S }) {
+        const name = q.get('suite');
+        if (!name) return json(res, 400, { error: 'suite required' });
+        if (!suiteNames(S).includes(name))
+          return json(res, 404, {
+            error: `project "${S.name}" has no suite "${name.slice(0, 80)}" (suites: ${suiteNames(S).join(', ') || 'none'})`,
+          });
+        return json(res, 200, suiteDetail(S, name));
+      },
+    },
+  ],
   // GET /__pxsig/data?project=: one project's live report
   [
     'data',
@@ -197,6 +241,8 @@ const table = [
           ...buildData(S.P, { live: liveOf(S) }),
           repair: S.integrity ? repairSummary(S.integrity) : null,
           storeHeld: !!S.lock,
+          // Each suite's brief, report and width groups (serve/suites.mjs).
+          suites: suitesData(S),
         }),
     },
   ],
@@ -272,7 +318,7 @@ const table = [
       },
     },
   ],
-  // POST /__pxsig/check {ids?|story?|stories?|all?, renders?, since?|changed?, react?}: queue renders +
+  // POST /__pxsig/check {ids?|story?|stories?|all?, suite?, renders?, since?|changed?, react?}: queue renders +
   // engine checks, answer 202; `renders: true` (Measure renders, the link only) counts React renders
   // in that run; `since` / `changed` compare as `pxsig check --since` does (400 when not valid)
   [
@@ -286,9 +332,12 @@ const table = [
         // Measure renders (`renders: true`) replaces visual results: a person, with the link.
         if (body.renders === true && !linked(cx))
           return json(res, 403, { error: NEEDS_LINK_RUN, code: NEEDS_LINK_CODE });
-        // Without a project, a check is split across the projects that own the ids / stories.
-        const targets =
-          body.project || srv.states.size === 1 ? [stateFor(srv, body)] : [...srv.states.values()];
+        // Without a project, a check is split across the projects that own the ids / stories; with
+        // `suite`, across the projects that have that suite (serve/suites.mjs).
+        const targets = suiteTargets(
+          body.project || srv.states.size === 1 ? [stateFor(srv, body)] : [...srv.states.values()],
+          body
+        );
         // `since` / `changed` (lib/git-ref.mjs): refused before anything is queued.
         const compares = targets.map((S) => compareOf(body, S));
         const bad = compares.find((c) => 'error' in c);
@@ -373,6 +422,7 @@ export async function dispatch(srv, req, res, action, q) {
   const body = await readBody(req);
   if (post?.project === 'split')
     return post.run(/** @type {RouteContext} */ ({ ...cx, body, auth }));
-  const S = stateFor(srv, body);
+  // The suite the body names, or the one whose manifest has its id (serve/suites.mjs).
+  const S = forRequest(stateFor(srv, body), body);
   return (post ?? { run: decide }).run({ ...cx, body, S, auth });
 }

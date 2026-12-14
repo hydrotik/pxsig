@@ -80,7 +80,7 @@ test(
 );
 
 test(
-  'beside a server holding the store, --no-server, --suite and a flag it would drop refuse; nothing is queued',
+  'beside a server holding the store, --no-server and a flag it would drop refuse; --suite is handed to the server',
   { skip: rust },
   async (t) => {
     const f = fixture({ t });
@@ -106,9 +106,12 @@ test(
       join(f.px, 'manifest.matrix.json'),
       readFileSync(join(f.px, 'manifest.json'), 'utf8')
     );
+    // A suite's check goes to the server's queue (this stand-in lock names a server that does not
+    // answer, so the hand-off fails), as the project's own does.
     const s = await check(f, ['--only', f.ids.ok, '--suite', 'matrix']);
     assert.equal(s.code, 2);
-    assert.match(s.err, /: --suite cannot run beside it\./);
+    assert.match(s.out, /queueing 1 entries there/);
+    assert.match(s.err, /^\[check\] the server holding the store did not take the check \(/);
     // A flag the server's check would drop refuses too (the full list: check-beside-server.test.mjs),
     // and every refusal is named at once, each with what to do.
     const x = await check(f, ['--only', f.ids.ok, '--strict-env', '--sarif', 'a.sarif']);
