@@ -13,3 +13,7 @@
   come. A bad width list, a `defaultWidth` not in it, or a width whose id would be a mode's
   (`dark-390`) is a setup error naming the key
   ([configuration](../docs/configuration.md#responsive)).
+- **A story's widths render on one page.** `pxsig check --suite responsive` renders a story file at
+  every width on one page, resized in place and the story mounted again before each width,
+  instead of opening a browser context per width; each capture is the one a new browser context at that width
+  takes ([configuration](../docs/configuration.md#responsive)).
