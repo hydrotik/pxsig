@@ -6,11 +6,11 @@ use super::*;
 use serde_json::{json, Value};
 
 /// A run: path, string, boxes.
-type R<'a> = (&'a str, &'a str, &'a [TextBox]);
+pub(super) type R<'a> = (&'a str, &'a str, &'a [TextBox]);
 /// An element: path, tag, box.
-type E<'a> = (&'a str, &'a str, TextBox);
+pub(super) type E<'a> = (&'a str, &'a str, TextBox);
 
-fn record(frame_w: f64, runs: &[R], els: &[E], extra: Value) -> Record {
+pub(super) fn record(frame_w: f64, runs: &[R], els: &[E], extra: Value) -> Record {
     let runs: Vec<Value> = runs
         .iter()
         .map(|(p, s, b)| json!({ "path": p, "s": s, "st": 0, "boxes": b }))
@@ -31,7 +31,7 @@ fn record(frame_w: f64, runs: &[R], els: &[E], extra: Value) -> Record {
     Record::parse(v.to_string().as_bytes()).unwrap()
 }
 
-fn layout(w: f64, runs: &[R], els: &[E]) -> Layout {
+pub(super) fn layout(w: f64, runs: &[R], els: &[E]) -> Layout {
     Layout::new(&record(w, runs, els, json!({})), Some(w))
 }
 
@@ -236,47 +236,6 @@ fn a_recorded_parent_names_its_group() {
 }
 
 #[test]
-fn inline_content_is_left_out_of_the_arrangement() {
-    // `Hello <b>world</b> again`: the parent has text nodes of its own, so its children flow.
-    let at = |w: f64, wrapped: bool| {
-        let (x, y) = if wrapped { (0.0, 18.0) } else { (50.0, 0.0) };
-        layout(
-            w,
-            &[
-                ("0/#0", "Hello", &[[0.0, 0.0, 40.0, 16.0]]),
-                ("0/0/#0", "world", &[[x, y, 40.0, 16.0]]),
-                ("0/#1", "again", &[[x + 50.0, y, 40.0, 16.0]]),
-            ],
-            &[],
-        )
-    };
-    let (a, b) = (at(90.0, true), at(200.0, false));
-    assert_eq!(a.fingerprint().groups, 0);
-    assert_eq!(compare(&a, &b).verdict, Verdict::Same);
-}
-
-#[test]
-fn a_text_only_child_with_long_text_flows() {
-    let s = "A sentence that is longer than forty characters in all";
-    let at = |w: f64, below: bool| {
-        let y = if below { 40.0 } else { 0.0 };
-        let x = if below { 0.0 } else { 300.0 };
-        layout(
-            w,
-            &[
-                ("0/0/#0", s, &[[0.0, 0.0, 280.0, 16.0]]),
-                ("0/1/#0", "More", &[[x, y, 40.0, 16.0]]),
-            ],
-            &[],
-        )
-    };
-    assert_eq!(
-        compare(&at(300.0, true), &at(400.0, false)).verdict,
-        Verdict::Same
-    );
-}
-
-#[test]
 fn overflow_and_text_off_the_frame_are_layout_changes() {
     let wide = Layout::new(
         &record(
@@ -290,7 +249,7 @@ fn overflow_and_text_off_the_frame_are_layout_changes() {
     let fits = layout(408.0, &[("0/#0", "x", &[[0.0, 0.0, 10.0, 16.0]])], &[]);
     let d = compare(&wide, &fits);
     assert_eq!(d.verdict, Verdict::Different);
-    assert_eq!(d.what, vec!["overflow: wider than the frame → fits"]);
+    assert_eq!(d.what, vec!["overflow: wider than the window → fits"]);
     assert!(wide.fingerprint().overflow);
 
     let off = Layout::new(

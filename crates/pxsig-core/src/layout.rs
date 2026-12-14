@@ -1,27 +1,37 @@
 //! Layout fingerprints for the breakpoint sweep: what a story's layout is at one width, from its
 //! text record (`<id>.boxes.json`) alone, and whether the layouts at two neighbouring widths of one
-//! sweep differ. No pixels and no styles are read, so a colour change never changes a fingerprint.
+//! sweep differ. No pixels and no styles are read, so a text colour change never changes a
+//! fingerprint. The record keeps an element only when it is painted, though: a background, border
+//! or shadow turning transparent or opaque adds or drops a textless box. That changes the hash, and
+//! [`compare`] reports it as unclear, never as a layout change.
 //!
 //! The fingerprint is discrete, so fluid change (a box growing with the width, a paragraph
 //! re-wrapping) does not count:
 //! 1. **items**: the recorded elements (`tag path`) and text runs (path and string);
 //! 2. **arrangement** (`arrange`): for each DOM parent, the relation between its consecutive child
 //!    subtrees that hold recorded items: beside (in DOM order or reversed), below, above or
-//!    overlapping;
+//!    overlapping. A parent whose content may flow like a paragraph is left out of the hash, and a
+//!    change in it is unclear;
 //! 3. **wrap of short labels**: a run of at most [`SHORT_CHARS`] characters on one line or on two
 //!    or more. Longer runs re-wrap at every width and are left out;
-//! 4. **overflow**: the frame wider than the sweep's width, or text outside the frame.
+//! 4. **overflow**: the frame wider than the sweep's width (the captured element wider than the
+//!    window), or text wholly outside the frame on any side.
 //!
 //! Element identity is the DOM path, so compare only neighbouring widths of one sweep: the same
-//! page and story, resized by small steps, where a path changes only when the tree changes (itself
-//! a layout change). Across stories, modes or a changed story's renders, paths say nothing; a
-//! stored breakpoint is matched by what changed and where ([`match_breakpoints`]), never by path. When the records cannot tell (a record cut at the cap, content in iframes, a
-//! painted box that a colour change alone can add or drop, a relation at the edge of its
-//! threshold), [`compare`] says `unsure` instead of guessing. It informs and never decides.
+//! page and story, resized by small steps, where a path changes only when the tree changes. That
+//! is safe against a false "same", not against a false "different": an element that draws nothing
+//! (an empty or hidden element, a `<style>`) inserted before its siblings shifts their paths. When
+//! the items hidden and shown are the same (tags and strings), [`compare`] calls it unclear for
+//! that reason. Across stories, modes or a changed story's renders, paths say nothing; a stored
+//! breakpoint is matched by what changed and where ([`match_breakpoints`]), never by path.
+//!
+//! When the records cannot tell (a record cut at the cap, content in iframes, a textless painted
+//! box appearing or going, an item lost or gained at the frame's edge, a relation at the edge of
+//! its threshold, a change in content that may flow), [`compare`] says `unsure` instead of
+//! guessing. It informs and never decides.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::ops::Bound::{Excluded, Included};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -30,12 +40,14 @@ use crate::text::{quoted, Element, Run, TextBox};
 
 mod arrange;
 mod breakpoints;
+mod shown;
 
 pub use breakpoints::{match_breakpoints, Breakpoint, Finding};
 
 /// The longest run, in characters (trimmed), whose wrap counts.
 pub const SHORT_CHARS: usize = 40;
-/// How far the frame may be wider than the width before it overflows, px.
+/// How far the frame may be wider than the width before it overflows, px; also how close to the
+/// frame's right or bottom edge a box ends when the frame clipped it.
 const EDGE_PX: f64 = 0.5;
 /// Labels listed in one line of evidence before "and N more".
 const LISTED: usize = 3;
@@ -119,6 +131,7 @@ pub struct Layout {
     pub width: Option<f64>,
     /// By id: `tag path` for an element, the path for a run.
     items: BTreeMap<String, Item>,
+    frame: Option<Frame>,
     overflow: bool,
     off_frame: bool,
     /// What the record could not see.
@@ -133,7 +146,7 @@ pub struct Fingerprint {
     /// sha256 of the canonical fingerprint, first 16 hex characters.
     pub hash: String,
     pub items: usize,
-    /// Parents with two or more arranged children.
+    /// Parents with two or more arranged children whose content does not flow.
     pub groups: usize,
     /// Short runs on two or more lines.
     pub wrapped: usize,
@@ -255,6 +268,7 @@ impl Layout {
         Self {
             width,
             items,
+            frame: r.frame,
             overflow: matches!((r.frame, width), (Some(f), Some(w)) if f.w > w + EDGE_PX),
             off_frame: r.skipped.off_frame > 0,
             unseen,
@@ -273,10 +287,11 @@ impl Layout {
     pub fn fingerprint(&self) -> Fingerprint {
         let mut canon = String::new();
         for (id, it) in &self.items {
-            let _ = writeln!(canon, "i\t{id}\t{}", it.s.as_deref().unwrap_or(""));
+            let _ = writeln!(canon, "i\t{id}\t{:?}", it.s.as_deref().unwrap_or(""));
         }
         let pairs: Vec<(&Item, &Item)> = self.items.values().map(|it| (it, it)).collect();
-        let groups = arrange::arrange(&pairs);
+        let mut groups = arrange::arrange(&pairs);
+        groups.retain(|_, g| !g.flow);
         for (prefix, g) in &groups {
             let _ = writeln!(canon, "a\t{prefix}\t{}", arrange::say(&g.a));
         }
@@ -315,68 +330,6 @@ impl Layout {
     }
 }
 
-/// `label, label, label and N more`.
-fn listed(labels: &[&str]) -> String {
-    let mut s = labels
-        .iter()
-        .take(LISTED)
-        .copied()
-        .collect::<Vec<_>>()
-        .join(", ");
-    if labels.len() > LISTED {
-        let _ = write!(s, " and {} more", labels.len() - LISTED);
-    }
-    s
-}
-
-/// The items only `x` has, outermost first, split into those surely shown or hidden and those a
-/// colour change can also explain (a painted box with no text of its own that appeared or went).
-fn only_in<'a>(x: &'a Layout, y: &Layout) -> (Vec<&'a Item>, Vec<&'a Item>) {
-    let only: Vec<&Item> = x
-        .items
-        .iter()
-        .filter(|(id, _)| !y.items.contains_key(*id))
-        .map(|(_, it)| it)
-        .collect();
-    // In the record whatever its colour: a run, or an svg, img, canvas or video.
-    let kept: BTreeSet<&str> = only
-        .iter()
-        .filter(|it| {
-            it.tag
-                .as_deref()
-                .is_none_or(|t| ALWAYS_PAINTED.contains(&t))
-        })
-        .map(|it| it.path.as_str())
-        .collect();
-    // A kept item inside `p`: paths from `p/` up to `p0` (`0` follows `/`).
-    let holds_kept = |p: &str| {
-        let (lo, hi) = (format!("{p}/"), format!("{p}0"));
-        kept.range::<str, _>((Included(lo.as_str()), Excluded(hi.as_str())))
-            .next()
-            .is_some()
-    };
-    let sure_paths: BTreeSet<&str> = only
-        .iter()
-        .map(|it| it.path.as_str())
-        .filter(|p| kept.contains(p) || holds_kept(p))
-        .collect();
-    let all: BTreeSet<&str> = only.iter().map(|it| it.path.as_str()).collect();
-    let within =
-        |p: &str, set: &BTreeSet<&str>| p.match_indices('/').any(|(i, _)| set.contains(&p[..i]));
-    let (mut sure, mut unclear) = (Vec::new(), Vec::new());
-    for it in &only {
-        let p = it.path.as_str();
-        if sure_paths.contains(p) {
-            if !within(p, &sure_paths) {
-                sure.push(*it);
-            }
-        } else if !within(p, &all) {
-            unclear.push(*it);
-        }
-    }
-    (sure, unclear)
-}
-
 /// Compare the layouts at two neighbouring widths of one sweep, the narrower first.
 pub fn compare(a: &Layout, b: &Layout) -> LayoutDiff {
     let unsure = |why: String| LayoutDiff {
@@ -397,24 +350,7 @@ pub fn compare(a: &Layout, b: &Layout) -> LayoutDiff {
         }
     }
     let (mut what, mut unclear) = (Vec::new(), Vec::new());
-    let (hidden, hidden_unclear) = only_in(a, b);
-    let (shown, shown_unclear) = only_in(b, a);
-    for (word, sure, maybe) in [
-        ("hidden", &hidden, &hidden_unclear),
-        ("shown", &shown, &shown_unclear),
-    ] {
-        if !sure.is_empty() {
-            let labels: Vec<&str> = sure.iter().map(|it| it.label.as_str()).collect();
-            what.push(format!("{word}: {}", listed(&labels)));
-        }
-        if !maybe.is_empty() {
-            let labels: Vec<&str> = maybe.iter().map(|it| it.label.as_str()).collect();
-            unclear.push(format!(
-                "{word} (or only its paint changed): {}",
-                listed(&labels)
-            ));
-        }
-    }
+    shown::shown_and_hidden(a, b, &mut what, &mut unclear);
     let common: Vec<(&Item, &Item)> = a
         .items
         .iter()
@@ -451,7 +387,9 @@ pub fn compare(a: &Layout, b: &Layout) -> LayoutDiff {
             arrange::say(&g.a),
             arrange::say(&g.b)
         );
-        if clear {
+        if g.flow {
+            unclear.push(format!("{line} (inline or long text: may be re-flow)"));
+        } else if clear {
             what.push(line);
         } else {
             unclear.push(format!("{line} (at the edge of a threshold)"));
@@ -466,8 +404,8 @@ pub fn compare(a: &Layout, b: &Layout) -> LayoutDiff {
     };
     if a.overflow != b.overflow {
         let (p, q) = (
-            fits(a.overflow, "wider than the frame"),
-            fits(b.overflow, "wider than the frame"),
+            fits(a.overflow, "wider than the window"),
+            fits(b.overflow, "wider than the window"),
         );
         what.push(format!("overflow: {p} → {q}"));
     }
@@ -509,3 +447,7 @@ pub fn compare(a: &Layout, b: &Layout) -> LayoutDiff {
 #[cfg(test)]
 #[path = "layout_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "layout_unsure_tests.rs"]
+mod unsure_tests;

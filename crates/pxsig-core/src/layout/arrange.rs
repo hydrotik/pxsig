@@ -4,10 +4,11 @@
 //! A child subtree's box is the box around its items. Two consecutive subtrees are `beside` when
 //! their vertical overlap is at least half the shorter one's height (`reversed` when the later one
 //! is on the left), `over` when they also overlap horizontally by half, and otherwise `below` or
-//! `above`. Two kinds of parent are left out, because their content flows like a paragraph and
-//! re-wraps at every width: a parent with a text node of its own (inline content), and, among the
-//! children, a subtree with no painted element that holds a run longer than
-//! [`super::SHORT_CHARS`].
+//! `above`. Every parent with two or more such subtrees is arranged. A parent whose content may
+//! flow like a paragraph is marked `flow`: one with a text node of its own (inline content, or a
+//! flex row with a stray text node), or with a child subtree that holds only runs longer than
+//! [`super::SHORT_CHARS`] and no painted element. Boxes alone cannot tell such a re-flow from a
+//! row turning into a column, so a change in a `flow` group is unclear, never "no change".
 //!
 //! A relation whose overlap is within [`EDGE`] of a threshold, or whose centres are within a pixel,
 //! is not clear: a change to or from it is reported as unclear, never as a layout change.
@@ -52,6 +53,8 @@ pub(crate) struct Step {
 #[derive(Debug, Clone)]
 pub(crate) struct Group {
     pub label: String,
+    /// Its content may flow like a paragraph.
+    pub flow: bool,
     pub a: Vec<Step>,
     pub b: Vec<Step>,
 }
@@ -82,7 +85,8 @@ struct Child {
     a: Vec<TextBox>,
     b: Vec<TextBox>,
     element: bool,
-    long_text: bool,
+    /// Holds a run of at most [`super::SHORT_CHARS`] characters.
+    short: bool,
     /// The label of its outermost item (an element before a run at the same depth), with that
     /// rank: (depth, is a run, path).
     label: Option<((usize, bool, String), String)>,
@@ -128,10 +132,7 @@ pub(crate) fn arrange(pairs: &[(&Item, &Item)]) -> BTreeMap<String, Group> {
         if x.tag.is_some() {
             labels.insert(path, x.label.as_str());
         }
-        let long =
-            x.s.iter()
-                .chain(&y.s)
-                .any(|s| s.trim().chars().count() > super::SHORT_CHARS);
+        let short = x.s.is_some() && x.short() && y.short();
         let mut start = 0;
         loop {
             let end = path[start..].find('/').map_or(path.len(), |i| start + i);
@@ -144,7 +145,7 @@ pub(crate) fn arrange(pairs: &[(&Item, &Item)]) -> BTreeMap<String, Group> {
             c.a.push(x.bx);
             c.b.push(y.bx);
             c.element |= x.tag.is_some();
-            c.long_text |= long;
+            c.short |= short;
             let rank = (path.matches('/').count(), x.tag.is_none(), path.to_string());
             if c.label.as_ref().is_none_or(|(r, _)| rank < *r) {
                 c.label = Some((rank, x.label.clone()));
@@ -157,13 +158,9 @@ pub(crate) fn arrange(pairs: &[(&Item, &Item)]) -> BTreeMap<String, Group> {
     }
     let mut out = BTreeMap::new();
     for (prefix, children) in parents {
-        if children.keys().any(|k| matches!(k, Seg::Text(_))) {
-            continue;
-        }
-        let kept: Vec<&Child> = children
-            .values()
-            .filter(|c| c.element || !c.long_text)
-            .collect();
+        let kept: Vec<&Child> = children.values().collect();
+        let flow = children.keys().any(|k| matches!(k, Seg::Text(_)))
+            || kept.iter().any(|c| !c.element && !c.short);
         if kept.len() < 2 {
             continue;
         }
@@ -183,6 +180,7 @@ pub(crate) fn arrange(pairs: &[(&Item, &Item)]) -> BTreeMap<String, Group> {
             prefix.to_string(),
             Group {
                 label,
+                flow,
                 a: steps(|c| &c.a),
                 b: steps(|c| &c.b),
             },
