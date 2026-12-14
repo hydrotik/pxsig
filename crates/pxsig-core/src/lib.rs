@@ -17,6 +17,7 @@ pub mod compare;
 pub mod detail;
 pub mod hash;
 pub mod metrics;
+pub mod perf;
 pub mod pixeldiff;
 pub mod psig;
 pub mod record;
