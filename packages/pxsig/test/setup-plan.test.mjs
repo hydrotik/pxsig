@@ -228,6 +228,19 @@ test('redactPath: never the string as written; its path from the served folder, 
   assert.equal(redactPath(null, at), null);
 });
 
+test('redactPath: the served folder spelt otherwise than its real path (a link; on Windows an 8.3 short name) is found by identity', () => {
+  const real = realpathSync(tree({ 'ws/web/src/.keep': '', 'other/.keep': '' }));
+  const spelt = join(tree({}), 'link');
+  symlinkSync(join(real, 'ws'), spelt, 'junction');
+  const at = { realRoot: spelt, realDir: join(spelt, 'web'), realWs: spelt };
+  assert.equal(redactPath('src', at), 'web/src');
+  assert.equal(redactPath(join(real, 'ws', 'web', 'src'), at), 'web/src');
+  assert.equal(redactPath('.', at), 'web');
+  assert.equal(redactPath('..', at), '.');
+  assert.equal(redactPath('../../other', at), OUTSIDE);
+  assert.equal(redactPath(join(real, 'other'), at), OUTSIDE);
+});
+
 test('pxsig_setup_plan: serving a package of a monorepo, $workspace/ is read from the workspace root above it', () => {
   const outer = workspace({ inner: 'inner' }, { '.storybook/.keep': '', 'inner/src/.keep': '' });
   const root = join(outer, 'inner');

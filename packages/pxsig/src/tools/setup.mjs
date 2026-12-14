@@ -5,7 +5,7 @@
  */
 import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, normalize, relative, resolve, sep } from 'node:path';
 import { insidePath, toPosix } from '../lib/paths.mjs';
 import { findWorkspace } from '../lib/workspace.mjs';
 import { expand } from '../lib/workspace/layers.mjs';
@@ -40,7 +40,8 @@ const PATH_KEYS = new Set(['srcRoot', 'storybook.configDir', 'storybook.staticDi
  */
 const idOf = (p) => {
   try {
-    const s = statSync(p);
+    // bigint: a Windows file index has 64 bits, more than a number holds exactly
+    const s = statSync(p, { bigint: true });
     return `${s.dev}:${s.ino}`;
   } catch {
     return null;
@@ -100,11 +101,13 @@ function under(real, rootId) {
  * A folder setting's value as the answer shows it: never the string as written. It is resolved as
  * the config resolves it (lib/workspace/layers.mjs `expand`: `$workspace/x` from the workspace
  * root, which may be above the served folder; a relative value from the package folder),
- * real-pathed where it exists, and shown as its path from the served folder's real path when it is
- * inside it; otherwise OUTSIDE. So is a value pxsig does not show: one starting with `~` or a `$`
- * other than `$workspace/`; one whose path (after `$workspace/`) starts with two slashes of either
- * kind, or names a drive letter, never given to the file system (a UNC lookup reaches the network);
- * and a backslash form on a system that does not read one.
+ * real-pathed where it exists, and shown as its path from the served folder when some folder on its
+ * real path is the served folder by identity (dev:ino), so however either is spelt (on Windows a
+ * short 8.3 name or the long one); otherwise OUTSIDE. So is a value pxsig does not show: one
+ * starting with `~` or a `$` other than `$workspace/`; one whose path (after `$workspace/`) starts
+ * with two slashes of either kind, or names a drive letter other than as the start of an absolute
+ * Windows path on the served folder's drive, never given to the file system (a UNC lookup, or one
+ * on a mapped drive, reaches the network); and a backslash form on a system that does not read one.
  * @param {unknown} v
  * @param {{ realRoot: string, realDir: string, realWs: string }} at
  * @returns {unknown}
@@ -116,13 +119,23 @@ export function redactPath(v, at) {
   const rest = v.startsWith('$workspace/') ? v.slice('$workspace/'.length) : v;
   // UNC-like (two slashes of either kind first) or a drive letter: never given to the file system
   const unc = (/** @type {string} */ p) => /^[\\/]{2}/.test(p);
-  if (unc(v) || unc(rest) || /(^|[\\/])[A-Za-z]:/.test(rest)) return OUTSIDE;
+  // on Windows, an absolute value (`C:\x`, `C:/x`) on the served folder's drive; no other drive
+  const drive = sep === '\\' && rest === v ? /^([A-Za-z]):[\\/]/.exec(v) : null;
+  if (drive && drive[1].toLowerCase() !== at.realRoot.slice(0, 1).toLowerCase()) return OUTSIDE;
+  const tail = drive ? v.slice(2) : rest;
+  if (unc(v) || unc(rest) || /(^|[\\/])[A-Za-z]:/.test(tail)) return OUTSIDE;
   if (sep === '/' && rest.includes('\\')) return OUTSIDE;
   const full = expand({ root: at.realWs }, at.realDir, v);
   if (unc(full)) return OUTSIDE;
-  const rel = relative(at.realRoot, realOf(full));
-  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return OUTSIDE;
-  return toPosix(rel) || '.';
+  const real = realOf(full);
+  // the served folder by identity on the way up, not by spelling: `at.realRoot` may be spelt
+  // otherwise than realpath spells it (a Windows 8.3 short name, another case)
+  const rootId = idOf(at.realRoot);
+  for (let cur = real; rootId; cur = dirname(cur)) {
+    if (idOf(cur) === rootId) return toPosix(relative(cur, real)) || '.';
+    if (dirname(cur) === cur) break;
+  }
+  return OUTSIDE;
 }
 
 /**

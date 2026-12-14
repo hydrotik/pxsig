@@ -113,12 +113,14 @@ it, whatever path (a symlink, another case, a macOS firmlink) names it.
 In the answer, the folder settings (`srcRoot`, `storybook.configDir`, `storybook.staticDir`) are
 never returned as written. Each is resolved as the config resolves it (`$workspace/x` from the
 workspace root, which may be above the served folder; a relative value from the package folder),
-real-pathed where it exists, and shown as its path from the served folder's real path (`web/src`)
-when it is inside it. Otherwise it reads `(outside the project)`, and so does a value pxsig does not
-show: one starting with `~` or a `$` other than `$workspace/`; one whose path (after
-`$workspace/`) starts with two slashes of either kind (`//`, `\\`, `/\`, `\/`) or names a drive
-letter, which is never given to the file system (a UNC lookup would reach the network); or a
-backslash form on macOS or Linux. Other values are as the config has them.
+real-pathed where it exists, and shown as its path from the served folder (`web/src`) when it is
+inside it, which is decided by identity (dev:ino), so a link or a Windows short name does not change
+the answer. Otherwise it reads `(outside the project)`, and so does a value pxsig does not show: one
+starting with `~` or a `$` other than `$workspace/`; one whose path (after `$workspace/`) starts
+with two slashes of either kind (`//`, `\\`, `/\`, `\/`) or names a drive letter (on Windows, an
+absolute path on the served folder's drive excepted), which is never given to the file system (a UNC
+lookup, or one on a mapped drive, would reach the network); or a backslash form on macOS or Linux.
+Other values are as the config has them.
 
 ## Rejections
 
