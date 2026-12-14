@@ -309,3 +309,68 @@ fn the_ink_test_matches_shape_mjs() {
         "25 px of content added, 0 removed (3.13% of the ink)"
     );
 }
+
+/// A `w × h` page whose every pixel is its own colour at one luminance (128), so every pixel is
+/// flat and every changed pixel is its own pair: the worst case for clustering.
+fn many_colours(w: usize, h: usize, seed: u64) -> Vec<u8> {
+    let mut d = vec![255u8; w * h * 4];
+    let mut s = seed;
+    for px in d.as_chunks_mut::<4>().0 {
+        s = s
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let (r, b) = ((s >> 33) as u8, (s >> 45) as u8);
+        let g = ((128.0 - 0.299 * r as f64 - 0.114 * b as f64) / 0.587).round();
+        px[..3].copy_from_slice(&[r, g.clamp(0.0, 255.0) as u8, b]);
+    }
+    d
+}
+
+#[test]
+fn clustering_stops_at_its_caps() {
+    let (w, h) = (256, 256);
+    let (a, b) = (many_colours(w, h, 1), many_colours(w, h, 2));
+    let mask: Vec<u8> = a
+        .chunks(4)
+        .zip(b.chunks(4))
+        .map(|(p, q)| u8::from(p != q))
+        .collect();
+    let sw = colour::swaps(&mask, (&a, w, h), (&b, w, h));
+    // Every changed pixel is flat.
+    assert_eq!(sw.flat_px, mask.iter().filter(|&&v| v != 0).count());
+    assert_eq!(sw.clusters, colour::MAX_CLUSTERS);
+    // The buckets past the caps count in otherShare.
+    assert!(sw.other_share > 0.5, "{}", sw.other_share);
+    assert_eq!(r3(sw.coverage + sw.other_share), 1.0);
+}
+
+/// The time bound on a capture of realistic size, in the worst case for clustering. Run it with
+/// `cargo test --release -p pxsig-core -- --ignored describe_is_bounded`.
+#[test]
+#[ignore = "a timing check: run in release mode"]
+fn describe_is_bounded_on_a_large_many_colour_capture() {
+    let (w, h) = (1280, 4000);
+    let (a, b) = (many_colours(w, h, 1), many_colours(w, h, 2));
+    let m = Member {
+        base: (&a, w, h),
+        cur: (&b, w, h),
+        base_record: None,
+        cur_record: None,
+        masks: &[],
+    };
+    let t = std::time::Instant::now();
+    let d = describe(&m, &Params::default());
+    let ms = t.elapsed().as_millis();
+    eprintln!("describe {w}×{h}: {ms} ms, {} changed px", d.changed_px);
+    assert_eq!(d.flat_px, d.changed_px);
+    assert!(ms < 10_000, "{ms} ms");
+}
+
+/// shape.mjs reads its background at pixel 2w + 2; an image with fewer pixels has no ink.
+#[test]
+fn the_ink_test_on_an_image_too_small_for_a_background() {
+    let (a, b) = (vec![0u8; 3 * 2 * 4], vec![255u8; 3 * 2 * 4]);
+    let ink = shape::classify((&a, 3, 2), (&b, 3, 2));
+    assert_eq!(ink.reason, "content in place; colour only");
+    assert_eq!(ink.ink_px, Some(0));
+}

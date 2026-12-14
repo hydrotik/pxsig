@@ -14,6 +14,8 @@
 //! It also carries the ink test ([`crate::shape`]). It informs and never decides: nothing here is
 //! read by the gate, a verdict or an exit code.
 
+use std::borrow::Cow;
+
 use serde::Serialize;
 
 use crate::color::{top_left, Rgba};
@@ -27,8 +29,9 @@ mod elements;
 pub use colour::{Swap, CLUSTER_DELTA_E, MAX_SWAPS, MIN_LISTED_SHARE};
 pub use elements::{ElementChange, Geometry};
 
-/// A mask's box, `[x0, y0, x1, y1]` in whole pixels of the captured image (`<id>.masks.json`
-/// `rects`, and the baseline header's `masks`): x0 and y0 inside, x1 and y1 outside.
+/// A mask's box, `[x0, y0, x1, y1]`: x0 and y0 inside, x1 and y1 outside, in whole pixels, as the
+/// baseline header keeps them. A caller reading `<id>.masks.json` rounds and clips its `rects`
+/// first (pxsig-cli's `batch/masks.rs`, `clip`).
 pub type MaskRect = [u32; 4];
 
 /// One member of a group: the baseline and the render, their text records when text capture was
@@ -115,10 +118,10 @@ pub fn describe(m: &Member<'_>, p: &Params) -> Description {
         dw: cw as i64 - bw as i64,
         dh: ch as i64 - bh as i64,
     });
-    let (a, b) = if size_changed.is_some() {
-        (top_left(bd, bw, w, h), top_left(cd, cw, w, h))
+    let (a, b): (Cow<[u8]>, Cow<[u8]>) = if size_changed.is_some() {
+        (top_left(bd, bw, w, h).into(), top_left(cd, cw, w, h).into())
     } else {
-        (bd.to_vec(), cd.to_vec())
+        (bd.into(), cd.into())
     };
     let mut mask = pixel_diff(&a, w, h, &b, w, h, p.tolerance).mask;
     let masked_px = clear_masks(&mut mask, w, h, m.masks);

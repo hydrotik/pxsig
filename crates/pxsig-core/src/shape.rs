@@ -39,10 +39,13 @@ pub struct Ink {
     pub shape_pct: Option<f64>,
 }
 
-/// An image's ink: 1 where a pixel differs from the background.
+/// An image's ink: 1 where a pixel differs from the background, pixel `2w + 2` (row-major). An
+/// image with fewer pixels has no ink (as in shape.mjs, where every distance is then NaN).
 fn ink((data, w, h): Rgba) -> Vec<u8> {
     let o = (2 * w + 2) * 4;
-    let bg = data.get(o..o + 3).unwrap_or(&[0, 0, 0]);
+    let Some(bg) = data.get(o..o + 3).filter(|_| 2 * w + 2 < w * h) else {
+        return vec![0; w * h];
+    };
     data.as_chunks::<4>()
         .0
         .iter()

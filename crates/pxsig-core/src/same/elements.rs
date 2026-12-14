@@ -196,7 +196,8 @@ pub(crate) fn attribute(
     let items = matched(a, b);
     let geo: Vec<Geometry> = items.iter().map(|it| geometry(it, move_px)).collect();
     // Every candidate box as (area, item), the innermost first. On a tie the later item wins: a
-    // child comes after its parent in a record, and the runs after the elements.
+    // child comes after its parent in a record, the runs after the elements, and the baseline's
+    // leftover items (removed or unmatched) after all of the render's.
     let mut cands: Vec<(f64, usize, TextBox)> = Vec::new();
     for (n, it) in items.iter().enumerate() {
         let old = if geo[n] == Geometry::Same {
@@ -216,7 +217,7 @@ pub(crate) fn attribute(
     for (i, _) in mask.iter().enumerate().filter(|(_, v)| **v != 0) {
         rows[i / w].push(i % w);
     }
-    let mut owner = vec![usize::MAX; w * h];
+    let mut owner = vec![u32::MAX; w * h];
     let clamp = |v: f64, max: usize| (v.max(0.0) as usize).min(max);
     for &(_, n, bx) in &cands {
         let (x0, x1) = (clamp(bx[0].floor(), w), clamp((bx[0] + bx[2]).ceil(), w));
@@ -228,8 +229,8 @@ pub(crate) fn attribute(
         {
             let from = row.partition_point(|&x| x < x0);
             for &x in row[from..].iter().take_while(|&&x| x < x1) {
-                if owner[y * w + x] == usize::MAX {
-                    owner[y * w + x] = n;
+                if owner[y * w + x] == u32::MAX {
+                    owner[y * w + x] = n as u32;
                 }
             }
         }
@@ -241,8 +242,9 @@ pub(crate) fn attribute(
         for &x in row {
             let i = y * w + x;
             match owner[i] {
-                usize::MAX => unattributed_px += 1,
+                u32::MAX => unattributed_px += 1,
                 n => {
+                    let n = n as usize;
                     px[n] += 1;
                     if let Some(c) = by_colour[n].get_mut(sw.of_pixel[i] as usize) {
                         *c += 1;
