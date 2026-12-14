@@ -9,7 +9,8 @@
  *   fill keys the config does not have, never a person-only one (questions.mjs refuses them, and
  *   the refusal names what the person runs instead).
  * - A new config is written. An existing one gets only its missing keys: shown, then written after
- *   a typed `yes` (a person) or with `--write`; otherwise nothing in it changes, as before.
+ *   a typed `yes` (a person, even with `--write`) or with `--write` (nobody asked); otherwise
+ *   nothing in it changes, as before. The next steps printed never repeat this run's answers.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -17,7 +18,7 @@ import { initProject } from '../lib/setup.mjs';
 import { CONFIG_FILE, findWorkspace } from '../lib/workspace.mjs';
 import { readJsonFile } from '../lib/workspace/core.mjs';
 import { ask, emit, humanAtTerminal } from '../lib/term.mjs';
-import { insidePath, relPath, shownPath } from '../lib/paths.mjs';
+import { insidePath, relPath } from '../lib/paths.mjs';
 import { applyOps, getPath, plan, resolveAnswers } from '../lib/init/questions.mjs';
 import { detectSetup } from '../lib/init/detect.mjs';
 import {
@@ -25,7 +26,6 @@ import {
   candidateLines,
   changeLines,
   newConfig,
-  rerunCommand,
   setPairs,
   unreadKeys,
 } from '../lib/init/session.mjs';
@@ -81,8 +81,6 @@ export async function initCommand(cli) {
 
   /** @type {Record<string, unknown>} */
   let answers = {};
-  /** @type {Record<string, unknown>} the answers given on the command line, as they were typed */
-  let typed = {};
   try {
     if (flags.answers !== undefined) {
       if (typeof flags.answers !== 'string') fail('usage: --answers needs a file');
@@ -103,11 +101,11 @@ export async function initCommand(cli) {
       'storybook.staticDir': s('storybook-static'),
       'store.layout': s('layout'),
     };
-    typed = {
+    answers = {
+      ...answers,
       ...Object.fromEntries(Object.entries(older).filter(([, v]) => v !== undefined)),
       ...(flags.set !== undefined ? setPairs(process.argv.slice(2)) : {}),
     };
-    answers = { ...answers, ...typed };
     // a bad answer, or a key that is not a question, stops here before anything is asked
     resolveAnswers({ ...input, answers });
   } catch (e) {
@@ -162,10 +160,12 @@ export async function initCommand(cli) {
   } catch (e) {
     fail(/** @type {Error} */ (e).message, 2);
   }
-  // An existing config: its missing keys, after a typed yes or with --write.
+  // An existing config: its missing keys, after a person's typed yes (--write never skips it), or
+  // with --write when nobody is asked.
   const ops = config ? r.ops : [];
-  let write = !exists || Boolean(flags.write);
-  if (exists && ops.length && !write && person && format !== 'json') {
+  const confirms = person && format !== 'json';
+  let write = !exists || (Boolean(flags.write) && !confirms);
+  if (exists && ops.length && confirms) {
     process.stdout.write(
       `\nChanges to ${CONFIG_FILE}:\n${changeLines(ops)
         .map((l) => `  ${l}\n`)
@@ -208,29 +208,29 @@ export async function initCommand(cli) {
     getPath(now, 'capture.widths') === undefined
       ? [{ key: 'capture.widths', suggestion: widths.suggestion, candidates: widths.candidates }]
       : [];
-  // the next steps run this command again with the same answers; the config exists by then, so
-  // each one adds --write
-  /** @param {{ yes?: boolean, set?: Record<string, unknown> }} [more] */
-  const again = ({ yes = Boolean(flags.yes), set = {} } = {}) =>
-    rerunCommand({
-      CMD,
-      dir: rest[0] === undefined ? null : shownPath(process.cwd(), dir),
-      yes,
-      answersFile:
-        typeof flags.answers === 'string' ? shownPath(process.cwd(), resolve(flags.answers)) : null,
-      answers: { ...typed, ...set },
-      extra: ['--write'],
-    });
+  // The next steps never repeat this run's answers (a refused one would reach the config through
+  // the person who runs them): each names one thing. The folder only by a path under the current
+  // one; a folder elsewhere by its name, in the why (a ../ path can name the user).
+  const inside =
+    rest[0] !== undefined && under && under !== '.'
+      ? ` ${/^[\w./,:@+-]+$/.test(under) ? under : `'${under.replaceAll("'", `'\\''`)}'`}`
+      : '';
+  const elsewhere = rest[0] !== undefined && !under ? ` (in ${basename(dir)})` : '';
   const proposed = exists && ops.length > 0 && !write;
   /** @type {string[][]} */
   const next = [
-    ...(proposed ? [[again(), `write the settings above to ${CONFIG_FILE}`]] : []),
+    ...(proposed && confirms
+      ? [[`${CMD} init${inside}`, `answer the questions again${elsewhere}`]]
+      : []),
     ...open.flatMap((u) => [
       [
-        again({ set: { [u.key]: u.suggestion.join(',') } }),
-        proposed ? 'write the settings above and the suggested widths' : 'set the suggested widths',
+        `${CMD} init${inside} --set ${u.key}=${u.suggestion.join(',')} --write`,
+        `set the suggested widths${elsewhere}`,
       ],
-      [again({ yes: true }), 'take every default, the suggested widths included'],
+      [
+        `${CMD} init${inside} --yes`,
+        `at a terminal: take every default, the suggested widths included${elsewhere}`,
+      ],
     ]),
     [
       `${CMD} manifest`,
@@ -255,6 +255,10 @@ export async function initCommand(cli) {
             { list: changeLines(ops) },
           ]
         : []),
+      ...(proposed && !confirms
+        ? [{ note: 'Not written: the same command with --write writes them.' }]
+        : []),
+      ...(proposed && confirms ? [{ note: `Not written: ${CONFIG_FILE} is unchanged.` }] : []),
       ...r.refused.map((x) => ({ note: `${x.key} not written: ${x.say}`, tone: 'warn' })),
       ...(detected.configDir
         ? [{ note: `found ${detected.configDir}/: recorded as storybook.configDir` }]

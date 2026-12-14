@@ -12,8 +12,8 @@
   or `pxsig init --set capture.widths=… --write`.
 - **On an existing config, init proposes the missing keys and writes them after `yes`.** Before, it
   never edited an existing config. Now it asks only what the config does not answer, shows the
-  settings, and writes them after a typed `yes` or with `--write`; without either the config is not
-  changed and the settings are listed.
+  settings, and writes them after a person's typed `yes` (always asked at a terminal), or with
+  `--write` when nobody is asked; otherwise the config is not changed and the settings are listed.
   To update: nothing to do; answer anything else to keep the file as it is.
 
 ### Added

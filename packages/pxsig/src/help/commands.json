@@ -1002,7 +1002,7 @@
         },
         {
           "name": "yes",
-          "meaning": "Ask no setup question: every question keeps its default (Enter on each), the suggested breakpoint widths included. On an existing config the changes still need a typed yes, or --write. Without a person (CI, piped output, an assistant, --json) nothing is asked either way, and without --yes no widths are written: they are listed for a person."
+          "meaning": "Ask no setup question: every question keeps its default (Enter on each), the suggested breakpoint widths included. On an existing config a person is still asked for a typed yes. Without a person (CI, piped output, an assistant, --json) nothing is asked either way, and without --yes no widths are written: they are listed for a person."
         },
         {
           "name": "plan",
@@ -1020,7 +1020,7 @@
         },
         {
           "name": "write",
-          "meaning": "On an existing config, write the missing settings without asking (a person is otherwise asked for a typed yes; without one, nothing in the config changes)."
+          "meaning": "Without a person (CI, piped output, an assistant, --json), write the missing settings on an existing config; otherwise nothing in it changes. A person at a terminal is always asked for a typed yes."
         }
       ],
       "effects": ["writes-files"],

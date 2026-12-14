@@ -134,15 +134,15 @@ accessibility checks, text capture, React compiler analysis, breakpoint widths a
 first, reviewing every changed width, the responsive suite's themes, approving a story's entries
 together, gates on warn while adopting, and whether to set the coding assistant up now (which runs
 `pxsig setup assistant`). A question whose setting this version of pxsig does not read yet is not
-asked. `--yes` asks no setup question and keeps every default; on an existing config the changes still
-need a typed `yes`, or `--write`. CI, piped output, an assistant and `--json` are never asked: every
+asked. `--yes` asks no setup question and keeps every default; on an existing config a person is still
+asked for a typed `yes`. CI, piped output, an assistant and `--json` are never asked: every
 question takes its default, except the breakpoint widths, which are a person's choice. Init then
 writes no `capture.widths`, lists the widths it found, and names the commands that set them
-(`pxsig init --set capture.widths=… --write`, or `pxsig init --yes --write`); in `--json`,
+(`pxsig init --set capture.widths=… --write`, or `pxsig init --yes` at a terminal); in `--json`,
 `undecided` holds the key, the suggested widths and every candidate with where it was seen, and
-`next` the commands (`{ cmd, why }`). Each printed `pxsig init` command repeats this run's answers
-(`--yes`, `--answers`, each command-line answer as `--set`) and adds `--write`, so run as printed it
-writes what it says. A default is written only when
+`next` the commands (`{ cmd, why }`). A printed command never repeats this run's answers: each
+names one thing. It names the folder only by a path under the current one; a folder elsewhere is
+named by its name in the description. A default is written only when
 it differs from the built-in one, or when an earlier answer needs it (new widths get their order and
 `responsive.defaultWidth`); `srcRoot` is always written.
 
@@ -177,10 +177,11 @@ that is no question, exits 2 and writes nothing.
 
 **An existing config.** Init never changes a key the config sets unless a person answers it. It
 asks only the questions the config does not answer, shows the settings it would add, and writes them
-after a typed `yes`; anything else keeps the file as it is. `--write` writes them without asking.
-`--write` adds no widths unless they are answered (or `--yes` is given). Without a person and
-without `--write`, the config is not changed: the settings are listed (in
-`--json`, `changes` with `written: false`), and the next step is the same command with `--write`. A config that
+after a typed `yes`, `--write` or not; anything else keeps the file as it is, and `pxsig init` asks
+again. Without a person, `--write` writes them; it adds no widths unless they are answered (or
+`--yes` is given). Without a person and without `--write`, the config is not changed: the settings
+are listed (in `--json`, `changes` with `written: false`) with a note that the same command with
+`--write` writes them. A config that
 does not parse is left as it is. The store files and the workspace entry are written either way.
 
 | Flag                            | Meaning                                                                                                                                                                                                                          |
@@ -192,11 +193,11 @@ does not parse is left as it is. The store files and the workspace entry are wri
 | `--storybook-config <dir>`      | `storybook.configDir`. `$workspace/` paths are kept as written.                                                                                                                                                                  |
 | `--storybook-static <dir>`      | `storybook.staticDir`: a Storybook build (`index.json` + `iframe.html`), served on a free port when nothing answers at `storybook.url`.                                                                                          |
 | `--layout <package\|colocated>` | `store.layout`. With `colocated` (here or in the workspace defaults), init also adds `*.psig binary diff=psig` to the root `.gitattributes` (the workspace's, else the package's) if no line there sets attributes for `*.psig`. |
-| `--yes`                         | Ask no setup question: every question keeps its default, the suggested widths included. On an existing config the changes still need a typed `yes`, or `--write`.                                                                |
+| `--yes`                         | Ask no setup question: every question keeps its default, the suggested widths included. On an existing config a person is still asked for a typed `yes`.                                                                         |
 | `--plan`                        | Print the questions, defaults, detected values and person-only answers; write nothing (`--json` for data).                                                                                                                       |
 | `--answers <file.json>`         | Answers from a file: `{ "<key>": answer }`. The other flags win over it.                                                                                                                                                         |
 | `--set <key>=<value>`           | One answer, as typed at the prompt; repeatable, and wins over `--answers` and the flags above.                                                                                                                                   |
-| `--write`                       | On an existing config, write the missing settings without asking for `yes`.                                                                                                                                                      |
+| `--write`                       | Without a person, write the missing settings on an existing config. A person is always asked for a typed `yes`.                                                                                                                  |
 
 ### `pxsig projects`
 

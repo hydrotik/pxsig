@@ -3,14 +3,7 @@
 // Storybook, no server: nothing here makes a request. The CLI runs piped, so as an agent: its
 // plan, its answers and what it may not answer (the questions themselves: init-session.test.mjs).
 import assert from 'node:assert/strict';
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
@@ -182,7 +175,7 @@ test('an existing config: the missing settings are listed, and written only with
   });
   const plain = cli(['init', '--set', 'a11y=yes', '--plain'], dir);
   assert.match(plain.stdout, /Settings to add \(not written\)/);
-  assert.match(plain.stdout, /pxsig init --set a11y=yes --write/);
+  assert.match(plain.stdout, /Not written: the same command with --write writes them/);
 });
 
 test('nobody asked: the widths found are listed for a person, not written; --yes writes them', () => {
@@ -202,65 +195,42 @@ test('nobody asked: the widths found are listed for a person, not written; --yes
   assert.deepEqual(config(yes).capture, { widths: [1280, 640, 390] });
 });
 
-/**
- * The init commands a run printed as next steps, each run as printed (in a fresh copy of the
- * package as that run left it), with the config each one leaves.
- * @param {{ stdout: string }} r a `--json` run
- * @param {() => string} copy the package as the run left it, anew; returns the folder to run in
- */
-function runNext(r, copy) {
-  /** @type {{ cmd: string }[]} */
-  const next = JSON.parse(r.stdout).next;
-  return next
-    .map((n) => n.cmd)
-    .filter((c) => c.split(' ')[1] === 'init')
-    .map((cmd) => {
-      const cwd = copy();
-      const words = cmd.split(' ').slice(1);
-      const ran = cli(words, cwd);
-      assert.equal(ran.status, 0, `${cmd}: ${ran.stderr}`);
-      return { cmd, config: existsSync(join(cwd, 'pxsig.config.json')) ? config(cwd) : null };
-    });
-}
+/** The `pxsig init` commands a `--json` run printed as next steps. @param {{ stdout: string }} r */
+const initSteps = (r) =>
+  /** @type {{ cmd: string, why: string }[]} */ (JSON.parse(r.stdout).next).filter(
+    (n) => n.cmd.split(' ')[1] === 'init'
+  );
 
-test('every init command init prints as a next step does what it says, run as printed', () => {
+test('the next steps name one thing each, never this run’s answers, and work as printed', () => {
   const css = { 'src/a.css': '@media (min-width: 640px) { a { color: red } }' };
-  const widths = { widths: [1280, 640, 390] };
-  // a new config, nobody asked: the widths are left to a person, and both commands set them
-  const fresh = () => {
-    const d = tree(css);
-    cli(['init'], d);
-    return d;
-  };
-  const r = cli(['init', '--json'], tree(css));
-  const ran = runNext(r, fresh);
+  // a new config, nobody asked: the widths are left to a person
+  const dir = tree(css);
+  const steps = initSteps(cli(['init', '--json'], dir));
   assert.deepEqual(
-    ran.map((x) => x.cmd),
-    ['pxsig init --set capture.widths=390,640,1280 --write', 'pxsig init --yes --write']
+    steps.map((n) => n.cmd),
+    ['pxsig init --set capture.widths=390,640,1280 --write', 'pxsig init --yes']
   );
-  for (const x of ran) assert.deepEqual(x.config.capture, widths, x.cmd);
-  // an existing config with --yes: the proposal is written by the command printed for it
-  const existing = () => tree({ ...css, 'pxsig.config.json': { version: 1, srcRoot: 'src' } });
-  const yes = runNext(cli(['init', '--yes', '--json'], existing()), existing);
-  assert.deepEqual(
-    yes.map((x) => x.cmd),
-    ['pxsig init --yes --write']
-  );
-  assert.deepEqual(yes[0].config.capture, widths);
-  // command-line answers are given again; the folder is named relative to the current one
-  const parent = () => {
-    const p = tree({ 'ui/pxsig.config.json': { version: 1 } });
-    return p;
-  };
-  /** @type {string} */
-  let at = '';
-  const set = runNext(cli(['init', 'ui', '--set', 'label=Shop', '--json'], parent()), () => {
-    at = parent();
-    return at;
-  });
-  assert.deepEqual(
-    set.map((x) => x.cmd),
-    ['pxsig init ui --set label=Shop --write']
-  );
-  assert.equal(config(join(at, 'ui')).label, 'Shop');
+  const ran = cli(steps[0].cmd.split(' ').slice(1), dir);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.deepEqual(config(dir).capture, { widths: [1280, 640, 390] });
+  // refused and person-only answers are never printed back
+  const old = tree({ ...css, 'pxsig.config.json': { version: 1, srcRoot: 'src', label: 'Old' } });
+  const args = ['--set', 'a11y=no', '--set', 'approvals.byStory=yes', '--set', 'label=New'];
+  const r = cli(['init', ...args, '--json'], old);
+  assert.equal(JSON.parse(r.stdout).refused.length, 3);
+  for (const n of JSON.parse(r.stdout).next)
+    assert.doesNotMatch(n.cmd, /a11y|approvals|label/, n.cmd);
+  // a folder under the current one by its path; one elsewhere by its name, in the why
+  const parent = tree({ 'ui/src/a.css': css['src/a.css'] });
+  assert.match(initSteps(cli(['init', 'ui', '--json'], parent))[0].cmd, /^pxsig init ui --set /);
+  const away = tree(css);
+  const here = tree({});
+  const far = initSteps(cli(['init', away, '--json'], here));
+  for (const n of far) {
+    assert.doesNotMatch(n.cmd, /\.\.|\//, n.cmd);
+    assert.match(
+      n.why,
+      new RegExp(`\\(in ${basename(away).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)$`)
+    );
+  }
 });

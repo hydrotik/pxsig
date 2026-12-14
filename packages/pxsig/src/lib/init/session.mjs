@@ -148,33 +148,3 @@ export function newConfig(ops) {
  */
 export const changeLines = (ops) =>
   ops.map((o) => (o.op === 'set' ? `${o.key} = ${shown(o.value)}` : `${o.key}: removed`));
-
-/**
- * A word as a POSIX shell reads it: as it is when it holds only safe characters, else quoted.
- * @param {string} w
- */
-export const shellWord = (w) =>
-  /^[\w.,:/=@+%-]+$/.test(w) ? w : `'${w.replaceAll("'", `'\\''`)}'`;
-
-/**
- * The init command that gives the same answers again, for the next steps: the folder (relative),
- * `--yes`, the answers file and each command-line answer as `--set`, then `extra` words.
- * @param {{ CMD: string, dir: string | null, yes?: boolean, answersFile?: string | null, answers?: Record<string, unknown>, extra?: string[] }} opts
- */
-export function rerunCommand({
-  CMD,
-  dir,
-  yes = false,
-  answersFile = null,
-  answers = {},
-  extra = [],
-}) {
-  const words = [
-    ...(dir && dir !== '.' ? [dir] : []),
-    ...(yes ? ['--yes'] : []),
-    ...(answersFile ? ['--answers', answersFile] : []),
-    ...Object.entries(answers).flatMap(([k, v]) => ['--set', `${k}=${String(v)}`]),
-    ...extra,
-  ];
-  return [CMD, 'init', ...words.map(shellWord)].join(' ');
-}
