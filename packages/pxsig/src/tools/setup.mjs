@@ -5,8 +5,9 @@
  */
 import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, resolve, sep } from 'node:path';
-import { insidePath, relPath } from '../lib/paths.mjs';
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
+import { insidePath, toPosix } from '../lib/paths.mjs';
+import { findWorkspace } from '../lib/workspace.mjs';
 import { setupPlan } from '../lib/init/setup-plan.mjs';
 
 /**
@@ -28,78 +29,170 @@ const shellArg = (p) => {
 /** What an answer shows in place of a path that leaves the served folder. */
 export const OUTSIDE = '(outside the project)';
 
+/** The questions whose settings are folders (schema/project.json): only their values are paths. */
+const PATH_KEYS = new Set(['srcRoot', 'storybook.configDir', 'storybook.staticDir']);
+
 /**
- * A value of the plan with no path that leaves the served folder: an absolute path inside it is
- * shown relative to the package folder, one outside it (or a relative one whose `..` leads out)
- * as OUTSIDE. URLs, and `$workspace/` paths with no `..`, are kept as written.
- * @param {unknown} v
- * @param {{ roots: string[], dir: string }} at the served folder (as given and real) and the package folder
- * @returns {unknown}
+ * A folder's identity, `dev:ino` (null when it cannot be read): the same folder however its path
+ * is spelt (a symlink, a firmlink, another case).
+ * @param {string} p
  */
-export function redact(v, at) {
-  if (Array.isArray(v)) return v.map((x) => redact(x, at));
-  if (v && typeof v === 'object')
-    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, redact(x, at)]));
-  if (typeof v !== 'string' || /^[a-z][\w+.-]*:\/\//i.test(v)) return v;
-  if (v.startsWith('$')) return v.split(/[\\/]/).includes('..') ? OUTSIDE : v;
-  const absolute = isAbsolute(v) || /^[A-Za-z]:[\\/]/.test(v) || v.startsWith('~');
-  if (!absolute && !v.split(/[\\/]/).includes('..')) return v;
-  const full = resolve(at.dir, v);
-  const inside = !v.startsWith('~') && at.roots.some((r) => insidePath(r, full) !== null);
-  if (!inside) return OUTSIDE;
-  return absolute ? relPath(at.dir, full) || '.' : v;
+const idOf = (p) => {
+  try {
+    const s = statSync(p);
+    return `${s.dev}:${s.ino}`;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The real path of `p`, also when it does not exist: its nearest existing folder's real path, with
+ * the rest appended.
+ * @param {string} p
+ */
+function realOf(p) {
+  /** @type {string[]} */
+  const rest = [];
+  let cur = resolve(p);
+  for (;;) {
+    try {
+      return join(realpathSync.native(cur), ...rest);
+    } catch {
+      const up = dirname(cur);
+      if (up === cur) return resolve(p);
+      rest.unshift(basename(cur));
+      cur = up;
+    }
+  }
 }
 
 /**
- * The plan for `dir` (relative to the served folder; default the folder itself), with the folder
- * shown relative to it. Refuses a folder outside it, one that is not a folder, and the home folder
- * or one above it (its name is the user's), by its path and by its real path (a symlink does not
- * lead out); on a file system that ignores case (macOS, Windows), ignoring case.
- * @param {{ dir?: string, root?: string, home?: string, caseless?: boolean }} [opts]
+ * The identities of `p` and every folder above it, through its real path and as spelt.
+ * @param {string} p
  */
-export function setupPlanTool({
-  dir = '.',
-  root = served(),
-  home = homedir(),
-  caseless = process.platform === 'darwin' || process.platform === 'win32',
-} = {}) {
-  const target = resolve(root, String(dir));
-  const shown = insidePath(root, target);
-  const fold = (/** @type {string} */ p) => (caseless ? p.toLowerCase() : p);
-  const outside = new Error('dir must be a folder inside the one the server serves');
-  const homeErr = new Error('dir is the home folder or above it: name the project folder');
-  /** @param {string} t @param {string} h */
-  const atOrAbove = (t, h) => fold(t) === fold(h) || fold(h).startsWith(fold(`${t}${sep}`));
-  if (shown === null) throw outside;
-  if (atOrAbove(target, home)) throw homeErr;
-  let isDir = false;
-  try {
-    isDir = statSync(target).isDirectory();
-  } catch {
-    // missing: said below
-  }
-  if (!isDir) throw new Error(`no folder ${shown}`);
-  /** @param {string} p */
-  const real = (p) => {
-    try {
-      return realpathSync.native(p);
-    } catch {
-      return p;
+function selfAndAbove(p) {
+  const ids = new Set();
+  for (const start of [resolve(p), realOf(p)])
+    for (let cur = start; ; cur = dirname(cur)) {
+      const id = idOf(cur);
+      if (id) ids.add(id);
+      if (dirname(cur) === cur) break;
     }
-  };
-  const [realTarget, realRoot, realHome] = [real(target), real(root), real(home)];
-  if (insidePath(fold(realRoot), fold(realTarget)) === null) throw outside;
-  if (atOrAbove(realTarget, realHome) || atOrAbove(realTarget, home)) throw homeErr;
+  return ids;
+}
+
+/**
+ * Whether the folder `real` (a real path) is `root` or under it, by identity: some folder on its
+ * way up is the root.
+ * @param {string} real
+ * @param {string | null} rootId
+ */
+function under(real, rootId) {
+  for (let cur = real; ; cur = dirname(cur)) {
+    if (idOf(cur) === rootId) return true;
+    if (dirname(cur) === cur) return false;
+  }
+}
+
+/**
+ * A folder setting's value with no path that leaves the served folder. Relative values are read
+ * from the package folder. Both sides are real paths: a value whose real path is not under the
+ * served folder's real path reads OUTSIDE; an absolute one inside is shown relative to the real
+ * package folder, a relative one as written. `$workspace/` values with no `..` are kept.
+ * @param {unknown} v
+ * @param {{ realRoot: string, realDir: string }} at
+ * @returns {unknown}
+ */
+export function redactPath(v, at) {
+  if (typeof v !== 'string') return v;
+  if (v.startsWith('$')) return v.split(/[\\/]/).includes('..') ? OUTSIDE : v;
+  if (v.startsWith('~')) return OUTSIDE;
+  const real = realOf(resolve(at.realDir, v));
+  const inRoot = relative(at.realRoot, real);
+  if (inRoot.startsWith('..') || isAbsolute(inRoot)) return OUTSIDE;
+  return isAbsolute(v) || /^[A-Za-z]:[\\/]/.test(v)
+    ? toPosix(relative(at.realDir, real)) || '.'
+    : v;
+}
+
+/**
+ * The plan's questions with their folder settings' values redacted (redactPath): the default, the
+ * value detected and the choices. Every other value is as the plan has it.
+ * @param {ReturnType<typeof setupPlan>['questions']} questions
+ * @param {{ realRoot: string, realDir: string }} at
+ */
+const redactQuestions = (questions, at) =>
+  questions.map((q) =>
+    PATH_KEYS.has(q.key)
+      ? {
+          ...q,
+          default: redactPath(q.default, at),
+          ...('detected' in q ? { detected: redactPath(q.detected, at) } : {}),
+          ...(q.choices ? { choices: q.choices.map((c) => redactPath(c, at)) } : {}),
+        }
+      : q
+  );
+
+/**
+ * The folders a plan may be for: the served folder (`.`) and the projects its workspace lists
+ * (pxsig.workspace.json, or the one project of a config at the root), each by its path from the
+ * served folder and by its name. A workspace found above the served folder is not this one.
+ * @param {string} root
+ * @returns {{ rel: string, name: string | null, dir: string }[]}
+ */
+function folders(root) {
+  /** @type {{ rel: string, name: string | null, dir: string }[]} */
+  const out = [{ rel: '.', name: null, dir: root }];
+  try {
+    const ws = findWorkspace({ cwd: root, workspace: null, env: {} });
+    if (idOf(ws.root) !== idOf(root)) return out;
+    for (const p of ws.projects) {
+      const rel = insidePath(root, p.dir);
+      if (rel !== null) out.push({ rel, name: p.name, dir: p.dir });
+    }
+  } catch {
+    // no workspace: the served folder only
+  }
+  return out;
+}
+
+/**
+ * The plan for `dir`: the served folder (default) or a project its workspace lists, by its path
+ * from the served folder or its name. Anything else is refused, as are a folder whose real path is
+ * not under the served folder's and the home folder or one above it, both by identity (dev:ino),
+ * so no spelling of a path (a symlink, a firmlink, another case) leads out.
+ * @param {{ dir?: string, root?: string, home?: string }} [opts]
+ */
+export function setupPlanTool({ dir = '.', root = served(), home = homedir() } = {}) {
+  const norm = toPosix(normalize(String(dir) || '.'));
+  // `packages/web/` is `packages/web`; `/` stays `/` (no folder of the workspace)
+  const want = norm.length > 1 ? norm.replace(/\/+$/, '') : norm;
+  const all = folders(root);
+  const hit = all.find((f) => f.rel === want) ?? all.find((f) => f.name !== null && f.name === dir);
+  if (!hit)
+    throw new Error(
+      `dir must be the folder the server serves (.) or a project its workspace lists: ${all.map((f) => f.name ?? f.rel).join(', ')}`
+    );
+  const realRoot = realOf(root);
+  const realDir = realOf(hit.dir);
+  const id = idOf(realDir);
+  if (!id || !statSync(realDir).isDirectory()) throw new Error(`no folder ${hit.rel}`);
+  if (!under(realDir, idOf(realRoot)))
+    throw new Error('dir must be a folder inside the one the server serves');
+  if (selfAndAbove(home).has(id))
+    throw new Error('dir is the home folder or above it: name the project folder');
+  const shown = hit.rel;
   const cmd = `pxsig init${shown === '.' ? '' : ` ${shellArg(shown)}`}`;
+  const plan = setupPlan({ dir: hit.dir });
   return {
     dir: shown,
-    .../** @type {ReturnType<typeof setupPlan>} */ (
-      redact(setupPlan({ dir: target }), { roots: [root, realRoot], dir: target })
-    ),
+    ...plan,
+    questions: redactQuestions(plan.questions, { realRoot, realDir }),
     apply: {
       command: `${cmd} --set <key>=<value> --write`,
       rules:
-        'Run the command from the folder the server serves. An agent may only add keys the config does not have and never answers a person-only question; init refuses either answer, and the refusal names what a person runs instead. A path that leaves the project shows as (outside the project).',
+        'Run the command from the folder the server serves. An agent may only add keys the config does not have and never answers a person-only question; init refuses either answer, and the refusal names what a person runs instead. A folder setting whose path leaves the project shows as (outside the project).',
       personOnly: `A question with personOnly true (or the case in personOnlyWhen) needs a person: ask your user to run \`${cmd} --set <key>=<value>\` in a terminal.`,
       undecided:
         'The keys in undecided (the breakpoint widths) are left to a person: show them the detected candidates and ask.',
@@ -119,7 +212,7 @@ export const setupTools = /** @type {const} */ ([
         dir: {
           type: 'string',
           description:
-            'The package folder, relative to the folder the server serves (default: that folder). A folder outside it is refused.',
+            'The folder the server serves (`.`, the default) or a project its workspace lists, by its path from that folder or its name. Anything else is refused.',
         },
       },
       additionalProperties: false,

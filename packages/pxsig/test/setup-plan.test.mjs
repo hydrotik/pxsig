@@ -2,11 +2,11 @@
 // read-only, for a folder inside the one the server serves. In process: nothing starts a process
 // (`pxsig init --plan --json` gives the same plan: init-storybook.test.mjs).
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readSetup, setupPlan } from '../src/lib/init/setup-plan.mjs';
-import { OUTSIDE, redact, setupPlanTool } from '../src/tools/setup.mjs';
+import { OUTSIDE, redactPath, setupPlanTool } from '../src/tools/setup.mjs';
 import { tools } from '../src/tools/index.mjs';
 import { tree } from './features-helpers.mjs';
 
@@ -62,27 +62,78 @@ test('pxsig_setup_plan: the plan for the served folder, with the command an agen
   assert.deepEqual(readdirSync(root).sort(), ['.git', 'src'], 'nothing written');
 });
 
-test('pxsig_setup_plan: a package folder inside it, shown relative and quoted for a shell', () => {
-  const root = tree({ 'packages/web/src/a.css': '', 'packages/my app/src/b.css': '' });
-  const web = setupPlanTool({ dir: 'packages/web', root, home: '/nowhere/home' });
+/**
+ * A served folder whose workspace lists `projects` (name → folder), with `files` in it.
+ * @param {Record<string, string>} projects
+ * @param {Record<string, unknown>} [files]
+ */
+const workspace = (projects, files = {}) =>
+  tree({ 'pxsig.workspace.json': { projects }, ...files });
+const NO_HOME = '/nowhere/home';
+
+test('pxsig_setup_plan: a project the workspace lists, by its folder or its name; quoted for a shell', () => {
+  const root = workspace(
+    { web: 'packages/web', spaced: 'packages/my app', dash: '-x' },
+    { 'packages/web/src/a.css': '', 'packages/my app/src/b.css': '', '-x/.keep': '' }
+  );
+  const web = setupPlanTool({ dir: 'packages/web/', root, home: NO_HOME });
   assert.equal(web.dir, 'packages/web');
   assert.equal(byKey(web.questions).name.default, 'web');
   assert.equal(web.apply.command, 'pxsig init packages/web --set <key>=<value> --write');
-  const spaced = setupPlanTool({ dir: 'packages/my app', root, home: '/nowhere/home' });
+  assert.equal(setupPlanTool({ dir: 'web', root, home: NO_HOME }).dir, 'packages/web', 'by name');
+  const spaced = setupPlanTool({ dir: 'spaced', root, home: NO_HOME });
   assert.equal(spaced.apply.command, "pxsig init 'packages/my app' --set <key>=<value> --write");
+  const dash = setupPlanTool({ dir: 'dash', root, home: NO_HOME });
+  assert.equal(dash.apply.command, 'pxsig init ./-x --set <key>=<value> --write');
+  assert.match(dash.apply.rules, /^Run the command from the folder the server serves/);
 });
 
-test('pxsig_setup_plan refuses a folder outside the served one, a file, a missing folder and home', () => {
-  const root = tree({ 'f.txt': 'x', 'home/me/.keep': '' });
-  const home = join(root, 'home', 'me');
-  const opts = { root, home };
-  assert.throws(() => setupPlanTool({ ...opts, dir: '..' }), /inside the one the server serves/);
-  assert.throws(() => setupPlanTool({ ...opts, dir: '/' }), /inside the one the server serves/);
-  assert.throws(() => setupPlanTool({ ...opts, dir: 'f.txt' }), /no folder f\.txt/);
-  assert.throws(() => setupPlanTool({ ...opts, dir: 'gone' }), /no folder gone/);
-  assert.throws(() => setupPlanTool({ ...opts, dir: 'home/me' }), /home folder/);
-  assert.throws(() => setupPlanTool({ ...opts, dir: 'home' }), /home folder or above/);
-  assert.throws(() => setupPlanTool({ ...opts }), /home folder or above/, 'the root is above home');
+test('pxsig_setup_plan refuses a folder the workspace does not list, without repeating it', () => {
+  const root = workspace(
+    { web: 'web', gone: 'gone', up: '../up' },
+    { 'web/.keep': '', 'f/.keep': '' }
+  );
+  const abs = join(tree({}), 'elsewhere');
+  for (const dir of ['f', '..', '/', abs, 'up', '../up'])
+    assert.throws(
+      () => setupPlanTool({ root, home: NO_HOME, dir }),
+      (/** @type {Error} */ e) =>
+        e.message.endsWith('a project its workspace lists: ., web, gone') &&
+        !e.message.includes(abs),
+      dir
+    );
+  assert.throws(
+    () => setupPlanTool({ root, home: NO_HOME, dir: 'gone' }),
+    /^Error: no folder gone$/
+  );
+  assert.equal(
+    setupPlanTool({ root: tree({}), home: NO_HOME }).dir,
+    '.',
+    'no workspace: the served folder'
+  );
+});
+
+test('pxsig_setup_plan: a listed project that is a symlink out of the served folder is refused', () => {
+  const outside = tree({ 'pxsig.config.json': { version: 1, name: 'secret-outside' } });
+  const root = workspace({ link: 'link' });
+  symlinkSync(outside, join(root, 'link'));
+  assert.throws(
+    () => setupPlanTool({ root, home: NO_HOME, dir: 'link' }),
+    /inside the one the server serves/
+  );
+});
+
+test('pxsig_setup_plan: the home folder or one above it, by identity however it is spelt', () => {
+  const root = workspace({ me: 'home/me', top: 'home' }, { 'home/me/.keep': '' });
+  const real = join(root, 'home', 'me');
+  // the home folder by another path (a symlink stands in for a firmlink or another case)
+  const alias = join(tree({}), 'alias');
+  symlinkSync(real, alias);
+  for (const home of [real, alias]) {
+    assert.throws(() => setupPlanTool({ root, home, dir: 'me' }), /home folder or above/);
+    assert.throws(() => setupPlanTool({ root, home, dir: 'top' }), /home folder or above/);
+    assert.throws(() => setupPlanTool({ root, home }), /home folder or above/, 'the served folder');
+  }
 });
 
 test('the MCP tool: listed without `project`, read-only, person-only keys named; runs in PXSIG_WORKSPACE', async () => {
@@ -93,7 +144,7 @@ test('the MCP tool: listed without `project`, read-only, person-only keys named;
   assert.match(tool.description, /Writes nothing/);
   assert.match(tool.description, /pxsig init \[dir\] --set <key>=<value> --write/);
   assert.match(tool.description, /Person-only keys .* need a person/);
-  const root = tree({});
+  const root = workspace({ web: 'web' });
   mkdirSync(join(root, 'web'));
   writeFileSync(join(root, 'web', 'pxsig.config.json'), JSON.stringify({ version: 1 }));
   const before = process.env.PXSIG_WORKSPACE;
@@ -108,73 +159,52 @@ test('the MCP tool: listed without `project`, read-only, person-only keys named;
   }
 });
 
-test('pxsig_setup_plan: a symlink out of the served folder, or to home, is refused', () => {
-  const outside = tree({ 'pxsig.config.json': { version: 1, name: 'secret-outside' } });
-  const root = tree({ 'home/me/.keep': '' });
-  const home = join(root, 'home', 'me');
-  symlinkSync(outside, join(root, 'link'));
-  symlinkSync(home, join(root, 'homelink'));
-  const opts = { root, home, caseless: false };
-  assert.throws(() => setupPlanTool({ ...opts, dir: 'link' }), /inside the one the server serves/);
-  assert.throws(() => setupPlanTool({ ...opts, dir: 'homelink' }), /home folder/);
-});
-
-test(
-  'pxsig_setup_plan: the home folder by another case, where the file system ignores case',
-  {
-    skip: process.platform !== 'darwin' && process.platform !== 'win32',
-  },
-  () => {
-    const root = tree({ 'home/me/.keep': '' });
-    const home = join(root, 'home', 'me');
-    assert.throws(
-      () => setupPlanTool({ root, home, dir: 'home/ME', caseless: true }),
-      /home folder/
-    );
-    assert.throws(() => setupPlanTool({ root, home, dir: 'HOME', caseless: true }), /home folder/);
-  }
-);
-
-test('pxsig_setup_plan: a refusal does not repeat the dir given', () => {
-  const root = tree({});
-  const abs = join(tree({}), 'elsewhere');
-  assert.throws(
-    () => setupPlanTool({ root, home: '/nowhere/home', dir: abs }),
-    (/** @type {Error} */ e) => !e.message.includes(abs)
-  );
-});
-
-test('pxsig_setup_plan: config paths that leave the served folder are redacted', () => {
-  const root = tree({});
-  mkdirSync(join(root, 'web', '.sb'), { recursive: true });
+test('pxsig_setup_plan: folder settings that leave the served folder are redacted; other values are not', () => {
+  const root = workspace({ web: 'web' }, { 'web/.sb/.keep': '' });
   const elsewhere = tree({});
   writeFileSync(
     join(root, 'web', 'pxsig.config.json'),
     JSON.stringify({
       version: 1,
+      name: '/slashname',
+      label: '~tilde label',
       srcRoot: '../../../x',
-      storybook: { configDir: elsewhere, staticDir: join(root, 'web', '.sb') },
+      storybook: { url: '/storybook/', configDir: elsewhere, staticDir: join(root, 'web', '.sb') },
     })
   );
-  const out = setupPlanTool({ root, home: '/nowhere/home', dir: 'web' });
+  const out = setupPlanTool({ root, home: NO_HOME, dir: 'web' });
   const by = byKey(out.questions);
   assert.equal(by.srcRoot.default, OUTSIDE);
   assert.equal(by['storybook.configDir'].default, OUTSIDE);
   assert.equal(by['storybook.staticDir'].default, '.sb');
+  assert.equal(by.name.default, '/slashname');
+  assert.equal(by.label.default, '~tilde label');
+  assert.equal(by['storybook.url'].default, '/storybook/');
   const json = JSON.stringify(out);
   assert.ok(!json.includes(elsewhere) && !json.includes(root), 'no absolute path');
 });
 
-test('redact keeps URLs, $workspace/ paths and paths inside; a name starting with - is quoted as ./', () => {
-  const at = { roots: ['/w'], dir: '/w/web' };
-  assert.equal(redact('http://localhost:6006', at), 'http://localhost:6006');
-  assert.equal(redact('$workspace/.storybook', at), '$workspace/.storybook');
-  assert.equal(redact('$workspace/../x', at), OUTSIDE);
-  assert.equal(redact('../shared', at), '../shared');
-  assert.equal(redact('~/x', at), OUTSIDE);
-  assert.deepEqual(redact({ a: ['/w/web/src', '/etc'] }, at), { a: ['src', OUTSIDE] });
-  const root = tree({ '-x/.keep': '' });
-  const out = setupPlanTool({ root, home: '/nowhere/home', dir: '-x' });
-  assert.equal(out.apply.command, 'pxsig init ./-x --set <key>=<value> --write');
-  assert.match(out.apply.rules, /^Run the command from the folder the server serves/);
+test('pxsig_setup_plan: under a symlinked served folder, an absolute value inside is relative to the package', () => {
+  const realWs = workspace({ web: 'web' }, { 'web/src/.keep': '' });
+  const root = join(tree({}), 'proj');
+  symlinkSync(realWs, root);
+  writeFileSync(
+    join(realWs, 'web', 'pxsig.config.json'),
+    JSON.stringify({ version: 1, srcRoot: join(realpathSync(realWs), 'web', 'src') })
+  );
+  const out = setupPlanTool({ root, home: NO_HOME, dir: 'web' });
+  assert.equal(byKey(out.questions).srcRoot.default, 'src');
+});
+
+test('redactPath keeps $workspace/ paths and relative paths inside; the rest leaving reads outside', () => {
+  const root = realpathSync(tree({ 'web/.keep': '', 'shared/.keep': '' }));
+  const at = { realRoot: root, realDir: join(root, 'web') };
+  assert.equal(redactPath('$workspace/.storybook', at), '$workspace/.storybook');
+  assert.equal(redactPath('$workspace/../x', at), OUTSIDE);
+  assert.equal(redactPath('../shared', at), '../shared');
+  assert.equal(redactPath('../../x', at), OUTSIDE);
+  assert.equal(redactPath('~/x', at), OUTSIDE);
+  assert.equal(redactPath(join(root, 'web', 'src'), at), 'src');
+  assert.equal(redactPath('/etc', at), OUTSIDE);
+  assert.equal(redactPath(null, at), null);
 });
