@@ -8,7 +8,7 @@
  *   node --test packages/pxsig/test/serve-suites.test.mjs
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -241,7 +241,7 @@ test("a check of the project's manifest knows every suite's entries", (t) => {
   );
 });
 
-test('an id in more than one manifest: decided where the request says, on the newest row only', (t) => {
+test("an id in more than one manifest: judged on the targeted manifest's own row and the render", (t) => {
   const S = project(t);
   // A mode suite with every mode repeats the project's default-mode id.
   writeFileSync(
@@ -259,33 +259,46 @@ test('an id in more than one manifest: decided where the request says, on the ne
     (/** @type {Error & { status?: number }} */ e) =>
       e.status === 404 && e.message === 'button--primary is not in suite responsive'
   );
-  /** @param {string} file @param {string} at */
-  const report = (file, at) =>
-    writeFileSync(join(S.P.store.reports, file), JSON.stringify({ rows: [{ id, checkedAt: at }] }));
-  // Only the project's report has a row: it is the newest; the suite's check never rendered it.
-  report('check.json', '2026-12-01T00:00:00Z');
+  const latest = join(S.P.store.root, 'renders', 'latest');
+  mkdirSync(latest, { recursive: true });
+  /** @type {any} */ (S.P.store).latest = latest;
+  const png = join(latest, `${id}.png`);
+  writeFileSync(png, 'x');
+  /** @param {string} at */
+  const rendered = (at) => utimesSync(png, new Date(at), new Date(at));
+  /** @param {string} file @param {Record<string, unknown>} row @param {string} [generatedAt] */
+  const report = (file, row, generatedAt = '2026-12-01T00:00:00Z') =>
+    writeFileSync(
+      join(S.P.store.reports, file),
+      JSON.stringify({ generatedAt, rows: [{ id, ...row }] })
+    );
+  const stale = /render was written after its verdict in manifest\.json, and another manifest/;
+  // The project's check rendered it: its verdict describes the render.
+  rendered('2026-12-01T00:00:00Z');
+  report('check.json', { checkedAt: '2026-12-01T00:00:01Z' });
   refuseStale(S, id);
-  assert.throws(
-    () => refuseStale(M, id),
-    /check of manifest\.json: re-check it in manifest\.matrix\.json/
-  );
-  // The suite's check rendered it since: judged on the project's row, the render is not that row's.
-  report('check-matrix.json', '2026-12-02T00:00:00Z');
-  refuseStale(M, id);
+  // Another manifest's report is never read: its newer row (skipped, or an error) changes nothing.
+  report('check-matrix.json', { skipped: true }, '2026-12-05T00:00:00Z');
+  refuseStale(S, id);
+  report('check-matrix.json', { error: 'x', checkedAt: '2026-12-05T00:00:00Z' });
+  refuseStale(S, id);
+  // Rendered again since (the suite's check did): the project's verdict is not about this render.
+  rendered('2026-12-05T00:00:00Z');
   assert.throws(
     () => refuseStale(S, id),
-    (/** @type {Error & { status?: number }} */ e) =>
-      e.status === 409 &&
-      e.message ===
-        'button--primary was last rendered by the check of manifest.matrix.json: re-check it in manifest.json before deciding it there'
+    (/** @type {Error & { status?: number }} */ e) => e.status === 409 && stale.test(e.message)
   );
-  report('check.json', '2026-12-03T00:00:00Z');
+  // ...while the suite's own verdict, written after that render, is.
+  report('check-matrix.json', { checkedAt: '2026-12-05T00:00:02Z' });
+  refuseStale(M, id);
+  // Within the tolerance (integrity.renderSkewMs, 5 s by default): not refused.
+  rendered('2026-12-01T00:00:05Z');
   refuseStale(S, id);
-  assert.throws(
-    () => refuseStale(M, id),
-    /check of manifest\.json: re-check it in manifest\.matrix\.json/
-  );
-  // An id in one manifest: never refused.
+  // A verdict with no checkedAt is its report's time.
+  report('check.json', {}, '2026-12-06T00:00:00Z');
+  rendered('2026-12-07T00:00:00Z');
+  assert.throws(() => refuseStale(S, id), stale);
+  // An id in one manifest: never refused here.
   refuseStale(S, 'button--primary@dark-390');
   // Waiting in any queue of the project is seen from every state.
   assert.equal(queuedAnywhere(S, id), false);

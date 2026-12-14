@@ -5,13 +5,13 @@
  * guards as any other (no token, the MCP's token: refused) and writes the suite's report, not the
  * project's, and a check of the suite is queued from the suite's manifest and announced with its
  * name. A decision without `suite` is the project manifest's, as before suites; an id in the
- * project's manifest and a mode suite's is decided only on the newest row of the two, never while
- * it waits in any queue; and a route that is not a decision ignores `suite`.
+ * project's manifest and a mode suite's is judged on the targeted manifest's own row, refused when
+ * its render was written after that row and while it waits in any queue; and a route that is not a decision ignores `suite`.
  *
  *   node --test packages/pxsig/test/server-suites.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NEEDS_PERSON } from '../src/lib/guard.mjs';
@@ -213,7 +213,7 @@ test(
 );
 
 test(
-  "an id in the project's manifest and a mode suite's: decided where the request says, on the newest row",
+  "an id in the project's manifest and a mode suite's: judged on the targeted manifest's own row and the render",
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async (t) => {
     const f = fixture({ t });
@@ -232,12 +232,13 @@ test(
     const mainAt = JSON.parse(readFileSync(join(f.px, 'reports', 'check.json'), 'utf8')).rows.find(
       (/** @type {any} */ r) => r.id === id
     ).checkedAt;
-    /** @param {number} ms after the project's row @param {Record<string, unknown>} extra */
-    const suiteRow = (ms, extra = {}) =>
+    const after = (/** @type {number} */ ms) => new Date(Date.parse(mainAt) + ms);
+    /** @param {Record<string, unknown>} extra @param {Date} [generatedAt] */
+    const suiteRow = (extra, generatedAt = after(120_000)) =>
       writeFileSync(
         join(f.px, 'reports', 'check-all.json'),
         JSON.stringify({
-          generatedAt: new Date().toISOString(),
+          generatedAt: generatedAt.toISOString(),
           summary: {},
           rows: [
             {
@@ -248,14 +249,15 @@ test(
               pass: false,
               changed: true,
               reasons: [],
-              checkedAt: new Date(Date.parse(mainAt) + ms).toISOString(),
               ...extra,
             },
           ],
         })
       );
-    // The suite's check rendered it last, and that render failed.
-    suiteRow(60_000, { error: 'Storybook error page' });
+    /** @param {Date} at when latest/<id>.png was written */
+    const rendered = (at) => utimesSync(f.latest(id), at, at);
+    // A newer suite check that skipped it (no checkedAt), as `pxsig check --suite all --only …` writes.
+    suiteRow({ skipped: true, pass: true, changed: false });
     const app = createPxsigServer({
       ws: findWorkspace({ cwd: f.repo }),
       flags: {},
@@ -272,19 +274,29 @@ test(
       /** @param {string} action @param {unknown} body */
       const post = (action, body) =>
         raw(port, { method: 'POST', path: `/__pxsig/${action}`, headers: cli, body });
-      const mainBefore = readFileSync(join(f.px, 'reports', 'check.json'), 'utf8');
       const sig = readFileSync(f.sig(id));
 
-      // The project's older row does not describe the render: refused, with or without `suite: null`.
+      // The suite's check did not render it: no suite decides in manifest.json, as before suites.
+      assert.equal((await post('reject', { id })).status, 200);
+      assert.equal((await post('unreview', { id })).status, 200);
+      // Another manifest's rows are never compared: its newer row with an error changes nothing
+      // while the render is the one the project's verdict describes.
+      suiteRow({ error: 'Storybook error page', checkedAt: after(120_000).toISOString() });
+      assert.equal((await post('reject', { id })).status, 200);
+      assert.equal((await post('unreview', { id })).status, 200);
+
+      // Rendered again after the project's verdict (by the suite's check), past the fixture's
+      // integrity.renderSkewMs (60 s): refused there, with or without `suite: null`.
+      rendered(after(90_000));
       for (const suite of [undefined, null, '']) {
         const r = await post('approve', { id, suite });
         assert.equal(r.status, 409, r.text);
         assert.equal(
           r.json().error,
-          `${id} was last rendered by the check of manifest.all.json: re-check it in manifest.json before deciding it there`
+          `${id}: its render was written after its verdict in manifest.json, and another manifest renders this id too; re-check it there before deciding it`
         );
       }
-      // In the suite, its own row says the render failed.
+      // In the suite, its own (later) row says the render failed.
       const failed = await post('approve', { id, suite: 'all' });
       assert.equal(failed.status, 409);
       assert.match(failed.json().error, /did not render/);
@@ -295,7 +307,7 @@ test(
         assert.equal((await post('reject', { id: only, suite })).status, 404);
 
       // Waiting in the suite's queue refuses every decision that reads a row, wherever it is sent.
-      suiteRow(60_000);
+      suiteRow({ checkedAt: after(120_000).toISOString() });
       const A = /** @type {any} */ (suiteOf(S, 'all'));
       A.queued.add(id);
       for (const [action, body] of /** @type {[string, Record<string, unknown>][]} */ ([
@@ -311,7 +323,8 @@ test(
       }
       A.queued.clear();
 
-      // The suite's row is the newest and changed: decided there, into its report only.
+      // The suite's verdict describes the render: decided there, into its report only.
+      const mainBefore = readFileSync(join(f.px, 'reports', 'check.json'), 'utf8');
       const ok = await post('approve', { id, suite: 'all' });
       assert.equal(ok.status, 200, ok.text);
       const all = JSON.parse(readFileSync(join(f.px, 'reports', 'check-all.json'), 'utf8'));
@@ -322,8 +335,8 @@ test(
         "only the suite's report"
       );
 
-      // The project's row newer again: no suite decides in manifest.json, as before suites.
-      suiteRow(-60_000);
+      // The render is again the project's verdict's: no suite decides in manifest.json.
+      rendered(after(-3_600_000));
       const rej = await post('reject', { id });
       assert.equal(rej.status, 200, rej.text);
       // An id in manifest.json alone: as before, without `suite`.

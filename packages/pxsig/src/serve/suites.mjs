@@ -8,11 +8,11 @@
  * it checks, and every guard a decision passes is the project's. A width entry's id is unique
  * (`@<mode>-<width>`), but a mode suite's ids can be the project's too (`modes: "all"` repeats the
  * default mode's bare ids): every manifest renders into the same `latest/<id>.png`, so a decision
- * is judged in the manifest the request names (`forRequest`: a suite, else the project's), and only
- * while that manifest's row is the newest (`refuseStale`). A name is used in a path only once it
+ * is judged in the manifest the request names (`forRequest`: a suite, else the project's), on that
+ * manifest's own row, and refused when the render was written after that row (`refuseStale`). A name is used in a path only once it
  * is one of `suiteNames`.
  */
-import { readdirSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readJson } from '../lib/files.mjs';
@@ -228,36 +228,34 @@ export function forRequest(S, body = {}) {
 }
 
 /**
- * When the entry is in more than one of the project's manifests, the decision is judged on the
- * targeted manifest's row only while that row is the newest: every manifest's check writes the
- * same `latest/<id>.png`, so a newer row in another manifest's report describes the render this
- * decision would act on, not this one (409).
+ * For an entry in more than one of the project's manifests, the decision is judged in its targeted
+ * manifest alone (`S`'s report, never another manifest's rows), with integrity's rule for a stale
+ * verdict: every manifest's check writes the same `latest/<id>.png`, so a render written more than
+ * `integrity.renderSkewMs` after this manifest's verdict (`checkedAt`, else its report's time) is
+ * not the render that verdict describes (409). An entry in one manifest is never refused here.
  * @param {ProjectState} S
  * @param {string} id
  */
 export function refuseStale(S, id) {
   const base = baseOf(S);
-  const homes = manifestsWith(base, id);
-  if (homes.length < 2) return;
-  /** @param {string | null} name */
-  const at = (name) => {
-    const rep = /** @type {CheckReport | null} */ (
-      readJson(join(base.P.store.reports, name ? `check-${name}.json` : 'check.json'), null)
-    );
-    const row = rep?.rows?.find((r) => r.id === id);
-    return row ? Date.parse(String(row.checkedAt ?? rep?.generatedAt ?? '')) || 0 : null;
-  };
-  const own = S.suite ?? null;
-  const mine = at(own) ?? 0;
-  for (const other of homes) {
-    if (other === own) continue;
-    const t = at(other);
-    if (t !== null && t > mine)
-      throw httpError(
-        409,
-        `${id} was last rendered by the check of ${fileOf(other)}: re-check it in ${fileOf(own)} before deciding it there`
-      );
+  if (manifestsWith(base, id).length < 2) return;
+  const rep = /** @type {CheckReport | null} */ (readJson(S.checkPath, null));
+  const row = rep?.rows?.find((r) => r.id === id);
+  // No verdict here: the decision's own checks answer.
+  if (!row) return;
+  const vAt = Date.parse(String(row.checkedAt ?? rep?.generatedAt ?? ''));
+  let latestAt;
+  try {
+    latestAt = statSync(join(base.P.store.latest, `${id}.png`)).mtimeMs;
+  } catch {
+    return;
   }
+  const skew = base.ctx?.integrity?.renderSkewMs ?? 5000;
+  if (Number.isFinite(vAt) && latestAt - vAt > skew)
+    throw httpError(
+      409,
+      `${id}: its render was written after its verdict in ${fileOf(S.suite ?? null)}, and another manifest renders this id too; re-check it there before deciding it`
+    );
 }
 
 /**

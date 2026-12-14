@@ -216,14 +216,20 @@ project's own entries:
   --suite <name>` beside a running server goes through this queue.
 - A decision (`approve`, `reject`, `unreview`, `mark-reviewed`, the `a11y-*` ones) and
   `approve-story` act on the suite a non-empty `suite` names; without one (absent, `null` or `""`)
-  on the project's own manifest, as before suites. A named suite whose manifest lacks the id is 404, and so is a `suite` the project does not have; without `suite`, an id only a suite has is 404, naming that suite (an id in no manifest is answered as before). A width entry's id (`@<mode>-<width>`) is in its suite alone, but a mode suite can
+  on the project's own manifest, as before suites. A named suite whose manifest lacks the id is
+  404, and so is a `suite` the project does not have; without `suite`, an id only a suite has is
+  404, naming that suite (an id in no manifest is answered as before).
+- A decision is judged on the targeted manifest's own row; another manifest's rows are never
+  compared. A width entry's id (`@<mode>-<width>`) is in its suite alone, but a mode suite can
   repeat the project's ids (`modes: "all"` repeats the default mode's), and every manifest's check
-  writes the same render: a decision on an id in more than one manifest is judged on the targeted
-  manifest's row only while that row is the newest of them, else 409 (re-check it there first).
-  Every guard is the same as for the project's own entries: the same review files, store lock and
+  writes the same `latest/<id>.png`. So for an id in more than one manifest, a decision (except an
+  undo) answers 409 when the render was written more than `integrity.renderSkewMs` after the
+  targeted manifest's verdict (its row's `checkedAt`, else its report's time), the rule integrity
+  uses for a stale verdict: re-check it in that manifest first. An id in one manifest is never
+  refused this way.
+- Every guard is the same as for the project's own entries: the same review files, store lock and
   decisions' chain, and the same refusals (the dashboard link or the CLI's token, never the MCP's
-  token for an approval). Every other route acts on the project, whatever `suite` the body
-  carries.
+  token for an approval). Every other route acts on the project, whatever `suite` the body carries.
 - The files under `/p/<project>/` serve a suite entry's render, baseline and header as any other.
 - A check of the project's manifest keeps the decisions and open rejections of the suites' entries:
   they are not entries gone.
