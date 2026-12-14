@@ -517,3 +517,79 @@ fn ok_outside_the_range_says_it_is_under_the_floor() {
         )
     );
 }
+
+#[test]
+fn a_rank_arm_needs_the_floor_against_the_anchor() {
+    // At the anchor, after a speed-up that was never re-anchored: the window shift is large and
+    // significant, but this check is the value a person approved.
+    let mut t = input(&[9.95, 10.02, 10.1, 10.0]);
+    t.anchor = Some(Anchor {
+        centre: 10.0,
+        spread: 0.5,
+    });
+    t.prev = Hardening {
+        state: State::Hardened,
+        out_of_band: 0,
+    };
+    t.samples = window(5.0);
+    let v = evaluate(&t).unwrap();
+    assert!(v.p_greater.unwrap() < 0.01);
+    assert_eq!(v.verdict, Verdict::Ok);
+    assert_eq!(v.say, "ok: ms.mount 10.0 ms, range 8.0–12.0 ms");
+    // The mirror: at the anchor after a slow-down.
+    t.samples = window(16.0);
+    t.current = vec![9.9, 10.0, 9.98, 9.96];
+    let v = evaluate(&t).unwrap();
+    assert!(v.p_less.unwrap() < 0.01);
+    assert_eq!(v.verdict, Verdict::Ok);
+}
+
+#[test]
+fn no_verdict_without_the_floor_against_the_anchor_over_a_grid() {
+    // States × window levels × values × sample counts × recent checks: a flagged verdict always
+    // has its sign and clears both floors against the anchor (10 ms, floors 20% and 2 ms).
+    let mut seen = std::collections::BTreeSet::new();
+    for hardened in [false, true] {
+        for lo in [4.0, 7.0, 9.5, 10.0, 12.0, 16.0, 20.0] {
+            for tenth in (50..=200).step_by(5) {
+                let v = tenth as f64 / 10.0;
+                for n in [1, 4] {
+                    for recent in [vec![], vec![v; 4], vec![10.0; 4]] {
+                        let mut t = input(&vec![v; n]);
+                        t.current = (0..n).map(|i| v + i as f64 * 0.01).collect();
+                        t.anchor = Some(Anchor {
+                            centre: 10.0,
+                            spread: 0.5,
+                        });
+                        if hardened {
+                            t.prev.state = State::Hardened;
+                        }
+                        t.samples = window(lo);
+                        t.recent = recent;
+                        let r = evaluate(&t).unwrap();
+                        let d = r.value - 10.0;
+                        let clears = d.abs() >= 2.0 && d.abs() / 10.0 >= 0.2;
+                        match r.verdict {
+                            Verdict::Likely | Verdict::Possible => {
+                                assert!(d > 0.0 && clears, "{:?} {}", r.verdict, r.say);
+                                assert!(r.say.contains('+'), "{}", r.say);
+                            }
+                            Verdict::Faster => assert!(d < 0.0 && clears, "{}", r.say),
+                            Verdict::Ok => {}
+                        }
+                        seen.insert((format!("{:?}", r.verdict), r.test));
+                    }
+                }
+            }
+        }
+    }
+    // Every verdict is reached, in both modes.
+    for v in ["Ok", "Possible", "Likely", "Faster"] {
+        for test in ["range", "rank"] {
+            assert!(
+                seen.contains(&(v.to_string(), test)),
+                "{v} {test}: {seen:?}"
+            );
+        }
+    }
+}

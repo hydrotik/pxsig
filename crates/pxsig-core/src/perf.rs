@@ -281,8 +281,9 @@ fn relative_to(shift: f64, base: f64) -> f64 {
 /// The range rules (this check outside the range; 3 of the last 5 checks outside it) are always
 /// judged against the centre (the approved anchor's, P4), in both modes. The rank test only adds
 /// evidence: a significant Hodges–Lehmann shift over the window can raise a verdict in its own
-/// direction against the centre (slower needs this check above the centre, faster below it), and
-/// never lowers or flips one the range gives.
+/// direction against the centre (slower needs this check over the effect-size floor above the
+/// centre, faster over the floor below it), and never lowers or flips one the range gives: it
+/// never flags a change the floor against the centre would not.
 ///
 /// After a `reset`, the samples passed are not counted (they come from before the reset): the
 /// range falls back to the anchor's snapshot spread and `next` counts this check's samples only.
@@ -368,10 +369,10 @@ pub fn evaluate(t: &TimingInput) -> Result<TimingVerdict, String> {
         _ => false,
     };
     // A rank arm only strengthens a verdict in its own direction against the centre: slower
-    // needs this check above the centre, faster below it.
+    // needs this check over the floor above the centre, faster over the floor below it.
     let side = centre.map_or(0.0, |c| value - c);
     let (rank_slower, rank_faster) = match (rank, hl) {
-        (Some(r), Some(h)) if hl_over => (
+        (Some(r), Some(h)) if hl_over && range_over => (
             (h > 0.0 && side > 0.0).then_some(r.p_greater),
             (h < 0.0 && side < 0.0).then_some(r.p_less),
         ),
