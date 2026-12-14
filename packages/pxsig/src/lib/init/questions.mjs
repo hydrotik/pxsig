@@ -30,8 +30,10 @@ export { getPath, QUESTIONS };
  * @typedef {import('./question-table.mjs').Ctx} Ctx
  * @typedef {import('./question-table.mjs').Detected} Detected
  * @typedef {import('./question-table.mjs').Question} Question
- * @typedef {{ config?: Config, dirName: string, detected?: Detected, skip?: string[] }} Input
+ * @typedef {{ config?: Config, dirName: string, detected?: Detected, skip?: string[], undecided?: string[] }} Input
  *   `skip`: keys not asked at all (settings this version of pxsig does not read yet).
+ *   `undecided`: keys only an answer writes: Enter on them writes nothing, so nothing that follows
+ *   from them either (init with nobody asked leaves the widths to a person, R12).
  */
 
 /** A removal: the JSON answer null (a read answer can itself be null: a path set to none). */
@@ -238,6 +240,7 @@ function walk(input, answers, agent, onlyMissing, seen) {
     const enter = raw === undefined || (typeof raw === 'string' && raw.trim() === '');
     // Enter: a key the config has stays; an absent one takes the default shown, unless that is
     // the built-in default (nothing to write) or would make a key the config has invalid
+    if (enter && input.undecided?.includes(q.key)) continue;
     if (enter && !q.needed?.(c)) {
       if (current !== undefined || getPath(c.config, q.key) !== undefined) continue;
       if (same(kept, builtIn())) continue;

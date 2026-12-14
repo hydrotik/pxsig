@@ -1002,7 +1002,7 @@
         },
         {
           "name": "yes",
-          "meaning": "Ask nothing: every question keeps its default (Enter on each). Without a person (CI, piped output, an assistant, --json) nothing is asked either way."
+          "meaning": "Ask no setup question: every question keeps its default (Enter on each), the suggested breakpoint widths included. On an existing config the changes still need a typed yes, or --write. Without a person (CI, piped output, an assistant, --json) nothing is asked either way, and without --yes no widths are written: they are listed for a person."
         },
         {
           "name": "plan",

@@ -20,7 +20,14 @@ import { ask, emit, humanAtTerminal } from '../lib/term.mjs';
 import { insidePath, relPath } from '../lib/paths.mjs';
 import { applyOps, getPath, plan, resolveAnswers } from '../lib/init/questions.mjs';
 import { detectSetup } from '../lib/init/detect.mjs';
-import { askPerson, changeLines, newConfig, setPairs, unreadKeys } from '../lib/init/session.mjs';
+import {
+  askPerson,
+  candidateLines,
+  changeLines,
+  newConfig,
+  setPairs,
+  unreadKeys,
+} from '../lib/init/session.mjs';
 
 /** @import { CliError } from '../types/t6.js' */
 /** @import { CliContext } from './context.mjs' */
@@ -61,11 +68,14 @@ export async function initCommand(cli) {
   const schema = /** @type {Record<string, unknown>} */ (
     JSON.parse(readFileSync(join(dirname(here), 'schema', 'project.json'), 'utf8'))
   );
+  const asking = Boolean(person && format !== 'json' && !flags.yes && config);
   const input = {
     config: config ?? {},
     dirName: basename(dir),
     detected: detectSetup({ dir, config: config ?? {} }),
     skip: unreadKeys(schema),
+    // nobody asked and no --yes: the widths are a person's choice (R12), so Enter leaves them out
+    ...(asking || flags.yes ? {} : { undecided: ['capture.widths'] }),
   };
 
   /** @type {Record<string, unknown>} */
@@ -134,7 +144,7 @@ export async function initCommand(cli) {
     );
   }
 
-  if (person && format !== 'json' && !flags.yes && config)
+  if (asking)
     answers = await askPerson({
       input,
       answers,
@@ -186,6 +196,13 @@ export async function initCommand(cli) {
   const staticDir = getPath(now, 'storybook.staticDir');
   const served = typeof staticDir === 'string' ? staticDir : null;
   const assistant = r.actions.includes('setup-assistant');
+  // the widths found and left to a person, with the commands that set them
+  const widths = input.detected.widths;
+  const open =
+    input.undecided && widths?.suggestion.length && getPath(now, 'capture.widths') === undefined
+      ? [{ key: 'capture.widths', suggestion: widths.suggestion, candidates: widths.candidates }]
+      : [];
+  const also = exists ? ' --write' : '';
   const proposed = exists && ops.length > 0 && !write;
   emit(
     format,
@@ -212,8 +229,18 @@ export async function initCommand(cli) {
             },
           ]
         : []),
+      ...open.map((u) => ({
+        note: `${candidateLines(u.candidates).join('\n')}\nWidths not set: a person picks them.`,
+      })),
       {
         next: [
+          ...open.flatMap((u) => [
+            [
+              `${CMD} init --set capture.widths=${u.suggestion.join(',')}${also}`,
+              'set the suggested widths',
+            ],
+            [`${CMD} init --yes${also}`, 'take every default, the suggested widths included'],
+          ]),
           ...(proposed
             ? [[`${CMD} init --write`, `write the settings above to ${CONFIG_FILE}`]]
             : []),
@@ -236,6 +263,7 @@ export async function initCommand(cli) {
       changes: ops,
       written,
       refused: r.refused,
+      undecided: open,
       actions: r.actions,
     }
   );

@@ -249,3 +249,17 @@ test('initProject: a whole new config, and a patch to an existing one', () => {
   );
   assert.equal(readFileSync(file, 'utf8'), '[1]');
 });
+
+test('undecided: Enter on the widths writes nothing, nor what follows; an answer still does', () => {
+  const input = { dirName: 'web', detected, skip, undecided: ['capture.widths'] };
+  const enter = resolveAnswers(input);
+  assert.ok(!enter.ops.some((o) => o.key.startsWith('capture') || o.key.startsWith('responsive')));
+  assert.deepEqual(resolveAnswers({ dirName: 'web', detected, skip }).config.capture, {
+    widths: [1280, 1024, 640, 390],
+  });
+  const typed = resolveAnswers({ ...input, answers: { 'capture.widths': '390,800' } });
+  assert.deepEqual(typed.config.capture, { widths: [800, 390] });
+  // an agent on an existing config: still no widths from Enter
+  const agent = resolveAnswers({ ...input, config: { version: 1 }, agent: true });
+  assert.equal(agent.config.capture, undefined);
+});

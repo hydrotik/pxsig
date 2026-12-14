@@ -177,3 +177,20 @@ test('an existing config: the missing settings are listed, and written only with
   assert.match(plain.stdout, /Settings to add \(not written\)/);
   assert.match(plain.stdout, /pxsig init --write/);
 });
+
+test('nobody asked: the widths found are listed for a person, not written; --yes writes them', () => {
+  const css = { 'src/a.css': '@media (min-width: 640px) { a { color: red } }' };
+  const dir = tree(css);
+  const r = cli(['init', '--json'], dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(config(dir), { version: 1, srcRoot: 'src' });
+  const [u] = JSON.parse(r.stdout).undecided;
+  assert.deepEqual([u.key, u.suggestion], ['capture.widths', [390, 640, 1280]]);
+  const plain = cli(['init', '--write', '--plain'], dir);
+  assert.deepEqual(config(dir), { version: 1, srcRoot: 'src' }, '--write adds no widths');
+  assert.match(plain.stdout, /Widths not set: a person picks them/);
+  assert.match(plain.stdout, /pxsig init --set capture\.widths=390,640,1280 --write/);
+  const yes = tree(css);
+  assert.equal(cli(['init', '--yes'], yes).status, 0);
+  assert.deepEqual(config(yes).capture, { widths: [1280, 640, 390] });
+});

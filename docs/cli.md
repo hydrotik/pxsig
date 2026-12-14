@@ -134,9 +134,14 @@ accessibility checks, text capture, React compiler analysis, breakpoint widths a
 first, reviewing every changed width, the responsive suite's themes, approving a story's entries
 together, gates on warn while adopting, and whether to set the coding assistant up now (which runs
 `pxsig setup assistant`). A question whose setting this version of pxsig does not read yet is not
-asked. `--yes` asks nothing and keeps every default. CI, piped output, an assistant and `--json` are
-never asked: every question takes its default, as with `--yes`. A default is written only when it
-differs from the built-in one (`srcRoot` is always written).
+asked. `--yes` asks no setup question and keeps every default; on an existing config the changes still
+need a typed `yes`, or `--write`. CI, piped output, an assistant and `--json` are never asked: every
+question takes its default, except the breakpoint widths, which are a person's choice. Init then
+writes no `capture.widths`, lists the widths it found, and names the commands that set them
+(`pxsig init --set capture.widths=…`, or `pxsig init --yes`); in `--json`, `undecided` holds the
+key, the suggested widths and every candidate with where it was seen. A default is written only when
+it differs from the built-in one, or when an earlier answer needs it (new widths get their order and
+`responsive.defaultWidth`); `srcRoot` is always written.
 
 The defaults come from what init finds in the folder, and init lists every setting it writes:
 `.storybook/` as `storybook.configDir`, a `storybook-static/` build folder as
@@ -158,7 +163,7 @@ pxsig manifest && pxsig check --full
 each question with its default, what was detected, and whether only a person may give the answer
 (`personOnly`, and `personOnlyWhen` for when). `--answers <file.json>` (`{ "<key>": answer }`, null
 removes a key), `--set key=value` (repeatable, as typed at the prompt) and the flags below answer
-questions; the rest keep their defaults. Without a person, an answer may only fill a key the config
+questions; the rest keep their defaults (the widths are left unset, as above). Without a person, an answer may only fill a key the config
 does not have and never be one only a person may give (turning `a11y` off, turning
 `responsive.reviewEveryWidth` off where the config has it on, changing `approvals.byStory`,
 putting a gate on warn): such an
@@ -169,7 +174,8 @@ that is no question, exits 2 and writes nothing.
 **An existing config.** Init never changes a key the config sets unless a person answers it. It
 asks only the questions the config does not answer, shows the settings it would add, and writes them
 after a typed `yes`; anything else keeps the file as it is. `--write` writes them without asking.
-Without a person and without `--write`, the config is not changed: the settings are listed (in
+`--write` adds no widths unless they are answered (or `--yes` is given). Without a person and
+without `--write`, the config is not changed: the settings are listed (in
 `--json`, `changes` with `written: false`) with `pxsig init --write` as the next step. A config that
 does not parse is left as it is. The store files and the workspace entry are written either way.
 
@@ -182,7 +188,7 @@ does not parse is left as it is. The store files and the workspace entry are wri
 | `--storybook-config <dir>`      | `storybook.configDir`. `$workspace/` paths are kept as written.                                                                                                                                                                  |
 | `--storybook-static <dir>`      | `storybook.staticDir`: a Storybook build (`index.json` + `iframe.html`), served on a free port when nothing answers at `storybook.url`.                                                                                          |
 | `--layout <package\|colocated>` | `store.layout`. With `colocated` (here or in the workspace defaults), init also adds `*.psig binary diff=psig` to the root `.gitattributes` (the workspace's, else the package's) if no line there sets attributes for `*.psig`. |
-| `--yes`                         | Ask nothing: every question keeps its default.                                                                                                                                                                                   |
+| `--yes`                         | Ask no setup question: every question keeps its default, the suggested widths included. On an existing config the changes still need a typed `yes`, or `--write`.                                                                |
 | `--plan`                        | Print the questions, defaults, detected values and person-only answers; write nothing (`--json` for data).                                                                                                                       |
 | `--answers <file.json>`         | Answers from a file: `{ "<key>": answer }`. The other flags win over it.                                                                                                                                                         |
 | `--set <key>=<value>`           | One answer, as typed at the prompt; repeatable, and wins over `--answers` and the flags above.                                                                                                                                   |
