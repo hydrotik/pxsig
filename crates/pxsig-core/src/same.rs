@@ -18,7 +18,6 @@
 //! by the gate, an approval or an exit code.
 
 use std::borrow::Cow;
-use std::collections::BTreeSet;
 
 use serde::Serialize;
 
@@ -36,7 +35,7 @@ mod words;
 
 pub use agree::{Differ, MATCH_SHARE, MIN_ELEMENT_PX, MIN_JACCARD};
 pub use colour::{Swap, CLUSTER_DELTA_E, MAX_SWAPS, MIN_LISTED_SHARE};
-pub use elements::{ElementChange, Geometry, Of};
+pub use elements::{ElementChange, Geometry, Of, Part, Present};
 pub use shape::Kind;
 pub use verdict::{
     verdict, Call, Common, Confidence, ElementOut, GroupMember, MemberOut, Members, State, SwapOut,
@@ -128,10 +127,11 @@ pub struct Description {
     pub text: Option<Words>,
     /// Colour or shape (step 5).
     pub kind: Kind,
-    /// Every item either record draws, by id and by a run's string: an element changed at another
-    /// member but not listed here is unchanged here when it is present, absent otherwise.
+    /// What either record draws: an element changed at another member but not listed here is
+    /// unchanged here when it is drawn, not here when nothing like it is drawn, and unmatched
+    /// otherwise.
     #[serde(skip)]
-    pub present: BTreeSet<String>,
+    pub present: Present,
 }
 
 /// Describe one member's change.

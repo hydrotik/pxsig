@@ -6,8 +6,12 @@
 //! Each changed pixel goes to the innermost (smallest-area) box holding it; a pixel in no box is
 //! unattributed. Identity across the baseline and the render: a run's `key` (a `data-testid` or a
 //! stable id), else the tag and path (a run: its path), else, for a run, its string.
+//!
+//! Each element also carries what the comparison across members needs: its tag, a name that does
+//! not depend on its place in the tree (the tag and its text, or a run's string) and its colour
+//! parts (every cluster its flat changed pixels are in, listed or not).
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 
 use serde::Serialize;
 
@@ -52,23 +56,58 @@ pub struct ElementChange {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub colour: Option<usize>,
     pub geometry: Geometry,
+    /// Its tag (`#text` for a run).
+    #[serde(skip)]
+    pub tag: String,
+    /// Its name, when it has text: the same element at another width has it whatever its path.
+    #[serde(skip)]
+    pub name: Option<String>,
+    /// Its flat changed pixels by colour cluster, each cluster's old and new colours.
+    #[serde(skip)]
+    pub parts: Vec<Part>,
+}
+
+/// The flat changed pixels of one element in one colour cluster.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Part {
+    pub from: String,
+    pub to: String,
+    pub px: usize,
+}
+
+/// What a member's records draw, for telling "unchanged here" from "not drawn here".
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Present {
+    /// Each item's id, and its name.
+    pub ids: BTreeMap<String, Option<String>>,
+    /// Each name, and how many items have it.
+    pub names: BTreeMap<String, usize>,
+    /// Every tag drawn.
+    pub tags: std::collections::BTreeSet<String>,
 }
 
 pub(crate) struct Attribution {
     pub elements: Vec<ElementChange>,
     pub unattributed_px: usize,
-    /// Every item either record draws: its id, and a run's [`by_string`] key.
-    pub present: BTreeSet<String>,
+    pub present: Present,
 }
 
-/// The key a run is also known by, its string, for matching runs whose path differs.
-pub(crate) fn by_string(s: &str) -> String {
-    format!("\u{0}{s}")
+/// A name: the tag and the text, whitespace collapsed.
+fn name_of(tag: &str, s: &str) -> String {
+    format!(
+        "{tag}\u{0}{}",
+        s.split_whitespace().collect::<Vec<_>>().join(" ")
+    )
 }
+
+/// The tag a run is known by.
+const RUN_TAG: &str = "#text";
 
 /// One thing a record draws, on either side.
 struct Item {
     id: String,
+    tag: String,
+    name: Option<String>,
     of: Of,
     s: Option<String>,
     label: String,
@@ -99,6 +138,8 @@ fn items(r: &Record, base: bool) -> Vec<Item> {
         let (b, c) = side(vec![e.bx]);
         out.push(Item {
             id: format!("{} {}", e.tag, e.path),
+            tag: e.tag.clone(),
+            name: text.map(|run| name_of(&e.tag, &run.s)),
             of: Of::Element,
             s: None,
             label: match text {
@@ -113,6 +154,8 @@ fn items(r: &Record, base: bool) -> Vec<Item> {
         let (b, c) = side(run.boxes.clone());
         out.push(Item {
             id: run.key.clone().unwrap_or_else(|| run.path.clone()),
+            tag: RUN_TAG.into(),
+            name: Some(name_of(RUN_TAG, &run.s)),
             of: Of::Text,
             s: Some(run.s.clone()),
             label: run.key.clone().unwrap_or_else(|| quoted(&run.s)),
@@ -244,6 +287,7 @@ pub(crate) fn attribute(
     }
     let mut px = vec![0usize; items.len()];
     let mut by_colour = vec![[0usize; MAX_SWAPS]; items.len()];
+    let mut by_cluster: HashMap<(usize, u8), usize> = HashMap::new();
     let mut unattributed_px = 0;
     for (y, row) in rows.iter().enumerate() {
         for &x in row {
@@ -256,15 +300,28 @@ pub(crate) fn attribute(
                     if let Some(c) = by_colour[n].get_mut(sw.of_pixel[i] as usize) {
                         *c += 1;
                     }
+                    if (sw.of_cluster[i] as usize) < sw.pairs.len() {
+                        *by_cluster.entry((n, sw.of_cluster[i])).or_default() += 1;
+                    }
                 }
             }
         }
     }
-    let present = items
-        .iter()
-        .flat_map(|it| [Some(it.id.clone()), it.s.as_deref().map(by_string)])
-        .flatten()
-        .collect();
+    let mut present = Present::default();
+    for it in &items {
+        present.ids.insert(it.id.clone(), it.name.clone());
+        if let Some(n) = &it.name {
+            *present.names.entry(n.clone()).or_default() += 1;
+        }
+        present.tags.insert(it.tag.clone());
+    }
+    let mut parts: Vec<Vec<Part>> = vec![Vec::new(); items.len()];
+    let mut keys: Vec<_> = by_cluster.into_iter().collect();
+    keys.sort();
+    for ((n, k), px) in keys {
+        let (from, to) = sw.pairs[k as usize].clone();
+        parts[n].push(Part { from, to, px });
+    }
     let mut elements: Vec<ElementChange> = items
         .into_iter()
         .enumerate()
@@ -277,6 +334,9 @@ pub(crate) fn attribute(
             px: px[n],
             colour: dominant(&by_colour[n]),
             geometry: geo[n],
+            tag: it.tag,
+            name: it.name,
+            parts: std::mem::take(&mut parts[n]),
         })
         .collect();
     elements.sort_by(|p, q| q.px.cmp(&p.px).then_with(|| p.id.cmp(&q.id)));

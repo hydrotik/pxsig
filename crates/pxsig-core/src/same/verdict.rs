@@ -22,7 +22,7 @@
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
-use super::agree::{self, class, significant, Differ};
+use super::agree::{self, class, significant, Differ, Drawn};
 use super::say::{self, join};
 use super::{Description, Geometry, Kind, Reflow, TextChange};
 
@@ -319,18 +319,48 @@ pub fn verdict(members: &[GroupMember]) -> Verdict {
         })
         .collect();
     let idx = |m: &GroupMember| members.iter().position(|x| std::ptr::eq(x, m)).unwrap_or(0);
-    // Elements that changed somewhere and that a changed member does not draw.
+    // Elements that changed somewhere and that a changed member draws nothing like (`notHere`),
+    // or may draw under another path (unmatched: (element, where it changed, where unmatched)).
+    let mut unmatched: Vec<(String, String, Vec<String>)> = Vec::new();
     for (m, d) in &changed {
         let mut not_here: Vec<String> = Vec::new();
-        for (_, o) in changed.iter().filter(|(o, _)| !std::ptr::eq(*o, *m)) {
-            for e in significant(o) {
-                if !agree::present(d, e) && !not_here.contains(&e.label) {
-                    not_here.push(e.label.clone());
+        for (o, od) in changed.iter().filter(|(o, _)| !std::ptr::eq(*o, *m)) {
+            for e in significant(od) {
+                if agree::find(d, e).is_some() {
+                    continue;
+                }
+                match agree::drawn(d, e) {
+                    Drawn::No if !not_here.contains(&e.label) => not_here.push(e.label.clone()),
+                    Drawn::Unmatched => {
+                        match unmatched
+                            .iter_mut()
+                            .find(|u| u.0 == e.label && u.1 == o.label)
+                        {
+                            Some(u) if !u.2.contains(&m.label) => u.2.push(m.label.clone()),
+                            Some(_) => {}
+                            None => unmatched.push((
+                                e.label.clone(),
+                                o.label.clone(),
+                                vec![m.label.clone()],
+                            )),
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
         outs[idx(m)].not_here = not_here;
     }
+    let unmatched: Vec<String> = unmatched
+        .iter()
+        .map(|(e, at, not)| {
+            let not: Vec<&str> = not.iter().map(String::as_str).collect();
+            format!(
+                "{e} at {at} not matched at {} (another path there)",
+                join(&not)
+            )
+        })
+        .collect();
     let out = |call, confidence, open_on, say: String, unsure, outs| Verdict {
         v: 1,
         verdict: call,
@@ -432,8 +462,11 @@ pub fn verdict(members: &[GroupMember]) -> Verdict {
             outs,
         );
     }
-    let (miss, max_un) = misses(&changed);
-    if miss.len() > 1 || (miss.len() == 1 && max_un > MEDIUM_UNATTRIBUTED) {
+    let (mut miss, max_un) = misses(&changed);
+    // An element that cannot be matched may be a difference: never `same`.
+    let blind = !unmatched.is_empty() && gs.len() == 1;
+    miss.splice(0..0, unmatched);
+    if blind || miss.len() > 1 || (miss.len() == 1 && max_un > MEDIUM_UNATTRIBUTED) {
         let why = miss.join("; ");
         return out(
             Call::Unsure,

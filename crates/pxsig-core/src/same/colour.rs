@@ -50,6 +50,11 @@ pub(crate) struct Swaps {
     pub coverage: f64,
     /// Per pixel (`w*h`): the index in `listed` of its cluster, or `NONE`.
     pub of_pixel: Vec<u8>,
+    /// Per pixel (`w*h`): its cluster, listed or not (an index in `pairs`), or `NONE` (not flat,
+    /// or in a bucket past the caps).
+    pub of_cluster: Vec<u8>,
+    /// Every cluster's most frequent old and new colours, `#RRGGBB`.
+    pub pairs: Vec<(String, String)>,
     /// The clusters opened (at most [`MAX_CLUSTERS`]).
     #[cfg_attr(not(test), allow(dead_code))]
     pub clusters: usize,
@@ -200,16 +205,19 @@ pub(crate) fn swaps(mask: &[u8], base: Rgba, cur: Rgba) -> Swaps {
     for (n, &k) in listed_ids.iter().enumerate() {
         slot[k] = n as u8;
     }
-    let mut slot_of: HashMap<Pair, u8> = HashMap::new();
+    // Each clustered pair's cluster (MAX_CLUSTERS < NONE, so it fits a u8).
+    let mut cluster_of: HashMap<Pair, u8> = HashMap::new();
     for ((_, bk), k) in order.iter().zip(&member) {
-        if let Some(s) = k.map(|k| slot[k]).filter(|&s| s != NONE) {
-            slot_of.extend(bk.pairs.iter().map(|&(pq, _)| (pq, s)));
+        if let Some(k) = *k {
+            cluster_of.extend(bk.pairs.iter().map(|&(pq, _)| (pq, k as u8)));
         }
     }
-    if !slot_of.is_empty() {
-        for (i, v) in of_pixel.iter_mut().enumerate() {
-            if let Some(s) = pair(i).and_then(|k| slot_of.get(&k)) {
-                *v = *s;
+    let mut of_cluster = vec![NONE; w * h];
+    if !cluster_of.is_empty() {
+        for (i, (v, c)) in of_pixel.iter_mut().zip(of_cluster.iter_mut()).enumerate() {
+            if let Some(&k) = pair(i).and_then(|pq| cluster_of.get(&pq)) {
+                *c = k;
+                *v = slot[k as usize];
             }
         }
     }
@@ -235,6 +243,11 @@ pub(crate) fn swaps(mask: &[u8], base: Rgba, cur: Rgba) -> Swaps {
         },
         coverage: r3(coverage),
         of_pixel,
+        of_cluster,
+        pairs: clusters
+            .iter()
+            .map(|c| (modal(&c.olds), modal(&c.news)))
+            .collect(),
         clusters: clusters.len(),
     }
 }
