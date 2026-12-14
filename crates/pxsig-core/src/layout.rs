@@ -26,9 +26,9 @@
 //! breakpoint is matched by what changed and where ([`match_breakpoints`]), never by path.
 //!
 //! When the records cannot tell (a record cut at the cap, content in iframes, a textless painted
-//! box appearing or going, an item lost or gained at the frame's edge, a relation at the edge of
-//! its threshold, a change in content that may flow), [`compare`] says `unsure` instead of
-//! guessing. It informs and never decides.
+//! box appearing or going, an item at the frame's edge that the other width's record may have
+//! dropped as clipped, a relation at the edge of its threshold, a change in content that may
+//! flow), [`compare`] says `unsure` instead of guessing. It informs and never decides.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -68,6 +68,7 @@ pub struct Skipped {
     pub iframes: u64,
     pub closed_shadow: u64,
     pub off_frame: u64,
+    pub clipped: u64,
 }
 
 /// A text record, version 1 (`packages/pxsig/src/types/text.d.ts`), with the fields a layout
@@ -134,6 +135,8 @@ pub struct Layout {
     frame: Option<Frame>,
     overflow: bool,
     off_frame: bool,
+    /// The record dropped runs that fell outside the frame or an overflow clip.
+    dropped: bool,
     /// What the record could not see.
     unseen: Vec<String>,
     truncated: bool,
@@ -271,6 +274,7 @@ impl Layout {
             frame: r.frame,
             overflow: matches!((r.frame, width), (Some(f), Some(w)) if f.w > w + EDGE_PX),
             off_frame: r.skipped.off_frame > 0,
+            dropped: r.skipped.off_frame + r.skipped.clipped > 0,
             unseen,
             truncated: r.truncated,
         }
@@ -281,9 +285,11 @@ impl Layout {
         Record::parse(bytes).map(|r| Self::new(&r, width))
     }
 
-    /// The fingerprint. Its hash is equal for two widths when their items, arrangement, short-label
-    /// wraps and overflow are equal (and, but for a collision of its 64 bits, only then). It is
-    /// evidence for a stored breakpoint; [`compare`] decides whether two widths differ.
+    /// The fingerprint. Its hash is equal for two widths when their items, the arrangement of the
+    /// groups whose content does not flow, short-label wraps and overflow are equal. An equal hash
+    /// does not mean "same": a change in a `flow` group, which [`compare`] reports as unclear, leaves
+    /// it alone. It is evidence for a stored breakpoint; only [`compare`] decides whether two
+    /// widths differ, so call it on every neighbouring pair, not only where the hashes differ.
     pub fn fingerprint(&self) -> Fingerprint {
         let mut canon = String::new();
         for (id, it) in &self.items {

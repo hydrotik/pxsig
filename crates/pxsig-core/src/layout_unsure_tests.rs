@@ -2,7 +2,7 @@
 //! never same: content that may flow like a paragraph, paths shifted by an element that draws
 //! nothing, a painted box that may only have changed paint, items lost at the frame's edge.
 
-use super::tests::{layout, record, R};
+use super::tests::{layout, record, E, R};
 use super::*;
 use serde_json::json;
 
@@ -194,32 +194,52 @@ fn a_box_that_only_gained_paint_changes_the_hash_but_not_the_verdict() {
 }
 
 #[test]
-fn an_item_lost_at_the_frame_edge_is_unsure() {
-    // The last row of a bounded list leaves the frame as rows grow taller (frame 600 px high).
-    let rows = |w: f64, last: bool| {
-        let mut runs: Vec<R> = vec![("0/0/#0", "Row 1", &[[0.0, 500.0, 40.0, 16.0]])];
-        if last {
-            runs.push(("0/1/#0", "Row 2", &[[0.0, 590.0, 40.0, 10.0]]));
-        }
-        layout(w, &runs, &[])
-    };
-    unsure_naming(
-        &compare(&rows(400.0, false), &rows(408.0, true)),
-        "at the frame's edge",
+fn an_item_lost_at_the_frame_edge_where_the_record_dropped_some_is_unsure() {
+    // The last row of a bounded list leaves the frame as rows grow taller (frame 600 px high): the
+    // narrower record counted a run clipped away.
+    let row1: R = ("0/0/#0", "Row 1", &[[0.0, 500.0, 40.0, 16.0]]);
+    let row2: R = ("0/1/#0", "Row 2", &[[0.0, 590.0, 40.0, 10.0]]);
+    let narrow = Layout::new(
+        &record(400.0, &[row1], &[], json!({ "skipped": { "clipped": 1 } })),
+        Some(400.0),
     );
-    // Clear of the edge, the same row appearing is a layout change.
-    let clear = layout(
+    let wide = layout(408.0, &[row1, row2], &[]);
+    unsure_naming(&compare(&narrow, &wide), "at the frame's edge");
+    // Nothing dropped at the narrower width: the row at the edge appearing is a layout change.
+    let d = compare(&layout(400.0, &[row1], &[]), &wide);
+    assert_eq!(d.verdict, Verdict::Different);
+    assert_eq!(d.what, vec!["shown: \"Row 2\""]);
+}
+
+#[test]
+fn a_frame_that_fits_its_content_is_not_an_edge() {
+    // Element mode: the frame ends where the content ends, so the bottom row and a full-width bar
+    // touch its edges. A nav collapsing into a menu icon there is still a sure change.
+    let fit = |w: f64, runs: &[R], els: &[E]| {
+        Layout::new(
+            &record(w, runs, els, json!({ "frame": { "w": w, "h": 40 } })),
+            Some(w),
+        )
+    };
+    let narrow = fit(
+        400.0,
+        &[],
+        &[
+            ("0/0", "div", [0.0, 0.0, 400.0, 40.0]),
+            ("0/0/1/0", "svg", [370.0, 10.0, 20.0, 30.0]),
+        ],
+    );
+    let wide = fit(
         408.0,
         &[
-            ("0/0/#0", "Row 1", &[[0.0, 500.0, 40.0, 16.0]]),
-            ("0/1/#0", "Row 2", &[[0.0, 520.0, 40.0, 16.0]]),
+            ("0/0/0/0/#0", "Home", &[[300.0, 24.0, 40.0, 16.0]]),
+            ("0/0/0/1/#0", "About", &[[350.0, 24.0, 58.0, 16.0]]),
         ],
-        &[],
+        &[("0/0", "div", [0.0, 0.0, 408.0, 40.0])],
     );
-    assert_eq!(
-        compare(&rows(400.0, false), &clear).verdict,
-        Verdict::Different
-    );
+    let d = compare(&narrow, &wide);
+    assert_eq!(d.verdict, Verdict::Different, "{d:?}");
+    assert_eq!(d.what, vec!["hidden: svg", "shown: \"Home\", \"About\""]);
 }
 
 #[test]

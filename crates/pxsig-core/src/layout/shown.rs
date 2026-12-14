@@ -33,7 +33,9 @@ fn listed(labels: &[&str]) -> String {
 /// The outermost items only `x` has, in id order, split into those surely shown or hidden and
 /// those something else can also explain: a painted box with no text or icon of its own that
 /// appeared or went (its paint may have changed), or an item whose box ends at the frame's right
-/// or bottom edge (the frame may have clipped it away at the other width).
+/// or bottom edge while `y`'s record dropped runs outside the frame or a clip (the frame may have
+/// clipped it away there). An element-mode frame ends where its content ends, so an item at the
+/// edge alone says nothing.
 fn only_in<'a>(x: &'a Layout, y: &Layout) -> Only<'a> {
     let only: Vec<&Item> = x
         .items
@@ -42,9 +44,10 @@ fn only_in<'a>(x: &'a Layout, y: &Layout) -> Only<'a> {
         .map(|(_, it)| it)
         .collect();
     let at_edge = |it: &Item| {
-        x.frame.is_some_and(|f| {
-            it.bx[0] + it.bx[2] >= f.w - EDGE_PX || it.bx[1] + it.bx[3] >= f.h - EDGE_PX
-        })
+        y.dropped
+            && x.frame.is_some_and(|f| {
+                it.bx[0] + it.bx[2] >= f.w - EDGE_PX || it.bx[1] + it.bx[3] >= f.h - EDGE_PX
+            })
     };
     // In the record whatever its colour (a run, or an svg, img, canvas or video), and clear of the
     // frame's edge.
