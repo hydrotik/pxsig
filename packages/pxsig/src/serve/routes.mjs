@@ -15,6 +15,7 @@
  * the first render becomes its baseline, logged with `before: null`.
  */
 import { ownBatch } from '../lib/approvals.mjs';
+import { isEntryId, isStoryId, storyOf } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import { filterLedger } from '../lib/integrity.mjs';
 import { repairSummary } from '../lib/repair.mjs';
@@ -306,7 +307,7 @@ const table = [
         const queued = results.flatMap((r) => r.queued);
         const skipped = results.flatMap((r) => r.skipped);
         // Split across projects, a name only one project knows is not skipped by the others.
-        const named = new Set(queued.flatMap((id) => [id, id.replace(/(__[^@]+)?(@.+)?$/, '')]));
+        const named = new Set(queued.flatMap((id) => [id, storyOf(id)]));
         return json(res, 202, {
           ok: true,
           queued,
@@ -341,8 +342,7 @@ const table = [
       project: 'body',
       async run({ srv, res, body, S, auth }) {
         const { story } = body;
-        if (typeof story !== 'string' || !/^[a-z0-9-]+--[a-z0-9-]+$/.test(story))
-          return json(res, 400, { error: 'bad story' });
+        if (!isStoryId(story)) return json(res, 400, { error: 'bad story' });
         /**
          * @param {unknown} v
          * @param {number} max
@@ -387,8 +387,7 @@ export const APPROVE_KINDS = new Set(['colour', 'shape', 'masks']);
  */
 async function decide({ srv, res, action, body, S, auth }) {
   const { id } = body;
-  if (typeof id !== 'string' || !/^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/.test(id))
-    return json(res, 400, { error: 'bad id' });
+  if (!isEntryId(id)) return json(res, 400, { error: 'bad id' });
   /**
    * @param {unknown} v
    * @param {number} max

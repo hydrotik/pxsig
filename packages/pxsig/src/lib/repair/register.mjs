@@ -2,6 +2,7 @@
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { componentOf, readJson, writeJsonAtomic } from '../integrity.mjs';
+import { storyOf } from '../entry-id.mjs';
 import { guardWrite, logRepair } from './core.mjs';
 /** @import { IntegrityContext } from '../integrity.mjs' */
 /** @import { IndexStory, StoryRef } from '../../types.js' */
@@ -86,7 +87,7 @@ export const entriesOfStory = (ids, story) =>
  * The story id an entry id belongs to: `<story>[__<state>][@<mode>]` → `<story>`.
  * @param {unknown} id
  */
-export const storyOfEntry = (id) => String(id).replace(/(__[^@]+)?(@.+)?$/, '');
+export const storyOfEntry = storyOf;
 
 /**
  * Log a register run: one line per story, plus one per adopted signature and per failure.
