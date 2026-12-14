@@ -73,6 +73,31 @@ function gateOf(c) {
   return { ...PERF_GATE_DEFAULT, ...(isObject(set) ? set : {}) };
 }
 
+/** The gates the config has on warn. @param {Ctx} c */
+function warnedGates(c) {
+  const g = getPath(c.config, 'enforcement.gates');
+  return isObject(g) ? GATES.filter((k) => g[k] === 'warn') : [];
+}
+
+/**
+ * Turning a check off is a person's decision (it loosens the check, as lowering a gate does).
+ * @param {string} key
+ */
+function offIsPersonOnly(key) {
+  const on = (/** @type {Ctx} */ c) => getPath(c.config, key) !== false;
+  return {
+    when: 'turning it off',
+    now: on,
+    refuse: (/** @type {unknown} */ v, /** @type {Ctx} */ c) => v === false && on(c),
+  };
+}
+
+/** Whether this run's widths are not the config's own list. @param {Ctx} c */
+const newWidths = (c) => {
+  const set = getPath(c.config, 'capture.widths');
+  return !Array.isArray(set) || !same(widthsOf(c), set);
+};
+
 /** The widths this run ends with: answered now, else the config's. @param {Ctx} c */
 const widthsOf = (c) =>
   /** @type {number[]} */ (c.values['capture.widths'] ?? getPath(c.config, 'capture.widths') ?? []);
@@ -157,6 +182,7 @@ export const QUESTIONS = [
     ask: 'Accessibility checks',
     default: current('a11y', true),
     builtIn: () => true,
+    personOnly: offIsPersonOnly('a11y'),
     read: yesNo('a11y'),
     patch: simple('a11y'),
   },
@@ -168,7 +194,8 @@ export const QUESTIONS = [
     builtIn: () => true,
     isSet: (c) => c.config.text != null,
     read: yesNo('text'),
-    patch: simple('text'),
+    // yes keeps a config's text object (text.ignore, …) as it is
+    patch: (v, c) => (v === true && isObject(c.config.text) ? null : at('text', v)),
   },
   {
     key: 'react.compiler',
@@ -192,21 +219,28 @@ export const QUESTIONS = [
   {
     key: 'responsive.defaultWidth',
     ask: 'Widths in review: mobile first or desktop first?',
-    choices: ['mobile', 'desktop'],
+    choices: ['mobile', 'desktop', 'keep'],
     when: hasWidths,
+    // New widths: desktop first. A config's own widths: what it shows first now (its
+    // defaultWidth, else its first width), and "keep" when that is neither end.
     default: (c) => {
-      const set = getPath(c.config, 'responsive.defaultWidth');
-      return set != null && set === Math.min(...widthsOf(c)) ? 'mobile' : 'desktop';
+      if (newWidths(c)) return 'desktop';
+      const w = widthsOf(c);
+      const first = getPath(c.config, 'responsive.defaultWidth') ?? w[0];
+      return first === Math.min(...w) ? 'mobile' : first === Math.max(...w) ? 'desktop' : 'keep';
     },
-    read: oneOf('responsive.defaultWidth', ['mobile', 'desktop']),
-    // Widths answered now are put in that order; a config's own list keeps its order.
+    read: oneOf('responsive.defaultWidth', ['mobile', 'desktop', 'keep']),
+    // New widths are put in that order; a config's own list keeps its order, and only a
+    // defaultWidth different from the one it shows first now is written.
     patch: (v, c) => {
-      const asc = [...widthsOf(c)].sort((a, b) => a - b);
+      if (v === 'keep') return null;
+      const w = widthsOf(c);
+      const asc = [...w].sort((a, b) => a - b);
       const ordered = v === 'mobile' ? asc : asc.reverse();
-      return mergePatch(
-        c.values['capture.widths'] ? at('capture.widths', ordered) : {},
-        at('responsive.defaultWidth', ordered[0])
-      );
+      if (newWidths(c))
+        return mergePatch(at('capture.widths', ordered), at('responsive.defaultWidth', ordered[0]));
+      const first = getPath(c.config, 'responsive.defaultWidth') ?? w[0];
+      return first === ordered[0] ? null : at('responsive.defaultWidth', ordered[0]);
     },
   },
   {
@@ -228,11 +262,18 @@ export const QUESTIONS = [
     ask: 'Responsive suite themes: default only or all?',
     choices: ['default', 'all'],
     when: hasWidths,
-    default: (c) => (getPath(c.config, 'suites.responsive.modes') === 'all' ? 'all' : 'default'),
+    // an explicit list in the config is shown, and kept, as it is
+    default: (c) => getPath(c.config, 'suites.responsive.modes') ?? 'default',
     builtIn: () => 'default',
     read: oneOf('suites.responsive.modes', ['default', 'all']),
     // "default" is the suite with no modes key: the default mode only.
-    patch: (v) => (v === 'all' ? at('suites.responsive', { widths: true, modes: 'all' }) : null),
+    // "all" leaves a configured suite's widths as they are
+    patch: (v, c) =>
+      v !== 'all'
+        ? null
+        : getPath(c.config, 'suites.responsive')
+          ? at('suites.responsive.modes', 'all')
+          : at('suites.responsive', { widths: true, modes: 'all' }),
   },
   {
     key: 'responsive.sweep.hints',
@@ -253,6 +294,7 @@ export const QUESTIONS = [
     ask: 'Performance probe',
     default: current('perf.probe', true),
     builtIn: () => true,
+    personOnly: offIsPersonOnly('perf.probe'),
     read: yesNo('perf.probe'),
     patch: simple('perf.probe'),
   },
@@ -304,25 +346,27 @@ export const QUESTIONS = [
     key: 'enforcement.gates',
     ask: 'Gates on warn while adopting',
     choices: GATES,
-    default: () => [],
+    default: warnedGates,
     builtIn: () => [],
     isSet: (c) => c.config.enforcement != null,
     personOnly: {
-      when: 'any gate (only the committed config, or a person, lowers a gate)',
+      when: 'a gate the config does not already have on warn (only the committed config, or a person, lowers a gate)',
       now: () => true,
-      refuse: (v) => Array.isArray(v) && v.length > 0,
+      refuse: (v, c) =>
+        Array.isArray(v) && v.some((g) => !warnedGates(c).includes(/** @type {string} */ (g))),
     },
     read: (raw) => {
       const gates = list(raw);
       if (!gates) throw bad('enforcement.gates', 'must be a list of gates, or none', GATES);
-      for (const g of gates) oneOf('enforcement.gates', GATES)(g);
-      return [...new Set(gates)];
+      return [...new Set(gates.map((g) => String(oneOf('enforcement.gates', GATES)(g))))];
     },
-    patch: (v) =>
-      at(
-        'enforcement.gates',
-        Object.fromEntries(/** @type {string[]} */ (v).map((g) => [g, 'warn']))
-      ),
+    patch: (v, c) =>
+      same(v, warnedGates(c))
+        ? null
+        : at(
+            'enforcement.gates',
+            Object.fromEntries(/** @type {string[]} */ (v).map((g) => [g, 'warn']))
+          ),
   },
   {
     key: 'assistant',
@@ -419,6 +463,9 @@ export function plan(input) {
 export function resolveAnswers({ answers = {}, agent = false, onlyMissing = false, ...input }) {
   for (const k of Object.keys(answers)) question(k);
   const c = ctxOf(input);
+  // An agent only adds the keys a config does not have: it never changes or drops one.
+  const agentOnExisting = agent && Object.keys(c.config).length > 0;
+  if (agentOnExisting) onlyMissing = true;
   /** @type {Config} */
   let patch = {};
   /** @type {{ key: string, value: unknown, say: string }[]} */
@@ -429,7 +476,15 @@ export function resolveAnswers({ answers = {}, agent = false, onlyMissing = fals
   const asked = [];
   for (const q of QUESTIONS) {
     if (q.when && !q.when(c)) continue;
-    if (onlyMissing && isSet(q, c)) continue;
+    if (onlyMissing && isSet(q, c)) {
+      if (agentOnExisting && answers[q.key] !== undefined)
+        refused.push({
+          key: q.key,
+          value: answers[q.key],
+          say: `the config already sets ${q.key}: ask your user to run: pxsig init --set ${q.key}=${shown(answers[q.key])} in a terminal`,
+        });
+      continue;
+    }
     asked.push(q.key);
     let value = readAnswer(q, answers[q.key], c);
     if (agent && q.personOnly?.refuse(value, c)) {
@@ -446,6 +501,8 @@ export function resolveAnswers({ answers = {}, agent = false, onlyMissing = fals
       continue;
     }
     if (!isSet(q, c) && q.builtIn && same(value, q.builtIn(c))) continue;
+    // a key the config already holds with this value needs no patch
+    if (isSet(q, c) && same(value, getPath(c.config, q.key))) continue;
     const p = q.patch?.(value, c);
     if (p) patch = mergePatch(patch, p);
   }
