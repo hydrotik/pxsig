@@ -435,8 +435,9 @@ fn the_rank_sentence_reports_the_value_against_the_anchor_and_labels_the_shift()
 
 #[test]
 fn a_rank_shift_raises_a_verdict_inside_the_anchored_range() {
-    // A wide anchored range (Learning, spread 3: 0–27.4 ms); the window sits at 12, this check at
-    // 17: significant and over both floors, though inside the range.
+    // A wide anchored range (Learning, k = 5, the spread raised to half the snapshot's 3: 4.9–19.9
+    // ms); the window sits at 12, this check at 17: significant and over both floors, though inside
+    // the range.
     let mut t = input(&[17.0, 17.2, 16.9, 17.1]);
     t.anchor = Some(Anchor {
         centre: 12.4,
@@ -447,4 +448,72 @@ fn a_rank_shift_raises_a_verdict_inside_the_anchored_range() {
     assert!(v.value < v.range.unwrap().high);
     assert_eq!(v.outside.above, 0);
     assert_eq!(v.verdict, Verdict::Likely);
+}
+
+#[test]
+fn a_rank_arm_never_flips_the_direction_against_the_anchor() {
+    // Faster than the anchor (below its range) but slower than a window that sped up further:
+    // the range's `faster` stands.
+    let mut t = input(&[7.5, 7.6, 7.7, 7.6]);
+    t.anchor = Some(Anchor {
+        centre: 10.0,
+        spread: 0.5,
+    });
+    t.prev = Hardening {
+        state: State::Hardened,
+        out_of_band: 0,
+    };
+    t.samples = window(5.0);
+    let v = evaluate(&t).unwrap();
+    assert!(v.hodges_lehmann.unwrap() > 2.0);
+    assert!(v.p_greater.unwrap() < 0.01);
+    assert_eq!(v.verdict, Verdict::Faster);
+    assert_eq!(
+        v.say,
+        "faster: ms.mount -24% (10.0 → 7.6 ms), outside range in 1 of 1 runs"
+    );
+    // Above the anchor but faster than a window that crept up: no `faster`, and inside the range
+    // nothing else either.
+    t.samples = window(16.0);
+    t.current = vec![10.4, 10.5, 10.6, 10.5];
+    let v = evaluate(&t).unwrap();
+    assert!(v.p_less.unwrap() < 0.01);
+    assert_eq!(v.verdict, Verdict::Ok);
+    assert_eq!(v.say, "ok: ms.mount 10.5 ms, range 8.0–12.0 ms");
+}
+
+#[test]
+fn a_range_verdict_does_not_cite_an_insignificant_rank_test() {
+    let mut t = input(&[16.2, 16.5, 16.4, 16.7]);
+    t.anchor = Some(Anchor {
+        centre: 10.0,
+        spread: 0.5,
+    });
+    t.samples = window(16.0);
+    let v = evaluate(&t).unwrap();
+    assert!(v.p_greater.unwrap() > 0.05);
+    assert_eq!(v.verdict, Verdict::Possible);
+    assert!(!v.say.contains("Hodges"), "{}", v.say);
+}
+
+#[test]
+fn ok_outside_the_range_says_it_is_under_the_floor() {
+    let mut t = input(&[115.0]);
+    t.anchor = Some(Anchor {
+        centre: 100.0,
+        spread: 3.0,
+    });
+    t.samples = hist(24, 100.0, 0.0, 6);
+    let v = evaluate(&t).unwrap();
+    assert_eq!(v.verdict, Verdict::Ok);
+    let r = v.range.unwrap();
+    assert!(v.value > r.high);
+    assert_eq!(
+        v.say,
+        format!(
+            "ok: ms.mount 115.0 ms, outside range {:.1}–{:.1} ms but under the floor (20% and \
+             2.0 ms)",
+            r.low, r.high
+        )
+    );
 }

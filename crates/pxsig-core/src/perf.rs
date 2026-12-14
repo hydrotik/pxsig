@@ -280,8 +280,9 @@ fn relative_to(shift: f64, base: f64) -> f64 {
 ///
 /// The range rules (this check outside the range; 3 of the last 5 checks outside it) are always
 /// judged against the centre (the approved anchor's, P4), in both modes. The rank test only adds
-/// evidence: a significant Hodges–Lehmann shift over the window can raise a verdict, never lower
-/// one the range gives.
+/// evidence: a significant Hodges–Lehmann shift over the window can raise a verdict in its own
+/// direction against the centre (slower needs this check above the centre, faster below it), and
+/// never lowers or flips one the range gives.
 ///
 /// After a `reset`, the samples passed are not counted (they come from before the reset): the
 /// range falls back to the anchor's snapshot spread and `next` counts this check's samples only.
@@ -366,10 +367,13 @@ pub fn evaluate(t: &TimingInput) -> Result<TimingVerdict, String> {
         (Some(h), Some(base)) => over(h, relative_to(h, base)),
         _ => false,
     };
+    // A rank arm only strengthens a verdict in its own direction against the centre: slower
+    // needs this check above the centre, faster below it.
+    let side = centre.map_or(0.0, |c| value - c);
     let (rank_slower, rank_faster) = match (rank, hl) {
         (Some(r), Some(h)) if hl_over => (
-            (h > 0.0).then_some(r.p_greater),
-            (h < 0.0).then_some(r.p_less),
+            (h > 0.0 && side > 0.0).then_some(r.p_greater),
+            (h < 0.0 && side < 0.0).then_some(r.p_less),
         ),
         _ => (None, None),
     };
@@ -384,11 +388,17 @@ pub fn evaluate(t: &TimingInput) -> Result<TimingVerdict, String> {
         } else {
             Verdict::Ok
         };
+    // The rank test is cited only when it is significant in the verdict's direction.
+    let cited = match verdict {
+        Verdict::Likely | Verdict::Possible => rank_slower.filter(|&p| p < P_POSSIBLE),
+        Verdict::Faster => rank_faster.filter(|&p| p < P_LIKELY),
+        Verdict::Ok => None,
+    };
     let evidence = Evidence {
-        rank,
-        hl,
+        rank: cited.zip(hl),
         outside,
         window: window.len(),
+        floor: t.floor,
     };
     let say = say(&t.metric, verdict, value, range, relative, &evidence);
     Ok(TimingVerdict {
@@ -410,12 +420,13 @@ pub fn evaluate(t: &TimingInput) -> Result<TimingVerdict, String> {
     })
 }
 
-/// What a sentence cites: the rank test and its shift, the recent checks, the window's size.
+/// What a sentence cites: the rank test's p and shift (when significant in the verdict's
+/// direction), the recent checks, the window's size, the floors.
 struct Evidence {
-    rank: Option<RankTest>,
-    hl: Option<f64>,
+    rank: Option<(f64, f64)>,
     outside: Outside,
     window: usize,
+    floor: Floors,
 }
 
 fn say(
@@ -430,6 +441,16 @@ fn say(
         return format!("ok: {metric} {value:.1} ms, no range yet");
     };
     let label = match verdict {
+        Verdict::Ok if value > r.high || value < r.low => {
+            return format!(
+                "ok: {metric} {value:.1} ms, outside range {:.1}–{:.1} ms but under the floor \
+                 ({:.0}% and {:.1} ms)",
+                r.low,
+                r.high,
+                e.floor.relative * 100.0,
+                e.floor.ms
+            )
+        }
         Verdict::Ok => {
             return format!(
                 "ok: {metric} {value:.1} ms, range {:.1}–{:.1} ms",
@@ -448,12 +469,7 @@ fn say(
         "{label}: {metric} {change} ({:.1} → {value:.1} ms)",
         r.centre
     );
-    if let (Some(t), Some(h)) = (e.rank, e.hl) {
-        let p = if verdict == Verdict::Faster {
-            t.p_less
-        } else {
-            t.p_greater
-        };
+    if let Some((p, h)) = e.rank {
         out += &format!(
             ", {h:+.1} ms over the last {} samples (Hodges–Lehmann), p = {p:.3}",
             e.window
