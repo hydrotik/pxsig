@@ -26,6 +26,9 @@ pub const WINDOW: usize = 30;
 /// This check needs at least this many samples for the rank test (the capture plus
 /// `perf.samples` ≥ 3); with fewer, a sample outside the range is the test.
 pub const MIN_RANK_SAMPLES: usize = 4;
+/// The rank test also needs at least this many window samples; the learned spread needs 2 (with
+/// fewer, the anchor's snapshot spread is used).
+pub const MIN_RANK_WINDOW: usize = 3;
 /// p below this, with the effect over the floor: likely.
 pub const P_LIKELY: f64 = 0.01;
 /// p below this: possible.
@@ -80,7 +83,8 @@ pub struct CountChange {
     pub after: Option<f64>,
 }
 
-/// Count metrics against the anchor's, exact to 0.01 (counts are whole; `cls` is not).
+/// Count metrics against the anchor's, exact to 0.01: every value is rounded to hundredths
+/// before comparing (whole counts are unaffected; `cls` is compared to two decimals).
 pub fn counts(
     anchor: &BTreeMap<String, f64>,
     current: &BTreeMap<String, f64>,
@@ -120,7 +124,8 @@ pub struct Anchor {
 
 /// The effect-size floor: a change must be at least this large, relative and absolute, to be
 /// flagged (`perf.floor`). `spread` is the absolute floor of the spread; by default `ms / k`, so
-/// a range is never narrower than ± `ms`.
+/// a range is never narrower than ± `ms`. The defaults suit React `ms.*`; the caller passes the
+/// design's 20 ms for `tbt`, `loafMax` and `inp`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Floors {
@@ -149,8 +154,8 @@ pub struct TimingInput {
     pub check: String,
     #[serde(default)]
     pub anchor: Option<Anchor>,
-    /// Every sample since the anchor (all of them with no anchor), oldest first, normalised; not
-    /// this check's.
+    /// Every sample since the anchor or the last reset, whichever is later (all of them with no
+    /// anchor), oldest first, normalised; not this check's. Ignored when `reset` is set.
     #[serde(default)]
     pub samples: Vec<Sample>,
     /// This check's samples, normalised (or raw with `calib`).
@@ -158,8 +163,8 @@ pub struct TimingInput {
     /// `{ now, ref }`: `current` is raw and is normalised by this session's calibration.
     #[serde(default)]
     pub calib: Option<Calib>,
-    /// The values of the previous checks (each check's median), oldest first; the last four are
-    /// read.
+    /// The values of the previous checks (each check's median, normalised), oldest first; the
+    /// last four are read, against this check's range.
     #[serde(default)]
     pub recent: Vec<f64>,
     /// The state stored after the previous check.
@@ -223,10 +228,12 @@ pub struct TimingVerdict {
     /// This check's normalised samples.
     pub current: Vec<f64>,
     pub range: Option<Range>,
-    /// The shift from the centre: `value − centre`, or the Hodges–Lehmann shift for `rank`.
+    /// The shift from the centre (the anchor's): `value − centre`.
     pub shift: Option<f64>,
     /// `shift / centre`; infinite (`null` in JSON) for a shift from a centre of 0.
     pub relative: Option<f64>,
+    /// `rank` only: the Hodges–Lehmann shift of this check's samples over the window.
+    pub hodges_lehmann: Option<f64>,
     pub p_greater: Option<f64>,
     pub p_less: Option<f64>,
     pub outside: Outside,
@@ -258,20 +265,40 @@ fn validate(t: &TimingInput) -> Result<Vec<f64>, String> {
     Ok(current)
 }
 
+/// `shift / base`; a shift from a base of 0 is infinitely large (0 when there is no shift).
+fn relative_to(shift: f64, base: f64) -> f64 {
+    if base > 0.0 {
+        shift / base
+    } else if shift != 0.0 {
+        shift.signum() * f64::INFINITY
+    } else {
+        0.0
+    }
+}
+
 /// Judge one timing metric at one check.
+///
+/// The range rules (this check outside the range; 3 of the last 5 checks outside it) are always
+/// judged against the centre (the approved anchor's, P4), in both modes. The rank test only adds
+/// evidence: a significant Hodges–Lehmann shift over the window can raise a verdict, never lower
+/// one the range gives.
+///
+/// After a `reset`, the samples passed are not counted (they come from before the reset): the
+/// range falls back to the anchor's snapshot spread and `next` counts this check's samples only.
+/// From the next check on, the caller passes only samples taken since the reset.
 pub fn evaluate(t: &TimingInput) -> Result<TimingVerdict, String> {
     let current = validate(t)?;
-    let prev = if t.reset.is_some() {
-        Hardening::default()
+    let (prev, history): (Hardening, &[Sample]) = if t.reset.is_some() {
+        (Hardening::default(), &[])
     } else {
-        t.prev
+        (t.prev, &t.samples)
     };
     let state = if t.anchor.is_some() {
         prev.state
     } else {
         State::Learning
     };
-    let mut all = t.samples.clone();
+    let mut all = history.to_vec();
     all.extend(current.iter().map(|&v| Sample {
         v,
         check: t.check.clone(),
@@ -279,7 +306,7 @@ pub fn evaluate(t: &TimingInput) -> Result<TimingVerdict, String> {
     let next = harden::next(prev, t.anchor.is_some(), &all, &t.hardening);
 
     let value = median(&current).ok_or("no value")?;
-    let hist: Vec<f64> = t.samples.iter().map(|s| s.v).collect();
+    let hist: Vec<f64> = history.iter().map(|s| s.v).collect();
     let window = &hist[hist.len().saturating_sub(WINDOW)..];
     let centre = match t.anchor {
         Some(a) => Some(a.centre),
@@ -302,26 +329,12 @@ pub fn evaluate(t: &TimingInput) -> Result<TimingVerdict, String> {
             high: centre + k * spread,
         }
     });
+    let over = |shift: f64, rel: f64| shift.abs() >= t.floor.ms && rel.abs() >= t.floor.relative;
 
-    let rank: Option<RankTest> = (current.len() >= MIN_RANK_SAMPLES && window.len() >= 3)
-        .then(|| mann_whitney(window, &current))
-        .flatten();
-    let shift = match (rank, range) {
-        (Some(_), _) => hodges_lehmann(window, &current),
-        (None, Some(r)) => Some(value - r.centre),
-        _ => None,
-    };
-    let relative = match (shift, range) {
-        (Some(s), Some(r)) if r.centre > 0.0 => Some(s / r.centre),
-        (Some(s), Some(_)) if s != 0.0 => Some(s.signum() * f64::INFINITY),
-        (Some(_), Some(_)) => Some(0.0),
-        _ => None,
-    };
-    let over_floor = match (shift, relative) {
-        (Some(s), Some(r)) => s.abs() >= t.floor.ms && r.abs() >= t.floor.relative,
-        _ => false,
-    };
-
+    // Against the centre: the range rules.
+    let shift = range.map(|r| value - r.centre);
+    let relative = range.map(|r| relative_to(value - r.centre, r.centre));
+    let range_over = matches!((shift, relative), (Some(s), Some(r)) if over(s, r));
     let recent = &t.recent[t.recent.len().saturating_sub(RECENT_CHECKS - 1)..];
     let outside = match range {
         Some(r) => {
@@ -339,26 +352,45 @@ pub fn evaluate(t: &TimingInput) -> Result<TimingVerdict, String> {
         },
     };
     let (above, below) = match range {
-        Some(r) => (value > r.high, value < r.low),
+        Some(r) => (range_over && value > r.high, range_over && value < r.low),
         None => (false, false),
     };
-    let slower = over_floor && shift.is_some_and(|s| s > 0.0);
-    let quicker = over_floor && shift.is_some_and(|s| s < 0.0);
-    let verdict = match rank {
-        _ if slower && above && outside.above >= RECENT_LIKELY => Verdict::Likely,
-        Some(r) if slower && r.p_greater < P_LIKELY => Verdict::Likely,
-        Some(r) if slower && (r.p_greater < P_POSSIBLE || above) => Verdict::Possible,
-        None if slower && above => Verdict::Possible,
-        Some(r) if quicker && (r.p_less < P_LIKELY || below) => Verdict::Faster,
-        None if quicker && below => Verdict::Faster,
-        _ => Verdict::Ok,
+
+    // Against the window: the rank test and its Hodges–Lehmann shift.
+    let rank: Option<RankTest> = (current.len() >= MIN_RANK_SAMPLES
+        && window.len() >= MIN_RANK_WINDOW)
+        .then(|| mann_whitney(window, &current))
+        .flatten();
+    let hl = rank.and_then(|_| hodges_lehmann(window, &current));
+    let hl_over = match (hl, median(window)) {
+        (Some(h), Some(base)) => over(h, relative_to(h, base)),
+        _ => false,
     };
+    let (rank_slower, rank_faster) = match (rank, hl) {
+        (Some(r), Some(h)) if hl_over => (
+            (h > 0.0).then_some(r.p_greater),
+            (h < 0.0).then_some(r.p_less),
+        ),
+        _ => (None, None),
+    };
+
+    let verdict =
+        if (above && outside.above >= RECENT_LIKELY) || rank_slower.is_some_and(|p| p < P_LIKELY) {
+            Verdict::Likely
+        } else if above || rank_slower.is_some_and(|p| p < P_POSSIBLE) {
+            Verdict::Possible
+        } else if below || rank_faster.is_some_and(|p| p < P_LIKELY) {
+            Verdict::Faster
+        } else {
+            Verdict::Ok
+        };
     let evidence = Evidence {
         rank,
+        hl,
         outside,
-        counts: (current.len(), window.len()),
+        window: window.len(),
     };
-    let say = say(&t.metric, verdict, value, range, shift, relative, &evidence);
+    let say = say(&t.metric, verdict, value, range, relative, &evidence);
     Ok(TimingVerdict {
         metric: t.metric.clone(),
         state,
@@ -370,6 +402,7 @@ pub fn evaluate(t: &TimingInput) -> Result<TimingVerdict, String> {
         range,
         shift,
         relative,
+        hodges_lehmann: hl,
         p_greater: rank.map(|r| r.p_greater),
         p_less: rank.map(|r| r.p_less),
         outside,
@@ -377,12 +410,12 @@ pub fn evaluate(t: &TimingInput) -> Result<TimingVerdict, String> {
     })
 }
 
-/// What a sentence cites: the rank test, the recent checks, and (this check's, the window's)
-/// sample counts.
+/// What a sentence cites: the rank test and its shift, the recent checks, the window's size.
 struct Evidence {
     rank: Option<RankTest>,
+    hl: Option<f64>,
     outside: Outside,
-    counts: (usize, usize),
+    window: usize,
 }
 
 fn say(
@@ -390,7 +423,6 @@ fn say(
     verdict: Verdict,
     value: f64,
     range: Option<Range>,
-    shift: Option<f64>,
     relative: Option<f64>,
     e: &Evidence,
 ) -> String {
@@ -408,24 +440,24 @@ fn say(
         Verdict::Likely => "likely regression",
         Verdict::Faster => "faster",
     };
-    let s = shift.unwrap_or(0.0);
     let change = match relative {
         Some(rel) if rel.is_finite() => format!("{:+.0}%", rel * 100.0),
-        _ => format!("{s:+.1} ms"),
+        _ => format!("{:+.1} ms", value - r.centre),
     };
     let mut out = format!(
-        "{label}: {metric} {change} ({:.1} → {:.1} ms)",
-        r.centre,
-        r.centre + s
+        "{label}: {metric} {change} ({:.1} → {value:.1} ms)",
+        r.centre
     );
-    if let Some(t) = e.rank {
+    if let (Some(t), Some(h)) = (e.rank, e.hl) {
         let p = if verdict == Verdict::Faster {
             t.p_less
         } else {
             t.p_greater
         };
-        let (now, window) = e.counts;
-        out += &format!(", p = {p:.3} ({now} samples against {window})");
+        out += &format!(
+            ", {h:+.1} ms over the last {} samples (Hodges–Lehmann), p = {p:.3}",
+            e.window
+        );
     }
     let n = if verdict == Verdict::Faster {
         e.outside.below

@@ -1,6 +1,7 @@
 //! Robust statistics on timing samples: median, MAD, the Mann–Whitney U rank test and the
-//! Hodges–Lehmann shift. Pure and deterministic: the same input gives the same bits on every
-//! machine (no random numbers, no parallel sums, ties broken by value only).
+//! Hodges–Lehmann shift. Pure and deterministic: no random numbers, no parallel sums, ties broken
+//! by value only. The normal approximation uses `exp`, whose last bits may differ between
+//! platforms.
 
 /// MAD × this estimates the standard deviation of a normal distribution.
 pub const MAD_SCALE: f64 = 1.4826;
@@ -117,8 +118,10 @@ fn valid(base: &[f64], cur: &[f64]) -> bool {
 }
 
 /// The exact test: every way to pick |cur| of the pooled values, counted by their (doubled)
-/// rank sum, so ties are handled exactly. Its cost grows with the total squared times the
-/// smaller side: meant for [`EXACT_MAX`] values or fewer.
+/// rank sum, so ties are handled exactly. The arrangements are counted in f64: above 2^53
+/// (C(60, 30) is about 1.2e17) a count is rounded, a relative error near 1e-16. Its cost grows
+/// with the cube of the total times the smaller side (about 7 million steps at 60 values): meant
+/// for [`EXACT_MAX`] values or fewer.
 pub fn mann_whitney_exact(base: &[f64], cur: &[f64]) -> Option<RankTest> {
     if !valid(base, cur) {
         return None;
@@ -199,7 +202,8 @@ pub fn upper_tail(z: f64) -> f64 {
     0.5 * erfc(z / std::f64::consts::SQRT_2)
 }
 
-/// The complementary error function (Chebyshev fit, fractional error under 1.2e-7 everywhere).
+/// The complementary error function: Numerical Recipes' `erfcc` (Press et al.), a Chebyshev
+/// fit with a fractional error under 1.2e-7 everywhere.
 fn erfc(x: f64) -> f64 {
     let z = x.abs();
     let t = 1.0 / (1.0 + 0.5 * z);

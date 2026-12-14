@@ -177,7 +177,8 @@ fn the_rank_test_with_four_or_more_samples() {
         v.say
     );
     assert!(
-        v.say.contains("p = 0.000 (5 samples against 30)"),
+        v.say
+            .contains("ms over the last 30 samples (Hodges–Lehmann), p = 0.000"),
         "{}",
         v.say
     );
@@ -255,6 +256,10 @@ fn next_state_counts_this_check_and_a_reset_returns_to_learning() {
     let v = evaluate(&t).unwrap();
     assert_eq!(v.state, State::Learning);
     assert_eq!(v.range.unwrap().k, 5.0);
+    // The samples from before the reset are not counted: Learning stays until the criteria are
+    // met again, and the range falls back to the anchor's snapshot spread.
+    assert_eq!(v.next, Hardening::default());
+    assert_eq!(v.range.unwrap().spread, 0.9);
     for r in [Reset::Env, Reset::React] {
         t.reset = Some(r);
         assert_eq!(evaluate(&t).unwrap().state, State::Learning);
@@ -359,4 +364,87 @@ fn the_same_input_gives_the_same_answer() {
     let a = serde_json::to_string(&evaluate(&t).unwrap()).unwrap();
     let b = serde_json::to_string(&evaluate(&t.clone()).unwrap()).unwrap();
     assert_eq!(a, b);
+}
+
+/// 30 window samples from `lo` up in steps of 0.03, 6 per check.
+fn window(lo: f64) -> Vec<Sample> {
+    (0..30)
+        .map(|i| Sample {
+            v: lo + (i * 7 % 30) as f64 * 0.03,
+            check: format!("c{}", i / 6),
+        })
+        .collect()
+}
+
+#[test]
+fn rank_mode_never_hides_creep_against_the_anchor() {
+    // The window has crept to about 16.4 ms from an anchor of 10; this check matches the window.
+    let mut t = input(&[16.2, 16.5, 16.4, 16.7]);
+    t.anchor = Some(Anchor {
+        centre: 10.0,
+        spread: 0.5,
+    });
+    t.samples = window(16.0);
+    t.recent = vec![16.3, 16.5, 16.4, 16.6];
+    t.prev = Hardening {
+        state: State::Hardened,
+        out_of_band: 0,
+    };
+    let v = evaluate(&t).unwrap();
+    assert_eq!(v.test, "rank");
+    assert!(v.hodges_lehmann.unwrap().abs() < 2.0);
+    assert_eq!(v.verdict, Verdict::Likely);
+    assert!(
+        v.say
+            .starts_with("likely regression: ms.mount +64% (10.0 → 16.4 ms), "),
+        "{}",
+        v.say
+    );
+    assert!(v.say.ends_with("outside range in 5 of 5 runs"), "{}", v.say);
+    // The same data with one sample (range mode) gives the same verdict.
+    t.current = vec![16.45];
+    assert_eq!(evaluate(&t).unwrap().verdict, Verdict::Likely);
+    // One check only: possible, in both modes.
+    t.recent.clear();
+    assert_eq!(evaluate(&t).unwrap().verdict, Verdict::Possible);
+    t.current = vec![16.2, 16.5, 16.4, 16.7];
+    assert_eq!(evaluate(&t).unwrap().verdict, Verdict::Possible);
+}
+
+#[test]
+fn the_rank_sentence_reports_the_value_against_the_anchor_and_labels_the_shift() {
+    let mut t = input(&[20.0, 20.5, 19.8, 20.2]);
+    t.anchor = Some(Anchor {
+        centre: 10.0,
+        spread: 0.5,
+    });
+    t.samples = window(12.0);
+    let v = evaluate(&t).unwrap();
+    assert_eq!(v.value, 20.1);
+    assert!((v.relative.unwrap() - 1.01).abs() < 1e-9);
+    let hl = v.hodges_lehmann.unwrap();
+    assert!(hl > 7.0 && hl < 9.0, "{hl}");
+    assert_eq!(
+        v.say,
+        format!(
+            "likely regression: ms.mount +101% (10.0 → 20.1 ms), {hl:+.1} ms over the last 30 \
+             samples (Hodges–Lehmann), p = 0.000, outside range in 1 of 1 runs"
+        )
+    );
+}
+
+#[test]
+fn a_rank_shift_raises_a_verdict_inside_the_anchored_range() {
+    // A wide anchored range (Learning, spread 3: 0–27.4 ms); the window sits at 12, this check at
+    // 17: significant and over both floors, though inside the range.
+    let mut t = input(&[17.0, 17.2, 16.9, 17.1]);
+    t.anchor = Some(Anchor {
+        centre: 12.4,
+        spread: 3.0,
+    });
+    t.samples = window(12.0);
+    let v = evaluate(&t).unwrap();
+    assert!(v.value < v.range.unwrap().high);
+    assert_eq!(v.outside.above, 0);
+    assert_eq!(v.verdict, Verdict::Likely);
 }
