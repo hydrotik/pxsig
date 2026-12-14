@@ -116,7 +116,7 @@ test('pxsig_setup_plan refuses a folder the workspace does not list, without rep
 test('pxsig_setup_plan: a listed project that is a symlink out of the served folder is refused', () => {
   const outside = tree({ 'pxsig.config.json': { version: 1, name: 'secret-outside' } });
   const root = workspace({ link: 'link' });
-  symlinkSync(outside, join(root, 'link'));
+  symlinkSync(outside, join(root, 'link'), 'junction');
   assert.throws(
     () => setupPlanTool({ root, home: NO_HOME, dir: 'link' }),
     /inside the one the server serves/
@@ -128,7 +128,7 @@ test('pxsig_setup_plan: the home folder or one above it, by identity however it 
   const real = join(root, 'home', 'me');
   // the home folder by another path (a symlink stands in for a firmlink or another case)
   const alias = join(tree({}), 'alias');
-  symlinkSync(real, alias);
+  symlinkSync(real, alias, 'junction');
   for (const home of [real, alias]) {
     assert.throws(() => setupPlanTool({ root, home, dir: 'me' }), /home folder or above/);
     assert.throws(() => setupPlanTool({ root, home, dir: 'top' }), /home folder or above/);
@@ -176,7 +176,7 @@ test('pxsig_setup_plan: folder settings that leave the served folder are redacte
   const by = byKey(out.questions);
   assert.equal(by.srcRoot.default, OUTSIDE);
   assert.equal(by['storybook.configDir'].default, OUTSIDE);
-  assert.equal(by['storybook.staticDir'].default, '.sb');
+  assert.equal(by['storybook.staticDir'].default, 'web/.sb');
   assert.equal(by.name.default, '/slashname');
   assert.equal(by.label.default, '~tilde label');
   assert.equal(by['storybook.url'].default, '/storybook/');
@@ -187,24 +187,38 @@ test('pxsig_setup_plan: folder settings that leave the served folder are redacte
 test('pxsig_setup_plan: under a symlinked served folder, an absolute value inside is relative to the package', () => {
   const realWs = workspace({ web: 'web' }, { 'web/src/.keep': '' });
   const root = join(tree({}), 'proj');
-  symlinkSync(realWs, root);
+  symlinkSync(realWs, root, 'junction');
   writeFileSync(
     join(realWs, 'web', 'pxsig.config.json'),
     JSON.stringify({ version: 1, srcRoot: join(realpathSync(realWs), 'web', 'src') })
   );
   const out = setupPlanTool({ root, home: NO_HOME, dir: 'web' });
-  assert.equal(byKey(out.questions).srcRoot.default, 'src');
+  assert.equal(byKey(out.questions).srcRoot.default, 'web/src', 'from the served folder');
 });
 
-test('redactPath keeps $workspace/ paths and relative paths inside; the rest leaving reads outside', () => {
-  const root = realpathSync(tree({ 'web/.keep': '', 'shared/.keep': '' }));
-  const at = { realRoot: root, realDir: join(root, 'web') };
-  assert.equal(redactPath('$workspace/.storybook', at), '$workspace/.storybook');
+test('redactPath: never the string as written; its path from the served folder, else outside', () => {
+  const root = realpathSync(tree({ 'me/ws/web/src/.keep': '', 'me/ws/shared/.keep': '' }));
+  const ws = join(root, 'me', 'ws');
+  const at = { realRoot: ws, realDir: join(ws, 'web') };
+  assert.equal(redactPath('src', at), 'web/src');
+  assert.equal(redactPath('../shared', at), 'shared');
+  // climbs above the served folder (naming the folder above it) and back in: shown canonical
+  assert.equal(redactPath('../../../me/ws/web/src', at), 'web/src');
+  assert.equal(redactPath('src/../../../../me/ws/web/src', at), 'web/src');
+  assert.equal(redactPath(join(ws, 'web', 'src'), at), 'web/src');
+  assert.equal(redactPath('$workspace/.storybook', at), '.storybook');
   assert.equal(redactPath('$workspace/../x', at), OUTSIDE);
-  assert.equal(redactPath('../shared', at), '../shared');
+  assert.equal(redactPath('$HOME/x', at), OUTSIDE);
   assert.equal(redactPath('../../x', at), OUTSIDE);
   assert.equal(redactPath('~/x', at), OUTSIDE);
-  assert.equal(redactPath(join(root, 'web', 'src'), at), 'src');
   assert.equal(redactPath('/etc', at), OUTSIDE);
+  // Windows forms, on every system: outside the served folder, or not read here
+  for (const v of [
+    'C:\\Users\\me\\x',
+    'C:/Users/me/x',
+    '\\\\host\\share\\me',
+    '..\\..\\me\\secret',
+  ])
+    assert.equal(redactPath(v, at), OUTSIDE, v);
   assert.equal(redactPath(null, at), null);
 });

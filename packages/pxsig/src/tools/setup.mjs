@@ -5,7 +5,7 @@
  */
 import { realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, normalize, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { insidePath, toPosix } from '../lib/paths.mjs';
 import { findWorkspace } from '../lib/workspace.mjs';
 import { setupPlan } from '../lib/init/setup-plan.mjs';
@@ -96,24 +96,29 @@ function under(real, rootId) {
 }
 
 /**
- * A folder setting's value with no path that leaves the served folder. Relative values are read
- * from the package folder. Both sides are real paths: a value whose real path is not under the
- * served folder's real path reads OUTSIDE; an absolute one inside is shown relative to the real
- * package folder, a relative one as written. `$workspace/` values with no `..` are kept.
+ * A folder setting's value as the answer shows it: never the string as written. It is resolved as
+ * the config resolves it (`$workspace/x` from the workspace root, which is the served folder; a
+ * relative value from the package folder), real-pathed where it exists, and shown as its path from
+ * the served folder's real path when it is inside it; otherwise, and for any value that cannot be
+ * resolved here (another `$` variable, `~`, a Windows drive, UNC or backslash form on a system
+ * that does not read one), OUTSIDE.
  * @param {unknown} v
  * @param {{ realRoot: string, realDir: string }} at
  * @returns {unknown}
  */
 export function redactPath(v, at) {
   if (typeof v !== 'string') return v;
-  if (v.startsWith('$')) return v.split(/[\\/]/).includes('..') ? OUTSIDE : v;
-  if (v.startsWith('~')) return OUTSIDE;
-  const real = realOf(resolve(at.realDir, v));
-  const inRoot = relative(at.realRoot, real);
-  if (inRoot.startsWith('..') || isAbsolute(inRoot)) return OUTSIDE;
-  return isAbsolute(v) || /^[A-Za-z]:[\\/]/.test(v)
-    ? toPosix(relative(at.realDir, real)) || '.'
-    : v;
+  if (v === '') return OUTSIDE;
+  const foreign = sep === '/' && (v.includes('\\') || /^[A-Za-z]:/.test(v));
+  if (foreign || v.startsWith('~')) return OUTSIDE;
+  /** @type {string} */
+  let full;
+  if (v.startsWith('$workspace/')) full = resolve(at.realRoot, v.slice('$workspace/'.length));
+  else if (v.startsWith('$')) return OUTSIDE;
+  else full = resolve(at.realDir, v);
+  const rel = relative(at.realRoot, realOf(full));
+  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return OUTSIDE;
+  return toPosix(rel) || '.';
 }
 
 /**
@@ -192,7 +197,7 @@ export function setupPlanTool({ dir = '.', root = served(), home = homedir() } =
     apply: {
       command: `${cmd} --set <key>=<value> --write`,
       rules:
-        'Run the command from the folder the server serves. An agent may only add keys the config does not have and never answers a person-only question; init refuses either answer, and the refusal names what a person runs instead. A folder setting whose path leaves the project shows as (outside the project).',
+        'Run the command from the folder the server serves. An agent may only add keys the config does not have and never answers a person-only question; init refuses either answer, and the refusal names what a person runs instead. Folder settings are shown as their path from the folder the server serves, or as (outside the project).',
       personOnly: `A question with personOnly true (or the case in personOnlyWhen) needs a person: ask your user to run \`${cmd} --set <key>=<value>\` in a terminal.`,
       undecided:
         'The keys in undecided (the breakpoint widths) are left to a person: show them the detected candidates and ask.',
