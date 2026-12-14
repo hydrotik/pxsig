@@ -31,6 +31,8 @@ export const integrityEvent = (project, ledger) => ({
  * @param {string} why
  */
 export async function runIntegrity(srv, S, why) {
+  // The ledger is the project's: a suite's state runs it on its project (serve/suites.mjs).
+  S = baseOf(S);
   if (S.integrityRunning || S.running) return scheduleIntegrity(srv, S, why, 1500);
   S.integrityRunning = true;
   /** @type {((value?: unknown) => void) | undefined} */

@@ -4,7 +4,8 @@
  * listed and read (no absolute path in any answer), a decision on a suite entry passes the same
  * guards as any other (no token, the MCP's token: refused) and writes the suite's report, not the
  * project's, and a check of the suite is queued from the suite's manifest and announced with its
- * name.
+ * name. An id in the project's manifest and a mode suite's is decided only in the manifest the
+ * request names, and a route that is not a decision ignores `suite`.
  *
  *   node --test packages/pxsig/test/server-suites.test.mjs
  */
@@ -15,6 +16,7 @@ import { test } from 'node:test';
 import { NEEDS_PERSON } from '../src/lib/guard.mjs';
 import { findWorkspace } from '../src/lib/workspace.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
+import { suiteOf } from '../src/serve/suites.mjs';
 import { CHECKER, fixture, hasRust } from './fixture.mjs';
 import { raw } from './guard-helpers.mjs';
 import { noChildLeft } from './leftover.mjs';
@@ -192,6 +194,89 @@ test(
       assert.equal(readFileSync(join(f.px, 'reports', 'check.json'), 'utf8'), mainBefore);
       const status = /** @type {any} */ ((await get('/__pxsig/status')).json());
       assert.deepEqual([status.running, status.queued], [false, 0]);
+    } finally {
+      await app.stop();
+      await noChildLeft('the server stopped');
+    }
+  }
+);
+
+test(
+  "an id in the project's manifest and a mode suite's: a decision names its manifest; other routes ignore `suite`",
+  { skip: skipUnless(hasRust, 'Rust binary not built') },
+  async (t) => {
+    const f = fixture({ t });
+    const id = f.ids.changed;
+    // A mode suite with every mode: the project's default-mode ids again.
+    const cfgPath = join(f.repo, 'pxsig.config.json');
+    const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
+    writeFileSync(cfgPath, JSON.stringify({ ...cfg, suites: { all: { modes: 'all' } } }));
+    writeFileSync(
+      join(f.px, 'manifest.all.json'),
+      JSON.stringify({
+        ...f.manifest,
+        suite: 'all',
+        stories: f.manifest.stories.filter((e) => e.id === id),
+      })
+    );
+    const row = {
+      id,
+      story: id,
+      mode: 'dark',
+      state: null,
+      pass: false,
+      changed: true,
+      reasons: [],
+    };
+    writeFileSync(
+      join(f.px, 'reports', 'check-all.json'),
+      JSON.stringify({ generatedAt: new Date().toISOString(), summary: {}, rows: [row] })
+    );
+    const app = createPxsigServer({
+      ws: findWorkspace({ cwd: f.repo }),
+      flags: {},
+      port: 0,
+      open: false,
+    });
+    await app.start();
+    const { srv } = app;
+    try {
+      const S = [...srv.states.values()][0];
+      await S.integrityDone;
+      const port = Number(new URL(/** @type {string} */ (srv.url)).port);
+      const cli = { 'x-pxsig-token': /** @type {string} */ (srv.tokens.cli) };
+      /** @param {string} action @param {unknown} body */
+      const post = (action, body) =>
+        raw(port, { method: 'POST', path: `/__pxsig/${action}`, headers: cli, body });
+      const mainBefore = readFileSync(join(f.px, 'reports', 'check.json'), 'utf8');
+      const sig = readFileSync(f.sig(id));
+
+      const both = await post('approve', { id });
+      assert.equal(both.status, 409, both.text);
+      assert.match(
+        both.json().error,
+        /is in more than one manifest \(manifest\.json, manifest\.all\.json\): name the one/
+      );
+      assert.deepEqual(readFileSync(f.sig(id)), sig, 'nothing written');
+      // Waiting in the suite's queue refuses it through the project's manifest too.
+      const A = /** @type {any} */ (suiteOf(S, 'all'));
+      A.queued.add(id);
+      assert.equal((await post('approve', { id, suite: null })).status, 409);
+      A.queued.delete(id);
+
+      const ok = await post('approve', { id, suite: 'all' });
+      assert.equal(ok.status, 200, ok.text);
+      const all = JSON.parse(readFileSync(join(f.px, 'reports', 'check-all.json'), 'utf8'));
+      assert.equal(all.rows[0].approved.batch, /** @type {any} */ (ok.json()).entry.batch);
+      assert.equal(
+        readFileSync(join(f.px, 'reports', 'check.json'), 'utf8'),
+        mainBefore,
+        "only the suite's report"
+      );
+
+      // A route that is not a decision acts on the project, whatever `suite` says.
+      const rep = await post('repair', { suite: 'nope' });
+      assert.equal(rep.status, 200, rep.text);
     } finally {
       await app.stop();
       await noChildLeft('the server stopped');

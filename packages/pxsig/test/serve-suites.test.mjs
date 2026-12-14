@@ -16,7 +16,9 @@ import {
   entryIn,
   forRequest,
   knownIds,
+  manifestsWith,
   nextQueued,
+  queuedAnywhere,
   queuedCount,
   suiteNames,
   suiteOf,
@@ -223,4 +225,41 @@ test("a check of the project's manifest knows every suite's entries", (t) => {
     suiteManifestEntries(/** @type {any} */ ({ store: { root: join(S.P.store.root, 'none') } })),
     []
   );
+});
+
+test('an id in more than one manifest: a decision names the one it is judged in', (t) => {
+  const S = project(t);
+  // A mode suite with every mode repeats the project's default-mode id.
+  writeFileSync(
+    S.P.manifestPath('matrix'),
+    JSON.stringify({ stories: [entry('button--primary'), entry('button--primary@mobile')] })
+  );
+  const id = 'button--primary';
+  assert.deepEqual(manifestsWith(S, id), [null, 'matrix']);
+  for (const body of [{ id }, { story: id }])
+    assert.throws(
+      () => forRequest(S, body),
+      (/** @type {Error & { status?: number }} */ e) =>
+        e.status === 409 &&
+        e.message.includes('is in more than one manifest (manifest.json, manifest.matrix.json)')
+    );
+  assert.equal(forRequest(S, { id, suite: 'matrix' }).suite, 'matrix');
+  assert.equal(forRequest(S, { id, suite: null }), S, 'null: the project manifest');
+  assert.throws(
+    () => forRequest(S, { id, suite: 'responsive' }),
+    (/** @type {Error & { status?: number }} */ e) =>
+      e.status === 404 && e.message === 'button--primary is not in suite responsive'
+  );
+  // Waiting in any queue of the project refuses a decision on it, whichever state decides.
+  const M = /** @type {ProjectState} */ (suiteOf(S, 'matrix'));
+  assert.equal(queuedAnywhere(S, id), false);
+  M.queued.add(id);
+  assert.equal(queuedAnywhere(S, id), true);
+  assert.equal(queuedAnywhere(M, id), true);
+});
+
+test('a config suite name that is no file name is not a suite', (t) => {
+  const S = project(t);
+  /** @type {any} */ (S.P.config).suites = { '../x': {}, 'a/b': {}, ok: {} };
+  assert.deepEqual(suiteNames(S), ['ok', 'matrix', 'responsive']);
 });

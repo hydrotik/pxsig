@@ -30,13 +30,14 @@ export const reviewRoutes = [
         }),
     },
   ],
-  // POST /__pxsig/approve-story {story, reason?}: every entry of a story that waits, one batch
+  // POST /__pxsig/approve-story {story, suite?, reason?}: every entry of a story that waits, one batch
   [
     'approve-story',
     {
       methods: 'POST',
       stage: 'authorized',
       project: 'body',
+      suites: true,
       async run({ srv, res, body, S, auth }) {
         const { story } = body;
         if (!isStoryId(story)) return json(res, 400, { error: 'bad story' });

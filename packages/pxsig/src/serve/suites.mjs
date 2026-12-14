@@ -5,17 +5,18 @@
  * manifest, run manifest, report (`reports/check-<name>.json`) and check queue; every other field
  * (the store lock, review.json and its decisions' chain, the running check, integrity) is the
  * project's, read and written through. So one check runs at a time per project, whichever manifest
- * it checks, and every guard a decision passes is the project's. Entry ids are unique across a
- * project's manifests (a width id carries `@<mode>-<width>`), so a decision names its entry by id
- * alone and `forRequest` finds the suite. A name is used in a path only once it is one of
- * `suiteNames`.
+ * it checks, and every guard a decision passes is the project's. A width entry's id is unique
+ * (`@<mode>-<width>`), but a mode suite's ids can be the project's too (`modes: "all"` repeats the
+ * default mode's bare ids): every manifest renders into the same `latest/<id>.png`, so a decision
+ * on an id in more than one manifest must name the one it is judged in (`forRequest`). A name is
+ * used in a path only once it is one of `suiteNames`.
  */
 import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readJson } from '../lib/files.mjs';
 import { suiteWidths } from '../lib/responsive.mjs';
-import { writeRunManifest } from '../lib/workspace.mjs';
+import { SetupError, writeRunManifest } from '../lib/workspace.mjs';
 import { httpError } from './http.mjs';
 /** @import { Manifest, ManifestEntry } from '../types.js' */
 /** @import { CheckReport } from '../types/t5.js' */
@@ -68,8 +69,11 @@ export function loadRun(S, manifestPath) {
   } catch (e) {
     S.manifest = { stories: [] };
     S.runPath = null;
-    // writeRunManifest throws Errors (an unreadable manifest, a bad config).
-    S.error = /** @type {Error} */ (e).message;
+    // A SetupError says what is wrong without a path; a file system error names one: its code only.
+    S.error =
+      e instanceof SetupError
+        ? e.message
+        : `could not write the run manifest (${/** @type {NodeJS.ErrnoException} */ (e).code ?? 'error'})`;
   }
 }
 
@@ -80,7 +84,10 @@ export function loadRun(S, manifestPath) {
  */
 export function suiteNames(S) {
   const { P } = baseOf(S);
-  const names = new Set(Object.keys(P.config?.suites ?? {}));
+  // A config key that is no file name (a `/`, `..`) is never used in a path.
+  const names = new Set(
+    Object.keys(P.config?.suites ?? {}).filter((n) => /^[\w-][\w.-]*$/.test(n) && !n.includes('..'))
+  );
   try {
     for (const f of readdirSync(P.store.root)) {
       const m = f.match(/^manifest\.(.+)\.json$/);
@@ -166,29 +173,81 @@ export function suiteOf(S, name) {
   return view;
 }
 
+/** @param {string | null} name a suite, or null for the project's own manifest */
+const fileOf = (name) => (name ? `manifest.${name}.json` : 'manifest.json');
+
 /**
- * The state a request means within its project: the suite it names (`suite`; 404 when the project
- * has none of that name), else the suite whose manifest has its `id` when the project's own does
- * not, else the project's.
+ * The manifests of the project that have the entry `id`: null for the project's own, else the
+ * suite's name.
  * @param {ProjectState} S
- * @param {{ suite?: unknown, id?: unknown }} [req]
+ * @param {string} id
+ * @returns {(string | null)[]}
+ */
+export function manifestsWith(S, id) {
+  const base = baseOf(S);
+  return [
+    ...(base.manifest.stories.some((e) => e.id === id) ? [null] : []),
+    ...suiteNames(base).filter((n) => manifestOf(base, n)?.stories?.some((e) => e.id === id)),
+  ];
+}
+
+/**
+ * The state a decision means within its project (`decide`, `approve-story`):
+ * - `suite` named: that suite's (404 when the project has none of that name, or when its manifest
+ *   lacks the `id`); `suite: null` names the project's own manifest;
+ * - else the one manifest that has the `id` (the suite's, or the project's);
+ * - an `id` in more than one manifest, or a `story` whose entries are, is refused (409): each
+ *   manifest's check writes the same render, so the request names the one it is judged in.
+ * @param {ProjectState} S
+ * @param {{ suite?: unknown, id?: unknown, story?: unknown }} [body]
  * @returns {ProjectState}
  */
-export function forRequest(S, { suite, id } = {}) {
-  if (suite != null) {
-    if (typeof suite !== 'string') throw httpError(400, 'bad suite');
-    const view = suiteOf(S, suite);
+export function forRequest(S, body = {}) {
+  const base = baseOf(S);
+  const { suite, id, story } = body;
+  if (typeof suite === 'string') {
+    const view = suiteOf(base, suite);
     if (!view)
       throw httpError(
         404,
-        `project "${S.name}" has no suite "${suite.slice(0, 80)}" (suites: ${suiteNames(S).join(', ') || 'none'})`
+        `project "${base.name}" has no suite "${suite.slice(0, 80)}" (suites: ${suiteNames(base).join(', ') || 'none'})`
       );
+    if (typeof id === 'string' && !manifestsWith(base, id).includes(suite))
+      throw httpError(404, `${id} is not in suite ${suite}`);
     return view;
   }
-  if (typeof id !== 'string' || S.manifest.stories.some((e) => e.id === id)) return S;
-  const name = suiteNames(S).find((n) => manifestOf(S, n)?.stories?.some((e) => e.id === id));
-  return (name && suiteOf(S, name)) || S;
+  if (suite !== undefined && suite !== null) throw httpError(400, 'bad suite');
+  // Named: the project's own manifest.
+  if (suite === null) return base;
+  /** @param {string} x @param {(string | null)[]} homes */
+  const ambiguous = (x, homes) =>
+    httpError(
+      409,
+      `${x} is in more than one manifest (${homes.map(fileOf).join(', ')}): name the one to decide in with \`suite\` (null for manifest.json)`
+    );
+  if (typeof id === 'string') {
+    const homes = manifestsWith(base, id);
+    if (homes.length > 1) throw ambiguous(id, homes);
+    return homes[0] ? (suiteOf(base, homes[0]) ?? base) : base;
+  }
+  if (typeof story === 'string')
+    for (const e of base.manifest.stories.filter((x) => (x.story ?? x.id) === story)) {
+      const homes = manifestsWith(base, e.id);
+      if (homes.length > 1) throw ambiguous(`story ${story} (${e.id})`, homes);
+    }
+  return base;
 }
+
+/**
+ * Whether the entry `id` waits in a check queue of its project or one of its suites: a decision
+ * on it now would be judged on the row that check replaces.
+ * @param {ProjectState} S
+ * @param {string} id
+ */
+export const queuedAnywhere = (S, id) => {
+  const base = baseOf(S);
+  return [base, ...(base.suites?.values() ?? [])].some((x) => x.queued.has(id));
+};
 
 /**
  * Every entry of the project's suites, from their committed manifests.

@@ -13,9 +13,9 @@
  * (lib/guard.mjs). A decision's `via` in the log is what it carried (`dashboard` or `cli`); a
  * `via` in the body is ignored. An approve works for an entry with no baseline yet (a NEW entry):
  * the first render becomes its baseline, logged with `before: null`. The review routes and the
- * decisions are serve/routes-review.mjs. A project's suites (serve/suites.mjs): a POST that names
- * a `suite`, or an entry id only a suite's manifest has, acts on that suite's state, past the same
- * guards; `suites` and `suite` read them, and a check takes `suite`.
+ * decisions are serve/routes-review.mjs. A project's suites (serve/suites.mjs): a decision or
+ * approve-story that names a `suite`, or an entry id only a suite's manifest has, acts on that
+ * suite's state, past the same guards; `suites` and `suite` read them, and a check takes `suite`.
  */
 import { storyOf } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
@@ -422,7 +422,9 @@ export async function dispatch(srv, req, res, action, q) {
   const body = await readBody(req);
   if (post?.project === 'split')
     return post.run(/** @type {RouteContext} */ ({ ...cx, body, auth }));
-  // The suite the body names, or the one whose manifest has its id (serve/suites.mjs).
-  const S = forRequest(stateFor(srv, body), body);
+  const P = stateFor(srv, body);
+  // A decision (and approve-story): the suite the body names, or the one manifest with its id
+  // (serve/suites.mjs). Every other route acts on the project, whatever the body says.
+  const S = !post || post.suites ? forRequest(P, body) : P;
   return (post ?? { run: decide }).run({ ...cx, body, S, auth });
 }

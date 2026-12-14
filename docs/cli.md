@@ -545,8 +545,8 @@ pxsig server holds it, because it serves this project, the selection is queued o
 /__pxsig/check`), the check waits for the queue to drain and reports the server's rows. The
 selection (`--only`, `--modes`, `--since` / `--changed`) goes with it, `--react-sarif` is written
 here, and `--warn` / `--enforce` apply to the rows the server wrote. With `--suite`, the server
-checks the suite's manifest and the rows are read from its `check-<suite>.json`; `--no-server` keeps
-the refusal. `--update` and `--no-server` refuse instead (exit 2), and so do the flags the server's check does not take, rather
+checks the suite's manifest and the rows are read from its `check-<suite>.json`. `--update` and
+`--no-server` refuse instead (exit 2), and so do the flags the server's check does not take, rather
 than being dropped: `--out`, `--sarif`, `--no-a11y`, `--retries`, `--concurrency`, `--link-base`,
 and the configuration flags `--storybook-url`, `--storybook-static`, `--storybook-config`, `--grid`,
 `--min-cell-px`, `--settle-ms`, `--browser` and `--no-text` (the server renders with the
