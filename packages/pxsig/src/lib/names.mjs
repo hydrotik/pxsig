@@ -9,7 +9,7 @@
 
 /** A state or mode name: lower-case letters, digits and hyphens. */
 export const NAME_RE = /^[a-z0-9-]+$/;
-/** The actions the capture performs (lib/capture/render.mjs). */
+/** The actions the capture performs (lib/capture/entry.mjs). */
 export const ACTIONS = ['hover', 'focus', 'click', 'rightclick', 'press'];
 
 /**
