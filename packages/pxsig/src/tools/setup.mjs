@@ -34,15 +34,21 @@ export const OUTSIDE = '(outside the project)';
 const PATH_KEYS = new Set(['srcRoot', 'storybook.configDir', 'storybook.staticDir']);
 
 /**
- * A folder's identity, `dev:ino` (null when it cannot be read): the same folder however its path
- * is spelt (a symlink, a firmlink, another case).
+ * A stat's identity, `dev:ino`, or null when it has none: an `ino` of 0 (what a file system that
+ * has no inode numbers may report) names no folder, so it never matches another (fail closed).
+ * @param {{ dev: bigint, ino: bigint }} s
+ */
+export const identity = (s) => (s.ino === 0n ? null : `${s.dev}:${s.ino}`);
+
+/**
+ * A folder's identity (identity; null when it cannot be read or has none): the same folder however
+ * its path is spelt (a symlink, a firmlink, another case).
  * @param {string} p
  */
 const idOf = (p) => {
   try {
     // bigint: a Windows file index has 64 bits, more than a number holds exactly
-    const s = statSync(p, { bigint: true });
-    return `${s.dev}:${s.ino}`;
+    return identity(statSync(p, { bigint: true }));
   } catch {
     return null;
   }
@@ -91,6 +97,7 @@ function selfAndAbove(p) {
  * @param {string | null} rootId
  */
 function under(real, rootId) {
+  if (!rootId) return false;
   for (let cur = real; ; cur = dirname(cur)) {
     if (idOf(cur) === rootId) return true;
     if (dirname(cur) === cur) return false;
@@ -181,7 +188,8 @@ function folders(root) {
   const out = [{ rel: '.', name: null, dir: root }];
   try {
     const ws = findWorkspace({ cwd: root, workspace: null, env: {} });
-    if (idOf(ws.root) !== idOf(root)) return out;
+    const wsId = idOf(ws.root);
+    if (!wsId || wsId !== idOf(root)) return out;
     for (const p of ws.projects) {
       const rel = insidePath(root, p.dir);
       if (rel !== null) out.push({ rel, name: p.name, dir: p.dir });

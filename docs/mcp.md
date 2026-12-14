@@ -108,7 +108,9 @@ a person: ask your user to run `pxsig init [dir] --set <key>=<value>` in a termi
 (`pxsig.workspace.json`), by its path from that folder or by its name; anything else is refused.
 Folders are compared by identity (device and inode), not by how their path is spelt: a folder whose
 real path is not under the served folder's is refused, and so is the home folder or any folder above
-it, whatever path (a symlink, another case, a macOS firmlink) names it.
+it, whatever path (a symlink, another case, a macOS firmlink) names it. A folder whose file system
+reports an inode of 0 has no identity and matches no other: it is refused as `dir`, and when the
+served folder is one, the tool refuses every `dir` and returns no plan.
 
 In the answer, the folder settings (`srcRoot`, `storybook.configDir`, `storybook.staticDir`) are
 never returned as written. Each is resolved as the config resolves it (`$workspace/x` from the

@@ -6,7 +6,7 @@ import { mkdirSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readSetup, setupPlan } from '../src/lib/init/setup-plan.mjs';
-import { OUTSIDE, redactPath, setupPlanTool } from '../src/tools/setup.mjs';
+import { identity, OUTSIDE, redactPath, setupPlanTool } from '../src/tools/setup.mjs';
 import { tools } from '../src/tools/index.mjs';
 import { tree } from './features-helpers.mjs';
 
@@ -239,6 +239,12 @@ test('redactPath: the served folder spelt otherwise than its real path (a link; 
   assert.equal(redactPath('..', at), '.');
   assert.equal(redactPath('../../other', at), OUTSIDE);
   assert.equal(redactPath(join(real, 'other'), at), OUTSIDE);
+});
+
+test('identity: dev:ino; an ino of 0 is no identity, so it never matches (fail closed)', () => {
+  assert.equal(identity({ dev: 5n, ino: 2n ** 63n }), `5:${2n ** 63n}`);
+  assert.equal(identity({ dev: 5n, ino: 0n }), null);
+  assert.equal(identity({ dev: 0n, ino: 0n }), null);
 });
 
 test('pxsig_setup_plan: serving a package of a monorepo, $workspace/ is read from the workspace root above it', () => {
