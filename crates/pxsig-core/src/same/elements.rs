@@ -8,8 +8,9 @@
 //! stable id), else the tag and path (a run: its path), else, for a run, its string.
 //!
 //! Each element also carries what the comparison across members needs: its tag, a name that does
-//! not depend on its place in the tree (the tag and its text, or a run's string) and its colour
-//! parts (every cluster its flat changed pixels are in, listed or not).
+//! not depend on its place in the tree (a run's key; else the tag and its text, or a run's
+//! string), its box (the baseline's, else the render's) and its colour parts (every cluster its
+//! flat changed pixels are in, listed or not).
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -56,12 +57,17 @@ pub struct ElementChange {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub colour: Option<usize>,
     pub geometry: Geometry,
-    /// Its tag (`#text` for a run).
+    /// Its tag (for a run, `#text<tag>` with the tag of the nearest recorded element holding it,
+    /// else `#text`).
     #[serde(skip)]
     pub tag: String,
-    /// Its name, when it has text: the same element at another width has it whatever its path.
+    /// Its name, when it has a key or text: the same element at another width has it whatever
+    /// its path. An element with neither has no identity across members.
     #[serde(skip)]
     pub name: Option<String>,
+    /// Its box: the baseline's, else the render's.
+    #[serde(skip)]
+    pub bx: Option<TextBox>,
     /// Its flat changed pixels by colour cluster, each cluster's old and new colours.
     #[serde(skip)]
     pub parts: Vec<Part>,
@@ -75,13 +81,21 @@ pub struct Part {
     pub px: usize,
 }
 
-/// What a member's records draw, for telling "unchanged here" from "not drawn here".
+/// One item a member's records draw.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Seen {
+    pub id: String,
+    pub name: Option<String>,
+    pub tag: String,
+    /// The baseline's box, else the render's.
+    pub bx: Option<TextBox>,
+}
+
+/// What a member's records draw, for matching an element changed at another member.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Present {
-    /// Each item's id, and its name.
-    pub ids: BTreeMap<String, Option<String>>,
-    /// Each name, and how many items have it.
-    pub names: BTreeMap<String, usize>,
+    /// Every item, by name (items without a name are not listed: they cannot be matched).
+    pub named: BTreeMap<String, Vec<Seen>>,
     /// Every tag drawn.
     pub tags: std::collections::BTreeSet<String>,
 }
@@ -150,12 +164,25 @@ fn items(r: &Record, base: bool) -> Vec<Item> {
             cur: c,
         });
     }
+    let tags: HashMap<&str, &str> = r
+        .elements
+        .iter()
+        .map(|e| (e.path.as_str(), e.tag.as_str()))
+        .collect();
     for run in &r.runs {
         let (b, c) = side(run.boxes.clone());
+        // A run's tag names the nearest recorded element holding it: `#text<aside>`.
+        let parent =
+            std::iter::successors(Some(run.path.as_str()), |p| p.rsplit_once('/').map(|x| x.0))
+                .skip(1)
+                .find_map(|p| tags.get(p));
         out.push(Item {
             id: run.key.clone().unwrap_or_else(|| run.path.clone()),
-            tag: RUN_TAG.into(),
-            name: Some(name_of(RUN_TAG, &run.s)),
+            tag: parent.map_or_else(|| RUN_TAG.into(), |t| format!("{RUN_TAG}<{t}>")),
+            name: Some(match &run.key {
+                Some(k) => format!("#key\u{0}{k}"),
+                None => name_of(RUN_TAG, &run.s),
+            }),
             of: Of::Text,
             s: Some(run.s.clone()),
             label: run.key.clone().unwrap_or_else(|| quoted(&run.s)),
@@ -307,14 +334,20 @@ pub(crate) fn attribute(
             }
         }
     }
+    let bx_of = |it: &Item| union(&it.base).or_else(|| union(&it.cur));
     let mut present = Present::default();
     for it in &items {
-        present.ids.insert(it.id.clone(), it.name.clone());
         if let Some(n) = &it.name {
-            *present.names.entry(n.clone()).or_default() += 1;
+            present.named.entry(n.clone()).or_default().push(Seen {
+                id: it.id.clone(),
+                name: it.name.clone(),
+                tag: it.tag.clone(),
+                bx: bx_of(it),
+            });
         }
         present.tags.insert(it.tag.clone());
     }
+    let boxes: Vec<Option<TextBox>> = items.iter().map(bx_of).collect();
     let mut parts: Vec<Vec<Part>> = vec![Vec::new(); items.len()];
     let mut keys: Vec<_> = by_cluster.into_iter().collect();
     keys.sort();
@@ -336,6 +369,7 @@ pub(crate) fn attribute(
             geometry: geo[n],
             tag: it.tag,
             name: it.name,
+            bx: boxes[n],
             parts: std::mem::take(&mut parts[n]),
         })
         .collect();

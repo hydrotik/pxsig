@@ -11,6 +11,10 @@
 //!   its flat changed pixels (or it is a shape change with geometry to show for it). `medium` when
 //!   exactly one of those fails and no member has more than [`MEDIUM_UNATTRIBUTED`] unattributed.
 //!   Otherwise the verdict is `unsure`, with the reasons.
+//! - Every element that changed at a member must be matched unambiguously at every other changed
+//!   member (`agree::matching`: by key or name, one candidate, a consistent box), or be one whose
+//!   tag that member does not draw at all ("not here"). Otherwise the verdict is `unsure`, naming
+//!   the element and why, whatever the comparison would say.
 //! - (b) to (f) (`agree`): the changed members are grouped, each joining the first group whose
 //!   every member it agrees with. One group is `same`. Otherwise `different`: a group larger than
 //!   every other is the majority, and the first member outside it in the group's order is the one
@@ -22,7 +26,7 @@
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
 
-use super::agree::{self, class, significant, Differ, Drawn};
+use super::agree::{self, class, significant, Differ, Match};
 use super::say::{self, join};
 use super::{Description, Geometry, Kind, Reflow, TextChange};
 
@@ -320,29 +324,27 @@ pub fn verdict(members: &[GroupMember]) -> Verdict {
         .collect();
     let idx = |m: &GroupMember| members.iter().position(|x| std::ptr::eq(x, m)).unwrap_or(0);
     // Elements that changed somewhere and that a changed member draws nothing like (`notHere`),
-    // or may draw under another path (unmatched: (element, where it changed, where unmatched)).
-    let mut unmatched: Vec<(String, String, Vec<String>)> = Vec::new();
+    // or that it cannot be matched at: (element, why, the members involved).
+    let mut unmatched: Vec<(String, &str, Vec<usize>)> = Vec::new();
     for (m, d) in &changed {
         let mut not_here: Vec<String> = Vec::new();
         for (o, od) in changed.iter().filter(|(o, _)| !std::ptr::eq(*o, *m)) {
             for e in significant(od) {
-                if agree::find(d, e).is_some() {
-                    continue;
-                }
-                match agree::drawn(d, e) {
-                    Drawn::No if !not_here.contains(&e.label) => not_here.push(e.label.clone()),
-                    Drawn::Unmatched => {
-                        match unmatched
-                            .iter_mut()
-                            .find(|u| u.0 == e.label && u.1 == o.label)
-                        {
-                            Some(u) if !u.2.contains(&m.label) => u.2.push(m.label.clone()),
-                            Some(_) => {}
-                            None => unmatched.push((
-                                e.label.clone(),
-                                o.label.clone(),
-                                vec![m.label.clone()],
-                            )),
+                match agree::matching(d, e, od.width) {
+                    Match::NotHere if !not_here.contains(&e.label) => {
+                        not_here.push(e.label.clone());
+                    }
+                    Match::Unmatched(why) => {
+                        let at = [idx(o), idx(m)];
+                        match unmatched.iter_mut().find(|u| u.0 == e.label && u.1 == why) {
+                            Some(u) => {
+                                for i in at {
+                                    if !u.2.contains(&i) {
+                                        u.2.push(i);
+                                    }
+                                }
+                            }
+                            None => unmatched.push((e.label.clone(), why, at.to_vec())),
                         }
                     }
                     _ => {}
@@ -353,11 +355,13 @@ pub fn verdict(members: &[GroupMember]) -> Verdict {
     }
     let unmatched: Vec<String> = unmatched
         .iter()
-        .map(|(e, at, not)| {
-            let not: Vec<&str> = not.iter().map(String::as_str).collect();
+        .map(|(e, why, at)| {
+            let mut at = at.clone();
+            at.sort_unstable();
+            let at: Vec<&str> = at.iter().map(|&i| members[i].label.as_str()).collect();
             format!(
-                "{e} at {at} not matched at {} (another path there)",
-                join(&not)
+                "{e} is not matched unambiguously across {} ({why})",
+                join(&at)
             )
         })
         .collect();
@@ -463,8 +467,9 @@ pub fn verdict(members: &[GroupMember]) -> Verdict {
         );
     }
     let (mut miss, max_un) = misses(&changed);
-    // An element that cannot be matched may be a difference: never `same`.
-    let blind = !unmatched.is_empty() && gs.len() == 1;
+    // An element that cannot be matched unambiguously: the comparison cannot be trusted either
+    // way, so the verdict is unsure.
+    let blind = !unmatched.is_empty();
     miss.splice(0..0, unmatched);
     if blind || miss.len() > 1 || (miss.len() == 1 && max_un > MEDIUM_UNATTRIBUTED) {
         let why = miss.join("; ");
@@ -511,6 +516,9 @@ pub fn verdict(members: &[GroupMember]) -> Verdict {
     out(Call::Different, confidence, Some(open_on), say, None, outs)
 }
 
+#[cfg(test)]
+#[path = "matching_tests.rs"]
+mod matching_tests;
 #[cfg(test)]
 #[path = "verdict_tests.rs"]
 mod tests;

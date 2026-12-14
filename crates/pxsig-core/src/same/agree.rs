@@ -7,21 +7,21 @@
 //! - **elements** (c): an element that changed at both has the same geometry class, the same
 //!   dominant colour cluster, and the same colour parts (each part of [`MIN_ELEMENT_PX`] or more at
 //!   one has a part within [`CLUSTER_DELTA_E`] at the other: a border recoloured at one width
-//!   differs); an element that changed at one and is drawn unchanged at the other differs; an
-//!   element the other draws nothing like (no element of its tag) is neutral ("not here"); one the
-//!   other may draw under another path (an element of its tag, but not one matched by id or name)
-//!   is unmatched, and the verdict cannot be `same`.
-//!
-//! Elements are matched across members by id (a key, else tag and path), checked against their
-//! names (tag and text) when both have one, else by a name only one element at the other member
-//! has. The path is the element's place in the tree, which shifts when a width renders other
-//! siblings: an element with no text and no key is matched by path only, and one whose path
-//! shifted is unmatched, never "not here".
+//!   differs); an element that changed at one and is drawn unchanged at the other differs;
 //! - **text** (d): the width-independent text changes are the same multiset;
 //! - **reflow** (e): both reflow or neither does;
 //! - **kind** (f): both are colour, or both shape.
 //!
 //! Text and reflow are compared only when both members have both records.
+//!
+//! **Matching an element across members** ([`matching`]) is by identity only, never by its path
+//! (a DOM index, which shifts when a width renders other siblings, recorded or not): a run's key,
+//! else its name (the tag and its text). It is unambiguous when the other member draws exactly one
+//! item with that name and its box is consistent (heights within [`BOX_SLACK`], widths within it
+//! or the same share of the frame within [`FRAME_SHARE`]; boxes are the baselines'). An element
+//! whose tag the other member does not draw at all is "not here" (neutral). Every other case (no
+//! key and no text, no item with its name while its tag is drawn, several, an inconsistent box) is
+//! unmatched, and the verdict is `unsure`: it never guesses.
 
 use serde::Serialize;
 
@@ -123,57 +123,57 @@ pub(crate) fn significant(d: &Description) -> impl Iterator<Item = &ElementChang
         .filter(|e| e.geometry != Geometry::Same || e.px >= MIN_ELEMENT_PX)
 }
 
-/// Whether two elements' names agree, where both have one.
-fn names_agree(e: &ElementChange, f: &ElementChange) -> bool {
-    match (&e.name, &f.name) {
-        (Some(p), Some(q)) => p == q,
-        _ => true,
-    }
+/// The most two matched boxes' heights (and, for a fixed-width element, widths) may differ, px.
+pub const BOX_SLACK: f64 = 1.0;
+/// The most two matched boxes' shares of their frames' widths may differ (a fluid element).
+pub const FRAME_SHARE: f64 = 0.1;
+
+/// An element changed at one member, found at another.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Match<'a> {
+    /// Exactly one consistent item with its identity: changed there too (`Some`) or not (`None`).
+    One(Option<&'a ElementChange>),
+    /// Nothing of its tag is drawn there.
+    NotHere,
+    /// No unambiguous match, and why.
+    Unmatched(&'static str),
 }
 
-/// The same element among `d`'s changed ones: by id (names agreeing), else by a name only one item
-/// at `d` has.
-pub(crate) fn find<'a>(d: &'a Description, e: &ElementChange) -> Option<&'a ElementChange> {
-    let by_id = significant(d).find(|f| f.id == e.id && names_agree(e, f));
-    let unique = |n: &String| d.present.names.get(n) == Some(&1);
-    by_id.or_else(|| {
-        e.name
-            .as_ref()
-            .filter(|n| unique(n))
-            .and_then(|n| significant(d).find(|f| f.name.as_ref() == Some(n)))
-    })
+/// Whether two boxes can be the same element in frames `wa` and `wb` wide.
+fn consistent(a: Option<[f64; 4]>, wa: usize, b: Option<[f64; 4]>, wb: usize) -> bool {
+    let (Some(a), Some(b)) = (a, b) else {
+        return false;
+    };
+    let share = |x: f64, w: usize| x / w.max(1) as f64;
+    (a[3] - b[3]).abs() <= BOX_SLACK
+        && ((a[2] - b[2]).abs() <= BOX_SLACK
+            || (share(a[2], wa) - share(b[2], wb)).abs() <= FRAME_SHARE)
 }
 
-/// Whether a member's records draw an element.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Drawn {
-    /// Matched by id (names agreeing) or by a unique name.
-    Yes,
-    /// Nothing of its tag is drawn.
-    No,
-    /// Something of its tag is drawn but none matches: it may be there under another path.
-    Unmatched,
-}
-
-pub(crate) fn drawn(d: &Description, e: &ElementChange) -> Drawn {
-    let by_id = d
+/// Find `e`, changed at a member whose frame is `ew` wide, at member `d`.
+pub(crate) fn matching<'a>(d: &'a Description, e: &ElementChange, ew: usize) -> Match<'a> {
+    let tag_drawn = d.present.tags.contains(&e.tag);
+    let Some(name) = &e.name else {
+        return if tag_drawn {
+            Match::Unmatched("no key or text to match it by")
+        } else {
+            Match::NotHere
+        };
+    };
+    match d
         .present
-        .ids
-        .get(&e.id)
-        .is_some_and(|n| match (n, &e.name) {
-            (Some(p), Some(q)) => p == q,
-            _ => true,
-        });
-    let by_name = e
-        .name
-        .as_ref()
-        .is_some_and(|n| d.present.names.get(n) == Some(&1));
-    if by_id || by_name {
-        Drawn::Yes
-    } else if d.present.tags.contains(&e.tag) {
-        Drawn::Unmatched
-    } else {
-        Drawn::No
+        .named
+        .get(name)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+    {
+        [] if !tag_drawn => Match::NotHere,
+        [] => Match::Unmatched("nothing with its text"),
+        [c] if consistent(e.bx, ew, c.bx, d.width) => {
+            Match::One(significant(d).find(|f| f.id == c.id))
+        }
+        [_] => Match::Unmatched("its box differs"),
+        _ => Match::Unmatched("several with its text"),
     }
 }
 
@@ -193,11 +193,12 @@ fn same_parts(e: &ElementChange, f: &ElementChange) -> bool {
     covered(&e.parts, &f.parts) && covered(&f.parts, &e.parts)
 }
 
-/// The first way `b`'s element changes differ from `a`'s, said of `b`.
+/// The first way `b`'s element changes differ from `a`'s, said of `b`. Unmatched elements are
+/// not compared here: they make the verdict unsure.
 fn elements(a: &Description, b: &Description, map: &[Option<usize>]) -> Option<String> {
     for e in significant(a) {
-        match find(b, e) {
-            Some(f) => {
+        match matching(b, e, a.width) {
+            Match::One(Some(f)) => {
                 if class(e.geometry) != class(f.geometry) {
                     return Some(format!("{} {}", f.label, say::geometry(f.geometry)));
                 }
@@ -207,14 +208,12 @@ fn elements(a: &Description, b: &Description, map: &[Option<usize>]) -> Option<S
                     return Some(format!("{} in other colours", f.label));
                 }
             }
-            None if drawn(b, e) == Drawn::Yes => {
-                return Some(format!("{} unchanged", e.label));
-            }
-            None => {}
+            Match::One(None) => return Some(format!("{} unchanged", e.label)),
+            Match::NotHere | Match::Unmatched(_) => {}
         }
     }
     significant(b)
-        .find(|f| find(a, f).is_none() && drawn(a, f) == Drawn::Yes)
+        .find(|f| matching(a, f, b.width) == Match::One(None))
         .map(|f| format!("{} changed only here", f.label))
 }
 
