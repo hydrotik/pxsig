@@ -17,7 +17,7 @@ import { initProject } from '../lib/setup.mjs';
 import { CONFIG_FILE, findWorkspace } from '../lib/workspace.mjs';
 import { readJsonFile } from '../lib/workspace/core.mjs';
 import { ask, emit, humanAtTerminal } from '../lib/term.mjs';
-import { insidePath, relPath } from '../lib/paths.mjs';
+import { insidePath, relPath, shownPath } from '../lib/paths.mjs';
 import { applyOps, getPath, plan, resolveAnswers } from '../lib/init/questions.mjs';
 import { detectSetup } from '../lib/init/detect.mjs';
 import {
@@ -25,6 +25,7 @@ import {
   candidateLines,
   changeLines,
   newConfig,
+  rerunCommand,
   setPairs,
   unreadKeys,
 } from '../lib/init/session.mjs';
@@ -80,6 +81,8 @@ export async function initCommand(cli) {
 
   /** @type {Record<string, unknown>} */
   let answers = {};
+  /** @type {Record<string, unknown>} the answers given on the command line, as they were typed */
+  let typed = {};
   try {
     if (flags.answers !== undefined) {
       if (typeof flags.answers !== 'string') fail('usage: --answers needs a file');
@@ -100,11 +103,11 @@ export async function initCommand(cli) {
       'storybook.staticDir': s('storybook-static'),
       'store.layout': s('layout'),
     };
-    answers = {
-      ...answers,
+    typed = {
       ...Object.fromEntries(Object.entries(older).filter(([, v]) => v !== undefined)),
       ...(flags.set !== undefined ? setPairs(process.argv.slice(2)) : {}),
     };
+    answers = { ...answers, ...typed };
     // a bad answer, or a key that is not a question, stops here before anything is asked
     resolveAnswers({ ...input, answers });
   } catch (e) {
@@ -140,7 +143,7 @@ export async function initCommand(cli) {
         },
         { note: 'nothing written' },
       ],
-      { existing: exists, ...p }
+      { existing: exists, undecided: input.undecided ?? [], ...p }
     );
   }
 
@@ -199,11 +202,45 @@ export async function initCommand(cli) {
   // the widths found and left to a person, with the commands that set them
   const widths = input.detected.widths;
   const open =
-    input.undecided && widths?.suggestion.length && getPath(now, 'capture.widths') === undefined
+    input.undecided &&
+    widths?.suggestion.length &&
+    answers['capture.widths'] === undefined &&
+    getPath(now, 'capture.widths') === undefined
       ? [{ key: 'capture.widths', suggestion: widths.suggestion, candidates: widths.candidates }]
       : [];
-  const also = exists ? ' --write' : '';
+  // the next steps run this command again with the same answers; the config exists by then, so
+  // each one adds --write
+  /** @param {{ yes?: boolean, set?: Record<string, unknown> }} [more] */
+  const again = ({ yes = Boolean(flags.yes), set = {} } = {}) =>
+    rerunCommand({
+      CMD,
+      dir: rest[0] === undefined ? null : shownPath(process.cwd(), dir),
+      yes,
+      answersFile:
+        typeof flags.answers === 'string' ? shownPath(process.cwd(), resolve(flags.answers)) : null,
+      answers: { ...typed, ...set },
+      extra: ['--write'],
+    });
   const proposed = exists && ops.length > 0 && !write;
+  /** @type {string[][]} */
+  const next = [
+    ...(proposed ? [[again(), `write the settings above to ${CONFIG_FILE}`]] : []),
+    ...open.flatMap((u) => [
+      [
+        again({ set: { [u.key]: u.suggestion.join(',') } }),
+        proposed ? 'write the settings above and the suggested widths' : 'set the suggested widths',
+      ],
+      [again({ yes: true }), 'take every default, the suggested widths included'],
+    ]),
+    [
+      `${CMD} manifest`,
+      served
+        ? `list the stories to check (the running Storybook, else the build in ${served})`
+        : 'list the stories to check (Storybook must be running)',
+    ],
+    [`${CMD} check --full`, 'render and check them'],
+    ...(assistant && !person ? [[`${CMD} setup assistant`, 'set the coding assistant up']] : []),
+  ];
   emit(
     format,
     [
@@ -232,30 +269,7 @@ export async function initCommand(cli) {
       ...open.map((u) => ({
         note: `${candidateLines(u.candidates).join('\n')}\nWidths not set: a person picks them.`,
       })),
-      {
-        next: [
-          ...open.flatMap((u) => [
-            [
-              `${CMD} init --set capture.widths=${u.suggestion.join(',')}${also}`,
-              'set the suggested widths',
-            ],
-            [`${CMD} init --yes${also}`, 'take every default, the suggested widths included'],
-          ]),
-          ...(proposed
-            ? [[`${CMD} init --write`, `write the settings above to ${CONFIG_FILE}`]]
-            : []),
-          [
-            `${CMD} manifest`,
-            served
-              ? `list the stories to check (the running Storybook, else the build in ${served})`
-              : 'list the stories to check (Storybook must be running)',
-          ],
-          [`${CMD} check --full`, 'render and check them'],
-          ...(assistant && !person
-            ? [[`${CMD} setup assistant`, 'set the coding assistant up']]
-            : []),
-        ],
-      },
+      { next },
     ],
     {
       wrote: wrote.map(shown),
@@ -264,6 +278,7 @@ export async function initCommand(cli) {
       written,
       refused: r.refused,
       undecided: open,
+      next: next.map(([cmd, why]) => ({ cmd, why })),
       actions: r.actions,
     }
   );

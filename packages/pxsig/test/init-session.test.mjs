@@ -13,6 +13,8 @@ import {
   changeLines,
   newConfig,
   promptOf,
+  rerunCommand,
+  shellWord,
   setPairs,
   unreadKeys,
 } from '../src/lib/init/session.mjs';
@@ -262,4 +264,20 @@ test('undecided: Enter on the widths writes nothing, nor what follows; an answer
   // an agent on an existing config: still no widths from Enter
   const agent = resolveAnswers({ ...input, config: { version: 1 }, agent: true });
   assert.equal(agent.config.capture, undefined);
+});
+
+test('rerunCommand: the same answers again, each word as a shell reads it', () => {
+  assert.equal(
+    rerunCommand({
+      CMD: 'pxsig',
+      dir: 'packages/ui',
+      yes: true,
+      answersFile: 'a.json',
+      answers: { label: "Shop's UI", 'capture.widths': '390,768' },
+      extra: ['--write'],
+    }),
+    `pxsig init packages/ui --yes --answers a.json --set 'label=Shop'\\''s UI' --set capture.widths=390,768 --write`
+  );
+  assert.equal(rerunCommand({ CMD: 'pxsig', dir: '.' }), 'pxsig init');
+  assert.equal(shellWord('a b'), "'a b'");
 });

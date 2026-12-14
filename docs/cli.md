@@ -138,8 +138,11 @@ asked. `--yes` asks no setup question and keeps every default; on an existing co
 need a typed `yes`, or `--write`. CI, piped output, an assistant and `--json` are never asked: every
 question takes its default, except the breakpoint widths, which are a person's choice. Init then
 writes no `capture.widths`, lists the widths it found, and names the commands that set them
-(`pxsig init --set capture.widths=…`, or `pxsig init --yes`); in `--json`, `undecided` holds the
-key, the suggested widths and every candidate with where it was seen. A default is written only when
+(`pxsig init --set capture.widths=… --write`, or `pxsig init --yes --write`); in `--json`,
+`undecided` holds the key, the suggested widths and every candidate with where it was seen, and
+`next` the commands (`{ cmd, why }`). Each printed `pxsig init` command repeats this run's answers
+(`--yes`, `--answers`, each command-line answer as `--set`) and adds `--write`, so run as printed it
+writes what it says. A default is written only when
 it differs from the built-in one, or when an earlier answer needs it (new widths get their order and
 `responsive.defaultWidth`); `srcRoot` is always written.
 
@@ -159,7 +162,8 @@ pxsig manifest && pxsig check --full
 ```
 
 **For an agent.** `pxsig init --plan --json` writes nothing and prints
-`{ existing, questions: [{ key, ask, default, detected?, choices?, personOnly, personOnlyWhen?, set, applies?, action? }] }`:
+`{ existing, undecided, questions: [{ key, ask, default, detected?, choices?, personOnly, personOnlyWhen?, set, applies?, action? }] }`
+(`undecided`: the keys whose default this run would not take, `["capture.widths"]` without `--yes`):
 each question with its default, what was detected, and whether only a person may give the answer
 (`personOnly`, and `personOnlyWhen` for when). `--answers <file.json>` (`{ "<key>": answer }`, null
 removes a key), `--set key=value` (repeatable, as typed at the prompt) and the flags below answer
@@ -176,7 +180,7 @@ asks only the questions the config does not answer, shows the settings it would 
 after a typed `yes`; anything else keeps the file as it is. `--write` writes them without asking.
 `--write` adds no widths unless they are answered (or `--yes` is given). Without a person and
 without `--write`, the config is not changed: the settings are listed (in
-`--json`, `changes` with `written: false`) with `pxsig init --write` as the next step. A config that
+`--json`, `changes` with `written: false`), and the next step is the same command with `--write`. A config that
 does not parse is left as it is. The store files and the workspace entry are written either way.
 
 | Flag                            | Meaning                                                                                                                                                                                                                          |

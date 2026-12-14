@@ -4,7 +4,8 @@
  * new answer and a removal, for a person and an agent, the operations must be exactly the ones the
  * oracle expects (the empty list included), and an agent's refusals exactly the ones it expects:
  * - Enter: on a key the config has, nothing; on an absent key, the default shown when it is not
- *   the built-in and leaves the config's other keys valid. Never refused.
+ *   the built-in and leaves the config's other keys valid. Never refused. With the widths
+ *   `undecided`, Enter writes no widths and no order for them.
  * - The same answer: nothing. A person's new answer: exactly that setting (new widths ordered
  *   desktop first, modes that drop the default mode remove it). A removal: the keys the config has.
  * - An agent: the person's operations, unless one of them, or a key its follow-up would change, is
@@ -350,6 +351,18 @@ test('every config, question, answer and role: exactly the operations and refusa
       const d = resolveAnswers({ dirName: 'web', config: C, detected, agent });
       assert.deepEqual(byKey(d.ops), enterOps(C), `${at}: Enter, detected`);
       assert.deepEqual(d.refused, [], `${at}: Enter, detected`);
+      // widths left undecided: Enter writes no widths, nor the order they would bring; the rest
+      // as before, and still never refused
+      const u = resolveAnswers({
+        dirName: 'web',
+        config: C,
+        detected,
+        agent,
+        undecided: ['capture.widths'],
+      });
+      const { 'capture.widths': _w, 'responsive.defaultWidth': _dw, ...rest } = enterOps(C);
+      assert.deepEqual(byKey(u.ops), rest, `${at}: Enter, detected, widths undecided`);
+      assert.deepEqual(u.refused, [], `${at}: Enter, detected, widths undecided`);
       // the defaults shown with detected values are what Enter leaves, and so is each answer
       // Enter reports (but for a defaultWidth under `responsive: false`, which Enter cannot write)
       if (C.responsive === false) continue;

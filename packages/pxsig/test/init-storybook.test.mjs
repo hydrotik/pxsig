@@ -3,7 +3,14 @@
 // Storybook, no server: nothing here makes a request. The CLI runs piped, so as an agent: its
 // plan, its answers and what it may not answer (the questions themselves: init-session.test.mjs).
 import assert from 'node:assert/strict';
-import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
@@ -175,7 +182,7 @@ test('an existing config: the missing settings are listed, and written only with
   });
   const plain = cli(['init', '--set', 'a11y=yes', '--plain'], dir);
   assert.match(plain.stdout, /Settings to add \(not written\)/);
-  assert.match(plain.stdout, /pxsig init --write/);
+  assert.match(plain.stdout, /pxsig init --set a11y=yes --write/);
 });
 
 test('nobody asked: the widths found are listed for a person, not written; --yes writes them', () => {
@@ -193,4 +200,67 @@ test('nobody asked: the widths found are listed for a person, not written; --yes
   const yes = tree(css);
   assert.equal(cli(['init', '--yes'], yes).status, 0);
   assert.deepEqual(config(yes).capture, { widths: [1280, 640, 390] });
+});
+
+/**
+ * The init commands a run printed as next steps, each run as printed (in a fresh copy of the
+ * package as that run left it), with the config each one leaves.
+ * @param {{ stdout: string }} r a `--json` run
+ * @param {() => string} copy the package as the run left it, anew; returns the folder to run in
+ */
+function runNext(r, copy) {
+  /** @type {{ cmd: string }[]} */
+  const next = JSON.parse(r.stdout).next;
+  return next
+    .map((n) => n.cmd)
+    .filter((c) => c.split(' ')[1] === 'init')
+    .map((cmd) => {
+      const cwd = copy();
+      const words = cmd.split(' ').slice(1);
+      const ran = cli(words, cwd);
+      assert.equal(ran.status, 0, `${cmd}: ${ran.stderr}`);
+      return { cmd, config: existsSync(join(cwd, 'pxsig.config.json')) ? config(cwd) : null };
+    });
+}
+
+test('every init command init prints as a next step does what it says, run as printed', () => {
+  const css = { 'src/a.css': '@media (min-width: 640px) { a { color: red } }' };
+  const widths = { widths: [1280, 640, 390] };
+  // a new config, nobody asked: the widths are left to a person, and both commands set them
+  const fresh = () => {
+    const d = tree(css);
+    cli(['init'], d);
+    return d;
+  };
+  const r = cli(['init', '--json'], tree(css));
+  const ran = runNext(r, fresh);
+  assert.deepEqual(
+    ran.map((x) => x.cmd),
+    ['pxsig init --set capture.widths=390,640,1280 --write', 'pxsig init --yes --write']
+  );
+  for (const x of ran) assert.deepEqual(x.config.capture, widths, x.cmd);
+  // an existing config with --yes: the proposal is written by the command printed for it
+  const existing = () => tree({ ...css, 'pxsig.config.json': { version: 1, srcRoot: 'src' } });
+  const yes = runNext(cli(['init', '--yes', '--json'], existing()), existing);
+  assert.deepEqual(
+    yes.map((x) => x.cmd),
+    ['pxsig init --yes --write']
+  );
+  assert.deepEqual(yes[0].config.capture, widths);
+  // command-line answers are given again; the folder is named relative to the current one
+  const parent = () => {
+    const p = tree({ 'ui/pxsig.config.json': { version: 1 } });
+    return p;
+  };
+  /** @type {string} */
+  let at = '';
+  const set = runNext(cli(['init', 'ui', '--set', 'label=Shop', '--json'], parent()), () => {
+    at = parent();
+    return at;
+  });
+  assert.deepEqual(
+    set.map((x) => x.cmd),
+    ['pxsig init ui --set label=Shop --write']
+  );
+  assert.equal(config(join(at, 'ui')).label, 'Shop');
 });
