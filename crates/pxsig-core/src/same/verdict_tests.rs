@@ -325,6 +325,38 @@ fn a_small_change_at_one_width_is_not_hidden_by_a_large_one() {
     assert_eq!(v.say, "Different at 768: span changed only here");
 }
 
+/// Review finding 3: when the other member has no swap of its own, the phrase names the swap it
+/// lacks, never one both share. 390 recolours the button and turns the sidebar from red to green;
+/// 768 recolours only the button.
+#[test]
+fn the_colours_phrase_names_the_swap_that_is_missing() {
+    const RED: [u8; 3] = [220, 38, 38];
+    const GREEN: [u8; 3] = [22, 163, 74];
+    let ms = [
+        member(
+            390,
+            &with_aside(390, BLUE, RED),
+            &with_aside(390, DARK_BLUE, GREEN),
+            Some("e1"),
+        ),
+        member(
+            768,
+            &with_aside(768, BLUE, RED),
+            &with_aside(768, DARK_BLUE, RED),
+            Some("e1"),
+        ),
+    ];
+    let v = verdict(&ms);
+    assert_eq!(v.verdict, Call::Different, "{}", v.say);
+    assert!(
+        v.say
+            .starts_with("Different at 768: no #DC2626→#16A34A here"),
+        "{}",
+        v.say
+    );
+    assert!(!v.say.contains("#3B82F6"), "{}", v.say);
+}
+
 #[test]
 fn the_same_copy_change_everywhere_is_the_same_and_said() {
     let save = |s: &'static str| {

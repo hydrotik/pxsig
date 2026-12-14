@@ -51,14 +51,19 @@ fn text(t: &TextChange) -> String {
     }
 }
 
-/// `b`'s colours where they differ from `a`'s: its largest cluster with no counterpart.
+/// `b`'s colours where they differ from `a`'s: its largest cluster with no counterpart in `a`;
+/// else `a`'s largest with none in `b`; else the clusters match but their shares do not.
 pub(crate) fn other_colours(a: &Description, b: &Description, map: &[Option<usize>]) -> String {
     let matched: Vec<usize> = map.iter().flatten().copied().collect();
-    let first = (0..b.colours.len()).find(|j| !matched.contains(j));
-    match first.or((!b.colours.is_empty()).then_some(0)) {
-        Some(j) => format!("other colours ({}→{})", b.colours[j].from, b.colours[j].to),
-        None if a.colours.is_empty() => "other colours".into(),
-        None => "no colour swap".into(),
+    if let Some(s) = (0..b.colours.len())
+        .find(|j| !matched.contains(j))
+        .map(|j| &b.colours[j])
+    {
+        return format!("other colours ({}→{})", s.from, s.to);
+    }
+    match a.colours.iter().zip(map).find(|(_, m)| m.is_none()) {
+        Some((s, _)) => format!("no {}→{} here", s.from, s.to),
+        None => "the same colours in other shares".into(),
     }
 }
 
