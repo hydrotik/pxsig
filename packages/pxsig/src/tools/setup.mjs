@@ -8,6 +8,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from 'node:path';
 import { insidePath, toPosix } from '../lib/paths.mjs';
 import { findWorkspace } from '../lib/workspace.mjs';
+import { expand } from '../lib/workspace/layers.mjs';
 import { setupPlan } from '../lib/init/setup-plan.mjs';
 
 /**
@@ -97,26 +98,23 @@ function under(real, rootId) {
 
 /**
  * A folder setting's value as the answer shows it: never the string as written. It is resolved as
- * the config resolves it (`$workspace/x` from the workspace root, which is the served folder; a
- * relative value from the package folder), real-pathed where it exists, and shown as its path from
- * the served folder's real path when it is inside it; otherwise, and for any value that cannot be
- * resolved here (another `$` variable, `~`, a Windows drive, UNC or backslash form on a system
- * that does not read one), OUTSIDE.
+ * the config resolves it (lib/workspace/layers.mjs `expand`: `$workspace/x` from the workspace
+ * root, which may be above the served folder; a relative value from the package folder),
+ * real-pathed where it exists, and shown as its path from the served folder's real path when it is
+ * inside it; otherwise OUTSIDE. So is a value pxsig does not show: one starting with `~` or a `$`
+ * other than `$workspace/`, a UNC or `//` form (never looked up: that would reach the network), or
+ * a Windows drive or backslash form on a system that does not read one.
  * @param {unknown} v
- * @param {{ realRoot: string, realDir: string }} at
+ * @param {{ realRoot: string, realDir: string, realWs: string }} at
  * @returns {unknown}
  */
 export function redactPath(v, at) {
   if (typeof v !== 'string') return v;
-  if (v === '') return OUTSIDE;
+  if (v === '' || v.startsWith('\\\\') || v.startsWith('//')) return OUTSIDE;
   const foreign = sep === '/' && (v.includes('\\') || /^[A-Za-z]:/.test(v));
   if (foreign || v.startsWith('~')) return OUTSIDE;
-  /** @type {string} */
-  let full;
-  if (v.startsWith('$workspace/')) full = resolve(at.realRoot, v.slice('$workspace/'.length));
-  else if (v.startsWith('$')) return OUTSIDE;
-  else full = resolve(at.realDir, v);
-  const rel = relative(at.realRoot, realOf(full));
+  if (v.startsWith('$') && !v.startsWith('$workspace/')) return OUTSIDE;
+  const rel = relative(at.realRoot, realOf(expand({ root: at.realWs }, at.realDir, v)));
   if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return OUTSIDE;
   return toPosix(rel) || '.';
 }
@@ -125,7 +123,7 @@ export function redactPath(v, at) {
  * The plan's questions with their folder settings' values redacted (redactPath): the default, the
  * value detected and the choices. Every other value is as the plan has it.
  * @param {ReturnType<typeof setupPlan>['questions']} questions
- * @param {{ realRoot: string, realDir: string }} at
+ * @param {{ realRoot: string, realDir: string, realWs: string }} at
  */
 const redactQuestions = (questions, at) =>
   questions.map((q) =>
@@ -138,6 +136,19 @@ const redactQuestions = (questions, at) =>
         }
       : q
   );
+
+/**
+ * The real root of the workspace a package's config resolves `$workspace/` from, as the project
+ * loader finds it (lib/workspace/find.mjs): the package folder when there is none.
+ * @param {string} dir
+ */
+function workspaceRoot(dir) {
+  try {
+    return realOf(findWorkspace({ cwd: dir }).root);
+  } catch {
+    return realOf(dir);
+  }
+}
 
 /**
  * The folders a plan may be for: the served folder (`.`) and the projects its workspace lists
@@ -193,7 +204,11 @@ export function setupPlanTool({ dir = '.', root = served(), home = homedir() } =
   return {
     dir: shown,
     ...plan,
-    questions: redactQuestions(plan.questions, { realRoot, realDir }),
+    questions: redactQuestions(plan.questions, {
+      realRoot,
+      realDir,
+      realWs: workspaceRoot(hit.dir),
+    }),
     apply: {
       command: `${cmd} --set <key>=<value> --write`,
       rules:

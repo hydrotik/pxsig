@@ -108,13 +108,15 @@ a person: ask your user to run `pxsig init [dir] --set <key>=<value>` in a termi
 (`pxsig.workspace.json`), by its path from that folder or by its name; anything else is refused.
 Folders are compared by identity (device and inode), not by how their path is spelt: a folder whose
 real path is not under the served folder's is refused, and so is the home folder or any folder above
-it, whatever path (a symlink, another case, a macOS firmlink) names it. In the answer, the folder settings (`srcRoot`, `storybook.configDir`, `storybook.staticDir`) are
-never returned as written. Each is resolved as the config resolves it (`$workspace/x` from the served
-folder, a relative value from the package folder), real-pathed where it exists, and shown as its path
-from the served folder's real path (`web/src`) when it is inside it. Otherwise it reads
-`(outside the project)`, and so does a value that cannot be resolved here: another `$` variable, `~`,
-or a Windows drive, UNC or backslash form on macOS or Linux. Other values are as the config has
-them.
+it, whatever path (a symlink, another case, a macOS firmlink) names it.
+
+In the answer, the folder settings (`srcRoot`, `storybook.configDir`, `storybook.staticDir`) are
+never returned as written. Each is resolved as the config resolves it (`$workspace/x` from the
+workspace root, which may be above the served folder; a relative value from the package folder),
+real-pathed where it exists, and shown as its path from the served folder's real path (`web/src`)
+when it is inside it. Otherwise it reads `(outside the project)`, and so does a value pxsig does not
+show: one starting with `~` or a `$` other than `$workspace/`, a UNC or `//` form (never looked up),
+or a Windows drive or backslash form on macOS or Linux. Other values are as the config has them.
 
 ## Rejections
 

@@ -184,7 +184,7 @@ test('pxsig_setup_plan: folder settings that leave the served folder are redacte
   assert.ok(!json.includes(elsewhere) && !json.includes(root), 'no absolute path');
 });
 
-test('pxsig_setup_plan: under a symlinked served folder, an absolute value inside is relative to the package', () => {
+test('pxsig_setup_plan: under a symlinked served folder, an absolute value inside is shown from the served folder', () => {
   const realWs = workspace({ web: 'web' }, { 'web/src/.keep': '' });
   const root = join(tree({}), 'proj');
   symlinkSync(realWs, root, 'junction');
@@ -199,7 +199,7 @@ test('pxsig_setup_plan: under a symlinked served folder, an absolute value insid
 test('redactPath: never the string as written; its path from the served folder, else outside', () => {
   const root = realpathSync(tree({ 'me/ws/web/src/.keep': '', 'me/ws/shared/.keep': '' }));
   const ws = join(root, 'me', 'ws');
-  const at = { realRoot: ws, realDir: join(ws, 'web') };
+  const at = { realRoot: ws, realDir: join(ws, 'web'), realWs: ws };
   assert.equal(redactPath('src', at), 'web/src');
   assert.equal(redactPath('../shared', at), 'shared');
   // climbs above the served folder (naming the folder above it) and back in: shown canonical
@@ -212,13 +212,32 @@ test('redactPath: never the string as written; its path from the served folder, 
   assert.equal(redactPath('../../x', at), OUTSIDE);
   assert.equal(redactPath('~/x', at), OUTSIDE);
   assert.equal(redactPath('/etc', at), OUTSIDE);
-  // Windows forms, on every system: outside the served folder, or not read here
+  // Windows and UNC forms, on every system: outside the served folder, or not read here
   for (const v of [
     'C:\\Users\\me\\x',
     'C:/Users/me/x',
     '\\\\host\\share\\me',
+    '//host/share/me',
     '..\\..\\me\\secret',
   ])
     assert.equal(redactPath(v, at), OUTSIDE, v);
   assert.equal(redactPath(null, at), null);
+});
+
+test('pxsig_setup_plan: serving a package of a monorepo, $workspace/ is read from the workspace root above it', () => {
+  const outer = workspace({ inner: 'inner' }, { '.storybook/.keep': '', 'inner/src/.keep': '' });
+  const root = join(outer, 'inner');
+  writeFileSync(
+    join(root, 'pxsig.config.json'),
+    JSON.stringify({
+      version: 1,
+      srcRoot: '$workspace/inner/src',
+      storybook: { configDir: '$workspace/.storybook' },
+    })
+  );
+  const out = setupPlanTool({ root, home: NO_HOME });
+  assert.equal(out.dir, '.');
+  const by = byKey(out.questions);
+  assert.equal(by.srcRoot.default, 'src', "the served folder's src");
+  assert.equal(by['storybook.configDir'].default, OUTSIDE, "the workspace root's, above it");
 });
