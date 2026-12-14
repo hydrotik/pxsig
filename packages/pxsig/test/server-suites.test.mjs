@@ -4,8 +4,9 @@
  * listed and read (no absolute path in any answer), a decision on a suite entry passes the same
  * guards as any other (no token, the MCP's token: refused) and writes the suite's report, not the
  * project's, and a check of the suite is queued from the suite's manifest and announced with its
- * name. An id in the project's manifest and a mode suite's is decided only in the manifest the
- * request names, and a route that is not a decision ignores `suite`.
+ * name. A decision without `suite` is the project manifest's, as before suites; an id in the
+ * project's manifest and a mode suite's is decided only on the newest row of the two, never while
+ * it waits in any queue; and a route that is not a decision ignores `suite`.
  *
  *   node --test packages/pxsig/test/server-suites.test.mjs
  */
@@ -144,7 +145,13 @@ test(
       assert.equal((await post('approve', { id: W, suite: 'nope' }, cli)).status, 404);
       assert.ok(!existsSync(f.sig(W)), 'nothing written by a refusal');
 
-      const ok = await post('approve', { id: W }, cli);
+      // No suite: the project's manifest, which does not have it.
+      const main = await post('approve', { id: W }, cli);
+      assert.deepEqual(
+        [main.status, main.json().error],
+        [404, `${W} is not in manifest.json: it is in suite responsive; name it with \`suite\``]
+      );
+      const ok = await post('approve', { id: W, suite: 'responsive' }, cli);
       assert.equal(ok.status, 200, ok.text);
       assert.equal(/** @type {any} */ (ok.json()).entry.state, 'approved');
       assert.ok(existsSync(join(f.repo, `.pxsig/baselines/components/Beta/${W}.psig`)));
@@ -167,8 +174,12 @@ test(
       const review = events.find(([e, d]) => e === 'review' && d.id === W);
       assert.equal(review?.[1].suite, 'responsive');
       // Its undo: the first baseline goes again.
-      assert.equal((await post('unreview', { id: W }, mcp)).status, 403, "the MCP's token");
-      const undo = await post('unreview', { id: W }, cli);
+      assert.equal(
+        (await post('unreview', { id: W, suite: 'responsive' }, mcp)).status,
+        403,
+        "the MCP's token"
+      );
+      const undo = await post('unreview', { id: W, suite: 'responsive' }, cli);
       assert.equal(undo.status, 200, undo.text);
       assert.ok(!existsSync(join(f.repo, `.pxsig/baselines/components/Beta/${W}.psig`)));
       assert.equal(read('check-responsive.json').rows[0].approved, undefined);
@@ -202,36 +213,49 @@ test(
 );
 
 test(
-  "an id in the project's manifest and a mode suite's: a decision names its manifest; other routes ignore `suite`",
+  "an id in the project's manifest and a mode suite's: decided where the request says, on the newest row",
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async (t) => {
     const f = fixture({ t });
     const id = f.ids.changed;
+    // Only in the suite.
+    const only = `${id}@wide`;
     // A mode suite with every mode: the project's default-mode ids again.
     const cfgPath = join(f.repo, 'pxsig.config.json');
     const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
     writeFileSync(cfgPath, JSON.stringify({ ...cfg, suites: { all: { modes: 'all' } } }));
+    const shared = /** @type {any} */ (f.manifest.stories.find((e) => e.id === id));
     writeFileSync(
       join(f.px, 'manifest.all.json'),
-      JSON.stringify({
-        ...f.manifest,
-        suite: 'all',
-        stories: f.manifest.stories.filter((e) => e.id === id),
-      })
+      JSON.stringify({ ...f.manifest, suite: 'all', stories: [shared, { ...shared, id: only }] })
     );
-    const row = {
-      id,
-      story: id,
-      mode: 'dark',
-      state: null,
-      pass: false,
-      changed: true,
-      reasons: [],
-    };
-    writeFileSync(
-      join(f.px, 'reports', 'check-all.json'),
-      JSON.stringify({ generatedAt: new Date().toISOString(), summary: {}, rows: [row] })
-    );
+    const mainAt = JSON.parse(readFileSync(join(f.px, 'reports', 'check.json'), 'utf8')).rows.find(
+      (/** @type {any} */ r) => r.id === id
+    ).checkedAt;
+    /** @param {number} ms after the project's row @param {Record<string, unknown>} extra */
+    const suiteRow = (ms, extra = {}) =>
+      writeFileSync(
+        join(f.px, 'reports', 'check-all.json'),
+        JSON.stringify({
+          generatedAt: new Date().toISOString(),
+          summary: {},
+          rows: [
+            {
+              id,
+              story: id,
+              mode: 'dark',
+              state: null,
+              pass: false,
+              changed: true,
+              reasons: [],
+              checkedAt: new Date(Date.parse(mainAt) + ms).toISOString(),
+              ...extra,
+            },
+          ],
+        })
+      );
+    // The suite's check rendered it last, and that render failed.
+    suiteRow(60_000, { error: 'Storybook error page' });
     const app = createPxsigServer({
       ws: findWorkspace({ cwd: f.repo }),
       flags: {},
@@ -251,19 +275,43 @@ test(
       const mainBefore = readFileSync(join(f.px, 'reports', 'check.json'), 'utf8');
       const sig = readFileSync(f.sig(id));
 
-      const both = await post('approve', { id });
-      assert.equal(both.status, 409, both.text);
-      assert.match(
-        both.json().error,
-        /is in more than one manifest \(manifest\.json, manifest\.all\.json\): name the one/
-      );
+      // The project's older row does not describe the render: refused, with or without `suite: null`.
+      for (const suite of [undefined, null, '']) {
+        const r = await post('approve', { id, suite });
+        assert.equal(r.status, 409, r.text);
+        assert.equal(
+          r.json().error,
+          `${id} was last rendered by the check of manifest.all.json: re-check it in manifest.json before deciding it there`
+        );
+      }
+      // In the suite, its own row says the render failed.
+      const failed = await post('approve', { id, suite: 'all' });
+      assert.equal(failed.status, 409);
+      assert.match(failed.json().error, /did not render/);
       assert.deepEqual(readFileSync(f.sig(id)), sig, 'nothing written');
-      // Waiting in the suite's queue refuses it through the project's manifest too.
+
+      // A suite-only id, with no suite or `suite: null`, is not in manifest.json: 404, reject too.
+      for (const suite of [undefined, null])
+        assert.equal((await post('reject', { id: only, suite })).status, 404);
+
+      // Waiting in the suite's queue refuses every decision that reads a row, wherever it is sent.
+      suiteRow(60_000);
       const A = /** @type {any} */ (suiteOf(S, 'all'));
       A.queued.add(id);
-      assert.equal((await post('approve', { id, suite: null })).status, 409);
-      A.queued.delete(id);
+      for (const [action, body] of /** @type {[string, Record<string, unknown>][]} */ ([
+        ['approve', { id, suite: 'all' }],
+        ['reject', { id, suite: 'all' }],
+        ['a11y-accept', { id, suite: 'all' }],
+        ['reject', { id: f.ids.ok }],
+      ])) {
+        if (body.id === f.ids.ok) A.queued.add(f.ids.ok);
+        const r = await post(action, body);
+        assert.equal(r.status, 409, `${action} ${JSON.stringify(body)}: ${r.text}`);
+        assert.match(r.json().error, /is being re-checked/);
+      }
+      A.queued.clear();
 
+      // The suite's row is the newest and changed: decided there, into its report only.
       const ok = await post('approve', { id, suite: 'all' });
       assert.equal(ok.status, 200, ok.text);
       const all = JSON.parse(readFileSync(join(f.px, 'reports', 'check-all.json'), 'utf8'));
@@ -273,6 +321,13 @@ test(
         mainBefore,
         "only the suite's report"
       );
+
+      // The project's row newer again: no suite decides in manifest.json, as before suites.
+      suiteRow(-60_000);
+      const rej = await post('reject', { id });
+      assert.equal(rej.status, 200, rej.text);
+      // An id in manifest.json alone: as before, without `suite`.
+      assert.equal((await post('reject', { id: f.ids.drift })).status, 200);
 
       // A route that is not a decision acts on the project, whatever `suite` says.
       const rep = await post('repair', { suite: 'nope' });

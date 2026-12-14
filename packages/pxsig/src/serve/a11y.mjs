@@ -11,10 +11,10 @@ import { httpError } from './http.mjs';
 import { needLock } from './projects.mjs';
 import { checkPatch, updateCheckRows } from './report-rows.mjs';
 import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './rejections.mjs';
-import { agentMayClear, refuseBlocked } from './review.mjs';
+import { agentMayClear, refuseBlocked, refuseChecking } from './review.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
 import { serialise } from './serialise.mjs';
-import { suiteTag } from './suites.mjs';
+import { refuseStale, suiteTag } from './suites.mjs';
 import { LIST_LEFT } from '../lib/kept-decisions.mjs';
 /** @import { Project } from '../types.js' */
 /**
@@ -86,7 +86,12 @@ async function a11yDecide(srv, S, action, id, meta) {
   needLock(srv, S);
   const { P, manifest } = S;
   if (!manifest.stories.some((e) => e.id === id)) throw httpError(404, `unknown entry ${id}`);
-  if (action === 'a11y-accept' || action === 'a11y-reject') refuseBlocked(S, id);
+  if (action === 'a11y-accept' || action === 'a11y-reject') {
+    refuseBlocked(S, id);
+    // As a visual decision: not while it waits for a check, nor on another manifest's newer row.
+    refuseChecking(S, id, action === 'a11y-accept' ? 'accept' : 'reject');
+    refuseStale(S, id);
+  }
   // Asked before anything is read, and only for an accept with a reason or a reject with a note:
   // no spawn otherwise.
   const ask =

@@ -214,18 +214,16 @@ project's own entries:
 - `POST /__pxsig/check {suite}` checks a suite's entries into its `check-<suite>.json`. One check runs
   at a time per project, whichever manifest it checks, and `/status` counts every queue. `pxsig check
   --suite <name>` beside a running server goes through this queue.
-- A decision (`approve`, `reject`, `unreview`, `mark-reviewed`, the `a11y-*` ones) is judged in one
-  manifest: the one `suite` names (`suite: null`: the project's own), else the one manifest that has
-  its id. A width entry's id (`@<mode>-<width>`) is in its suite alone, but a mode suite can repeat
-  the project's ids (`modes: "all"` repeats the default mode's), and every manifest's check writes
-  the same render: a decision on an id in more than one manifest without `suite` is refused (409,
-  naming the manifests), and so is one while the id waits in any of the project's check queues. A
-  `suite` the project does not have, or whose manifest lacks the id, is 404. `approve-story` takes
-  `suite` the same way, and is refused (409) when one of the story's entries is in another manifest
-  and the body names none. Every guard is the same as for the project's own entries: the same review
-  files, store lock and decisions' chain, and the same refusals (the dashboard link or the CLI's
-  token, never the MCP's token for an approval). Every other route acts on the project, whatever
-  `suite` the body carries.
+- A decision (`approve`, `reject`, `unreview`, `mark-reviewed`, the `a11y-*` ones) and
+  `approve-story` act on the suite a non-empty `suite` names; without one (absent, `null` or `""`)
+  on the project's own manifest, as before suites. A named suite whose manifest lacks the id is 404, and so is a `suite` the project does not have; without `suite`, an id only a suite has is 404, naming that suite (an id in no manifest is answered as before). A width entry's id (`@<mode>-<width>`) is in its suite alone, but a mode suite can
+  repeat the project's ids (`modes: "all"` repeats the default mode's), and every manifest's check
+  writes the same render: a decision on an id in more than one manifest is judged on the targeted
+  manifest's row only while that row is the newest of them, else 409 (re-check it there first).
+  Every guard is the same as for the project's own entries: the same review files, store lock and
+  decisions' chain, and the same refusals (the dashboard link or the CLI's token, never the MCP's
+  token for an approval). Every other route acts on the project, whatever `suite` the body
+  carries.
 - The files under `/p/<project>/` serve a suite entry's render, baseline and header as any other.
 - A check of the project's manifest keeps the decisions and open rejections of the suites' entries:
   they are not entries gone.
@@ -306,7 +304,10 @@ project's own entries:
   rendering once the decisions already under way have finished (an approval awaiting its capture),
   and writes the review files after them. An undo after a re-check that kept the approval queues one
   more check of the entry, against the baseline it restored; until it finishes, approving the entry
-  again answers 409. The re-check needs a reachable Storybook; until it runs, the entry's row still
+  again answers 409. Any decision that reads the entry's row (`approve`, `approve-story`, `reject`,
+  `mark-reviewed`, `a11y-accept`, `a11y-reject`) answers 409 while the entry is being checked or
+  waits in any of the project's check queues (its own or a suite's); the undos (`unreview`,
+  `a11y-unreview`, `a11y-unaccept`) do not. The re-check needs a reachable Storybook; until it runs, the entry's row still
   shows the result against the approved baseline. That undo puts back the accepted list from before
   the approval only while `a11y.json` still holds exactly the list the approval wrote: any change
   since (an accept, an unaccept, a prune) stays, and the answer's `notice` says so; an accept's undo

@@ -8,8 +8,9 @@
  * it checks, and every guard a decision passes is the project's. A width entry's id is unique
  * (`@<mode>-<width>`), but a mode suite's ids can be the project's too (`modes: "all"` repeats the
  * default mode's bare ids): every manifest renders into the same `latest/<id>.png`, so a decision
- * on an id in more than one manifest must name the one it is judged in (`forRequest`). A name is
- * used in a path only once it is one of `suiteNames`.
+ * is judged in the manifest the request names (`forRequest`: a suite, else the project's), and only
+ * while that manifest's row is the newest (`refuseStale`). A name is used in a path only once it
+ * is one of `suiteNames`.
  */
 import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -192,20 +193,19 @@ export function manifestsWith(S, id) {
 }
 
 /**
- * The state a decision means within its project (`decide`, `approve-story`):
- * - `suite` named: that suite's (404 when the project has none of that name, or when its manifest
- *   lacks the `id`); `suite: null` names the project's own manifest;
- * - else the one manifest that has the `id` (the suite's, or the project's);
- * - an `id` in more than one manifest, or a `story` whose entries are, is refused (409): each
- *   manifest's check writes the same render, so the request names the one it is judged in.
+ * The state a decision means within its project (`decide`, `approve-story`): the suite a non-empty
+ * `suite` names (404 when the project has none of that name, or when its manifest lacks the
+ * `id`); without one (absent, null or ""), the project's own manifest, as before suites: an `id`
+ * only a suite's manifest has is 404 there, saying which suite has it.
  * @param {ProjectState} S
- * @param {{ suite?: unknown, id?: unknown, story?: unknown }} [body]
+ * @param {{ suite?: unknown, id?: unknown }} [body]
  * @returns {ProjectState}
  */
 export function forRequest(S, body = {}) {
   const base = baseOf(S);
-  const { suite, id, story } = body;
-  if (typeof suite === 'string') {
+  const { suite, id } = body;
+  if (suite != null && typeof suite !== 'string') throw httpError(400, 'bad suite');
+  if (suite) {
     const view = suiteOf(base, suite);
     if (!view)
       throw httpError(
@@ -216,26 +216,48 @@ export function forRequest(S, body = {}) {
       throw httpError(404, `${id} is not in suite ${suite}`);
     return view;
   }
-  if (suite !== undefined && suite !== null) throw httpError(400, 'bad suite');
-  // Named: the project's own manifest.
-  if (suite === null) return base;
-  /** @param {string} x @param {(string | null)[]} homes */
-  const ambiguous = (x, homes) =>
-    httpError(
-      409,
-      `${x} is in more than one manifest (${homes.map(fileOf).join(', ')}): name the one to decide in with \`suite\` (null for manifest.json)`
-    );
-  if (typeof id === 'string') {
+  if (typeof id === 'string' && !base.manifest.stories.some((e) => e.id === id)) {
     const homes = manifestsWith(base, id);
-    if (homes.length > 1) throw ambiguous(id, homes);
-    return homes[0] ? (suiteOf(base, homes[0]) ?? base) : base;
+    if (homes.length)
+      throw httpError(
+        404,
+        `${id} is not in manifest.json: it is in suite ${homes.join(', ')}; name it with \`suite\``
+      );
   }
-  if (typeof story === 'string')
-    for (const e of base.manifest.stories.filter((x) => (x.story ?? x.id) === story)) {
-      const homes = manifestsWith(base, e.id);
-      if (homes.length > 1) throw ambiguous(`story ${story} (${e.id})`, homes);
-    }
   return base;
+}
+
+/**
+ * When the entry is in more than one of the project's manifests, the decision is judged on the
+ * targeted manifest's row only while that row is the newest: every manifest's check writes the
+ * same `latest/<id>.png`, so a newer row in another manifest's report describes the render this
+ * decision would act on, not this one (409).
+ * @param {ProjectState} S
+ * @param {string} id
+ */
+export function refuseStale(S, id) {
+  const base = baseOf(S);
+  const homes = manifestsWith(base, id);
+  if (homes.length < 2) return;
+  /** @param {string | null} name */
+  const at = (name) => {
+    const rep = /** @type {CheckReport | null} */ (
+      readJson(join(base.P.store.reports, name ? `check-${name}.json` : 'check.json'), null)
+    );
+    const row = rep?.rows?.find((r) => r.id === id);
+    return row ? Date.parse(String(row.checkedAt ?? rep?.generatedAt ?? '')) || 0 : null;
+  };
+  const own = S.suite ?? null;
+  const mine = at(own) ?? 0;
+  for (const other of homes) {
+    if (other === own) continue;
+    const t = at(other);
+    if (t !== null && t > mine)
+      throw httpError(
+        409,
+        `${id} was last rendered by the check of ${fileOf(other)}: re-check it in ${fileOf(own)} before deciding it there`
+      );
+  }
 }
 
 /**

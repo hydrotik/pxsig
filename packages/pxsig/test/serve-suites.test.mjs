@@ -20,6 +20,7 @@ import {
   nextQueued,
   queuedAnywhere,
   queuedCount,
+  refuseStale,
   suiteNames,
   suiteOf,
   suiteTag,
@@ -98,13 +99,26 @@ test("a project's suites: configured first, then any manifest in the store", (t)
   assert.deepEqual(data.responsive.groups, { 'button--primary@dark': { widths: [390, 1280] } });
 });
 
-test('a request means the suite it names, or the one whose manifest has its id', (t) => {
+test("a decision means the suite it names, else the project's manifest, as before suites", (t) => {
   const S = project(t);
   assert.equal(forRequest(S, {}), S);
   assert.equal(forRequest(S, { id: 'button--primary' }), S, "the project's own id");
   assert.equal(forRequest(S, { id: 'no--such' }), S, 'an unknown id: the project (its 404)');
-  const r = forRequest(S, { id: 'button--primary@dark-390' });
-  assert.equal(r.suite, 'responsive');
+  for (const suite of [undefined, null, ''])
+    assert.equal(forRequest(S, { id: 'button--primary', suite }), S, `suite ${suite}`);
+  // An id only a suite has: 404 without that suite named, whatever else the body says.
+  for (const suite of [undefined, null, ''])
+    assert.throws(
+      () => forRequest(S, { id: 'button--primary@dark-390', suite }),
+      (/** @type {Error & { status?: number }} */ e) =>
+        e.status === 404 &&
+        e.message ===
+          'button--primary@dark-390 is not in manifest.json: it is in suite responsive; name it with `suite`'
+    );
+  assert.equal(
+    forRequest(S, { id: 'button--primary@dark-390', suite: 'responsive' }).suite,
+    'responsive'
+  );
   assert.equal(forRequest(S, { suite: 'matrix' }).suite, 'matrix');
   assert.equal(forRequest(S, { suite: 'matrix' }), forRequest(S, { suite: 'matrix' }), 'kept');
   assert.throws(
@@ -227,7 +241,7 @@ test("a check of the project's manifest knows every suite's entries", (t) => {
   );
 });
 
-test('an id in more than one manifest: a decision names the one it is judged in', (t) => {
+test('an id in more than one manifest: decided where the request says, on the newest row only', (t) => {
   const S = project(t);
   // A mode suite with every mode repeats the project's default-mode id.
   writeFileSync(
@@ -236,22 +250,44 @@ test('an id in more than one manifest: a decision names the one it is judged in'
   );
   const id = 'button--primary';
   assert.deepEqual(manifestsWith(S, id), [null, 'matrix']);
-  for (const body of [{ id }, { story: id }])
-    assert.throws(
-      () => forRequest(S, body),
-      (/** @type {Error & { status?: number }} */ e) =>
-        e.status === 409 &&
-        e.message.includes('is in more than one manifest (manifest.json, manifest.matrix.json)')
-    );
-  assert.equal(forRequest(S, { id, suite: 'matrix' }).suite, 'matrix');
-  assert.equal(forRequest(S, { id, suite: null }), S, 'null: the project manifest');
+  // No suite: the project's manifest, as before.
+  assert.equal(forRequest(S, { id }), S);
+  const M = forRequest(S, { id, suite: 'matrix' });
+  assert.equal(M.suite, 'matrix');
   assert.throws(
     () => forRequest(S, { id, suite: 'responsive' }),
     (/** @type {Error & { status?: number }} */ e) =>
       e.status === 404 && e.message === 'button--primary is not in suite responsive'
   );
-  // Waiting in any queue of the project refuses a decision on it, whichever state decides.
-  const M = /** @type {ProjectState} */ (suiteOf(S, 'matrix'));
+  /** @param {string} file @param {string} at */
+  const report = (file, at) =>
+    writeFileSync(join(S.P.store.reports, file), JSON.stringify({ rows: [{ id, checkedAt: at }] }));
+  // Only the project's report has a row: it is the newest; the suite's check never rendered it.
+  report('check.json', '2026-12-01T00:00:00Z');
+  refuseStale(S, id);
+  assert.throws(
+    () => refuseStale(M, id),
+    /check of manifest\.json: re-check it in manifest\.matrix\.json/
+  );
+  // The suite's check rendered it since: judged on the project's row, the render is not that row's.
+  report('check-matrix.json', '2026-12-02T00:00:00Z');
+  refuseStale(M, id);
+  assert.throws(
+    () => refuseStale(S, id),
+    (/** @type {Error & { status?: number }} */ e) =>
+      e.status === 409 &&
+      e.message ===
+        'button--primary was last rendered by the check of manifest.matrix.json: re-check it in manifest.json before deciding it there'
+  );
+  report('check.json', '2026-12-03T00:00:00Z');
+  refuseStale(S, id);
+  assert.throws(
+    () => refuseStale(M, id),
+    /check of manifest\.json: re-check it in manifest\.matrix\.json/
+  );
+  // An id in one manifest: never refused.
+  refuseStale(S, 'button--primary@dark-390');
+  // Waiting in any queue of the project is seen from every state.
   assert.equal(queuedAnywhere(S, id), false);
   M.queued.add(id);
   assert.equal(queuedAnywhere(S, id), true);

@@ -36,7 +36,7 @@ import { needLock } from './projects.mjs';
 import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './rejections.mjs';
 import { checkPatch, updateCheckRows } from './report-rows.mjs';
 import { serialise } from './serialise.mjs';
-import { queuedAnywhere, suiteTag } from './suites.mjs';
+import { queuedAnywhere, refuseStale, suiteTag } from './suites.mjs';
 /**
  * @import { A11yBaseline, CheckReport, DecisionMeta, ReviewEntry, ReviewFile } from '../types/t5.js'
  */
@@ -73,7 +73,7 @@ export const agentMayClear = (meta, state, verb = 'clearing') => {
  * @param {string} id
  * @param {string} verb what the person does once the check finishes
  */
-function refuseChecking(S, id, verb) {
+export function refuseChecking(S, id, verb) {
   // Any queue of the project: every manifest's check writes the same render (serve/suites.mjs).
   if (S.checking?.has(id) || queuedAnywhere(S, id))
     throw httpError(409, `${id} is being re-checked; ${verb} it once the check finishes`);
@@ -336,7 +336,13 @@ export function refuseBlocked(S, id) {
  */
 export async function decideInLock(srv, S, action, id, meta) {
   needLock(srv, S);
-  if (action !== 'unreview') refuseBlocked(S, id);
+  if (action !== 'unreview') {
+    refuseBlocked(S, id);
+    // Judged on the row of the manifest that rendered it last (serve/suites.mjs).
+    refuseStale(S, id);
+  }
+  // Approve and Mark reviewed refuse it where they read the row; a reject too, on any queue.
+  if (action === 'reject') refuseChecking(S, id, 'reject');
   // Asked before anything is read, and only for a reject with a note: no spawn otherwise.
   const ignore = action === 'reject' && hasNote(meta) ? await reportsStateAsync(S.P) : null;
   // review.json is this server's own file.
