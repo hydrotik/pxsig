@@ -12,7 +12,7 @@
 //!   exactly one of those fails and no member has more than [`MEDIUM_UNATTRIBUTED`] unattributed.
 //!   Otherwise the verdict is `unsure`, with the reasons.
 //! - (b) to (f) (`agree`): the changed members are grouped, each joining the first group whose
-//!   first member it agrees with. One group is `same`. Otherwise `different`: a group larger than
+//!   every member it agrees with. One group is `same`. Otherwise `different`: a group larger than
 //!   every other is the majority, and the first member outside it in the group's order is the one
 //!   to open on; on a tie, or with only two changed members, the first changed member.
 //!
@@ -295,10 +295,12 @@ fn misses(changed: &[(&GroupMember, &Description)]) -> (Vec<String>, f64) {
 fn groups(changed: &[(&GroupMember, &Description)]) -> Vec<Vec<usize>> {
     let mut gs: Vec<Vec<usize>> = Vec::new();
     for (i, (_, d)) in changed.iter().enumerate() {
-        match gs
-            .iter_mut()
-            .find(|g| agree::differ(changed[g[0]].1, d).is_empty())
-        {
+        // Agreement is not transitive (an element one member does not draw is neutral), so a
+        // member joins a group only if it agrees with every member already in it, both ways.
+        let agrees = |j: usize| {
+            agree::differ(changed[j].1, d).is_empty() && agree::differ(d, changed[j].1).is_empty()
+        };
+        match gs.iter_mut().find(|g| g.iter().all(|&j| agrees(j))) {
             Some(g) => g.push(i),
             None => gs.push(vec![i]),
         }
@@ -380,7 +382,16 @@ pub fn verdict(members: &[GroupMember]) -> Verdict {
     {
         for &i in list {
             let (m, d) = changed[i];
-            let ds = agree::differ(rep, d);
+            // Against every member of the reference group: it may agree with some of them.
+            let mut ds: Vec<(Differ, String)> = Vec::new();
+            for &j in &gs[reference] {
+                for (k, p) in agree::differ(changed[j].1, d) {
+                    if !ds.iter().any(|(x, _)| *x == k) {
+                        ds.push((k, p));
+                    }
+                }
+            }
+            ds.sort_by_key(|(k, _)| *k);
             let o = &mut outs[idx(m)];
             o.differs = ds.iter().map(|(k, _)| *k).collect();
             o.say = Some(

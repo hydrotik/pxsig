@@ -257,6 +257,42 @@ fn an_element_one_width_does_not_draw_is_neutral() {
     assert_eq!(v.members.0[0].1.not_here, vec!["aside".to_string()]);
 }
 
+/// The sidebar record and picture: the button in `button`'s colour, the sidebar in `aside`'s.
+fn with_aside(w: usize, button: [u8; 3], aside: [u8; 3]) -> Shot {
+    Shot {
+        img: page(
+            w,
+            &[([20, 10, 100, 20], button), ([200, 10, 60, 40], aside)],
+        ),
+        rec: Some(rec(
+            &[
+                ("button", "0/1", [20.0, 10.0, 100.0, 20.0]),
+                ("aside", "0/2", [200.0, 10.0, 60.0, 40.0]),
+            ],
+            &[("0/1/#0", "Save changes", &[[30.0, 15.0, 80.0, 10.0]])],
+        )),
+    }
+}
+
+/// Review finding 1: agreement is not transitive. 390 draws no sidebar (neutral to both others),
+/// 768 recolours it, 1280 leaves it as it was: 768 and 1280 differ, so the group is not the same.
+#[test]
+fn members_that_each_agree_with_the_first_but_not_with_each_other_are_different() {
+    let at = |w, after| {
+        member(
+            w,
+            &with_aside(w, BLUE, BLUE),
+            &with_aside(w, DARK_BLUE, after),
+            Some("e1"),
+        )
+    };
+    let v = verdict(&[recoloured(390), at(768, DARK_BLUE), at(1280, BLUE)]);
+    assert_eq!(v.verdict, Call::Different, "{}", v.say);
+    assert_eq!(v.open_on.as_deref(), Some("1280"));
+    assert!(v.members.0[2].1.differs.contains(&Differ::Elements));
+    assert!(v.say.contains("aside unchanged"), "{}", v.say);
+}
+
 #[test]
 fn the_same_copy_change_everywhere_is_the_same_and_said() {
     let save = |s: &'static str| {
