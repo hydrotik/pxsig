@@ -319,10 +319,12 @@ entries.
   suite (listed in `skipped`, reason `parameters.pxsig.widths`).
 - **Capture.** One page renders a story file at every width: story, then state, then width
   ascending. Before each width the page is resized in place and the story is mounted again
-  (Storybook's `forceRemount`), so nothing from an earlier width carries over, and an interaction
-  state runs its action again. A story that does not mount again in 10 seconds is loaded afresh
-  (`page loads` in the check's output rises). A width's capture is the one a new browser context at that
-  viewport takes.
+  (Storybook's `forceRemount`): its components start over, as on a page load, and an interaction
+  state runs its action again. What lives outside the story stays from the earlier width: module
+  state (a value read from the window's size when a module loaded), storage and cookies, args a
+  story changed, listeners your `preview.js` added. A story that does not mount again in 10
+  seconds is loaded afresh (`page loads` in the check's output rises). A page that runs out of work
+  takes over the back half of what another page has left of a story file, and loads it afresh.
 
 `capture.widths` is a list of different whole numbers from 200 to 3840, in configured order. A
 suite's `widths` makes it a width suite: `true` takes `capture.widths`, a list its own widths.

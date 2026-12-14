@@ -11,7 +11,7 @@ import { reactSettings } from '../react/config.mjs';
 import { RESET_RENDERS, reactHook } from './react-hook.mjs';
 import { textSettings } from '../text/config.mjs';
 import { captureEntry } from './entry.mjs';
-import { contextOf, planGroups } from './plan.mjs';
+import { contextOf, planGroups, steal } from './plan.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
 /** @import { RenderResult } from '../../types.js' */
 /** @import { FailedRequest } from '../../dashboard-check/requests.mjs' */
@@ -21,7 +21,8 @@ import { contextOf, planGroups } from './plan.mjs';
 /**
  * Ask the loaded preview to render another story; resolves false if it does not within 10 s.
  * `remount`: a story already shown is torn down and mounted again (Storybook's `forceRemount`), so
- * nothing from its earlier render carries over (an open menu, a size it measured).
+ * its components start over (an open menu, a size it measured); module state, storage and args
+ * stay on the page.
  * @param {Page} page
  * @param {string} storyId
  * @param {boolean} [remount]
@@ -77,7 +78,8 @@ async function resetPage(page) {
  * `story`, `globals`, `colorScheme`, `viewport`, `browser`, `ignore`, `interaction`, `delay`,
  * `target`, `play`, `a11y`. Masks, and their record `<id>.masks.json`: masks.mjs.
  * A width suite's entries (`width`, `group`) render on one page per story file, resized to each
- * width and remounted (plan.mjs), story → state → width ascending.
+ * width and remounted (plan.mjs), story → state → width ascending; a page left with no work takes
+ * the back half of the largest such unit another page is on (`steal`).
  * `browser` is a Browser (chromium) or a `browserPool()`.
  *
  * opts: { baseUrl, globals, viewport, colorScheme, settleMs, target, waitFor, concurrency,
@@ -139,6 +141,9 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
   const groupKey = (/** @type {RenderEntry} */ e) =>
     `${cfgOf(e).key}|${e.importPath ?? e.story ?? e.id}|${e.globals ?? globals}`;
   const queue = planGroups(stories, groupKey);
+  // The units pages are rendering, with the entries each has left.
+  /** @type {Set<number[]>} */
+  const active = new Set();
   let next = 0;
   let done = 0;
   const axe = a11y && project ? axeScript(project) : '';
@@ -158,11 +163,16 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
     /** @type {FailedRequest[]} */
     const failed = [];
     for (;;) {
-      const g = next++;
-      if (g >= queue.length || signal?.aborted) break;
+      if (signal?.aborted) break;
+      // The next unit; once there are none, part of a width unit another page is still on.
+      const unit = next < queue.length ? queue[next++] : steal(active, stories);
+      if (!unit) break;
+      active.add(unit);
       loadedGlobals = null; // a new story file starts on a fresh page load
-      for (const i of queue[g]) {
+      while (unit.length) {
         if (signal?.aborted) break;
+        // Taken from the front, so a page that steals from this unit takes what is left.
+        const i = /** @type {number} */ (unit.shift());
         const e = stories[i];
         const cfg = cfgOf(e);
         const storyId = e.story ?? e.id;
@@ -246,6 +256,7 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
         }
         onEntry?.(++done, e);
       }
+      active.delete(unit);
     }
     await context?.close();
   }

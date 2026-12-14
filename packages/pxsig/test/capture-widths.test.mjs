@@ -1,13 +1,14 @@
 /**
  * capture-widths.test.mjs — how renderStories hands out a width suite's entries
  * (lib/capture/plan.mjs): the context key leaves the width out, so one page renders a story file
- * at every width, story → state → width ascending; any other entry is planned as before widths.
+ * at every width, story → state → width ascending, and a page with no work left takes half of the
+ * largest width unit another page is on; any other entry is planned and handed out as before widths.
  *
  *   node --test packages/pxsig/test/capture-widths.test.mjs
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { contextOf, planGroups } from '../src/lib/capture/plan.mjs';
+import { contextOf, planGroups, steal } from '../src/lib/capture/plan.mjs';
 /** @import { PlannedEntry } from '../src/lib/capture/plan.mjs' */
 
 const run = { viewport: /** @type {[number, number]} */ ([900, 600]), colorScheme: 'dark' };
@@ -93,4 +94,25 @@ test('entries without widths are planned as before: a group per viewport, input 
     [['b--one@mobile'], ['a--one'], ['b--two', 'b--one']],
     'groups in key order, each in input order'
   );
+});
+
+test('a page with no work left takes the back half of the largest width unit; never a unit without widths', () => {
+  const entries = [
+    ...[390, 768, 1280].map((w) => wide('nav--main', null, w)),
+    ...[390, 768, 1280].map((w) => wide('nav--main', 'open', w)),
+    ...[390, 768].map((w) => wide('nav--compact', null, w)),
+    { id: 'b--one', story: 'b--one' },
+    { id: 'b--two', story: 'b--two' },
+    { id: 'b--three', story: 'b--three' },
+  ];
+  const big = [1, 2, 3, 4, 5];
+  const small = [6, 7];
+  const plain = [8, 9, 10];
+  assert.deepEqual(steal([small, big, plain], entries), [4, 5], 'the largest width unit');
+  assert.deepEqual(big, [1, 2, 3], 'which keeps its front half');
+  assert.deepEqual(steal([big, small], entries), [3]);
+  assert.deepEqual(steal([big, small], entries), [2], 'any width unit with 2 left');
+  assert.deepEqual(steal([big, small], entries), [7]);
+  assert.equal(steal([big, small, plain], entries), null, 'none with 2 left; never a plain unit');
+  assert.deepEqual(plain, [8, 9, 10]);
 });

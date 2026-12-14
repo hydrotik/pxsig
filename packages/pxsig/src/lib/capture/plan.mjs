@@ -67,3 +67,21 @@ export function planGroups(entries, groupKey) {
   }
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, idx]) => idx);
 }
+
+/**
+ * Work for a page that has run out: the back half of the largest width unit (a story file's width
+ * entries, planGroups) that another page has not finished, or null when none has 2 entries left.
+ * The unit keeps its front half; the page that steals loads the story afresh. So one page per
+ * story file never leaves pages idle when a run has fewer story files than pages. Units without
+ * widths are never split: those runs render as before widths.
+ * @param {Iterable<number[]>} active each unfinished unit's entries not yet started
+ * @param {PlannedEntry[]} entries
+ * @returns {number[] | null}
+ */
+export function steal(active, entries) {
+  /** @type {number[] | null} */
+  let from = null;
+  for (const u of active)
+    if (u.length >= 2 && entries[u[0]].width != null && (!from || u.length > from.length)) from = u;
+  return from ? from.splice(Math.ceil(from.length / 2)) : null;
+}
