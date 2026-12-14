@@ -9,8 +9,6 @@ use crate::text::TextBox;
 const RED: [u8; 3] = [220, 38, 38];
 const GREEN: [u8; 3] = [22, 163, 74];
 
-/// A full-width header (recorded) recoloured at every width.
-
 /// Delta review finding 1: a change inside an element whose main change is the same everywhere.
 /// The header's fill turns blue→dark blue and its 3px bottom border navy→darker navy at every
 /// width; at 768 the border turns red instead.
