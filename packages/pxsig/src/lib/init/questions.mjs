@@ -30,6 +30,8 @@ import {
   readModes,
   readPerfGate,
   readWidths,
+  same,
+  shown,
   text,
   yesNo,
 } from './answer-readers.mjs';
@@ -78,8 +80,11 @@ const reactOff = (c) => c.config.react === false || c.config.react === 'off';
 
 /** The gates the config has on warn. @param {Ctx} c */
 function warnedGates(c) {
-  const g = getPath(c.config, 'enforcement.gates');
-  return isObject(g) ? GATES.filter((k) => g[k] === 'warn') : [];
+  const e = c.config.enforcement;
+  const g = isObject(e) && isObject(e.gates) ? e.gates : {};
+  // enforcement.default sets every gate gates does not name, except a11y (enforcement/resolve.mjs)
+  const d = isObject(e) ? e.default : undefined;
+  return GATES.filter((k) => (g[k] ?? (k === 'a11y' ? undefined : d)) === 'warn');
 }
 
 /**
@@ -209,7 +214,10 @@ export const QUESTIONS = [
     ask: 'React compiler analysis',
     choices: ['auto', 'babel', 'oxc', 'off'],
     // `react: false | "off" | true` sets every React feature, the compiler included
-    default: (c) => (reactOff(c) ? 'off' : (getPath(c.config, 'react.compiler') ?? 'auto')),
+    default: (c) => {
+      const v = getPath(c.config, 'react.compiler');
+      return reactOff(c) || v === false ? 'off' : v === true || v == null ? 'auto' : v;
+    },
     builtIn: () => 'auto',
     isSet: (c) =>
       getPath(c.config, 'react.compiler') !== undefined ||
@@ -525,29 +533,10 @@ export function resolveAnswers({ answers = {}, agent = false, onlyMissing = fals
       continue;
     }
     if (!isSet(q, c) && q.builtIn && same(value, q.builtIn(c))) continue;
-    // a key the config already holds with this value needs no patch
-    if (isSet(q, c) && same(value, getPath(c.config, q.key))) continue;
+    // a set key's default is the config's own setting: Enter, or the same answer, changes nothing
+    if (isSet(q, c) && same(value, q.default(c))) continue;
     const p = q.patch?.(value, c);
     if (p) patch = mergePatch(patch, p);
   }
   return { patch, values: c.values, asked, refused, actions };
 }
-
-/**
- * An answer as `--set` takes it.
- * @param {unknown} v
- * @returns {string}
- */
-function shown(v) {
-  if (Array.isArray(v)) return v.join(',') || 'none';
-  if (isObject(v))
-    return Object.entries(v)
-      .map(([k, x]) => `${k}=${shown(isObject(x) ? (x.globals ?? '') : x)}`)
-      .join(',');
-  if (typeof v === 'string') return v || 'none';
-  if (typeof v === 'boolean') return v ? 'yes' : 'no';
-  return typeof v === 'number' ? String(v) : 'none';
-}
-
-/** @param {unknown} a @param {unknown} b */
-const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);

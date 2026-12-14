@@ -8,24 +8,7 @@ import {
   QUESTIONS,
   resolveAnswers,
 } from '../src/lib/init/questions.mjs';
-
-const detected = {
-  srcRoot: 'lib',
-  storybook: { configDir: '.storybook', staticDir: null },
-  modes: { light: { globals: 'theme:light' }, dark: { globals: 'theme:dark' } },
-  widths: {
-    candidates: [
-      { width: 640, sources: [{ kind: 'media', count: 3, files: 2 }] },
-      { width: 768, sources: [{ kind: 'storybook-viewport', name: 'Tablet' }] },
-      { width: 1024, sources: [{ kind: 'token', file: 'tokens/size.json', name: 'lg' }] },
-    ],
-    suggestion: [390, 640, 1024, 1280],
-  },
-};
-
-/** @param {Record<string, unknown>} [answers] @param {object} [more] */
-const run = (answers = {}, more = {}) =>
-  resolveAnswers({ dirName: 'web', detected, answers, ...more });
+import { detected, run } from './init-questions-fixture.mjs';
 
 test('the questions are in the design order, each key once', () => {
   const keys = QUESTIONS.map((q) => q.key);
@@ -237,43 +220,6 @@ test('an agent may raise a perf gate, or keep the defaults, but not lower one', 
   assert.equal(r.refused[0]?.key, 'perf.gate');
 });
 
-test('an agent may not turn off reviewEveryWidth the config has on', () => {
-  const config = { capture: { widths: [390, 1280] }, responsive: { reviewEveryWidth: true } };
-  const off = run({ 'responsive.reviewEveryWidth': 'no' }, { agent: true, config });
-  assert.equal(off.refused[0]?.key, 'responsive.reviewEveryWidth');
-  assert.match(off.refused[0]?.say ?? '', /already sets/);
-  assert.equal(getPath(off.patch, 'responsive.reviewEveryWidth'), undefined);
-  const fresh = run({ 'responsive.reviewEveryWidth': 'no' }, { agent: true });
-  assert.deepEqual(fresh.refused, []);
-});
-
-test('an existing config: only the missing keys are asked, and its widths keep their order', () => {
-  const config = {
-    name: 'web',
-    srcRoot: 'src',
-    modes: { a: {}, b: {} },
-    capture: { widths: [768, 390] },
-    text: false,
-    enforcement: { default: 'warn' },
-  };
-  const r = resolveAnswers({
-    dirName: 'web',
-    detected,
-    config,
-    onlyMissing: true,
-    answers: { 'responsive.defaultWidth': 'mobile' },
-  });
-  for (const k of ['name', 'srcRoot', 'modes', 'capture.widths', 'text', 'enforcement.gates'])
-    assert.ok(!r.asked.includes(k), k);
-  assert.ok(r.asked.includes('responsive.defaultWidth'));
-  assert.equal(r.patch.capture, undefined);
-  assert.equal(getPath(r.patch, 'responsive.defaultWidth'), 390);
-  assert.equal(r.patch.modes, undefined);
-  const merged = mergePatch(config, r.patch);
-  assert.deepEqual(merged.capture, { widths: [768, 390] });
-  assert.equal(getPath(merged, 'enforcement.default'), 'warn');
-});
-
 test('mergePatch merges objects, replaces arrays and changes neither input', () => {
   const a = { capture: { widths: [1], settleMs: 5 }, x: 1 };
   const b = { capture: { widths: [2] }, y: { z: 1 } };
@@ -302,65 +248,6 @@ test('an agent may not turn off a11y or the perf probe; a person may', () => {
   assert.equal(getPath(p.patch, 'perf.probe'), false);
 });
 
-test('an agent on an existing config only adds missing keys; a changed one is refused', () => {
-  const config = {
-    srcRoot: 'src',
-    modes: { light: {}, dark: {} },
-    capture: { widths: [390, 1280] },
-  };
-  const r = run(
-    { srcRoot: 'empty', modes: 'light', 'capture.widths': 'none', 'perf.samples': 1 },
-    { agent: true, config }
-  );
-  assert.deepEqual(
-    r.refused.map((x) => x.key),
-    ['srcRoot', 'modes', 'capture.widths']
-  );
-  assert.match(
-    r.refused[0].say,
-    /^the config already sets srcRoot: ask your user to run: pxsig init --set srcRoot=empty in a terminal$/
-  );
-  assert.equal(r.patch.srcRoot, undefined);
-  assert.equal(r.patch.modes, undefined);
-  assert.equal(r.patch.capture, undefined);
-  assert.equal(getPath(r.patch, 'perf.samples'), 1);
-  assert.ok(!r.asked.includes('srcRoot'));
-});
-
-test("Enter keeps a config's widths, their order and the width shown first", () => {
-  const set = { capture: { widths: [390, 768, 1280] }, responsive: { defaultWidth: 768 } };
-  const keep = run({}, { config: set });
-  assert.equal(keep.values['responsive.defaultWidth'], 'keep');
-  assert.equal(keep.patch.capture, undefined);
-  assert.equal(getPath(keep.patch, 'responsive.defaultWidth'), undefined);
-  // no defaultWidth: the first width shows first, and Enter writes nothing
-  const first = run({}, { config: { capture: { widths: [390, 768, 1280] } } });
-  assert.equal(first.values['responsive.defaultWidth'], 'mobile');
-  assert.equal(first.patch.capture, undefined);
-  assert.equal(getPath(first.patch, 'responsive.defaultWidth'), undefined);
-  const missing = run({}, { config: { capture: { widths: [390, 1280] } }, onlyMissing: true });
-  assert.equal(getPath(missing.patch, 'responsive.defaultWidth'), undefined);
-  // an answer writes only defaultWidth, never the config's order
-  const desk = run({ 'responsive.defaultWidth': 'desktop' }, { config: set });
-  assert.equal(desk.patch.capture, undefined);
-  assert.equal(getPath(desk.patch, 'responsive.defaultWidth'), 1280);
-});
-
-test("themes 'all' leaves a configured suite's widths alone", () => {
-  const config = { capture: { widths: [390, 1280] }, suites: { responsive: { widths: [390] } } };
-  const r = run({ 'suites.responsive.modes': 'all' }, { config });
-  assert.deepEqual(r.patch.suites, { responsive: { modes: 'all' } });
-  assert.deepEqual(mergePatch(config, r.patch).suites, {
-    responsive: { widths: [390], modes: 'all' },
-  });
-});
-
-test('Enter keeps a text object as it is; no turns it off', () => {
-  const config = { text: { ignore: ['.clock'] } };
-  assert.equal(run({}, { config }).patch.text, undefined);
-  assert.equal(run({ text: 'no' }, { config }).patch.text, false);
-});
-
 test('gate names are written trimmed; plan defaults read the config', () => {
   const r = run({ 'enforcement.gates': [' visual'] });
   assert.deepEqual(r.patch.enforcement, { gates: { visual: 'warn' } });
@@ -376,53 +263,4 @@ test('gate names are written trimmed; plan defaults read the config', () => {
   const enter = run({}, { config });
   assert.equal(enter.patch.enforcement, undefined);
   assert.equal(enter.patch.suites, undefined);
-});
-
-test('a gate taken off the warn list goes back to enforce', () => {
-  const config = { enforcement: { gates: { visual: 'warn', a11y: 'warn', env: 'enforce' } } };
-  const r = run({ 'enforcement.gates': 'a11y' }, { config });
-  assert.deepEqual(r.patch.enforcement, { gates: { visual: 'enforce', a11y: 'warn' } });
-  assert.deepEqual(getPath(mergePatch(config, r.patch), 'enforcement.gates'), {
-    visual: 'enforce',
-    a11y: 'warn',
-    env: 'enforce',
-  });
-  const none = run(
-    { 'enforcement.gates': 'none' },
-    { config: { enforcement: { gates: { visual: 'warn' } } } }
-  );
-  assert.deepEqual(none.patch.enforcement, { gates: { visual: 'enforce' } });
-});
-
-test('react: false is a set compiler question: an agent cannot turn React back on', () => {
-  for (const react of [false, 'off']) {
-    const config = { srcRoot: 'src', react };
-    const agent = run({ 'react.compiler': 'babel' }, { agent: true, config });
-    assert.deepEqual(
-      agent.refused.map((x) => x.key),
-      ['react.compiler']
-    );
-    assert.equal(agent.patch.react, undefined);
-    const enter = run({}, { config });
-    assert.equal(enter.values['react.compiler'], 'off');
-    assert.equal(enter.patch.react, undefined);
-  }
-  // a person may
-  const p = run({ 'react.compiler': 'babel' }, { config: { react: false } });
-  assert.deepEqual(p.patch.react, { compiler: 'babel' });
-});
-
-test("an agent's empty or unchanged answer to a set key is not refused; a change names its value", () => {
-  const config = { srcRoot: 'src', text: 'off' };
-  const same = run({ srcRoot: '', text: 'no' }, { agent: true, config });
-  assert.deepEqual(same.refused, []);
-  assert.equal(same.patch.srcRoot, undefined);
-  assert.equal(same.patch.text, undefined);
-  const changed = run({ srcRoot: 'lib' }, { agent: true, config });
-  assert.equal(
-    changed.refused[0]?.say,
-    'the config already sets srcRoot: ask your user to run: pxsig init --set srcRoot=lib in a terminal'
-  );
-  // a person's Enter on text: 'off' writes nothing
-  assert.equal(run({}, { config }).patch.text, undefined);
 });

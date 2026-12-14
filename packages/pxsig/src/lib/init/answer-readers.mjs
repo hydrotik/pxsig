@@ -191,3 +191,22 @@ export function readPerfGate(raw, base) {
   }
   return { ...base, ...given };
 }
+
+/**
+ * An answer as `--set` takes it.
+ * @param {unknown} v
+ * @returns {string}
+ */
+export function shown(v) {
+  if (Array.isArray(v)) return v.join(',') || 'none';
+  if (isObject(v))
+    return Object.entries(v)
+      .map(([k, x]) => `${k}=${shown(isObject(x) ? (x.globals ?? '') : x)}`)
+      .join(',');
+  if (typeof v === 'string') return v || 'none';
+  if (typeof v === 'boolean') return v ? 'yes' : 'no';
+  return typeof v === 'number' ? String(v) : 'none';
+}
+
+/** @param {unknown} a @param {unknown} b */
+export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
