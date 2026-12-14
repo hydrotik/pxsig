@@ -347,3 +347,75 @@ fn shuffled_siblings_never_give_a_wrong_same() {
     }
     assert!(same > 0 && same < runs, "{same} of {runs} same");
 }
+
+/// An element and a run (`tag`, `path`, `box`, text), as a test page draws them.
+type Labelled<'a> = (&'a str, &'a str, [usize; 4], &'a str);
+
+/// A page with the header recoloured (`after`), and labelled elements, each red, or green when
+/// `after` and it changes: (element, changes).
+fn labelled(w: usize, after: bool, items: &[(Labelled, bool)]) -> Shot {
+    let mut fills = vec![([0, 0, w, 30], if after { DARK_BLUE } else { BLUE })];
+    let mut els: Vec<(&str, &str, TextBox)> = Vec::new();
+    let paths: Vec<String> = items
+        .iter()
+        .map(|((_, p, ..), _)| format!("{p}/#0"))
+        .collect();
+    let mut runs: Vec<(&str, &str, Vec<TextBox>)> = Vec::new();
+    for (((tag, path, b, text), changes), rp) in items.iter().zip(&paths) {
+        fills.push((*b, if after && *changes { GREEN } else { RED }));
+        let f = b.map(|v| v as f64);
+        els.push((tag, path, f));
+        runs.push((
+            rp,
+            text,
+            vec![[f[0] + 2.0, f[1] + 2.0, f[2] - 10.0, f[3] - 4.0]],
+        ));
+    }
+    let runs: Vec<(&str, &str, &[TextBox])> = runs
+        .iter()
+        .map(|(p, s, b)| (*p, *s, b.as_slice()))
+        .collect();
+    Shot {
+        img: page(w, &fills),
+        rec: Some(header_rec(w, &els, &runs)),
+    }
+}
+
+fn labelled_member(w: usize, items: &[(Labelled, bool)]) -> GroupMember {
+    member(
+        w,
+        &labelled(w, false, items),
+        &labelled(w, true, items),
+        Some("e1"),
+    )
+}
+
+/// Delta review 3, finding 1: a responsive label. Button X reads "Save" at 390 and recolours; at
+/// 768 and 1280 X reads "Save changes" and is unchanged, and another button Y, drawn only there,
+/// reads "Save" and recolours. Y has X's text, not X's place: never `same`.
+#[test]
+fn a_label_that_moves_to_another_element_is_not_matched() {
+    let x = ("button", "0/1", [10, 40, 40, 12], "Save");
+    let narrow = labelled_member(390, &[(x, true)]);
+    let wide = |w| {
+        let x = ("button", "0/1", [10, 40, 80, 12], "Save changes");
+        let y = ("button", "0/2", [200, 40, 40, 12], "Save");
+        labelled_member(w, &[(x, false), (y, true)])
+    };
+    let v = verdict(&[narrow, wide(768), wide(1280)]);
+    assert_eq!(v.verdict, Call::Unsure, "{}", v.say);
+    assert!(v.unsure.unwrap().contains("its place holds other text"));
+}
+
+/// Delta review 3, finding 2: a run is matched by its tag (the element holding it) and its text.
+/// At 390 a run "Save" in an aside recolours; at 768 and 1280 there is no aside, and a run "Save"
+/// in a button is drawn unchanged (no button at 390). Each is not drawn where the other is: the
+/// header's change is the same everywhere.
+#[test]
+fn runs_with_the_same_text_in_other_elements_are_not_matched() {
+    let narrow = labelled_member(390, &[(("aside", "0/1", [10, 40, 40, 12], "Save"), true)]);
+    let wide = |w| labelled_member(w, &[(("button", "0/1", [200, 40, 40, 12], "Save"), false)]);
+    let v = verdict(&[narrow, wide(768), wide(1280)]);
+    assert_eq!(v.verdict, Call::Same, "{}", v.say);
+    assert_eq!(v.members.0[1].1.not_here, ["\"Save\"", "aside \"Save\""]);
+}

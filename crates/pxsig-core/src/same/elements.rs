@@ -96,6 +96,9 @@ pub struct Seen {
 pub struct Present {
     /// Every item, by name (items without a name are not listed: they cannot be matched).
     pub named: BTreeMap<String, Vec<Seen>>,
+    /// Every item's id (its place, for a `tag path` id) and its name: used only to refuse a match
+    /// when the place an element had holds another name here, never to match.
+    pub ids: BTreeMap<String, Option<String>>,
     /// Every tag drawn.
     pub tags: std::collections::BTreeSet<String>,
 }
@@ -176,13 +179,14 @@ fn items(r: &Record, base: bool) -> Vec<Item> {
             std::iter::successors(Some(run.path.as_str()), |p| p.rsplit_once('/').map(|x| x.0))
                 .skip(1)
                 .find_map(|p| tags.get(p));
+        let tag = parent.map_or_else(|| RUN_TAG.into(), |t| format!("{RUN_TAG}<{t}>"));
         out.push(Item {
             id: run.key.clone().unwrap_or_else(|| run.path.clone()),
-            tag: parent.map_or_else(|| RUN_TAG.into(), |t| format!("{RUN_TAG}<{t}>")),
             name: Some(match &run.key {
                 Some(k) => format!("#key\u{0}{k}"),
-                None => name_of(RUN_TAG, &run.s),
+                None => name_of(&tag, &run.s),
             }),
+            tag,
             of: Of::Text,
             s: Some(run.s.clone()),
             label: run.key.clone().unwrap_or_else(|| quoted(&run.s)),
@@ -337,6 +341,7 @@ pub(crate) fn attribute(
     let bx_of = |it: &Item| union(&it.base).or_else(|| union(&it.cur));
     let mut present = Present::default();
     for it in &items {
+        present.ids.insert(it.id.clone(), it.name.clone());
         if let Some(n) = &it.name {
             present.named.entry(n.clone()).or_default().push(Seen {
                 id: it.id.clone(),

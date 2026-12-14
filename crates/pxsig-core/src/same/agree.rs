@@ -16,8 +16,11 @@
 //!
 //! **Matching an element across members** ([`matching`]) is by identity only, never by its path
 //! (a DOM index, which shifts when a width renders other siblings, recorded or not): a run's key,
-//! else its name (the tag and its text). It is unambiguous when the other member draws exactly one
-//! item with that name and its box is consistent (heights within [`BOX_SLACK`], widths within it
+//! else its name (the tag and its text; a run's tag is `#text<tag>`, the tag of the element
+//! holding it). The path is used only to refuse: when the element's own place at the other member
+//! holds another name, its text may have moved to another element there, and it is unmatched.
+//! Otherwise it is unambiguous when the other member draws exactly one item with that name and its
+//! box is consistent (heights within [`BOX_SLACK`], widths within it
 //! or the same share of the frame within [`FRAME_SHARE`]; boxes are the baselines'). An element
 //! whose tag the other member does not draw at all is "not here" (neutral). Every other case (no
 //! key and no text, no item with its name while its tag is drawn, several, an inconsistent box) is
@@ -169,6 +172,11 @@ pub(crate) fn matching<'a>(d: &'a Description, e: &ElementChange, ew: usize) -> 
     {
         [] if !tag_drawn => Match::NotHere,
         [] => Match::Unmatched("nothing with its text"),
+        // The element's own place holds another name here: its text moved to another element
+        // (a responsive label), so the one with its text may not be it.
+        [_] if d.present.ids.get(&e.id).is_some_and(|n| n != &e.name) => {
+            Match::Unmatched("its place holds other text")
+        }
         [c] if consistent(e.bx, ew, c.bx, d.width) => {
             Match::One(significant(d).find(|f| f.id == c.id))
         }
