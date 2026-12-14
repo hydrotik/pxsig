@@ -36,7 +36,7 @@ import { needLock } from './projects.mjs';
 import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './rejections.mjs';
 import { checkPatch, updateCheckRows } from './report-rows.mjs';
 import { serialise } from './serialise.mjs';
-import { queuedAnywhere, refuseStale, suiteTag } from './suites.mjs';
+import { queuedAnywhere, refuseOtherRender, suiteTag } from './suites.mjs';
 /**
  * @import { A11yBaseline, CheckReport, DecisionMeta, ReviewEntry, ReviewFile } from '../types/t5.js'
  */
@@ -338,8 +338,8 @@ export async function decideInLock(srv, S, action, id, meta) {
   needLock(srv, S);
   if (action !== 'unreview') {
     refuseBlocked(S, id);
-    // Judged on the row of the manifest that rendered it last (serve/suites.mjs).
-    refuseStale(S, id);
+    // Only on the render its row is about, when another manifest renders it too (serve/suites.mjs).
+    refuseOtherRender(S, id);
   }
   // Approve and Mark reviewed refuse it where they read the row; a reject too, on any queue.
   if (action === 'reject') refuseChecking(S, id, 'reject');

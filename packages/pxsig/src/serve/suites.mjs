@@ -6,13 +6,15 @@
  * (the store lock, review.json and its decisions' chain, the running check, integrity) is the
  * project's, read and written through. So one check runs at a time per project, whichever manifest
  * it checks, and every guard a decision passes is the project's. A width entry's id is unique
- * (`@<mode>-<width>`), but a mode suite's ids can be the project's too (`modes: "all"` repeats the
- * default mode's bare ids): every manifest renders into the same `latest/<id>.png`, so a decision
- * is judged in the manifest the request names (`forRequest`: a suite, else the project's), on that
- * manifest's own row, and refused when the render was written after that row (`refuseStale`). A name is used in a path only once it
- * is one of `suiteNames`.
+ * (`@<mode>-<width>`), but a mode suite's ids can be the project's too (a suite that includes a mode
+ * the project's manifest has): every manifest renders into the same `latest/<id>.png`, so a
+ * decision is judged in the manifest the request names (`forRequest`: a suite, else the
+ * project's), on that manifest's own row, and only while the render on disk is the one that row
+ * is about (`refuseOtherRender`, by sha256). A name is used in a path only once it is one of
+ * `suiteNames`.
  */
-import { readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readJson } from '../lib/files.mjs';
@@ -228,33 +230,39 @@ export function forRequest(S, body = {}) {
 }
 
 /**
- * For an entry in more than one of the project's manifests, the decision is judged in its targeted
- * manifest alone (`S`'s report, never another manifest's rows), with integrity's rule for a stale
- * verdict: every manifest's check writes the same `latest/<id>.png`, so a render written more than
- * `integrity.renderSkewMs` after this manifest's verdict (`checkedAt`, else its report's time) is
- * not the render that verdict describes (409). An entry in one manifest is never refused here.
+ * For an entry in more than one of the project's manifests: every manifest's check writes the same
+ * `latest/<id>.png`, so a decision acts on the render on disk only when it is the very render the
+ * targeted manifest's verdict is about. Its row records that render's sha256 (`renderSha256`,
+ * lib/rows.mjs); no row, no hash, or other bytes on disk is 409. A row of a render that failed is
+ * about the failure, not an image, and is let through (approve refuses it on its own). An entry
+ * in one manifest is never refused here.
  * @param {ProjectState} S
  * @param {string} id
  */
-export function refuseStale(S, id) {
+export function refuseOtherRender(S, id) {
   const base = baseOf(S);
   if (manifestsWith(base, id).length < 2) return;
+  const file = fileOf(S.suite ?? null);
   const rep = /** @type {CheckReport | null} */ (readJson(S.checkPath, null));
   const row = rep?.rows?.find((r) => r.id === id);
-  // No verdict here: the decision's own checks answer.
-  if (!row) return;
-  const vAt = Date.parse(String(row.checkedAt ?? rep?.generatedAt ?? ''));
-  let latestAt;
-  try {
-    latestAt = statSync(join(base.P.store.latest, `${id}.png`)).mtimeMs;
-  } catch {
-    return;
-  }
-  const skew = base.ctx?.integrity?.renderSkewMs ?? 5000;
-  if (Number.isFinite(vAt) && latestAt - vAt > skew)
+  if (!row)
     throw httpError(
       409,
-      `${id}: its render was written after its verdict in ${fileOf(S.suite ?? null)}, and another manifest renders this id too; re-check it there before deciding it`
+      `${id} has no verdict in ${file}, and another manifest renders this id too: check it there before deciding it`
+    );
+  if (row.error) return;
+  let onDisk = null;
+  try {
+    onDisk = createHash('sha256')
+      .update(readFileSync(join(base.P.store.latest, `${id}.png`)))
+      .digest('hex');
+  } catch {
+    // no render on disk: no match
+  }
+  if (!row.renderSha256 || row.renderSha256 !== onDisk)
+    throw httpError(
+      409,
+      `${id}: the render on disk is not the one its verdict in ${file} is about (another manifest renders this id too); re-check it there before deciding it`
     );
 }
 

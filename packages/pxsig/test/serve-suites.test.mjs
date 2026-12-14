@@ -1,14 +1,17 @@
 /**
  * serve-suites.test.mjs — a project's suites in the server (src/serve/suites.mjs), on stand-in
- * project states: which suites a project has, the state a request means (a suite named, or the
- * suite whose manifest has the id), what a suite's state keeps of its own and what it shares with
- * its project (the store lock, the running check), and the queue across them. Also the suites'
- * entries a check of the project's manifest keeps the decisions of (lib/workspace `suiteManifestEntries`).
+ * project states: which suites a project has, the state a decision means (the suite a non-empty
+ * `suite` names, else the project's manifest), what a suite's state keeps of its own and what it
+ * shares with its project (the store lock, the running check), the queue across them, and that a
+ * decision on an id two manifests share acts only on the render its own row is about. Also the
+ * suites' entries whose decisions a check of the project's manifest keeps (lib/workspace
+ * `suiteManifestEntries`).
  *
  *   node --test packages/pxsig/test/serve-suites.test.mjs
  */
 import assert from 'node:assert/strict';
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -20,7 +23,7 @@ import {
   nextQueued,
   queuedAnywhere,
   queuedCount,
-  refuseStale,
+  refuseOtherRender,
   suiteNames,
   suiteOf,
   suiteTag,
@@ -262,44 +265,48 @@ test("an id in more than one manifest: judged on the targeted manifest's own row
   const latest = join(S.P.store.root, 'renders', 'latest');
   mkdirSync(latest, { recursive: true });
   /** @type {any} */ (S.P.store).latest = latest;
-  const png = join(latest, `${id}.png`);
-  writeFileSync(png, 'x');
-  /** @param {string} at */
-  const rendered = (at) => utimesSync(png, new Date(at), new Date(at));
-  /** @param {string} file @param {Record<string, unknown>} row @param {string} [generatedAt] */
-  const report = (file, row, generatedAt = '2026-12-01T00:00:00Z') =>
+  /** @param {string} bytes the render on disk */
+  const render = (bytes) => writeFileSync(join(latest, `${id}.png`), bytes);
+  const sha = (/** @type {string} */ bytes) => createHash('sha256').update(bytes).digest('hex');
+  /** @param {string} file @param {Record<string, unknown> | null} row */
+  const report = (file, row) =>
     writeFileSync(
       join(S.P.store.reports, file),
-      JSON.stringify({ generatedAt, rows: [{ id, ...row }] })
+      JSON.stringify({ rows: row ? [{ id, ...row }] : [] })
     );
-  const stale = /render was written after its verdict in manifest\.json, and another manifest/;
-  // The project's check rendered it: its verdict describes the render.
-  rendered('2026-12-01T00:00:00Z');
-  report('check.json', { checkedAt: '2026-12-01T00:00:01Z' });
-  refuseStale(S, id);
-  // Another manifest's report is never read: its newer row (skipped, or an error) changes nothing.
-  report('check-matrix.json', { skipped: true }, '2026-12-05T00:00:00Z');
-  refuseStale(S, id);
-  report('check-matrix.json', { error: 'x', checkedAt: '2026-12-05T00:00:00Z' });
-  refuseStale(S, id);
-  // Rendered again since (the suite's check did): the project's verdict is not about this render.
-  rendered('2026-12-05T00:00:00Z');
-  assert.throws(
-    () => refuseStale(S, id),
-    (/** @type {Error & { status?: number }} */ e) => e.status === 409 && stale.test(e.message)
-  );
-  // ...while the suite's own verdict, written after that render, is.
-  report('check-matrix.json', { checkedAt: '2026-12-05T00:00:02Z' });
-  refuseStale(M, id);
-  // Within the tolerance (integrity.renderSkewMs, 5 s by default): not refused.
-  rendered('2026-12-01T00:00:05Z');
-  refuseStale(S, id);
-  // A verdict with no checkedAt is its report's time.
-  report('check.json', {}, '2026-12-06T00:00:00Z');
-  rendered('2026-12-07T00:00:00Z');
-  assert.throws(() => refuseStale(S, id), stale);
+  /** @param {ProjectState} X @param {RegExp} why */
+  const refused = (X, why) =>
+    assert.throws(
+      () => refuseOtherRender(X, id),
+      (/** @type {Error & { status?: number }} */ e) => e.status === 409 && why.test(e.message)
+    );
+  const other = /the render on disk is not the one its verdict in manifest\.json is about/;
+  // The project's check rendered it: its row is about the bytes on disk.
+  render('main');
+  report('check.json', { renderSha256: sha('main') });
+  refuseOtherRender(S, id);
+  // The suite's check rendered it again, whatever the times say: the project's verdict is not about it.
+  render('suite');
+  report('check-matrix.json', { renderSha256: sha('suite') });
+  refused(S, other);
+  refuseOtherRender(M, id);
+  // Back to the project's render: decided there again; the suite's verdict is not about it.
+  render('main');
+  refuseOtherRender(S, id);
+  refused(M, /verdict in manifest\.matrix\.json is about/);
+  // No row in the targeted report, a row without the hash (an earlier pxsig), no render on disk.
+  report('check-matrix.json', null);
+  refused(M, /has no verdict in manifest\.matrix\.json, and another manifest renders this id too/);
+  report('check.json', { checkedAt: '2026-12-01T00:00:00Z' });
+  refused(S, other);
+  report('check.json', { renderSha256: sha('main') });
+  rmSync(join(latest, `${id}.png`));
+  refused(S, other);
+  // A failed render's row is about the failure: let through (approve refuses it itself).
+  report('check.json', { error: 'Storybook error page' });
+  refuseOtherRender(S, id);
   // An id in one manifest: never refused here.
-  refuseStale(S, 'button--primary@dark-390');
+  refuseOtherRender(S, 'button--primary@dark-390');
   // Waiting in any queue of the project is seen from every state.
   assert.equal(queuedAnywhere(S, id), false);
   M.queued.add(id);

@@ -4,21 +4,23 @@
  * listed and read (no absolute path in any answer), a decision on a suite entry passes the same
  * guards as any other (no token, the MCP's token: refused) and writes the suite's report, not the
  * project's, and a check of the suite is queued from the suite's manifest and announced with its
- * name. A decision without `suite` is the project manifest's, as before suites; an id in the
- * project's manifest and a mode suite's is judged on the targeted manifest's own row, refused when
- * its render was written after that row and while it waits in any queue; and a route that is not a decision ignores `suite`.
+ * name. A decision without `suite` is the project manifest's, as before suites. For an id in the
+ * project's manifest and a mode suite's, a decision acts only on the render its own row is about
+ * (by sha256), never while the id waits in any queue; a route that is not a decision ignores
+ * `suite`.
  *
  *   node --test packages/pxsig/test/server-suites.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NEEDS_PERSON } from '../src/lib/guard.mjs';
 import { findWorkspace } from '../src/lib/workspace.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { suiteOf } from '../src/serve/suites.mjs';
-import { CHECKER, fixture, hasRust } from './fixture.mjs';
+import { BROKEN, CHECKER, fixture, hasRust } from './fixture.mjs';
 import { raw } from './guard-helpers.mjs';
 import { noChildLeft } from './leftover.mjs';
 import { skipUnless } from './strict.mjs';
@@ -213,7 +215,7 @@ test(
 );
 
 test(
-  "an id in the project's manifest and a mode suite's: judged on the targeted manifest's own row and the render",
+  "an id in the project's manifest and a mode suite's: decided only on the render its own row is about",
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async (t) => {
     const f = fixture({ t });
@@ -229,34 +231,36 @@ test(
       join(f.px, 'manifest.all.json'),
       JSON.stringify({ ...f.manifest, suite: 'all', stories: [shared, { ...shared, id: only }] })
     );
-    const mainAt = JSON.parse(readFileSync(join(f.px, 'reports', 'check.json'), 'utf8')).rows.find(
-      (/** @type {any} */ r) => r.id === id
-    ).checkedAt;
-    const after = (/** @type {number} */ ms) => new Date(Date.parse(mainAt) + ms);
-    /** @param {Record<string, unknown>} extra @param {Date} [generatedAt] */
-    const suiteRow = (extra, generatedAt = after(120_000)) =>
+    const sha = (/** @type {Buffer} */ b) => createHash('sha256').update(b).digest('hex');
+    // The project's check rendered it (CHECKER, the fixture's latest render): its row says so.
+    const mainPath = join(f.px, 'reports', 'check.json');
+    const main = JSON.parse(readFileSync(mainPath, 'utf8'));
+    for (const r of main.rows) if (r.id === id) r.renderSha256 = sha(CHECKER);
+    writeFileSync(mainPath, JSON.stringify(main));
+    /** @param {Record<string, unknown> | null} row the suite's row for the shared id */
+    const suiteRow = (row) =>
       writeFileSync(
         join(f.px, 'reports', 'check-all.json'),
         JSON.stringify({
-          generatedAt: generatedAt.toISOString(),
+          generatedAt: new Date(Date.now() + 3_600_000).toISOString(),
           summary: {},
-          rows: [
-            {
-              id,
-              story: id,
-              mode: 'dark',
-              state: null,
-              pass: false,
-              changed: true,
-              reasons: [],
-              ...extra,
-            },
-          ],
+          rows: row
+            ? [
+                {
+                  id,
+                  story: id,
+                  mode: 'dark',
+                  state: null,
+                  pass: false,
+                  changed: true,
+                  reasons: [],
+                  ...row,
+                },
+              ]
+            : [],
         })
       );
-    /** @param {Date} at when latest/<id>.png was written */
-    const rendered = (at) => utimesSync(f.latest(id), at, at);
-    // A newer suite check that skipped it (no checkedAt), as `pxsig check --suite all --only …` writes.
+    // A newer suite check that skipped it, as `pxsig check --suite all --only …` writes.
     suiteRow({ skipped: true, pass: true, changed: false });
     const app = createPxsigServer({
       ws: findWorkspace({ cwd: f.repo }),
@@ -276,27 +280,29 @@ test(
         raw(port, { method: 'POST', path: `/__pxsig/${action}`, headers: cli, body });
       const sig = readFileSync(f.sig(id));
 
-      // The suite's check did not render it: no suite decides in manifest.json, as before suites.
-      assert.equal((await post('reject', { id })).status, 200);
-      assert.equal((await post('unreview', { id })).status, 200);
-      // Another manifest's rows are never compared: its newer row with an error changes nothing
-      // while the render is the one the project's verdict describes.
-      suiteRow({ error: 'Storybook error page', checkedAt: after(120_000).toISOString() });
+      // The render on disk is the project's: no suite decides in manifest.json, as before suites,
+      // whatever the suite's report says.
       assert.equal((await post('reject', { id })).status, 200);
       assert.equal((await post('unreview', { id })).status, 200);
 
-      // Rendered again after the project's verdict (by the suite's check), past the fixture's
-      // integrity.renderSkewMs (60 s): refused there, with or without `suite: null`.
-      rendered(after(90_000));
+      // The suite's check rendered it again: the project's verdict is not about these bytes.
+      writeFileSync(f.latest(id), BROKEN);
+      suiteRow({ renderSha256: sha(BROKEN), checkedAt: new Date().toISOString() });
       for (const suite of [undefined, null, '']) {
         const r = await post('approve', { id, suite });
         assert.equal(r.status, 409, r.text);
         assert.equal(
           r.json().error,
-          `${id}: its render was written after its verdict in manifest.json, and another manifest renders this id too; re-check it there before deciding it`
+          `${id}: the render on disk is not the one its verdict in manifest.json is about (another manifest renders this id too); re-check it there before deciding it`
         );
       }
-      // In the suite, its own (later) row says the render failed.
+      // No verdict in the suite's report: refused there too.
+      suiteRow(null);
+      const none = await post('approve', { id, suite: 'all' });
+      assert.equal(none.status, 409, none.text);
+      assert.match(none.json().error, /has no verdict in manifest\.all\.json/);
+      // Its own row says the render failed.
+      suiteRow({ error: 'Storybook error page' });
       const failed = await post('approve', { id, suite: 'all' });
       assert.equal(failed.status, 409);
       assert.match(failed.json().error, /did not render/);
@@ -307,7 +313,7 @@ test(
         assert.equal((await post('reject', { id: only, suite })).status, 404);
 
       // Waiting in the suite's queue refuses every decision that reads a row, wherever it is sent.
-      suiteRow({ checkedAt: after(120_000).toISOString() });
+      suiteRow({ renderSha256: sha(BROKEN) });
       const A = /** @type {any} */ (suiteOf(S, 'all'));
       A.queued.add(id);
       for (const [action, body] of /** @type {[string, Record<string, unknown>][]} */ ([
@@ -323,23 +329,18 @@ test(
       }
       A.queued.clear();
 
-      // The suite's verdict describes the render: decided there, into its report only.
-      const mainBefore = readFileSync(join(f.px, 'reports', 'check.json'), 'utf8');
+      // The suite's verdict is about the render on disk: decided there, into its report only.
+      const mainBefore = readFileSync(mainPath, 'utf8');
       const ok = await post('approve', { id, suite: 'all' });
       assert.equal(ok.status, 200, ok.text);
       const all = JSON.parse(readFileSync(join(f.px, 'reports', 'check-all.json'), 'utf8'));
       assert.equal(all.rows[0].approved.batch, /** @type {any} */ (ok.json()).entry.batch);
-      assert.equal(
-        readFileSync(join(f.px, 'reports', 'check.json'), 'utf8'),
-        mainBefore,
-        "only the suite's report"
-      );
+      assert.equal(readFileSync(mainPath, 'utf8'), mainBefore, "only the suite's report");
 
-      // The render is again the project's verdict's: no suite decides in manifest.json.
-      rendered(after(-3_600_000));
-      const rej = await post('reject', { id });
-      assert.equal(rej.status, 200, rej.text);
-      // An id in manifest.json alone: as before, without `suite`.
+      // The project's render back on disk: no suite decides in manifest.json again.
+      writeFileSync(f.latest(id), CHECKER);
+      assert.equal((await post('reject', { id })).status, 200);
+      // An id in manifest.json alone: as before, without `suite`, with no render hash in its row.
       assert.equal((await post('reject', { id: f.ids.drift })).status, 200);
 
       // A route that is not a decision acts on the project, whatever `suite` says.
