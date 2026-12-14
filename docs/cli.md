@@ -123,15 +123,42 @@ step with this page, [configuration.md](configuration.md) and the code.
 
 ### `pxsig init [dir]`
 
-Set a package up. Writes `pxsig.config.json` (unless one exists), the store with its
-`.gitignore` and `.gitattributes`, and, when a `pxsig.workspace.json` exists above the folder,
-the project's entry in it.
+Set a package up. Writes `pxsig.config.json`, the store with its `.gitignore` and
+`.gitattributes`, and, when a `pxsig.workspace.json` exists above the folder, the project's entry
+in it.
 
-A new config also records what init finds in the folder, and says so: `.storybook/` as
-`storybook.configDir`, and a `storybook-static/` build folder as `storybook.staticDir` (only when
-the folder exists). A flag for the same key wins. Paths in the config are relative to the package
-folder. With a `staticDir`, `manifest`, `check` and the server serve that build themselves when
-nothing answers at `storybook.url`, so no Storybook needs to be running:
+Here _a person_ is someone at a terminal (stdin and stdout are terminals, `CI` is not set, no
+assistant's marker) running without `--json`. A run with `--json` is never a person's, even at a
+terminal: it follows the agent rules below, so it never overwrites a key the config sets and never
+gives a person-only answer.
+
+**The questions.** A person at a terminal is asked the setup questions one at a time, each with its
+default in brackets; Enter keeps it. They cover the project name, the dashboard title, the stories
+folder, Storybook's URL and folders, the store layout, theme modes and the default mode,
+accessibility checks, text capture, React compiler analysis, breakpoint widths and the width shown
+first, reviewing every changed width, the responsive suite's themes, approving a story's entries
+together, gates on warn while adopting, and whether to set the coding assistant up now (which runs
+`pxsig setup assistant`). A question whose setting this version of pxsig does not read yet is not
+asked. `--yes` asks no setup question and keeps every default; on an existing config a person is still
+asked for a typed `yes`. CI, piped output, an assistant and `--json` are never asked: every
+question takes its default, except the breakpoint widths, which are a person's choice. Init then
+writes no `capture.widths`, lists the widths it found, and names the commands that set them
+(`pxsig init --set capture.widths=… --write`, or `pxsig init --yes` at a terminal); in `--json`,
+`undecided` holds the key, the suggested widths and every candidate with where it was seen, and
+`next` the commands (`{ cmd, why }`). A printed command never repeats this run's answers: each
+names one thing. It names the folder only by a path under the current one; a folder elsewhere is
+named by its name in the description. A default is written only when
+it differs from the built-in one, or when an earlier answer needs it (new widths get their order and
+`responsive.defaultWidth`); `srcRoot` is always written.
+
+The defaults come from what init finds in the folder, and init lists every setting it writes:
+`.storybook/` as `storybook.configDir`, a `storybook-static/` build folder as
+`storybook.staticDir`, the folder all stories are under (from that build's `index.json`) as
+`srcRoot`, and as `capture.widths` the widths suggested from the breakpoints of `@media` and
+`@container` queries and design-system breakpoint tokens (the person also sees Storybook's
+viewport presets beside them). Paths in the config are relative to the
+package folder. With a `staticDir`, `manifest`, `check` and the server serve that build themselves
+when nothing answers at `storybook.url`, so no Storybook needs to be running:
 
 ```sh
 npx storybook build                        # writes storybook-static/
@@ -139,15 +166,44 @@ pxsig init --storybook-static storybook-static
 pxsig manifest && pxsig check --full
 ```
 
-| Flag                            | Meaning                                                                                                                                                                                                                                                                                                                                                        |
-| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--name <name>`                 | Project name (default: the folder name).                                                                                                                                                                                                                                                                                                                       |
-| `--label <text>`                | `label`: the project's label, the dashboard title after "pxsig •" when the workspace has none (1 to 60 characters; default: the project name). A person at a terminal setting up a new config who leaves it out is asked once (Enter keeps the name); CI, an assistant or piped output is never asked. An existing config is not edited: change `label` there. |
-| `--src <dir>`                   | `srcRoot` (default `src`).                                                                                                                                                                                                                                                                                                                                     |
-| `--storybook-url <url>`         | `storybook.url`.                                                                                                                                                                                                                                                                                                                                               |
-| `--storybook-config <dir>`      | `storybook.configDir`. `$workspace/` paths are kept as written.                                                                                                                                                                                                                                                                                                |
-| `--storybook-static <dir>`      | `storybook.staticDir`: a Storybook build (`index.json` + `iframe.html`), served on a free port when nothing answers at `storybook.url`.                                                                                                                                                                                                                        |
-| `--layout <package\|colocated>` | `store.layout`. With `colocated` (here or in the workspace defaults), init also adds `*.psig binary diff=psig` to the root `.gitattributes` (the workspace's, else the package's) if no line there sets attributes for `*.psig`.                                                                                                                               |
+**For an agent.** `pxsig init --plan --json` writes nothing and prints
+`{ existing, undecided, questions: [{ key, ask, default, detected?, choices?, personOnly, personOnlyWhen?, set, applies?, action? }] }`
+(`undecided`: the keys whose default this run would not take, `["capture.widths"]` without `--yes`):
+each question with its default, what was detected, and whether only a person may give the answer
+(`personOnly`, and `personOnlyWhen` for when). `--answers <file.json>` (`{ "<key>": answer }`, null
+removes a key), `--set key=value` (repeatable, as typed at the prompt) and the flags below answer
+questions; the rest keep their defaults (the widths are left unset, as above). Without a person, an answer may only fill a key the config
+does not have and never be one only a person may give (turning `a11y` off, turning
+`responsive.reviewEveryWidth` off where the config has it on, changing `approvals.byStory`,
+putting a gate on warn): such an
+answer is refused, listed under `refused` with the command for the person ("ask your user to run:
+pxsig init --set approvals.byStory=yes in a terminal"), and its default kept. A bad answer, or a key
+that is no question, exits 2 and writes nothing.
+
+**An existing config.** Init never changes a key the config sets unless a person answers it. It
+asks only the questions the config does not answer, shows the settings it would add, and writes them
+after a person's typed `yes`, `--write` or not; anything else keeps the file as it is, and `pxsig
+init` asks again. Without a person (CI, piped output, an assistant, or `--json`), `--write` writes
+them; it adds no widths unless they are answered (or
+`--yes` is given). Without a person and without `--write`, the config is not changed: the settings
+are listed (in `--json`, `changes` with `written: false`) with a note that the same command with
+`--write` writes them. A config that
+does not parse is left as it is. The store files and the workspace entry are written either way.
+
+| Flag                            | Meaning                                                                                                                                                                                                                          |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--name <name>`                 | Project name (default: the folder name).                                                                                                                                                                                         |
+| `--label <text>`                | `label`: the project's label, the dashboard title after "pxsig •" when the workspace has none (1 to 60 characters; default: the project name).                                                                                   |
+| `--src <dir>`                   | `srcRoot` (default `src`).                                                                                                                                                                                                       |
+| `--storybook-url <url>`         | `storybook.url`.                                                                                                                                                                                                                 |
+| `--storybook-config <dir>`      | `storybook.configDir`. `$workspace/` paths are kept as written.                                                                                                                                                                  |
+| `--storybook-static <dir>`      | `storybook.staticDir`: a Storybook build (`index.json` + `iframe.html`), served on a free port when nothing answers at `storybook.url`.                                                                                          |
+| `--layout <package\|colocated>` | `store.layout`. With `colocated` (here or in the workspace defaults), init also adds `*.psig binary diff=psig` to the root `.gitattributes` (the workspace's, else the package's) if no line there sets attributes for `*.psig`. |
+| `--yes`                         | Ask no setup question: every question keeps its default, the suggested widths included. On an existing config a person is still asked for a typed `yes`.                                                                         |
+| `--plan`                        | Print the questions, defaults, detected values and person-only answers; write nothing (`--json` for data).                                                                                                                       |
+| `--answers <file.json>`         | Answers from a file: `{ "<key>": answer }`. The other flags win over it.                                                                                                                                                         |
+| `--set <key>=<value>`           | One answer, as typed at the prompt; repeatable, and wins over `--answers` and the flags above.                                                                                                                                   |
+| `--write`                       | Without a person (CI, piped output, an assistant, or `--json` even at a terminal), write the missing settings on an existing config. A person is always asked for a typed `yes`.                                                 |
 
 ### `pxsig projects`
 
@@ -789,7 +845,7 @@ error.
 | `react-plan --manifest m --cache dir --options json\|@file [--root r] [--since main\|--files a,b\|--all] [--out plan.json]`                                                                                                                                                                                                                  | React analysis, first step: the changed module files that reach an entry (not `react.exclude`; Flow files skipped; at most 300), and for each side, the merge base and now, its content hash, whether `<store>/cache/react` has it, and the text to compile when it does not. `--options` is `{ "key": { backend, compiler, babel, options }, "exclude"?: [globs] }`. `--all`: every module file that reaches an entry, with no comparison. With `--out`, prints only the counts.                                                                                                                                                                                                                                                                                                                                                                         |
 | `react-diff --plan plan.json --results results.json --cache dir --out react.json [--read-only]`                                                                                                                                                                                                                                              | React analysis, second step: compares each function's React Compiler result at the merge base and now, writes the new results to the cache and the report to `--out`, and prints `{ summary, alerts }`. Alerts only: the exit code is 0 whatever it finds.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `react-compile`                                                                                                                                                                                                                                                                                                                              | The built-in React Compiler (`oxc_react_compiler` 0.143.0, the React Compiler's Rust port; in engines built with the `react-oxc` feature, which the release turns on). Used by the compiler analysis with `react.compiler: "oxc"`; `{ "files": [] }` answers its version only. `{ options: { compilationMode?, target?, environment?, lint? }, files: [{ path, text, parser }] }` on stdin; `{ compiler: { name, version }, warnings, results }` on stdout, one result per file in order, in the Babel worker's shape: `{ functions }` or `{ error: "compiler-error" }`. Each batch runs in a child process: a file that crashes the compiler is `compiler-error` and the others still compile. An `environment` key the built-in compiler has no field for is left out with a warning. Exit 2 for a bad request, or an engine built without the feature. |
-| `serve`                                                                                                                                                                                                                                                                                                                                      | The engine as a long-lived process: one JSON request per line on stdin, one response per line on stdout. Methods: `ping`, `capture`, `compare`, `check`, `baseline`, `trim`, `diff`, `affected`, `react-plan`, `react-diff` (the commands' parameters).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `serve`                                                                                                                                                                                                                                                                                                                                      | The engine as a long-lived process: one JSON request per line on stdin, one response per line on stdout. Methods: `ping`, `capture`, `compare`, `check`, `baseline`, `trim`, `diff`, `affected`, `react-plan`, `react-diff` (the commands' parameters), and `perf`: the performance signature's statistics (robust range, rank test, hardening; `{ timings, counts }` in, one verdict or `{ error }` per item out), which nothing calls yet.                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `detail-sweep --input pairs.json`                                                                                                                                                                                                                                                                                                            | Raw data for calibrating the detail channel.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 Gate flags: `--threshold`, `--min-ssim`, `--max-changed-pct`, `--max-edge-pct`, `--min-cells`,

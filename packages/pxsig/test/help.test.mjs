@@ -65,6 +65,7 @@ function readFlags() {
     'cli/gate-report.mjs',
     'cli/check.mjs',
     'cli/project.mjs',
+    'cli/init.mjs',
     'cli/tools.mjs',
     'cli/react.mjs',
     'check.mjs',

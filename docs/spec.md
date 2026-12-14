@@ -385,6 +385,10 @@ detail come from the resolved config at run time. Re-run `pxsig manifest` after 
   `button--primary__hover`.
 - `@<mode>` is added for every mode except the default mode, for example `button--primary@dark`.
   Entries in the default mode keep the bare id, so adding modes later does not rename baselines.
+- In a width suite ([configuration.md](configuration.md#responsive)) the id is
+  `<storyId>[__<state>]@<mode>-<width>`, the mode always named, the default mode too: for example
+  `button--primary@dark-390` or `menu--default__open@dark-390`. The width rides in the mode
+  segment, so the pattern below takes it.
 
 The server and the MCP server accept ids that match
 `^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$`. Name states and modes with lowercase
@@ -414,6 +418,8 @@ letters, digits and hyphens.
 | `play`        | `true` when the story has a play function.                                                        |
 | `a11y`        | `false` skips the axe pass for this entry.                                                        |
 | `text`        | `false` when the story turns text capture off (no text record for this entry).                    |
+| `width`       | Width suite entries only: the width captured, in CSS pixels (`viewport[0]`).                      |
+| `group`       | Width suite entries only: the id without `-<width>`, the same for each width.                     |
 
 A manifest may also name where its entries come from, at the top level: `"source":
 "dashboard-screens"` marks the pxsig dashboard's own screens, written by the pxsig repository's

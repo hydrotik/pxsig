@@ -46,6 +46,9 @@ pub struct Run {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Element {
     pub path: String,
+    /// The element's tag (`button`, `svg`); empty in a record that has none.
+    #[serde(default)]
+    pub tag: String,
     #[serde(rename = "box")]
     pub bx: TextBox,
 }
@@ -291,6 +294,19 @@ impl Compared {
         }
         self
     }
+}
+
+/// The longest text in a label, in characters (quotes not counted).
+pub(crate) const LABEL_CHARS: usize = 24;
+
+/// `"text"`, cut to [`LABEL_CHARS`] characters with an ellipsis.
+pub(crate) fn quoted(s: &str) -> String {
+    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if s.chars().count() <= LABEL_CHARS {
+        return format!("\"{s}\"");
+    }
+    let cut: String = s.chars().take(LABEL_CHARS - 1).collect();
+    format!("\"{}…\"", cut.trim_end())
 }
 
 /// Round to 0.01px, as the record does.

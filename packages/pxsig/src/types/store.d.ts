@@ -80,6 +80,10 @@ export interface StoryPxsigParameters {
   /** false: this story's renders write no text record. */
   text?: boolean;
   viewport?: Size;
+  /** A width suite's widths for this story; false or [] leaves it out of width suites. */
+  widths?: number[] | false;
+  /** The modes its width entries render in: the default mode, every mode, or these. */
+  widthModes?: 'default' | 'all' | string[];
 }
 
 /** What `harvestParameters` reads for one story. */
@@ -130,6 +134,10 @@ export interface ManifestEntry {
   a11y: boolean;
   /** Only when the story turns text capture off. */
   text?: false;
+  /** Width suite entries only: the width the entry is captured at. */
+  width?: number;
+  /** Width suite entries only: the id without the width (`<story>[__<state>]@<mode>`). */
+  group?: string;
 }
 
 /** A story the manifest leaves out, with the reason. */
