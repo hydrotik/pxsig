@@ -7,6 +7,7 @@
 import { decisionRef } from '../lib/approvals.mjs';
 import { notKept, reportsIgnoredAsync } from '../lib/decisions.mjs';
 /** @import { IgnoreState } from '../lib/decisions.mjs' */
+import { isEntryId } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import {
   afterCheck,
@@ -233,9 +234,6 @@ export async function packetsSettled(S, ms = SETTLE_MS) {
   }
 }
 
-/** The entry id pattern (docs/spec.md#entry-id), as `decide` checks it. */
-const ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
-
 /**
  * POST /__pxsig/rejection-dismiss {id, kind}: a person closes an open rejection after a re-check,
  * with no decision on the entry. A decision (lib/guard.mjs DECISIONS), never an assistant's.
@@ -250,7 +248,7 @@ export const rejectionRoutes = [
       project: 'body',
       run({ srv, res, body, S, auth }) {
         const { id, kind } = body;
-        if (typeof id !== 'string' || !ID.test(id)) return json(res, 400, { error: 'bad id' });
+        if (!isEntryId(id)) return json(res, 400, { error: 'bad id' });
         if (kind !== 'visual' && kind !== 'a11y')
           return json(res, 400, { error: 'kind is visual or a11y' });
         needLock(srv, S);

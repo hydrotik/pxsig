@@ -21,6 +21,7 @@ import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { decisionRef, stamp } from './approvals.mjs';
 import { reasonText, reportsIgnored } from './decisions.mjs';
+import { ENTRY_ID as SAFE_ID } from './entry-id.mjs';
 import { appendLine, readJson, writeJson } from './files.mjs';
 /** @import { CheckRow } from '../types.js' */
 /** @import { DecisionProject } from './decisions.mjs' */
@@ -280,9 +281,6 @@ export const withoutNotes = (file) =>
   Object.fromEntries(Object.entries(file ?? {}).map(([id, { note: _note, ...d }]) => [id, d]));
 
 // --- the packet's folder (lib/rejections/packet.mjs writes it) -----------------------------------
-
-/** An entry id as a folder name may hold it (docs/spec.md#entry-id): nothing else is ever joined. */
-const SAFE_ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
 
 /**
  * The packet folder of an open rejection: `reports/rejected/<id>/`, `<id>.a11y/` for

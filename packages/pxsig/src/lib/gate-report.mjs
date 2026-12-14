@@ -28,6 +28,7 @@ import {
 } from 'node:fs';
 import { homedir, tmpdir, userInfo } from 'node:os';
 import { join, resolve } from 'node:path';
+import { ENTRY_ID as SAFE_ID } from './entry-id.mjs';
 import { readJson } from './files.mjs';
 import { relPath } from './paths.mjs';
 import { readImage } from './psig.mjs';
@@ -48,8 +49,6 @@ import { gateText, issueUrl } from './gate-report/text.mjs';
 
 /** The story id's stand-in, unless the person keeps the id. */
 export const ENTRY_STAND_IN = 'entry-1';
-/** An entry id (docs/spec.md#entry-id): nothing else is joined into a path. */
-const SAFE_ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
 
 /**
  * What the report reads of a project (a lib/workspace.mjs Project has it all).

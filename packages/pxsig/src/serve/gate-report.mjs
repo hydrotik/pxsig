@@ -18,14 +18,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { browserPool, renderStories } from '../lib/capture.mjs';
+import { isEntryId } from '../lib/entry-id.mjs';
 import { gateReport, GateReportError, scrub } from '../lib/gate-report.mjs';
 import { fetchStoryIndex } from '../lib/integrity.mjs';
 import { json } from './http.mjs';
 /** @import { Route, ServeContext } from '../types/serve.js' */
 /** @import { ProjectState } from './projects.mjs' */
 
-/** The entry id pattern (docs/spec.md#entry-id). */
-const ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
 /** @param {string | null} v */
 const on = (v) => v === '1' || v === 'true';
 
@@ -114,7 +113,7 @@ export const gateReportRoutes = [
       project: 'query',
       async run({ srv, res, q, S }) {
         const id = q.get('id') ?? '';
-        if (!ID.test(id)) return json(res, 400, { error: 'bad id' });
+        if (!isEntryId(id)) return json(res, 400, { error: 'bad id' });
         try {
           const r = await gateReport(S.P, id, {
             full: on(q.get('full')),
@@ -145,7 +144,7 @@ export const gateReportRoutes = [
       project: 'body',
       async run({ srv, res, body, S }) {
         const { id } = body;
-        if (typeof id !== 'string' || !ID.test(id)) return json(res, 400, { error: 'bad id' });
+        if (!isEntryId(id)) return json(res, 400, { error: 'bad id' });
         return json(res, 200, { project: S.name, id, ...(await selfCheck(srv, S, id)) });
       },
     },
