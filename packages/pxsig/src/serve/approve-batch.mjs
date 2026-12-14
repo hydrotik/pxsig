@@ -1,13 +1,13 @@
 /**
  * serve/approve-batch.mjs — approvals of several entries in one batch, each through serve/review.mjs
- * `decide`: approving a whole story at once (`approvals.byStory`).
+ * `decideInLock`: approving a whole story at once (`approvals.byStory`).
  */
 import { newBatch } from '../lib/approvals.mjs';
 import { BY_STORY_OFF, byStory, storySkip } from '../lib/approvals/story.mjs';
 import { readJson } from '../lib/files.mjs';
 import { httpError } from './http.mjs';
 import { needLock } from './projects.mjs';
-import { decide } from './review.mjs';
+import { decideInLock } from './review.mjs';
 import { serialise } from './serialise.mjs';
 /** @import { CheckReport, DecisionMeta, ReviewFile } from '../types/t5.js' */
 /** @import { ServeContext } from '../types/serve.js' */
@@ -54,7 +54,7 @@ async function approveEach(srv, S, story, meta) {
       continue;
     }
     try {
-      await decide(srv, S, 'approve', e.id, { ...meta, batch });
+      await decideInLock(srv, S, 'approve', e.id, { ...meta, batch });
       approved.push(e.id);
     } catch (err) {
       // review throws Errors (httpError, or the engine's).

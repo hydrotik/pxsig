@@ -307,7 +307,7 @@ function unmarkReviewed(S, id, batch, via) {
  * @param {DecisionMeta} [meta]
  */
 export const review = (srv, S, action, id, meta = {}) =>
-  serialise(S.reviewPath, () => decide(srv, S, action, id, meta));
+  serialise(S.reviewPath, () => decideInLock(srv, S, action, id, meta));
 
 /**
  * Masks no approval passes (`masksBlocked` on the entry's row): no decision is recorded on the
@@ -325,14 +325,14 @@ export function refuseBlocked(S, id) {
 
 /**
  * One visual decision, unserialised: `review` and serve/approve-batch.mjs (already inside
- * `serialise`) call it.
+ * `serialise`) call it. Call it only inside `serialise(S.reviewPath, …)`; a route calls `review`.
  * @param {ServeContext} srv
  * @param {ProjectState} S
  * @param {string} action
  * @param {string} id
  * @param {DecisionMeta} meta
  */
-export async function decide(srv, S, action, id, meta) {
+export async function decideInLock(srv, S, action, id, meta) {
   needLock(srv, S);
   if (action !== 'unreview') refuseBlocked(S, id);
   // Asked before anything is read, and only for a reject with a note: no spawn otherwise.
