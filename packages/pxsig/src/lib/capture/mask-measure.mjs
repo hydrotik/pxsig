@@ -1,5 +1,5 @@
 /**
- * mask-measure.mjs — the masks of a capture as it is about to be taken (lib/capture/render.mjs):
+ * mask-measure.mjs — the masks of a capture as it is about to be taken (lib/capture/entry.mjs):
  * which apply, what each covers inside the frame, which elements to paint (mask-paint.mjs), and
  * what may not be masked as asked. The record of it is masks.mjs `writeMasks`.
  */
