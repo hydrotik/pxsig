@@ -59,7 +59,7 @@ export const hasNote = (meta) => sanitizeNote(meta.note) != null;
  * @param {string} id
  * @param {DecisionMeta} meta
  * @param {IgnoreState | null} ignore `reportsStateAsync(S.P)`, asked when `hasNote(meta)`: a note
- *   not kept is said in the log line and in `meta.notices`, the answer's notice (serve/routes.mjs)
+ *   not kept is said in the log line and in `meta.notices`, the answer's notice (serve/routes-review.mjs)
  * @returns {{ state: 'rejected', at: string, via: string, ref: string, note?: string, noteKept?: false }}
  */
 export function rejectWithNote(srv, S, kind, id, meta, ignore) {
