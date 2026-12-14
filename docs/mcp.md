@@ -92,16 +92,24 @@ in the workspace it is required; `pxsig_projects` lists them.
 the breakpoint width candidates with where each was seen), `choices`, `personOnly` and
 `personOnlyWhen`, `set` (the config has it), `applies` and `action`; `existing` (the folder has a
 config) and `undecided` (`["capture.widths"]`: the widths are left to a person). It is the plan
-`pxsig init --plan --json` prints without `--yes` ([cli.md](cli.md#pxsig-init-dir)), plus `dir`,
-the folder relative to the one the server serves, and `apply`, the command and its rules.
+`pxsig init --plan --json` prints without `--yes` ([cli.md](cli.md#pxsig-init-dir)), with paths
+redacted (below), plus `dir`, the folder relative to the one the server serves, and `apply`, the
+command and its rules.
 
 It writes nothing. An agent applies answers only through the CLI, `pxsig init [dir] --set
-<key>=<value> --write`, under the agent's rules: only keys the config does not have, and never a
-person-only answer (init refuses one, names the command for the person and keeps the default). A
-question with `personOnly` (or the case in `personOnlyWhen`) needs a person: ask your user to run
-`pxsig init --set <key>=<value>` in a terminal. `dir` must be inside the folder the server serves
-(`PXSIG_WORKSPACE` when set, else the one it started in), and not the home folder or one above it;
-no path in the answer leaves that folder.
+<key>=<value> --write` run from the folder the server serves, under the agent's rules: only keys the
+config does not have, and never a person-only answer (init refuses one, names the command for the
+person and keeps the default). A question with `personOnly` (or the case in `personOnlyWhen`) needs
+a person: ask your user to run `pxsig init [dir] --set <key>=<value>` in a terminal
+(`apply.personOnly` has the exact command).
+
+`dir` must be a folder inside the one the server serves (`PXSIG_WORKSPACE`, or the legacy
+`PXSIG_ROOT`, when set, else the one it started in), and not the home folder or one above it, both
+by its path and by its real path: a symlink that leads out is refused. On macOS and Windows the
+home folder is matched ignoring case. In the answer, a
+value that is a path leaving the served folder (an absolute path elsewhere, or a relative one whose
+`..` leads out) reads `(outside the project)`, and an absolute path inside it is shown relative to
+the package folder.
 
 ## Rejections
 
