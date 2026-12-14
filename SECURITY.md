@@ -80,8 +80,8 @@ Storybook.
   set or unset one. The guarantee is the reviewed pull request that commits the baselines; every
   log line written under a marker names the assistant (`agent`). No MCP tool can approve or
   accept a baseline or an accessibility violation: `pxsig_status`, `pxsig_projects`, `pxsig_list`,
-  `pxsig_entry`, `pxsig_rejected`, `pxsig_history`, `pxsig_a11y`, `pxsig_affected`, `pxsig_stale`, `pxsig_help`
-  read; `pxsig_gate_report` writes a gate report (text, one image, report.json) to the store's
+  `pxsig_entry`, `pxsig_rejected`, `pxsig_history`, `pxsig_a11y`, `pxsig_affected`, `pxsig_stale`, `pxsig_help`,
+  `pxsig_setup_plan` read; `pxsig_gate_report` writes a gate report (text, one image, report.json) to the store's
   git-ignored `reports/gate-report/<id>/` and posts nothing; `pxsig_react` reads, or runs the React Compiler analysis (no browser, alerts only); `pxsig_check` re-renders; `pxsig_doctor` runs the safe repairs that write no baseline file
   (registering stories, re-checks: the ones that add a missing image to a `.psig` or convert a
   legacy baseline are left to a person), and never repairs a baseline record; `pxsig_review` marks rejections and clears the rejections an assistant made, and refuses either

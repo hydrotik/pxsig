@@ -170,7 +170,8 @@ pxsig manifest && pxsig check --full
 `{ existing, undecided, questions: [{ key, ask, default, detected?, choices?, personOnly, personOnlyWhen?, set, applies?, action? }] }`
 (`undecided`: the keys whose default this run would not take, `["capture.widths"]` without `--yes`):
 each question with its default, what was detected, and whether only a person may give the answer
-(`personOnly`, and `personOnlyWhen` for when). `--answers <file.json>` (`{ "<key>": answer }`, null
+(`personOnly`, and `personOnlyWhen` for when). The MCP's `pxsig_setup_plan` returns the same plan
+([mcp.md](mcp.md#setting-a-package-up)). `--answers <file.json>` (`{ "<key>": answer }`, null
 removes a key), `--set key=value` (repeatable, as typed at the prompt) and the flags below answer
 questions; the rest keep their defaults (the widths are left unset, as above). Without a person, an answer may only fill a key the config
 does not have and never be one only a person may give (turning `a11y` off, turning
