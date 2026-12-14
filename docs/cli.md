@@ -530,7 +530,9 @@ threads. One line follows the summary line, then each alert (at most ten):
 [check] renders: 210 entries · 1 still rendering at capture (button--primary@dark)
 ```
 
-The `renders` line comes with render counting (on by default with the React probe, `perf.probe`) when some entry's page had React; a run with no React prints none. `check.json` gets `react` (the analysis' `summary`,
+The `renders` line comes with render counting (on by default with the React probe, `perf.probe`).
+When counting is only on by default, entries whose page had no React are not counted, so a run with
+no React prints none. `check.json` gets `react` (the analysis' `summary`,
 `alerts`, `base` and `backend`, or `{ "skipped": "off" | "config" | "not-installed" | "failed" }`),
 the history line `react` counts, and `summary.md` a "React (alerts, not blocking)" section when
 there is an alert. A project that depends on React (`react` in its own or the workspace root's

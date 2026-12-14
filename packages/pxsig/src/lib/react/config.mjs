@@ -38,6 +38,19 @@ const PROBE_BAD = 'perf.probe must be true or false: the React probe is off for 
 const PERF_BAD = 'perf must be an object: the React probe is off for this run';
 
 /**
+ * Render counting asked for in the config (`perf.probe: true` or `react.renders: true`), not only
+ * on by default. A page with no React then still gives its row `renders: null` and `perf: null`;
+ * by default it gives neither, so a project without React sees nothing new (lib/capture/entry.mjs).
+ * @param {unknown} config the project's merged config
+ */
+export function countingAsked(config) {
+  const c = /** @type {Record<string, unknown> | null | undefined} */ (config);
+  const perf = isObj(c?.perf) ? c.perf : {};
+  const react = isObj(c?.react) ? c.react : {};
+  return perf.probe === true || react.renders === true;
+}
+
+/**
  * `perf.probe`, read: true unless set to false (absent: true). A bad value (or a `perf` that is not
  * an object) is a problem line, and the probe off.
  * @param {unknown} perf the merged config's `perf`

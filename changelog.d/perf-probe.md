@@ -4,11 +4,12 @@
   React renders.** Each render writes `<id>.perf.json` beside its PNG, in the store's git-ignored
   renders folder, and each check row has `perf` and `renders` (`renders` was off by default). On
   a Storybook with React, every `pxsig check` now prints the `[check] renders:` line, check.json's
-  summary has `renderAlerts`, and each history.ndjson line has `react.renderAlerts`; a story React
-  was still committing at capture counts as a React alert there. With no React on any page, none of
-  these appear and the rows have `renders: null` and `perf: null` (before, turning counting on
-  printed a `no React renderer` line: it is gone). The image does not change, and neither do the
-  exit code, the gates or the baselines.
+  summary has `renderAlerts`, each history.ndjson line has `react.renderAlerts`, and the dashboard
+  shows its React card and section; a story React was still committing at capture counts as a
+  React alert there. A page with no React gets no `renders` and no `perf` unless counting is asked
+  for (`perf.probe` or `react.renders` set to `true`, or Measure renders), so a project without
+  React sees none of this, in the terminal, the reports or the dashboard. The image does not
+  change, and neither do the exit code, the gates or the baselines.
   To update: nothing to do. To turn it off, set `"perf": { "probe": false }` (or
   `"react": { "renders": false }`) in pxsig.config.json.
 

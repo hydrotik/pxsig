@@ -73,8 +73,7 @@ export function historyExtra(run, results) {
     react.alerts = run.report.summary.alerts;
     react.newBailouts = run.report.summary.newBailouts;
   }
-  // Only when some page had React: counting is on by default, and a run with no React says nothing.
-  if (results.some((r) => r.renders != null))
+  if (results.some((r) => r.renders !== undefined))
     react.renderAlerts = results.filter((r) => r.renders?.settled === false).length;
   return Object.keys(react).length ? { react } : null;
 }
@@ -105,16 +104,17 @@ export function reactLines(run, checked, P) {
   } else if (run?.why === 'not-installed' && dependsOnReact(P)) {
     lines.push(`[check] ${run.text}`);
   }
-  // Said only when some page had React: render counting is on by default (the React probe), so
-  // a Storybook without React gets no line.
-  const react = checked.filter((r) => r.renders != null);
-  if (react.length) {
+  const counted = checked.filter((r) => r.renders !== undefined);
+  if (counted.length) {
+    const react = counted.filter((r) => r.renders != null);
     const still = react.filter((r) => r.renders?.settled === false).map((r) => r.id);
     const named = still.length
       ? ` (${still.slice(0, NAMED).join(', ')}${still.length > NAMED ? ', …' : ''})`
       : '';
     lines.push(
-      `[check] renders: ${react.length} entries · ${still.length} still rendering at capture${named}`
+      react.length
+        ? `[check] renders: ${react.length} entries · ${still.length} still rendering at capture${named}`
+        : `[check] renders: no React renderer in the ${counted.length} entries checked`
     );
   }
   return lines;

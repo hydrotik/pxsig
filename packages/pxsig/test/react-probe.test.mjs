@@ -19,10 +19,12 @@ import {
   perfFile,
   perfRecord,
   reactProbe,
+  measuredFields,
   rowPerf,
   writePerf,
 } from '../src/lib/capture/react-probe.mjs';
-import { perfProbe, reactSettings } from '../src/lib/react/config.mjs';
+import { countingAsked, perfProbe, reactSettings } from '../src/lib/react/config.mjs';
+import { reactData } from '../src/lib/react/data.mjs';
 import { buildRow } from '../src/lib/rows.mjs';
 import { tempDir } from './fixture.mjs';
 import { App, Item, Leaf, again, fiber, g, page, scenario } from './react-probe-helpers.mjs';
@@ -263,4 +265,55 @@ test('perf.probe: on by default; an explicit false in either key, or React off, 
     '[pxsig] perf.probe must be true or false: the React probe is off for this run',
     '[pxsig] perf must be an object: the React probe is off for this run',
   ]);
+});
+
+test('no React and counting only on by default: the row gets no renders and no perf, and the dashboard no React data', (t) => {
+  const counts = /** @type {import('../src/types/react.js').RenderCounts} */ ({
+    v: 1,
+    build: 'production',
+    react: '19.2.0',
+    mount: { commits: 1, rendered: 1, mounted: 1 },
+    top: [],
+    settled: true,
+  });
+  const perf = /** @type {import('../src/types/perf.js').PerfRow} */ ({
+    v: 1,
+    counts: null,
+    settled: true,
+  });
+  // React on the page: always recorded.
+  assert.deepEqual(measuredFields(counts, perf, false), { renders: counts, perf });
+  // No React: recorded as null only when counting was asked for.
+  assert.deepEqual(measuredFields(null, null, false), {});
+  assert.deepEqual(measuredFields(null, null, true), { renders: null, perf: null });
+  assert.deepEqual(measuredFields(undefined, undefined, true), {});
+  assert.equal(countingAsked({}), false);
+  assert.equal(countingAsked({ perf: { probe: true } }), true);
+  assert.equal(countingAsked({ react: { renders: true } }), true);
+  assert.equal(countingAsked({ perf: { probe: false }, react: { renders: false } }), false);
+  // The dashboard's React data (lib/react/data.mjs) for a no-React run's rows: none, as before.
+  const m = { defaultMode: 'light' };
+  const row = buildRow(
+    { id: 'a--b' },
+    { pass: true },
+    { ms: 1, ...measuredFields(null, null, false) },
+    null,
+    m
+  );
+  assert.equal('renders' in row, false);
+  assert.equal('perf' in row, false);
+  const dir = tempDir('react-probe-data', t);
+  const P = /** @type {import('../src/types.js').Project} */ (
+    /** @type {unknown} */ ({ store: { reports: join(dir, 'reports') }, config: {} })
+  );
+  assert.equal(reactData(P, { check: { rows: [row] } }), null);
+  // Asked for: the null row still says React was looked for, as before the probe.
+  const asked = buildRow(
+    { id: 'a--b' },
+    { pass: true },
+    { ms: 1, ...measuredFields(null, null, true) },
+    null,
+    m
+  );
+  assert.equal(asked.renders, null);
 });

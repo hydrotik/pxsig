@@ -288,14 +288,18 @@ test(
       /\n\[check\] renders: 2 entries · 1 still rendering at capture \(button--small\)\n/
     );
     assert.deepEqual(history.at(-1).react, { renderAlerts: 1 });
-    // A Storybook without React: counted, but nothing said, in history or check.json.
+    // A Storybook without React: nothing in the terminal, check.json or history.
     const none = await reactStorybook({ react: false });
     t.after(() => none.close());
     const bare0 = project(t, none.url);
     const n = await check(bare0, ['--retries', '0']);
     assert.doesNotMatch(n.out, /\[check\] (react|renders):/);
     const nj = JSON.parse(report(bare0, 'check.json'));
-    assert.ok(nj.rows.every((/** @type {{ renders?: unknown }} */ r) => r.renders === null));
+    // Counting is only on by default: a page with no React gives its row no `renders`, no `perf`.
+    assert.ok(
+      nj.rows.every((/** @type {object} */ r) => !('renders' in r) && !('perf' in r)),
+      'no renders or perf on rows without React'
+    );
     assert.equal(nj.summary.renderAlerts, undefined);
     const nh = report(bare0, 'history.ndjson').trim().split('\n');
     assert.equal(

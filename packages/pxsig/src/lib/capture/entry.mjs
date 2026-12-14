@@ -16,7 +16,7 @@ import {
 } from './page.mjs';
 import { saidFailed } from '../../dashboard-check/requests.mjs';
 import { STAYED_QUIET, readRenders, rowRenders } from './react-hook.mjs';
-import { PROBE_MARK, readProbe, writePerf } from './react-probe.mjs';
+import { PROBE_MARK, measuredFields, readProbe, writePerf } from './react-probe.mjs';
 import { boxesFile, writeBoxes } from './boxes.mjs';
 import { writeFonts } from './fonts.mjs';
 import { MASKED, masksFor, writeMasks } from './masks.mjs';
@@ -38,6 +38,8 @@ import { paintMasks, unmarkMasks, unpaintMasks } from './mask-paint.mjs';
  * @property {string} css
  * @property {RenderOptions['tokens']} tokens
  * @property {boolean} counting React render counting, and the React probe, are on
+ * @property {boolean} [asked] counting was asked for, not only on by default (react/config.mjs
+ *   `countingAsked`, or Measure renders): a page with no React still records `renders: null`
  * @property {ReturnType<typeof import('../text/config.mjs').textSettings>} text
  * @property {RenderOptions['project']} project
  * @property {string} axe the axe-core script, or '' when a11y is off
@@ -211,7 +213,6 @@ export async function captureEntry(page, e, at, run) {
     png,
     ms: performance.now() - t,
     a11y: a11yRes,
-    ...(renders !== undefined ? { renders } : {}),
     ...(textRes ? { text: textRes } : {}),
     fonts,
   };
@@ -224,6 +225,5 @@ export async function captureEntry(page, e, at, run) {
     interaction: !!e.interaction,
     concurrency: at.concurrency ?? 1,
   });
-  if (perf !== undefined) result.perf = perf;
-  return result;
+  return Object.assign(result, measuredFields(renders, perf, run.asked === true));
 }

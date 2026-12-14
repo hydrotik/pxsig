@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { axeScript } from './page.mjs';
 import { navErrorCode, retryOnce } from '../retry.mjs';
 import { watchRequests } from '../../dashboard-check/requests.mjs';
-import { reactSettings } from '../react/config.mjs';
+import { countingAsked, reactSettings } from '../react/config.mjs';
 import { RESET_RENDERS, reactHook } from './react-hook.mjs';
 import { reactProbe } from './react-probe.mjs';
 import { textSettings } from '../text/config.mjs';
@@ -108,6 +108,9 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
     /** @type {{ config?: unknown } | null | undefined} */ (project)?.config
   );
   const counting = !react.off && (opts.renders ?? react.renders);
+  const asked =
+    opts.renders === true ||
+    countingAsked(/** @type {{ config?: unknown } | null | undefined} */ (project)?.config);
   const text = textSettings(
     /** @type {{ config?: unknown } | null | undefined} */ (project)?.config
   );
@@ -152,7 +155,7 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
   let active = 0;
   const axe = a11y && project ? axeScript(project) : '';
   /** @type {import('./entry.mjs').CaptureRun} */
-  const run = { target, settleMs, waitFor, css, tokens, counting, text, project, axe };
+  const run = { target, settleMs, waitFor, css, tokens, counting, asked, text, project, axe };
 
   async function worker() {
     /** @type {BrowserContext | null} */
