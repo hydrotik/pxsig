@@ -164,7 +164,8 @@ test(
     assert.deepEqual(b.affected.ids, a.affected.ids);
     assert.equal(b.affected.reason, a.affected.reason);
     assert.deepEqual(lastRun(there).react, lastRun(here).react);
-    assert.deepEqual(lastRun(there).react, { alerts: 2, newBailouts: 1 });
+    // Renders are counted by default (the React probe): none was still committing at capture.
+    assert.deepEqual(lastRun(there).react, { alerts: 2, newBailouts: 1, renderAlerts: 0 });
     assert.ok(!JSON.stringify(b).includes(there), 'no absolute path in check.json');
 
     // The quick `pxsig check --since` (pxsig_check) hands the ref over too, and answers its `react`.

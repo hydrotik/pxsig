@@ -536,8 +536,8 @@
         },
         "renders": {
           "type": "boolean",
-          "default": false,
-          "description": "Count React commits and component renders in every render (check rows' renders). The React probe's older name: true turns perf.probe on too."
+          "default": true,
+          "description": "Count React commits and component renders in every render (check rows' renders). The React probe's older name: false turns perf.probe off too."
         }
       }
     },
@@ -548,8 +548,8 @@
       "properties": {
         "probe": {
           "type": "boolean",
-          "default": false,
-          "description": "The React probe: during the render pxsig takes the screenshot from, record each commit, the components that rendered and why (names only, never values) and the ones unmounted, in <id>.perf.json beside the render, and a summary in the check row's perf. Turns render counting on (react.renders is its older name). Off with every React feature (react: false, --no-react, PXSIG_REACT=off)."
+          "default": true,
+          "description": "The React probe: during the render pxsig takes the screenshot from, record each commit, the components that rendered and why (names only, never values) and the ones unmounted, in <id>.perf.json beside the render, and a summary in the check row's perf. Counts renders too (react.renders is its older name: false in either key turns both off). React 18 and later for unmounts. Off with every React feature (react: false, --no-react, PXSIG_REACT=off)."
         }
       }
     },

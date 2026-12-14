@@ -253,7 +253,8 @@ test(
     const sb = await reactStorybook();
     t.after(() => sb.close());
     // Nothing changed in Button.tsx: analysed, no alert, nothing in summary.md.
-    const quiet = project(t, sb.url, {}, BASE);
+    // The React probe off: a story still committing at capture would be a React alert.
+    const quiet = project(t, sb.url, { perf: { probe: false } }, BASE);
     const q = await check(quiet, RUN);
     assert.match(
       q.out,
@@ -272,7 +273,7 @@ test(
     assert.doesNotMatch(o.out, /\[check\] (react|renders):/);
     assert.deepEqual(JSON.parse(report(off, 'check.json')).react, { skipped: 'off' });
     // No --since / --changed: no analysis and no `react` key.
-    const full = project(t, sb.url);
+    const full = project(t, sb.url, { perf: { probe: false } });
     const f = await check(full, ['--retries', '0']);
     assert.doesNotMatch(f.out, /\[check\] react:/);
     assert.equal(JSON.parse(report(full, 'check.json')).react, undefined);

@@ -547,8 +547,8 @@ adds `react` to `check.json`: `{ summary, alerts, base, backend }`, as in `repor
 
 ### Render counts
 
-With `react.renders` on ([configuration.md](configuration.md#react)), each rendered row has
-`renders`, and `summary.renderAlerts` counts the rows React was still committing at capture.
+With `react.renders` on (the default, [configuration.md](configuration.md#react)), each rendered
+row has `renders`, and `summary.renderAlerts` counts the rows React was still committing at capture.
 Without it the field is absent; `renders: null` means no React renderer loaded on the page (a
 story with no React).
 
@@ -583,13 +583,14 @@ code, gate or JUnit result. `at` is when the check that rendered the entry ran; 
 mount counts of the row this one replaced (absent on a first measurement), for "since the last
 check in this store": information, never compared. A dashboard check with `renders: true`
 (Measure renders, [server.md](server.md#writing)) counts renders also when `react.renders` is off.
-`perf.probe` ([configuration.md](configuration.md#perf)) turns render counting on too, and
-`renders` keeps this shape for the readers that know only it.
+`react.renders` is the older name of `perf.probe` ([configuration.md](configuration.md#perf)): an
+explicit `false` in either turns both off. `renders` keeps this shape for the readers that know
+only it.
 
 ### Performance record
 
-With `perf.probe` on ([configuration.md](configuration.md#perf); also with `react.renders`, its
-older name, or Measure renders), the hook that counts renders also records, during the render pxsig
+With `perf.probe` on (the default, [configuration.md](configuration.md#perf); also with Measure
+renders), the hook that counts renders also records, during the render pxsig
 takes the screenshot from, each commit and every component that rendered in it. Each render writes
 `<store>/renders/latest/<id>.perf.json` beside its PNG (version 1; any older one is removed first),
 and its row has `perf`, the summary. Without the probe both are absent; `perf: null` means no React
@@ -608,9 +609,12 @@ renderer loaded on the page.
 }
 ```
 
-`mount` runs from the window's start to the interaction, or to the capture when there is none;
-`interaction` from there to the capture. They are counted as in `renders`; `rendered`, `mounted`, `excess` and `unmounted` are `null` when the story was too large to
-walk. A probe that met a fiber it could not read stops, and the row is
+The row's counts are taken at the same moments as `renders` (in the same page call as its reads):
+`mount` up to the count before the interaction (or before the capture when there is none),
+`interaction` from there to the count after it, so they equal `renders`' numbers; a commit between
+the last count and the screenshot is in the record's commits and `totals`, not in the row.
+`rendered`, `mounted` and `excess` are `null` when the story was too large to walk, and
+`unmounted` is `null` when unmounts are unknown (`unmountsUnknown`, below). A probe that met a fiber it could not read stops, and the row is
 `{ "v": 1, "counts": null, "settled": …, "broken": true }`. The record:
 
 ```jsonc
@@ -618,6 +622,7 @@ walk. A probe that met a fiber it could not read stops, and the row is
   "v": 1, "build": "development", "react": "19.3.1",
   "window": { "start": 0, "interaction": 410.2, "capture": 690.5, "settled": 412.3 },  // ms since the window's start
   "totals": { "mount": { "commits": 2, "rendered": 37, "mounted": 37, "unmounted": 0, "dur": 9.8 }, … },
+  "reads": [{ "t": 400.1, "commits": 2, "rendered": 37, "mounted": 37, "unmounted": 0, "dur": 9.8 }],
   "commits": [{ "t": 412.3, "dur": 3.1, "phase": "mount", "rendered": 12, "mounted": 0, "unmounted": 1 }],
   "components": [{ "name": "NavItem", "ours": null, "instances": 13, "mounts": 13, "unmounts": 0,
     "renders": 26, "self": 1.9, "total": 4.4,
@@ -635,25 +640,31 @@ walk. A probe that met a fiber it could not read stops, and the row is
 - **Commits** (at most 500) each have their time, the root's `actualDuration` as `dur` (`null` in
   production builds), the phase (`mount`, `interaction`, or `after` the capture) and the components
   rendered, mounted and unmounted. `totals` sums every commit of each phase, past the cap too.
+  `reads` holds the running totals at each count `renders` took: the row's counts.
 - **Components**, by name: the 200 with the most self time (development builds) or renders
-  (production builds) are listed, the rest summed in `folded`; a name is cut at 120 characters. `instances` counts the instances
-  that rendered; `mounts` and `unmounts` their first renders and removals (from React's
-  `deletions`); `self` and `total` sum `selfBaseDuration` and `actualDuration` in ms (`null` in
+  (production builds) are listed, the rest summed in `folded`; a name is cut at 120 characters.
+  `instances` counts the instances that rendered; `mounts` and `unmounts` their first renders and
+  removals (from React's `deletions`, React 18 and later); `self` and `total` sum `selfBaseDuration` and `actualDuration` in ms (`null` in
   production builds). `ours` is `null`: pxsig does not yet tell the project's components from a
   library's.
 - **Why** counts each render that was not a first render by its causes, against the component's
   last commit: `props` (a prop changed, shallowly), `state` (a state hook, or a class's state),
   `hooks` (another hook's value; effects are not counted), `context` (a context value it reads),
   else `parent` (its parent rendered it again with equal props). A render can have several causes.
-  `whyKeys` lists at most eight changed prop names. Names only: no value is ever read into the
-  record.
+  `whyKeys` lists at most eight changed prop names, each cut at 120 characters. Names only: no
+  value is ever read into the record. A prop name is recorded as written: props spread from a data
+  object (`<Row {...byId} />`) record that object's keys.
 - **Spans** (at most 2,000) are one render each: `c` indexes `components`, `commit` counts the
   commits from the window's start, `start` is React's `actualStartTime` (the commit's time in
   production builds, where `self` and `total` are `null`). The spans of folded components are left
   out.
-- **Limits.** A record is at most 256 KB: past it, spans and then commits are halved until it fits.
-  `truncated: true` says a cap was reached; `over: true` that the story was too large to walk;
-  `broken: true` that the probe stopped.
+- **Unmounts unknown.** React 17's fibers have no `deletions`, and a removed subtree past 200,000
+  fibers is not walked to its end: then `unmountsUnknown: true`, and every `unmounted` and
+  `unmounts` is `null`, never 0. The other counts stay exact.
+- **Limits.** A record is at most 256 KB: past it, spans and then commits are halved, and then the
+  last components are folded, until it fits. `truncated: true` says commits or spans were left out
+  (the 500 and 2,000 caps, or the size limit); `folded` says components were. `over: true` says the
+  story was too large to walk; `broken: true` that the probe stopped.
 
 Nothing reads the record back to decide anything: it changes no exit code, gate or baseline, and
 the probe never changes the image.

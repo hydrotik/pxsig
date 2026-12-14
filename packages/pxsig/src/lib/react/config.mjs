@@ -5,15 +5,15 @@
  * Off, everything React: `react: false` (or "off"), `--no-react` (a config flag: it sets
  * `react: false`), `PXSIG_REACT=off`. `react.compiler`: false (canonical) or "off" turns the
  * compiler analysis off; true or "auto" (the default) runs it when the project has the compiler
- * installed. `react.renders` counts React commits in every render (off by default).
+ * installed. `react.renders` counts React commits in every render (on by default, with the probe).
  *
  * A bad value never fails a run (React features only alert): it is one warning line, a doctor
  * finding (`react-config`), and the part it belongs to off for the run: `react.renders` turns
  * render counting off, any other key the compiler analysis, and a `react` that is not an object
  * everything.
  *
- * `perf.probe` turns on the React probe (lib/capture/react-probe.mjs), which counts renders too:
- * `react.renders` is its older name, and either one on turns both on. Off by default.
+ * `perf.probe` is the React probe (lib/capture/react-probe.mjs), which counts renders too: on by
+ * default. `react.renders` is its older name: an explicit `false` in either key turns both off.
  */
 /** @import { Project } from '../../types.js' */
 /** @import { ReactConfig, ReactSettings } from '../../types/react.js' */
@@ -38,17 +38,17 @@ const PROBE_BAD = 'perf.probe must be true or false: the React probe is off for 
 const PERF_BAD = 'perf must be an object: the React probe is off for this run';
 
 /**
- * `perf.probe`, read: true only when set to true. A bad value (or a `perf` that is not an object)
- * is a problem line, and the probe off.
+ * `perf.probe`, read: true unless set to false (absent: true). A bad value (or a `perf` that is not
+ * an object) is a problem line, and the probe off.
  * @param {unknown} perf the merged config's `perf`
  * @returns {{ probe: boolean, problem: string | null }}
  */
 export function perfProbe(perf) {
-  if (perf == null) return { probe: false, problem: null };
+  if (perf == null) return { probe: true, problem: null };
   if (!isObj(perf)) return { probe: false, problem: PERF_BAD };
   const v = perf.probe;
   if (v !== undefined && typeof v !== 'boolean') return { probe: false, problem: PROBE_BAD };
-  return { probe: v === true, problem: null };
+  return { probe: v !== false, problem: null };
 }
 
 /**
@@ -144,8 +144,8 @@ export function warnOnce(line, warn = (l) => console.error(l)) {
 
 /**
  * Render counting's view (lib/capture/render.mjs): whether everything React is off, and
- * `react.renders` or `perf.probe` (the probe counts renders). A bad value is one warning line per
- * process.
+ * `perf.probe` with `react.renders`, its older name: on unless either is false (or bad). A bad
+ * value is one warning line per process.
  * @param {unknown} config the project's merged config (`P.config`)
  * @param {{ env?: NodeJS.ProcessEnv, warn?: (line: string) => void }} [opts]
  * @returns {ReactSettings}
@@ -157,7 +157,10 @@ export function reactSettings(config, { env = process.env, warn = (l) => console
   for (const line of r.problems.filter((p) => p === RENDERS_BAD || p === NOT_OBJECT))
     warnOnce(line, warn);
   if (perf.problem) warnOnce(perf.problem, warn);
-  return { off: r.off, renders: !r.off && (r.renders || perf.probe) };
+  const react = isObj(c?.react) ? c.react : {};
+  // An explicit false (or a bad value) in either key turns both off.
+  const rendersOff = react.renders === false || r.problems.includes(RENDERS_BAD);
+  return { off: r.off, renders: !r.off && perf.probe && !rendersOff };
 }
 
 /**

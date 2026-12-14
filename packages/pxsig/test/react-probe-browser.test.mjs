@@ -250,8 +250,9 @@ test(
     ];
     const off = tempDir('probe-off', t);
     const on = tempDir('probe-on', t);
-    const without = await renderOn(b, sb.url, entries, off, {});
-    const withProbe = await renderOn(b, sb.url, entries, on, { perf: { probe: true } });
+    // Off: no hook on the page at all. On: the default, no key set.
+    const without = await renderOn(b, sb.url, entries, off, { perf: { probe: false } });
+    const withProbe = await renderOn(b, sb.url, entries, on, {});
     for (const [i, e] of entries.entries()) {
       assert.ok(!withProbe[i].error, String(withProbe[i].error));
       // The probe never changes the image.

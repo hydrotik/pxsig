@@ -252,9 +252,16 @@ test(
     assert.deepEqual(out.problems, [], out.problems.join('\n'));
     for (const [p, [file, sets]] of Object.entries(ONLY_SOME_RUNS))
       assert.match(readFileSync(join(src, file), 'utf8'), sets, `${p}: no longer set in ${file}`);
-    // Only the sections a sample project cannot produce go unchecked: a bench run, and the React
+    // Only the sections a sample project cannot produce go unchecked: a bench run, render counts
+    // (on by default, but the fixture's stories have no React: `renders: null`), and the React
     // analysis' results (the fixture project has no React Compiler; react.json's shape is the
     // engine's, held by its own tests and lib/react/data.mjs's).
-    assert.deepEqual(out.unverified, ['bench', 'react.status.off', 'react.report', 'react.source']);
+    assert.deepEqual(out.unverified, [
+      'check.rows[].renders',
+      'bench',
+      'react.status.off',
+      'react.report',
+      'react.source',
+    ]);
   }
 );

@@ -25,14 +25,16 @@ import { skipUnless } from './strict.mjs';
 
 const require = createRequire(import.meta.url);
 
-test('react settings: off by default, the off switches, bad values warn once and turn it off', () => {
+test('react settings: on by default, the off switches, bad values warn once and turn it off', () => {
   /** @type {string[]} */
   const lines = [];
   const warn = (/** @type {string} */ l) => lines.push(l);
   const env = {};
   const s = (/** @type {unknown} */ react, e = env) => reactSettings({ react }, { env: e, warn });
-  assert.deepEqual(s(undefined), { off: null, renders: false });
-  assert.deepEqual(s({}), { off: null, renders: false });
+  // On by default, with the React probe (perf.probe); an explicit false turns it off.
+  assert.deepEqual(s(undefined), { off: null, renders: true });
+  assert.deepEqual(s({}), { off: null, renders: true });
+  assert.deepEqual(s({ renders: false }), { off: null, renders: false });
   assert.deepEqual(s({ renders: true }), { off: null, renders: true });
   assert.deepEqual(s(false), { off: 'react: false', renders: false });
   assert.deepEqual(s('off'), { off: 'react: false', renders: false });

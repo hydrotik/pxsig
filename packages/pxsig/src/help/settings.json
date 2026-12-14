@@ -387,7 +387,7 @@
     "react": {
       "file": "pxsig.config.json",
       "meaning": "React features: the compiler analysis (`pxsig react`) and render counting, as alerts. false (or \"off\") turns all of them off; an object sets them one by one. Also under the workspace file's `defaults`.",
-      "default": "{} (compiler analysis on when the project has the compiler installed; render counting off)",
+      "default": "{} (compiler analysis on when the project has the compiler installed; render counting and the React probe on)",
       "operation": "Alerts only: never an exit code, a gate, a JUnit failure or a baseline. A bad value is one warning line, a doctor finding (`react-config`), and the part it belongs to off for the run, never a failed check.",
       "flag": "--no-react",
       "env": "PXSIG_REACT=off"
@@ -436,8 +436,8 @@
       "file": "pxsig.config.json",
       "meaning": "Count React commits and component renders in every render.",
       "values": "true | false",
-      "default": "false",
-      "operation": "Each check row gets renders; an entry React was still committing at capture is an alert, never a failure. The React probe's older name: true turns perf.probe on too."
+      "default": "true",
+      "operation": "Each check row gets renders; an entry React was still committing at capture is an alert, never a failure. The React probe's older name: false turns perf.probe off too."
     },
     "perf": {
       "file": "pxsig.config.json",
@@ -450,8 +450,8 @@
       "file": "pxsig.config.json",
       "meaning": "The React probe: each commit, the components that rendered and why (names only, never values), and the ones unmounted.",
       "values": "true | false",
-      "default": "false",
-      "operation": "Each render writes <id>.perf.json beside its PNG (git-ignored, like the renders) and each check row gets perf. Turns render counting on: react.renders is its older name. Off with every React feature (react: false, --no-react, PXSIG_REACT=off)."
+      "default": "true",
+      "operation": "Each render writes <id>.perf.json beside its PNG (git-ignored, like the renders) and each check row gets perf. Counts renders too: react.renders is its older name, and false in either key turns both off. Unmounts need React 18 or later. Off with every React feature (react: false, --no-react, PXSIG_REACT=off)."
     },
     "text": {
       "file": "pxsig.config.json",
