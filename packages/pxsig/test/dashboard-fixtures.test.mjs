@@ -78,7 +78,7 @@ const ONLY_SOME_RUNS = {
   'scenarioSuites.*': ['report.mjs', /scenarioSuites: suites\(P, 'scenarios'\),/],
   // A failing entry whose retry render passes.
   'check.rows[].flaky': ['check/render.mjs', /\brow\.flaky = true;/],
-  // React render counts: with `react.renders` on, or a Measure renders run.
+  // React render counts: on by default (null on a page with no React), or a Measure renders run.
   'check.rows[].renders': ['lib/rows.mjs', /\{ renders: rr\.renders \}/],
   // Text labels compared (a baseline approved with text capture on, and a render from its
   // environment) or a record not read: the fixture's baselines have no text record, so its rows

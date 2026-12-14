@@ -2,11 +2,13 @@
 
 - **The React probe is on by default: every render also writes its performance record and counts
   React renders.** Each render writes `<id>.perf.json` beside its PNG, in the store's git-ignored
-  renders folder, and each check row has `perf` and `renders` (`renders` was off by default). A
-  story React was still committing at capture now counts as a React alert in the summary
-  (`renderAlerts`, the `[check] renders:` line). On a page with no React, the rows have `renders: null`
-  and `perf: null`. The image does not change, and neither do the exit code, the gates or the
-  baselines.
+  renders folder, and each check row has `perf` and `renders` (`renders` was off by default). On
+  a Storybook with React, every `pxsig check` now prints the `[check] renders:` line, check.json's
+  summary has `renderAlerts`, and each history.ndjson line has `react.renderAlerts`; a story React
+  was still committing at capture counts as a React alert there. With no React on any page, none of
+  these appear and the rows have `renders: null` and `perf: null` (before, turning counting on
+  printed a `no React renderer` line: it is gone). The image does not change, and neither do the
+  exit code, the gates or the baselines.
   To update: nothing to do. To turn it off, set `"perf": { "probe": false }` (or
   `"react": { "renders": false }`) in pxsig.config.json.
 

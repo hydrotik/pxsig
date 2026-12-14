@@ -147,6 +147,28 @@ test('the unmount limit: only unmounts are unknown, every other count stays exac
   assert.deepEqual(counts.phase, { commits: 1, rendered: 1, mounted: 0 });
 });
 
+test('the unmount limit is per window: small removals that add up past 200,000 fibers trip it', () => {
+  const { commit } = page();
+  /** @param {number} n */
+  const subtree = (n) => {
+    /** @type {HookFiber | null} */
+    let chain = null;
+    for (let i = 0; i < n; i++) chain = fiber(5, 'div', {}, chain ? [chain] : []);
+    return chain;
+  };
+  let app = fiber(0, App);
+  commit(fiber(3, null, {}, [app]));
+  // Two renders, each removing a subtree of 100,001 fibers: neither is past the limit alone.
+  for (let i = 0; i < 2; i++) {
+    const gone = fiber(0, Item, {}, [/** @type {HookFiber} */ (subtree(100000))]);
+    const next = again(app, { deletions: [gone] });
+    commit(fiber(3, null, {}, [next]));
+    app = next;
+    if (i === 0) assert.equal(/** @type {ProbeRead} */ (READ_PROBE()).unmountsUnknown, false);
+  }
+  assert.equal(/** @type {ProbeRead} */ (READ_PROBE()).unmountsUnknown, true);
+});
+
 test('at most 256 KB with long names and prop names: names cut, then components folded', () => {
   const { commit } = page();
   const types = Array.from({ length: 400 }, (_, i) => ({ name: `C${i}`.padEnd(2000, 'x') }));

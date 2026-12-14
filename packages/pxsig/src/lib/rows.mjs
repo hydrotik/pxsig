@@ -113,8 +113,9 @@ export function summarize(rows, extra = /** @type {X} */ ({})) {
     a11yViolations: checked.reduce((a, r) => a + (r.a11y?.violations?.length ?? 0), 0),
     a11yNew: checked.reduce((a, r) => a + (r.a11y?.new ?? 0), 0),
     modes: [...new Set(checked.map((r) => r.mode))],
-    // Entries React was still committing at capture: an alert, never a failure.
-    ...(checked.some((r) => r.renders !== undefined)
+    // Entries React was still committing at capture: an alert, never a failure. Absent when no
+    // page had React (render counting is on by default, so a run with no React says nothing).
+    ...(checked.some((r) => r.renders != null)
       ? { renderAlerts: checked.filter((r) => r.renders?.settled === false).length }
       : {}),
     ...extra,

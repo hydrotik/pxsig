@@ -93,6 +93,8 @@ test('a row carries renders only when they were counted; the summary counts the 
   assert.deepEqual(counted.renders, both);
   assert.equal(none.renders, null);
   assert.equal(summarize([plain, counted, none]).renderAlerts, 1);
+  // No page with React: no alert count at all.
+  assert.equal('renderAlerts' in summarize([plain, none]), false);
 });
 
 // The stories: plain functions and createElement, as a story's bundle would render them.
