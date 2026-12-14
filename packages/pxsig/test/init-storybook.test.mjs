@@ -1,8 +1,9 @@
 // `pxsig init` records the package's Storybook folders: `--storybook-static`, and `.storybook/` and
 // `storybook-static/` when the folder has them. The written config opens as a valid project. No
-// Storybook, no server: nothing here makes a request.
+// Storybook, no server: nothing here makes a request. The CLI runs piped, so as an agent: its
+// plan, its answers and what it may not answer (the questions themselves: init-session.test.mjs).
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { test } from 'node:test';
@@ -108,4 +109,128 @@ test('init and a missing config name no absolute path: the folder by its name', 
     '.pxsig/.gitignore',
     '.pxsig/.gitattributes',
   ]);
+});
+
+test('init --plan --json lists the questions and writes nothing', () => {
+  const dir = tree({ 'src/a.css': '@media (min-width: 900px) { a { color: red } }' });
+  const r = cli(['init', '--plan', '--json'], dir);
+  assert.equal(r.status, 0, r.stderr);
+  const { existing, questions } = JSON.parse(r.stdout);
+  assert.equal(existing, false);
+  /** @type {Record<string, { default: unknown, detected?: unknown, personOnly: boolean, personOnlyWhen?: string }>} */
+  const by = Object.fromEntries(questions.map((/** @type {{ key: string }} */ q) => [q.key, q]));
+  assert.equal(by.name.default, basename(dir));
+  assert.deepEqual(by['capture.widths'].default, [390, 900, 1280]);
+  assert.equal(by['approvals.byStory'].personOnly, true);
+  assert.equal(by.a11y.personOnly, true, 'a11y is on: turning it off is a person’s');
+  assert.match(String(by.a11y.personOnlyWhen), /turning it off/);
+  assert.equal(by['perf.gate'], undefined, 'a setting the schema does not have yet is not asked');
+  assert.deepEqual(readdirSync(dir).sort(), ['.git', 'src']);
+});
+
+test('an agent fills what the config lacks; a person-only answer is refused and named', () => {
+  const dir = tree({});
+  const r = cli(
+    ['init', '--set', 'approvals.byStory=yes', '--set', 'capture.widths=390,1280', '--json'],
+    dir
+  );
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out.refused, [
+    {
+      key: 'approvals.byStory',
+      value: true,
+      say: 'ask your user to run: pxsig init --set approvals.byStory=yes in a terminal',
+    },
+  ]);
+  assert.equal(config(dir).approvals, undefined);
+  assert.deepEqual(config(dir).capture, { widths: [1280, 390] });
+  // a bad answer exits 2 and writes nothing
+  const none = tree({});
+  const bad = cli(['init', '--set', 'store.layout=flat'], none);
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /store\.layout: must be one of package, colocated/);
+  assert.deepEqual(readdirSync(none), ['.git']);
+});
+
+test('an existing config: the missing settings are listed, and written only with --write', () => {
+  const dir = tree({ 'pxsig.config.json': { version: 1, srcRoot: 'src', label: 'Old' } });
+  const args = ['init', '--set', 'label=New', '--answers', 'answers.json', '--json'];
+  writeFileSync(join(dir, 'answers.json'), JSON.stringify({ 'store.layout': 'colocated' }));
+  const r = cli(args, dir);
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.deepEqual(out.changes, [{ op: 'set', key: 'store.layout', value: 'colocated' }]);
+  assert.equal(out.written, false);
+  assert.match(out.refused[0].say, /^the config already sets label: ask your user to run/);
+  assert.deepEqual(config(dir), { version: 1, srcRoot: 'src', label: 'Old' });
+  const w = cli([...args, '--write'], dir);
+  assert.equal(w.status, 0, w.stderr);
+  assert.equal(JSON.parse(w.stdout).written, true);
+  assert.deepEqual(config(dir), {
+    version: 1,
+    srcRoot: 'src',
+    label: 'Old',
+    store: { layout: 'colocated' },
+  });
+  const plain = cli(['init', '--set', 'a11y=yes', '--plain'], dir);
+  assert.match(plain.stdout, /Settings to add \(not written\)/);
+  assert.match(plain.stdout, /Not written: the same command with --write writes them/);
+});
+
+test('nobody asked: the widths found are listed for a person, not written; --yes writes them', () => {
+  const css = { 'src/a.css': '@media (min-width: 640px) { a { color: red } }' };
+  const dir = tree(css);
+  const r = cli(['init', '--json'], dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(config(dir), { version: 1, srcRoot: 'src' });
+  const [u] = JSON.parse(r.stdout).undecided;
+  assert.deepEqual([u.key, u.suggestion], ['capture.widths', [390, 640, 1280]]);
+  const plain = cli(['init', '--write', '--plain'], dir);
+  assert.deepEqual(config(dir), { version: 1, srcRoot: 'src' }, '--write adds no widths');
+  assert.match(plain.stdout, /Widths not set: a person picks them/);
+  assert.match(plain.stdout, /pxsig init --set capture\.widths=390,640,1280 --write/);
+  const yes = tree(css);
+  assert.equal(cli(['init', '--yes'], yes).status, 0);
+  assert.deepEqual(config(yes).capture, { widths: [1280, 640, 390] });
+});
+
+/** The `pxsig init` commands a `--json` run printed as next steps. @param {{ stdout: string }} r */
+const initSteps = (r) =>
+  /** @type {{ cmd: string, why: string }[]} */ (JSON.parse(r.stdout).next).filter(
+    (n) => n.cmd.split(' ')[1] === 'init'
+  );
+
+test('the next steps name one thing each, never this run’s answers, and work as printed', () => {
+  const css = { 'src/a.css': '@media (min-width: 640px) { a { color: red } }' };
+  // a new config, nobody asked: the widths are left to a person
+  const dir = tree(css);
+  const steps = initSteps(cli(['init', '--json'], dir));
+  assert.deepEqual(
+    steps.map((n) => n.cmd),
+    ['pxsig init --set capture.widths=390,640,1280 --write', 'pxsig init --yes']
+  );
+  const ran = cli(steps[0].cmd.split(' ').slice(1), dir);
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.deepEqual(config(dir).capture, { widths: [1280, 640, 390] });
+  // refused and person-only answers are never printed back
+  const old = tree({ ...css, 'pxsig.config.json': { version: 1, srcRoot: 'src', label: 'Old' } });
+  const args = ['--set', 'a11y=no', '--set', 'approvals.byStory=yes', '--set', 'label=New'];
+  const r = cli(['init', ...args, '--json'], old);
+  assert.equal(JSON.parse(r.stdout).refused.length, 3);
+  for (const n of JSON.parse(r.stdout).next)
+    assert.doesNotMatch(n.cmd, /a11y|approvals|label/, n.cmd);
+  // a folder under the current one by its path; one elsewhere by its name, in the why
+  const parent = tree({ 'ui/src/a.css': css['src/a.css'] });
+  assert.match(initSteps(cli(['init', 'ui', '--json'], parent))[0].cmd, /^pxsig init ui --set /);
+  const away = tree(css);
+  const here = tree({});
+  const far = initSteps(cli(['init', away, '--json'], here));
+  for (const n of far) {
+    assert.doesNotMatch(n.cmd, /\.\.|\//, n.cmd);
+    assert.match(
+      n.why,
+      new RegExp(`\\(in ${basename(away).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\)$`)
+    );
+  }
 });

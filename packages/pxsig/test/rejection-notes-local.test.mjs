@@ -179,7 +179,7 @@ test(
       open: false,
     });
     // Once git has answered a decision, the clock jumps past the 10 s cache: the answer's notice
-    // can name the error only from what the decision kept (serve/routes.mjs).
+    // can name the error only from what the decision kept (serve/routes-review.mjs).
     const realExec = cp.execFile;
     const realNow = Date.now;
     let skew = 0;

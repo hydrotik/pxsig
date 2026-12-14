@@ -1,20 +1,9 @@
 import React from 'react';
-import {
-  CopyValue,
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-  Progress,
-  Switch,
-  Toolbar,
-  ToolbarEnd,
-  ToolbarStart,
-} from '@ui';
-import { type Data, type Queue, type Row, decisionOf, fmt, served, statusOf } from '../data';
+import { CopyValue, Dialog, DialogDescription, DialogTitle, Progress } from '@ui';
+import { type Data, type Queue, type Row, decisionOf, fmt, served } from '../data';
 import { analyse, cellsLayer, loadImg, readPixels, type Analysis } from './analyse';
 import { Stage } from './Stage';
 import { DiffViewer, type DiffViewerActions } from '../diff-viewer';
-import { StatusOf } from '../parts/StatusOf';
 import { t } from '../copy';
 import * as s from '../dashboard.css';
 import { MODES, useInspectorPrefs } from './prefs';
@@ -22,18 +11,15 @@ import { useInspectorActions } from './useInspectorActions';
 import { useInspectorKeys } from './useInspectorKeys';
 import { decisionsOpen, idleOf } from './decision-rules';
 import { useDetailOnly } from './detailOnly';
-import { masksOnly } from './masks';
 import {
-  ChangeNav,
   KeyHelp,
-  ModeChoice,
   RecheckButton,
   ReviewButtons,
   SiblingToggle,
   StoryNav,
   ViewControls,
-  ZoomButtons,
 } from './controls';
+import { InspectorToolbar } from './Toolbar';
 import { Header } from './Header';
 import { useApproving } from '../link';
 import { SessionSummary } from './SessionSummary';
@@ -459,41 +445,11 @@ export function Inspector({
         {readOnlyNote}
         {rejectedNote}
         {actionNote}
-        <Toolbar size="sm" bar>
-          <ToolbarStart>
-            {embedded ? <StatusOf status={statusOf(row, data.review)} /> : null}
-            {/* The diff viewer's mode group and zoom controls, rendered with the contract's components. */}
-            <DiffViewer.ModeGroup
-              label={t('inspector.modes.label')}
-              render={(_, g) => (
-                <ModeChoice mode={g.mode} setMode={g.setMode} embedded={embedded} />
-              )}
-            />
-            <DiffViewer.ZoomControls render={(_, z) => <ZoomButtons z={z} />} />
-            {embedded ? null : viewControls}
-          </ToolbarStart>
-          <ToolbarEnd>
-            {embedded ? (
-              <label className={s.ctl} data-control>
-                <Switch
-                  checked={showSide}
-                  onCheckedChange={setShowSide}
-                  label={t('inspector.toggles.detailsLabel')}
-                />{' '}
-                {t('inspector.toggles.details')}
-              </label>
-            ) : null}
-            {embedded ? siblingToggle : null}
-            {/* Last: Approve at the right edge (controls.tsx ReviewButtons). */}
-            {embedded ? reviewButtons : null}
-            {pixels && !embedded ? (
-              <ChangeNav
-                {...{ regions, region, stepRegion }}
-                masksOnly={masksOnly(row, analysis)}
-              />
-            ) : null}
-          </ToolbarEnd>
-        </Toolbar>
+        <InspectorToolbar
+          {...{ data, row, embedded, analysis, regions, region, stepRegion, showSide, setShowSide }}
+          {...{ viewControls, siblingToggle, reviewButtons }}
+          hasPixels={!!pixels}
+        />
 
         <div className={s.insMain}>
           <div className={s.insStageWrap} aria-busy={!settled || undefined}>
