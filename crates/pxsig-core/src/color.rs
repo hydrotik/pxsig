@@ -161,7 +161,7 @@ pub fn cell_color(a: &[u8], b: &[u8], threshold: f64) -> (usize, f64) {
 }
 
 /// One pixel flattened onto white, as the signature does.
-fn rgb(data: &[u8], i: usize) -> [u8; 3] {
+pub(crate) fn rgb(data: &[u8], i: usize) -> [u8; 3] {
     let px = &data[i * 4..i * 4 + 4];
     if px[3] == 255 {
         return [px[0], px[1], px[2]];
@@ -173,7 +173,7 @@ fn rgb(data: &[u8], i: usize) -> [u8; 3] {
 
 /// Whether pixel `(x, y)`'s 3×3 neighbourhood (inside the image) has a luminance range under
 /// [`FLAT_RANGE`].
-fn flat(lum: &[f32], w: usize, h: usize, x: usize, y: usize) -> bool {
+pub(crate) fn flat(lum: &[f32], w: usize, h: usize, x: usize, y: usize) -> bool {
     let (mut lo, mut hi) = (f32::MAX, f32::MIN);
     for yy in y.saturating_sub(1)..(y + 2).min(h) {
         for &v in &lum[yy * w + x.saturating_sub(1)..yy * w + (x + 2).min(w)] {
@@ -302,7 +302,7 @@ fn one_dp(v: f64) -> f64 {
 }
 
 /// The top-left `w × h` of an RGBA image `width` pixels wide.
-fn top_left(data: &[u8], width: usize, w: usize, h: usize) -> Vec<u8> {
+pub(crate) fn top_left(data: &[u8], width: usize, w: usize, h: usize) -> Vec<u8> {
     (0..h)
         .flat_map(|y| &data[y * width * 4..(y * width + w) * 4])
         .copied()
