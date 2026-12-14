@@ -115,8 +115,10 @@ never returned as written. Each is resolved as the config resolves it (`$workspa
 workspace root, which may be above the served folder; a relative value from the package folder),
 real-pathed where it exists, and shown as its path from the served folder's real path (`web/src`)
 when it is inside it. Otherwise it reads `(outside the project)`, and so does a value pxsig does not
-show: one starting with `~` or a `$` other than `$workspace/`, a UNC or `//` form (never looked up),
-or a Windows drive or backslash form on macOS or Linux. Other values are as the config has them.
+show: one starting with `~` or a `$` other than `$workspace/`; one whose path (after
+`$workspace/`) starts with two slashes of either kind (`//`, `\\`, `/\`, `\/`) or names a drive
+letter, which is never given to the file system (a UNC lookup would reach the network); or a
+backslash form on macOS or Linux. Other values are as the config has them.
 
 ## Rejections
 

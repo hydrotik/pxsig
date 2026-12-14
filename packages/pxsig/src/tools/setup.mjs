@@ -102,19 +102,25 @@ function under(real, rootId) {
  * root, which may be above the served folder; a relative value from the package folder),
  * real-pathed where it exists, and shown as its path from the served folder's real path when it is
  * inside it; otherwise OUTSIDE. So is a value pxsig does not show: one starting with `~` or a `$`
- * other than `$workspace/`, a UNC or `//` form (never looked up: that would reach the network), or
- * a Windows drive or backslash form on a system that does not read one.
+ * other than `$workspace/`; one whose path (after `$workspace/`) starts with two slashes of either
+ * kind, or names a drive letter, never given to the file system (a UNC lookup reaches the network);
+ * and a backslash form on a system that does not read one.
  * @param {unknown} v
  * @param {{ realRoot: string, realDir: string, realWs: string }} at
  * @returns {unknown}
  */
 export function redactPath(v, at) {
   if (typeof v !== 'string') return v;
-  if (v === '' || v.startsWith('\\\\') || v.startsWith('//')) return OUTSIDE;
-  const foreign = sep === '/' && (v.includes('\\') || /^[A-Za-z]:/.test(v));
-  if (foreign || v.startsWith('~')) return OUTSIDE;
+  if (v === '' || v.startsWith('~')) return OUTSIDE;
   if (v.startsWith('$') && !v.startsWith('$workspace/')) return OUTSIDE;
-  const rel = relative(at.realRoot, realOf(expand({ root: at.realWs }, at.realDir, v)));
+  const rest = v.startsWith('$workspace/') ? v.slice('$workspace/'.length) : v;
+  // UNC-like (two slashes of either kind first) or a drive letter: never given to the file system
+  const unc = (/** @type {string} */ p) => /^[\\/]{2}/.test(p);
+  if (unc(v) || unc(rest) || /(^|[\\/])[A-Za-z]:/.test(rest)) return OUTSIDE;
+  if (sep === '/' && rest.includes('\\')) return OUTSIDE;
+  const full = expand({ root: at.realWs }, at.realDir, v);
+  if (unc(full)) return OUTSIDE;
+  const rel = relative(at.realRoot, realOf(full));
   if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return OUTSIDE;
   return toPosix(rel) || '.';
 }

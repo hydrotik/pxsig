@@ -218,6 +218,10 @@ test('redactPath: never the string as written; its path from the served folder, 
     'C:/Users/me/x',
     '\\\\host\\share\\me',
     '//host/share/me',
+    '/\\host\\share',
+    '\\/host/share',
+    '$workspace///host/share',
+    '$workspace/C:/x',
     '..\\..\\me\\secret',
   ])
     assert.equal(redactPath(v, at), OUTSIDE, v);
