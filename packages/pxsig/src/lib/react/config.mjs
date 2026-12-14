@@ -11,6 +11,9 @@
  * finding (`react-config`), and the part it belongs to off for the run: `react.renders` turns
  * render counting off, any other key the compiler analysis, and a `react` that is not an object
  * everything.
+ *
+ * `perf.probe` turns on the React probe (lib/capture/react-probe.mjs), which counts renders too:
+ * `react.renders` is its older name, and either one on turns both on. Off by default.
  */
 /** @import { Project } from '../../types.js' */
 /** @import { ReactConfig, ReactSettings } from '../../types/react.js' */
@@ -31,6 +34,22 @@ const KEYS = ['compiler', 'lint', 'compilationMode', 'target', 'environment', 'e
 const COMPILER_OFF = 'compiler analysis is off for this run';
 const RENDERS_BAD = 'react.renders must be true or false: render counting is off for this run';
 const NOT_OBJECT = 'react must be false or an object: React features are off for this run';
+const PROBE_BAD = 'perf.probe must be true or false: the React probe is off for this run';
+const PERF_BAD = 'perf must be an object: the React probe is off for this run';
+
+/**
+ * `perf.probe`, read: true only when set to true. A bad value (or a `perf` that is not an object)
+ * is a problem line, and the probe off.
+ * @param {unknown} perf the merged config's `perf`
+ * @returns {{ probe: boolean, problem: string | null }}
+ */
+export function perfProbe(perf) {
+  if (perf == null) return { probe: false, problem: null };
+  if (!isObj(perf)) return { probe: false, problem: PERF_BAD };
+  const v = perf.probe;
+  if (v !== undefined && typeof v !== 'boolean') return { probe: false, problem: PROBE_BAD };
+  return { probe: v === true, problem: null };
+}
 
 /**
  * @param {unknown} v
@@ -125,16 +144,20 @@ export function warnOnce(line, warn = (l) => console.error(l)) {
 
 /**
  * Render counting's view (lib/capture/render.mjs): whether everything React is off, and
- * `react.renders`. A bad value is one warning line per process.
+ * `react.renders` or `perf.probe` (the probe counts renders). A bad value is one warning line per
+ * process.
  * @param {unknown} config the project's merged config (`P.config`)
  * @param {{ env?: NodeJS.ProcessEnv, warn?: (line: string) => void }} [opts]
  * @returns {ReactSettings}
  */
 export function reactSettings(config, { env = process.env, warn = (l) => console.error(l) } = {}) {
-  const r = read(/** @type {Record<string, unknown> | null | undefined} */ (config)?.react, env);
+  const c = /** @type {Record<string, unknown> | null | undefined} */ (config);
+  const r = read(c?.react, env);
+  const perf = perfProbe(c?.perf);
   for (const line of r.problems.filter((p) => p === RENDERS_BAD || p === NOT_OBJECT))
     warnOnce(line, warn);
-  return { off: r.off, renders: !r.off && r.renders };
+  if (perf.problem) warnOnce(perf.problem, warn);
+  return { off: r.off, renders: !r.off && (r.renders || perf.probe) };
 }
 
 /**

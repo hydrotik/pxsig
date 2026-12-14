@@ -81,6 +81,8 @@ export function buildRow(e, rust, render, a11yBase, manifest, js) {
     a11y,
     // React commits and renders at capture (`react.renders`); absent when not counted.
     ...(rr.renders !== undefined ? { renders: rr.renders } : {}),
+    // The React probe's summary of the same render (`perf.probe`); absent when it is off.
+    ...(rr.perf !== undefined ? { perf: rr.perf } : {}),
     ...(js ? { js } : {}),
   };
 }

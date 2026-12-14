@@ -9,6 +9,7 @@ import { navErrorCode, retryOnce } from '../retry.mjs';
 import { watchRequests } from '../../dashboard-check/requests.mjs';
 import { reactSettings } from '../react/config.mjs';
 import { RESET_RENDERS, reactHook } from './react-hook.mjs';
+import { reactProbe } from './react-probe.mjs';
 import { textSettings } from '../text/config.mjs';
 import { captureEntry } from './entry.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
@@ -147,6 +148,8 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
   const queue = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, idx]) => idx);
   let next = 0;
   let done = 0;
+  // Pages capturing at this moment, recorded with each performance record.
+  let active = 0;
   const axe = a11y && project ? axeScript(project) : '';
   /** @type {import('./entry.mjs').CaptureRun} */
   const run = { target, settleMs, waitFor, css, tokens, counting, text, project, axe };
@@ -189,7 +192,10 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
             await context.addInitScript(() => {
               Math.random = () => 0.5;
             });
-            if (counting) await context.addInitScript(reactHook);
+            if (counting) {
+              await context.addInitScript(reactHook);
+              await context.addInitScript(reactProbe);
+            }
             page = await context.newPage();
             watchRequests(page, failed);
             ctxKey = cfg.key;
@@ -226,12 +232,21 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
             loadedGlobals = g;
             reloads++;
           }
+          active++;
           results[i] = await captureEntry(
             page,
             e,
-            { storyId, png, browser: cfg.browser, fresh: !switched, failed, t },
+            {
+              storyId,
+              png,
+              browser: cfg.browser,
+              fresh: !switched,
+              failed,
+              t,
+              concurrency: active,
+            },
             run
-          );
+          ).finally(() => active--);
           // Leave nothing behind for the next story on this page: pointer, focus, scroll.
           if (fastSwitch) await resetPage(page);
         } catch (err) {
