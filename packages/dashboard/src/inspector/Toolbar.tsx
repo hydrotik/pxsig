@@ -1,7 +1,15 @@
 /**
- * The inspector's toolbar (Inspector.tsx), above the stage: the view choice and zoom buttons at the
- * start; at the end the change arrows in the dialog, or, embedded in Storybook's panel, the details
- * switch, the story's other modes and states, and the review buttons.
+ * The inspector's toolbar (Inspector.tsx), above the stage. It renders inside the diff viewer's root,
+ * whose state its mode group and zoom controls read.
+ *
+ * In the dialog: the view choice, the zoom buttons and the view's sliders and switches at the start;
+ * the change arrows at the end, once both images' pixels are read. The story's other modes and
+ * states and the review buttons are in the header (Header.tsx).
+ *
+ * Embedded in Storybook's panel: the entry's status, the view choice and the zoom buttons at the
+ * start; the details switch, the story's other modes and states and the review buttons at the end,
+ * Approve last at the right edge. The sliders, switches and change arrows are in the side panel's
+ * View section (side/ViewSection.tsx).
  */
 import type { ReactNode } from 'react';
 import { Switch, Toolbar, ToolbarEnd, ToolbarStart } from '@ui';
