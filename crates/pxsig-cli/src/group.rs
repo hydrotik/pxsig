@@ -80,15 +80,19 @@ fn describe(
     } else {
         None
     };
-    let (base_rec, cur_rec) = match (note, &b.boxes, cur_file) {
+    let (base_rec, cur_rec, note) = match (note, &b.boxes, cur_file) {
         (None, Some(sec), Some(f)) => {
             let a = sec.data().and_then(|d| Record::parse(&d));
             let c = std::fs::read(&f)
                 .map_err(|e| e.to_string())
                 .and_then(|d| Record::parse(&d));
-            (a.ok(), c.ok())
+            match (a, c) {
+                (Ok(a), Ok(c)) => (Some(a), Some(c), None),
+                // Both or neither: one record alone describes nothing, and says why.
+                _ => (None, None, Some("a text record does not read")),
+            }
         }
-        _ => (None, None),
+        _ => (None, None, note),
     };
     let cur_masks = batch::masks_record(&png).map_err(|e| format!("{e:#}"))?;
     let mut rects = mask_rects(b.masks.as_ref());

@@ -151,3 +151,21 @@ fn input_that_is_not_a_group_is_a_usage_error() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("missing array param `members`"));
     let _ = fs::remove_dir_all(&d);
 }
+
+#[test]
+fn a_text_record_that_does_not_read_is_named_as_the_reason() {
+    let d = scratch("group-bad-record");
+    build(&d);
+    fs::write(d.join(format!("cur/{}.boxes.json", IDS[1])), "{").unwrap();
+    input(&d, ["changed"; 3]);
+    let (code, out) = group(&d, true);
+    let v: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(code, 0);
+    assert_eq!(v["verdict"], "unsure");
+    let why = v["unsure"].as_str().unwrap();
+    assert!(
+        why.starts_with("no text record at 768: a text record does not read"),
+        "{why}"
+    );
+    let _ = fs::remove_dir_all(&d);
+}
