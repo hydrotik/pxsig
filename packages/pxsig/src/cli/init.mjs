@@ -9,7 +9,8 @@
  *   fill keys the config does not have, never a person-only one (questions.mjs refuses them, and
  *   the refusal names what the person runs instead).
  * - A new config is written. An existing one gets only its missing keys: shown, then written after
- *   a typed `yes` (a person, even with `--write`) or with `--write` (nobody asked); otherwise
+ *   a typed `yes` (a person, even with `--write`) or with `--write` (nobody asked; `--json` is
+ *   never a person, so agent rules apply to it even at a terminal); otherwise
  *   nothing in it changes, as before. The next steps printed never repeat this run's answers.
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -25,6 +26,7 @@ import {
   askPerson,
   candidateLines,
   changeLines,
+  isPerson,
   newConfig,
   setPairs,
   unreadKeys,
@@ -65,11 +67,14 @@ export async function initCommand(cli) {
     } catch {
       config = null;
     }
-  const person = humanAtTerminal();
+  // A person: at a terminal, and not asking for --json. A run with --json is never one, even at a
+  // terminal: it is what a program reads, so an agent driving a terminal gets the agent's rules
+  // (absent, non-person-only keys only) and no write skips the typed yes.
+  const person = isPerson({ human: humanAtTerminal(), format });
   const schema = /** @type {Record<string, unknown>} */ (
     JSON.parse(readFileSync(join(dirname(here), 'schema', 'project.json'), 'utf8'))
   );
-  const asking = Boolean(person && format !== 'json' && !flags.yes && config);
+  const asking = Boolean(person && !flags.yes && config);
   const input = {
     config: config ?? {},
     dirName: basename(dir),
@@ -163,7 +168,7 @@ export async function initCommand(cli) {
   // An existing config: its missing keys, after a person's typed yes (--write never skips it), or
   // with --write when nobody is asked.
   const ops = config ? r.ops : [];
-  const confirms = person && format !== 'json';
+  const confirms = person;
   let write = !exists || (Boolean(flags.write) && !confirms);
   if (exists && ops.length && confirms) {
     process.stdout.write(

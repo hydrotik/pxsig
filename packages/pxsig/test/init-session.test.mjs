@@ -11,6 +11,7 @@ import {
   askPerson,
   candidateLines,
   changeLines,
+  isPerson,
   newConfig,
   promptOf,
   setPairs,
@@ -263,3 +264,75 @@ test('undecided: Enter on the widths writes nothing, nor what follows; an answer
   const agent = resolveAnswers({ ...input, config: { version: 1 }, agent: true });
   assert.equal(agent.config.capture, undefined);
 });
+
+test('isPerson: a person at a terminal, never with --json', () => {
+  assert.equal(isPerson({ human: true, format: 'pretty' }), true);
+  assert.equal(isPerson({ human: true, format: 'json' }), false);
+  assert.equal(isPerson({ human: false, format: 'plain' }), false);
+});
+
+test(
+  'at a terminal, init --json --write keeps the agent rules: no existing or person-only key is written',
+  { timeout: 20000 },
+  async () => {
+    const { initCommand } = await import('../src/cli/init.mjs');
+    const { humanAtTerminal } = await import('../src/lib/term.mjs');
+    const dir = tree({ 'pxsig.config.json': { version: 1, srcRoot: 'src', label: 'Old' } });
+    const saved = { env: { ...process.env }, argv: process.argv, write: process.stdout.write };
+    const tty = { in: process.stdin.isTTY, out: process.stdout.isTTY };
+    const keep = new Set(['PATH', 'HOME', 'TMPDIR', 'TEMP', 'TMP']);
+    let out = '';
+    try {
+      // a simulated terminal with nothing saying CI or an assistant
+      for (const k of Object.keys(process.env)) if (!keep.has(k)) delete process.env[k];
+      process.stdin.isTTY = true;
+      process.stdout.isTTY = true;
+      assert.equal(humanAtTerminal(), true);
+      const args = [
+        'init',
+        '--set',
+        'label=New',
+        '--set',
+        'a11y=no',
+        '--set',
+        'store.layout=colocated',
+      ];
+      process.argv = [process.argv[0], 'cli.mjs', ...args, '--json', '--write'];
+      process.stdout.write = (/** @type {string} */ s) => {
+        out += s;
+        return true;
+      };
+      await initCommand(
+        /** @type {any} */ ({
+          flags: { set: 'store.layout=colocated', json: true, write: true },
+          format: 'json',
+          rest: [dir],
+          CMD: 'pxsig',
+          here: join(import.meta.dirname, '..', 'src'),
+          fail: (/** @type {string} */ m) => {
+            throw new Error(m);
+          },
+        })
+      );
+    } finally {
+      process.stdout.write = saved.write;
+      process.argv = saved.argv;
+      process.stdin.isTTY = tty.in;
+      process.stdout.isTTY = tty.out;
+      for (const k of Object.keys(process.env)) delete process.env[k];
+      Object.assign(process.env, saved.env);
+    }
+    const r = JSON.parse(out);
+    assert.deepEqual(
+      r.refused.map((/** @type {{ key: string }} */ x) => x.key),
+      ['label', 'a11y']
+    );
+    assert.equal(r.written, true);
+    assert.deepEqual(JSON.parse(readFileSync(join(dir, 'pxsig.config.json'), 'utf8')), {
+      version: 1,
+      srcRoot: 'src',
+      label: 'Old',
+      store: { layout: 'colocated' },
+    });
+  }
+);

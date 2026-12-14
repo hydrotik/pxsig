@@ -14,6 +14,8 @@
   never edited an existing config. Now it asks only what the config does not answer, shows the
   settings, and writes them after a person's typed `yes` (always asked at a terminal), or with
   `--write` when nobody is asked; otherwise the config is not changed and the settings are listed.
+  A key the config sets changes only on a person's answer: an agent, CI or a run with `--json`
+  (even at a terminal) only adds missing keys, and never a person-only one.
   To update: nothing to do; answer anything else to keep the file as it is.
 
 ### Added

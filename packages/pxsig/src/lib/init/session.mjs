@@ -148,3 +148,11 @@ export function newConfig(ops) {
  */
 export const changeLines = (ops) =>
   ops.map((o) => (o.op === 'set' ? `${o.key} = ${shown(o.value)}` : `${o.key}: removed`));
+
+/**
+ * Whether init treats the run as a person's: a person at a terminal (lib/term.mjs
+ * humanAtTerminal) not asking for `--json`. JSON output is for a program, so such a run gets the
+ * agent's rules and is never asked or confirmed.
+ * @param {{ human: boolean, format: string }} opts
+ */
+export const isPerson = ({ human, format }) => human && format !== 'json';

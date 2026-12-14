@@ -127,6 +127,11 @@ Set a package up. Writes `pxsig.config.json`, the store with its `.gitignore` an
 `.gitattributes`, and, when a `pxsig.workspace.json` exists above the folder, the project's entry
 in it.
 
+Here _a person_ is someone at a terminal (stdin and stdout are terminals, `CI` is not set, no
+assistant's marker) running without `--json`. A run with `--json` is never a person's, even at a
+terminal: it follows the agent rules below, so it never overwrites a key the config sets and never
+gives a person-only answer.
+
 **The questions.** A person at a terminal is asked the setup questions one at a time, each with its
 default in brackets; Enter keeps it. They cover the project name, the dashboard title, the stories
 folder, Storybook's URL and folders, the store layout, theme modes and the default mode,
@@ -177,8 +182,9 @@ that is no question, exits 2 and writes nothing.
 
 **An existing config.** Init never changes a key the config sets unless a person answers it. It
 asks only the questions the config does not answer, shows the settings it would add, and writes them
-after a typed `yes`, `--write` or not; anything else keeps the file as it is, and `pxsig init` asks
-again. Without a person, `--write` writes them; it adds no widths unless they are answered (or
+after a person's typed `yes`, `--write` or not; anything else keeps the file as it is, and `pxsig
+init` asks again. Without a person (CI, piped output, an assistant, or `--json`), `--write` writes
+them; it adds no widths unless they are answered (or
 `--yes` is given). Without a person and without `--write`, the config is not changed: the settings
 are listed (in `--json`, `changes` with `written: false`) with a note that the same command with
 `--write` writes them. A config that
@@ -197,7 +203,7 @@ does not parse is left as it is. The store files and the workspace entry are wri
 | `--plan`                        | Print the questions, defaults, detected values and person-only answers; write nothing (`--json` for data).                                                                                                                       |
 | `--answers <file.json>`         | Answers from a file: `{ "<key>": answer }`. The other flags win over it.                                                                                                                                                         |
 | `--set <key>=<value>`           | One answer, as typed at the prompt; repeatable, and wins over `--answers` and the flags above.                                                                                                                                   |
-| `--write`                       | Without a person, write the missing settings on an existing config. A person is always asked for a typed `yes`.                                                                                                                  |
+| `--write`                       | Without a person (CI, piped output, an assistant, or `--json` even at a terminal), write the missing settings on an existing config. A person is always asked for a typed `yes`.                                                 |
 
 ### `pxsig projects`
 
