@@ -469,7 +469,7 @@ Components: `Toolbar`, `ToolbarStart`, `ToolbarEnd`, `SegmentedChoice`, `IconBut
 
 Copy: `inspector.modes`, `inspector.sliders`, `inspector.toggles`, `inspector.stage`, `inspector.keys`, `inspector.fit`, `inspector.actual`, `inspector.zoomIn`, `inspector.zoomOut`, `inspector.loading`, `inspector.missing`
 
-Files: `src/inspector/Inspector`, `src/inspector/controls`, `src/inspector/Stage`
+Files: `src/inspector/Inspector`, `src/inspector/Toolbar`, `src/inspector/controls`, `src/inspector/Stage`
 
 ### Inspector details
 

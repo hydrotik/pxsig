@@ -354,7 +354,7 @@
       "role": "an on / off control",
       "usedBy": [
         "inspector/GateReport",
-        "inspector/Inspector",
+        "inspector/Toolbar",
         "inspector/controls"
       ]
     },
@@ -375,7 +375,7 @@
       "required": false,
       "role": "a row of controls of one size",
       "usedBy": [
-        "inspector/Inspector",
+        "inspector/Toolbar",
         "parts/RecordRepair",
         "views/Diagnostics",
         "views/Integrity",
@@ -391,7 +391,7 @@
       "required": false,
       "role": "a toolbar's leading group",
       "usedBy": [
-        "inspector/Inspector",
+        "inspector/Toolbar",
         "parts/RecordRepair",
         "views/Diagnostics",
         "views/Integrity",
@@ -407,7 +407,7 @@
       "required": false,
       "role": "a toolbar's trailing group",
       "usedBy": [
-        "inspector/Inspector",
+        "inspector/Toolbar",
         "parts/RecordRepair",
         "views/Stories",
         "views/react/Compiler",
