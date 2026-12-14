@@ -1,0 +1,13 @@
+{
+  "size": {
+    "breakpoint": {
+      "$type": "dimension",
+      "md": { "$value": "768px" },
+      "lg": { "$value": { "value": 1024, "unit": "px" } }
+    }
+  },
+  "spacing": {
+    "$type": "dimension",
+    "sm": { "$value": "8px" }
+  }
+}

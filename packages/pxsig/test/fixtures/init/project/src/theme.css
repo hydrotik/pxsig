@@ -1,0 +1,4 @@
+/* A Tailwind 4 theme: breakpoints as custom properties. */
+@theme {
+  --breakpoint-xl: 80rem;
+}
