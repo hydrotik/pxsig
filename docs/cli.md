@@ -82,16 +82,19 @@ violation appears; then one ADVISORY line, exit 0.
 
 Writing baselines without reviewing each one, undoing approvals and pruning files are refused
 unless stdin and stdout are both a terminal, `CI` is not set, and the environment carries no
-coding assistant's marker ([agents.md](agents.md#markers)). They then ask for a typed confirmation
-phrase (`approve repair-records --yes` takes `--yes` as its confirmation of the list it printed;
-`serve --link` asks for none: it prints the link, and with `--open` or `--copy` also opens or copies it).
-These are: `check --update` (any selection), `approve apply`, `approve undo`, `approve verify --adopt`,
-`approve repair-records --yes`, `a11y --prune`, `doctor --repair --apply --prune`, `doctor --repair --only log-torn
---apply`, `doctor --repair --only restore-baseline-image|convert-legacy --apply` and `serve --link`. A refusal exits 3 and says why: "refused under copilot
-(AI_AGENT=github_copilot_vscode_agent)", "refused in CI (CI is set)", "refused: output is piped" or "refused: input is not a terminal".
-`doctor --repair --apply` writes baseline files (its `restore-baseline-image` and `convert-legacy`
-steps) only under the same conditions, with no phrase: otherwise those steps are planned blocked
-and the others run, and naming one in `--only` exits 3.
+coding assistant's marker ([agents.md](agents.md#markers)). These are: `check --update` (any
+selection), `approve apply`, `approve undo`, `approve verify --adopt`, `approve repair-records --yes`,
+`a11y --prune`, `doctor --repair --apply --prune`, `doctor --repair --only log-torn --apply`,
+`doctor --repair --only restore-baseline-image|convert-legacy --apply` and `serve --link`. A refusal
+exits 3 and says why: "refused under copilot (AI_AGENT=github_copilot_vscode_agent)", "refused in CI
+(CI is set)", "refused: output is piped" or "refused: input is not a terminal".
+
+When allowed, most ask for a typed confirmation phrase. `approve repair-records --yes` takes `--yes`
+as the confirmation of the list it printed; `serve --link` asks for none (it prints the link, and
+with `--open` or `--copy` also opens or copies it). `doctor --repair --apply` writes baseline files
+(its `restore-baseline-image` and `convert-legacy` steps) only under the same conditions, with no
+phrase: otherwise those steps are planned blocked and the others run, and naming one in `--only`
+exits 3.
 
 Per-entry approval stays in the dashboard and the Storybook panel, where a person sees the images.
 

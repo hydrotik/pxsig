@@ -51,7 +51,9 @@ export function select(S) {
     for (const f of (affected.failSafe ?? []).slice(0, 10))
       console.log(`[check]   all: ${f.why} (${f.class})`);
     if ((affected.failSafe?.length ?? 0) > 10)
-      console.log(`[check]   … ${affected.failSafe.length - 10} more in check.json`);
+      console.log(
+        `[check]   … ${affected.failSafe.length - 10} more (pxsig affected --json lists the first 20)`
+      );
     for (const [s, n] of Object.entries(affected.otherSuites ?? {}))
       console.log(`[check]   ${n} changed entries are in suite ${s}: check them with --suite ${s}`);
     const costly = (affected.unresolved ?? []).filter(
