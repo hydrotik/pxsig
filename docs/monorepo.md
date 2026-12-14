@@ -70,7 +70,10 @@ npx pxsig init packages/charts --name charts --storybook-config '$workspace/apps
 - `<store>/.gitignore` and `<store>/.gitattributes` (below);
 - the project's entry in `pxsig.workspace.json`, when a workspace file exists above the package.
 
-It never overwrites an existing config. `pxsig projects` lists the registered projects.
+On an existing config, init adds the settings it lacks: after a person's typed `yes`, or with
+`--write` when nobody is asked. A key the config sets changes only when a person at a terminal
+answers it and confirms; an agent, CI or any run with `--json` never overwrites one
+([cli.md](cli.md#pxsig-init-dir)). `pxsig projects` lists the registered projects.
 
 One Storybook can serve several projects. Each project owns the stories whose files are under
 its `srcRoot`. Set `storybook.configDir` when Storybook runs from another folder, so pxsig can

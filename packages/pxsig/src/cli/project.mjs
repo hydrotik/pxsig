@@ -1,14 +1,12 @@
 /**
  * cli/project.mjs — `doctor`, `approve`, `projects`, `init`, `config`, `manifest`.
  */
-import { existsSync } from 'node:fs';
-import { basename, join, resolve } from 'node:path';
 import { approveCommand } from '../approve.mjs';
 import { tools } from '../tools/index.mjs';
-import { buildManifest, describeConfig, detectStorybook, initProject } from '../lib/setup.mjs';
-import { CONFIG_FILE, findWorkspace, openProject } from '../lib/workspace.mjs';
-import { ask, emit, humanAtTerminal, progress, whyNotPerson } from '../lib/term.mjs';
-import { insidePath, relPath, shortPath } from '../lib/paths.mjs';
+import { buildManifest, describeConfig } from '../lib/setup.mjs';
+import { openProject } from '../lib/workspace.mjs';
+import { emit, humanAtTerminal, progress, whyNotPerson } from '../lib/term.mjs';
+import { relPath, shortPath } from '../lib/paths.mjs';
 import { resolveEnforcement } from '../lib/enforcement.mjs';
 import { doctorParts } from './doctor.mjs';
 import { WRITES_BASELINES } from '../lib/repair.mjs';
@@ -108,88 +106,8 @@ export function projectCommands(cli) {
     },
 
     async init() {
-      const dir = resolve(rest[0] ?? '.');
-      let wsRoot = null;
-      try {
-        const ws = findWorkspace({ cwd: dir });
-        if (ws.file) wsRoot = ws.root;
-      } catch {
-        // no workspace above: a single-package project
-      }
-      /**
-       * @param {string} k
-       * @returns {string | null}
-       */
-      const s = (k) => (typeof flags[k] === 'string' ? flags[k] : null);
-      // The dashboard title: --label, else asked once of a person at a terminal setting up a new
-      // config (Enter keeps the name). An existing config is never edited: its label is changed there.
-      let label = s('label');
-      if (
-        label == null &&
-        !existsSync(join(dir, CONFIG_FILE)) &&
-        humanAtTerminal() &&
-        format !== 'json'
-      ) {
-        const name = s('name') ?? basename(dir);
-        label = (await ask(`Title in the dashboard (Enter for ${name}): `)) || null;
-      }
-      // A new config records the package's `.storybook/` and `storybook-static/` when the flags
-      // do not name them; an existing config is never edited.
-      const found = existsSync(join(dir, CONFIG_FILE))
-        ? { configDir: null, staticDir: null }
-        : detectStorybook(dir);
-      const configDir = s('storybook-config');
-      const staticDir = s('storybook-static');
-      const detected = {
-        configDir: configDir ? null : found.configDir,
-        staticDir: staticDir ? null : found.staticDir,
-      };
-      const wrote = initProject({
-        dir,
-        name: s('name'),
-        label,
-        srcRoot: s('src') ?? 'src',
-        storybookUrl: s('storybook-url'),
-        storybookConfigDir: configDir ?? detected.configDir,
-        storybookStaticDir: staticDir ?? detected.staticDir,
-        workspaceRoot: wsRoot,
-        layout: s('layout'),
-      });
-      const served = staticDir ?? detected.staticDir;
-      // The folder under the current one by its path, else by its name: never absolute (it names the user).
-      const under = insidePath(process.cwd(), dir);
-      const shownDir = under && under !== '.' ? under : basename(dir);
-      /** @param {string} p a file init wrote, shown (and in --json) the same way */
-      const shown = (p) => insidePath(process.cwd(), p) ?? `${shownDir}/${relPath(dir, p)}`;
-      emit(
-        format,
-        [
-          { h: 'pxsig init', sub: shownDir },
-          wrote.length ? { list: wrote.map(shown) } : { note: 'already set up: nothing written' },
-          ...(detected.configDir
-            ? [{ note: `found ${detected.configDir}/: recorded as storybook.configDir` }]
-            : []),
-          ...(detected.staticDir
-            ? [
-                {
-                  note: `found ${detected.staticDir}/: recorded as storybook.staticDir, served when nothing answers at storybook.url`,
-                },
-              ]
-            : []),
-          {
-            next: [
-              [
-                `${CMD} manifest`,
-                served
-                  ? `list the stories to check (the running Storybook, else the build in ${served})`
-                  : 'list the stories to check (Storybook must be running)',
-              ],
-              [`${CMD} check --full`, 'render and check them'],
-            ],
-          },
-        ],
-        { wrote: wrote.map(shown), detected }
-      );
+      const { initCommand } = await import('./init.mjs');
+      return initCommand(cli);
     },
 
     config() {

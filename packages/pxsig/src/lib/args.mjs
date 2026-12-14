@@ -45,6 +45,8 @@ export const BOOLEAN_FLAGS = new Set([
   'no-image',
   'yes',
   'dry-run',
+  'plan',
+  'write',
 ]);
 
 /**
