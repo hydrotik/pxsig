@@ -299,8 +299,8 @@ match the entry id pattern in [spec.md](spec.md#entry-id); others get 400.
 - **Host.** Any request whose `Host` is not `127.0.0.1`, `localhost` or `[::1]` on the server's
   port is refused (403; a request with no `Host`, HTTP/1.0, is let through), so a page that rebinds its own name to 127.0.0.1 gets nothing.
 - **Page headers.** Dashboard pages carry a `Content-Security-Policy` (scripts, data and fonts
-  from the server only, `object-src 'none'`, `frame-ancestors` as above) and `X-Content-Type-Options: nosniff`, as do JSON answers and files
-  sent from disk (not the event stream or a baseline image read out of a `.psig`).
+  from the server only, `object-src 'none'`, `frame-ancestors` as above) and `X-Content-Type-Options: nosniff`, as do JSON answers, files
+  sent from disk and baseline images read out of a `.psig` (not the event stream).
 - **Compression.** The dashboard's own files (its script, styles and page) and the JSON answers
   of 1 KiB or more are sent gzipped when the request's `Accept-Encoding` allows it, with
   `Vary: Accept-Encoding`. A project's store files (`/p/<project>/…`: renders, diffs, their pages,

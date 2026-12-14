@@ -11,6 +11,7 @@ import {
   merge,
   changedSince,
   missingFragment,
+  nothingToDo,
   parseFragment,
   previousVersion,
   readFragments,
@@ -71,6 +72,37 @@ test('a release opens with "Upgrading from <previous>", the to-dos first', () =>
   const out = release(CHANGELOG, [{ sections: f }], '0.4.0', '2026-11-01');
   assert.match(out, /## 0\.4\.0 - 2026-11-01\n\n### Upgrading from 0\.3\.2\n\n- \*\*Flag gone/);
   assert.ok(out.indexOf('### Upgrading') < out.indexOf('### Breaking changes'));
+});
+
+test('"Nothing to do" lists only a line that asks no one to act', () => {
+  for (const what of [
+    'nothing to do.',
+    'nothing to do',
+    'nothing to do: an old record is read as before.',
+    "nothing to do; a log that reads the check's stderr sees the new step lines.",
+  ])
+    assert.ok(nothingToDo(what), what);
+  for (const what of [
+    // Who has nothing to do is named: the rest says what the others do (0.7.8's shape).
+    'nothing to do in the dashboard. A script that approved a passing entry runs `pxsig check --update` for it instead.',
+    'nothing to do for the dashboard: it sends a rule id or no rule; a script leaves `rule` out to take every rule off.',
+    'nothing to do for the Storybook addon: it reads only those routes; a Storybook page that read other routes reads them from the dashboard instead.',
+    'nothing to do with the addon of the same release. A client of `/__pxsig/status` now sees `new`.',
+    // A clause after ";" names the case in which someone acts.
+    'nothing to do; with Storybook down, re-check the entry once it is up.',
+    'nothing to do; to clear a decision with a check, run one with axe.',
+    'nothing to do; if a script reads the count, add `new`.',
+    'nothing to doubt: pass `--y`.',
+    'pass `--y` instead.',
+  ])
+    assert.ok(!nothingToDo(what), what);
+  const f = parseFragment(
+    '### Behaviour changes\n\n- **Scoped.** x\n  To update: nothing to do for the dashboard: it sends none; a script\n  sends one of the three.\n- **Quiet.** x\n  To update: nothing to do: the text only.\n'
+  ).sections;
+  assert.equal(
+    upgrading([f], '0.7.7'),
+    '### Upgrading from 0.7.7\n\n- **Scoped.** Nothing to do for the dashboard: it sends none; a script sends one of the three.\n- **Nothing to do:** Quiet.\n'
+  );
 });
 
 const CHANGELOG =

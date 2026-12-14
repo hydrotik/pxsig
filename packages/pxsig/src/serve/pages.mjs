@@ -39,6 +39,7 @@ export function projectFile(srv, req, res, name, rest) {
       'content-type': 'image/png',
       'content-length': img.length,
       'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
     });
     return res.end(req.method === 'HEAD' ? undefined : img);
   }
