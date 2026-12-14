@@ -377,3 +377,52 @@ test('gate names are written trimmed; plan defaults read the config', () => {
   assert.equal(enter.patch.enforcement, undefined);
   assert.equal(enter.patch.suites, undefined);
 });
+
+test('a gate taken off the warn list goes back to enforce', () => {
+  const config = { enforcement: { gates: { visual: 'warn', a11y: 'warn', env: 'enforce' } } };
+  const r = run({ 'enforcement.gates': 'a11y' }, { config });
+  assert.deepEqual(r.patch.enforcement, { gates: { visual: 'enforce', a11y: 'warn' } });
+  assert.deepEqual(getPath(mergePatch(config, r.patch), 'enforcement.gates'), {
+    visual: 'enforce',
+    a11y: 'warn',
+    env: 'enforce',
+  });
+  const none = run(
+    { 'enforcement.gates': 'none' },
+    { config: { enforcement: { gates: { visual: 'warn' } } } }
+  );
+  assert.deepEqual(none.patch.enforcement, { gates: { visual: 'enforce' } });
+});
+
+test('react: false is a set compiler question: an agent cannot turn React back on', () => {
+  for (const react of [false, 'off']) {
+    const config = { srcRoot: 'src', react };
+    const agent = run({ 'react.compiler': 'babel' }, { agent: true, config });
+    assert.deepEqual(
+      agent.refused.map((x) => x.key),
+      ['react.compiler']
+    );
+    assert.equal(agent.patch.react, undefined);
+    const enter = run({}, { config });
+    assert.equal(enter.values['react.compiler'], 'off');
+    assert.equal(enter.patch.react, undefined);
+  }
+  // a person may
+  const p = run({ 'react.compiler': 'babel' }, { config: { react: false } });
+  assert.deepEqual(p.patch.react, { compiler: 'babel' });
+});
+
+test("an agent's empty or unchanged answer to a set key is not refused; a change names its value", () => {
+  const config = { srcRoot: 'src', text: 'off' };
+  const same = run({ srcRoot: '', text: 'no' }, { agent: true, config });
+  assert.deepEqual(same.refused, []);
+  assert.equal(same.patch.srcRoot, undefined);
+  assert.equal(same.patch.text, undefined);
+  const changed = run({ srcRoot: 'lib' }, { agent: true, config });
+  assert.equal(
+    changed.refused[0]?.say,
+    'the config already sets srcRoot: ask your user to run: pxsig init --set srcRoot=lib in a terminal'
+  );
+  // a person's Enter on text: 'off' writes nothing
+  assert.equal(run({}, { config }).patch.text, undefined);
+});

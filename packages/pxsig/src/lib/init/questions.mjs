@@ -73,6 +73,9 @@ function gateOf(c) {
   return { ...PERF_GATE_DEFAULT, ...(isObject(set) ? set : {}) };
 }
 
+/** Whether the config turns every React feature off. @param {Ctx} c */
+const reactOff = (c) => c.config.react === false || c.config.react === 'off';
+
 /** The gates the config has on warn. @param {Ctx} c */
 function warnedGates(c) {
   const g = getPath(c.config, 'enforcement.gates');
@@ -195,17 +198,25 @@ export const QUESTIONS = [
     isSet: (c) => c.config.text != null,
     read: yesNo('text'),
     // yes keeps a config's text object (text.ignore, …) as it is
-    patch: (v, c) => (v === true && isObject(c.config.text) ? null : at('text', v)),
+    // and no keeps "off", which already means it
+    patch: (v, c) =>
+      (v === true && isObject(c.config.text)) || (v === false && c.config.text === 'off')
+        ? null
+        : at('text', v),
   },
   {
     key: 'react.compiler',
     ask: 'React compiler analysis',
     choices: ['auto', 'babel', 'oxc', 'off'],
-    default: current('react.compiler', 'auto'),
+    // `react: false | "off" | true` sets every React feature, the compiler included
+    default: (c) => (reactOff(c) ? 'off' : (getPath(c.config, 'react.compiler') ?? 'auto')),
     builtIn: () => 'auto',
+    isSet: (c) =>
+      getPath(c.config, 'react.compiler') !== undefined ||
+      (c.config.react != null && !isObject(c.config.react)),
     detect: (c) => c.detected.reactCompiler ?? null,
     read: oneOf('react.compiler', ['auto', 'babel', 'oxc', 'off']),
-    patch: simple('react.compiler'),
+    patch: (v, c) => (v === 'off' && reactOff(c) ? null : at('react.compiler', v)),
   },
   {
     key: 'capture.widths',
@@ -360,13 +371,21 @@ export const QUESTIONS = [
       if (!gates) throw bad('enforcement.gates', 'must be a list of gates, or none', GATES);
       return [...new Set(gates.map((g) => String(oneOf('enforcement.gates', GATES)(g))))];
     },
-    patch: (v, c) =>
-      same(v, warnedGates(c))
-        ? null
-        : at(
-            'enforcement.gates',
-            Object.fromEntries(/** @type {string[]} */ (v).map((g) => [g, 'warn']))
-          ),
+    // a gate taken off the list goes back to enforce; a gate on neither list is not touched
+    patch: (v, c) => {
+      const now = /** @type {string[]} */ (v);
+      const was = warnedGates(c);
+      if (same(now, was)) return null;
+      return at(
+        'enforcement.gates',
+        Object.fromEntries(
+          GATES.filter((g) => now.includes(g) || was.includes(g)).map((g) => [
+            g,
+            now.includes(g) ? 'warn' : 'enforce',
+          ])
+        )
+      );
+    },
   },
   {
     key: 'assistant',
@@ -477,12 +496,17 @@ export function resolveAnswers({ answers = {}, agent = false, onlyMissing = fals
   for (const q of QUESTIONS) {
     if (q.when && !q.when(c)) continue;
     if (onlyMissing && isSet(q, c)) {
-      if (agentOnExisting && answers[q.key] !== undefined)
-        refused.push({
-          key: q.key,
-          value: answers[q.key],
-          say: `the config already sets ${q.key}: ask your user to run: pxsig init --set ${q.key}=${shown(answers[q.key])} in a terminal`,
-        });
+      // an empty answer, or one equal to the config's, changes nothing and is not refused
+      const raw = answers[q.key];
+      if (agentOnExisting && raw !== undefined) {
+        const value = readAnswer(q, raw, c);
+        if (!same(value, q.default(c)))
+          refused.push({
+            key: q.key,
+            value,
+            say: `the config already sets ${q.key}: ask your user to run: pxsig init --set ${q.key}=${shown(value)} in a terminal`,
+          });
+      }
       continue;
     }
     asked.push(q.key);
