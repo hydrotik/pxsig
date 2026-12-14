@@ -240,7 +240,7 @@
         "widths": {
           "$ref": "#/$defs/widths",
           "default": [],
-          "description": "The widths a width suite (suites.<name>.widths, the built-in responsive suite) captures every story at, in configured order. Only the width changes: the height stays the story's, the mode's or capture.viewport's. [] or absent: no widths, and the responsive suite has no entries unless a story sets its own widths. The main manifest never reads it."
+          "description": "The widths a width suite (suites.<name>.widths, the built-in responsive suite) captures every story at, in configured order. Only the width changes: the height stays the story's, the mode's or capture.viewport's. [] or absent: no widths; a suite with widths: true (the built-in responsive suite) then has entries only for stories that set their own widths. The main manifest never reads it."
         },
         "ignore": {
           "type": "array",

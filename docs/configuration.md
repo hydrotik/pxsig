@@ -302,7 +302,7 @@ The responsive suite captures every story at a list of widths. It runs only with
 `pxsig manifest --suite responsive` writes `<store>/manifest.responsive.json`: one entry per story,
 state, mode and width, and `pxsig check --suite responsive` checks it. A project with
 `capture.widths` and no suite named `responsive` has it built in, as if `suites.responsive` were
-`{ "widths": true }`. With no widths (no `capture.widths` and no story `widths`), the suite has no
+`{ "widths": true }`. With no widths (no `capture.widths`, no list in `suites.responsive.widths` and no story `widths`), the suite has no
 entries.
 
 - **Ids.** A width entry is `<story>[__<state>]@<mode>-<width>`, for example

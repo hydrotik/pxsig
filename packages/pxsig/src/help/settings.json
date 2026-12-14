@@ -88,7 +88,7 @@
       "meaning": "The widths the responsive suite (and any suite with widths: true) captures every story at, in CSS pixels, in configured order.",
       "values": "a list of different whole numbers from 200 to 3840",
       "default": "[]",
-      "operation": "pxsig manifest --suite responsive writes one entry per story, mode, state and width (<story>[__<state>]@<mode>-<width>); only the width changes, the height stays. The main manifest never uses it; it is checked whenever the config loads. []: no widths, and the responsive suite has entries only for stories that set their own widths."
+      "operation": "pxsig manifest --suite responsive writes one entry per story, mode, state and width (<story>[__<state>]@<mode>-<width>); only the width changes, the height stays. The main manifest never uses it; it is checked whenever the config loads. []: no widths; a suite with widths: true (such as the built-in responsive suite) then has entries only for stories that set their own widths."
     },
     "capture.settleMs": {
       "file": "pxsig.config.json",
