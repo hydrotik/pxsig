@@ -145,3 +145,31 @@ export function writeRunManifest(P, manifestPath = P.manifestPath(), { dir: runD
   writeAtomic(out, JSON.stringify(run));
   return { path: out, manifest: run };
 }
+
+/**
+ * Every entry of the store's suite manifests (`manifest.<suite>.json`): a check of the main
+ * manifest keeps their decisions and open rejections, which are not of entries gone.
+ * @param {Project} P
+ * @returns {{ id: string, sig: string }[]}
+ */
+export function suiteManifestEntries(P) {
+  /** @type {{ id: string, sig: string }[]} */
+  const out = [];
+  let files = [];
+  try {
+    files = readdirSync(P.store.root);
+  } catch {
+    return out;
+  }
+  for (const f of files) {
+    if (!/^manifest\..+\.json$/.test(f)) continue;
+    try {
+      // A suite manifest `pxsig manifest --suite` wrote (docs/spec.md section 6).
+      const m = /** @type {Manifest} */ (JSON.parse(readFileSync(join(P.store.root, f), 'utf8')));
+      out.push(...(m.stories ?? []));
+    } catch {
+      // unreadable: its entries are not known
+    }
+  }
+  return out;
+}

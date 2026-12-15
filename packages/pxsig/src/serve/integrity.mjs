@@ -5,6 +5,7 @@
 import { loadStoryIndex, oneLine, reconcile, writeLedger } from '../lib/integrity.mjs';
 import { repairSummary } from '../lib/repair.mjs';
 import { pruneStaleRows } from './report-rows.mjs';
+import { baseOf } from './suites.mjs';
 import { REUSE } from './traces.mjs';
 /** @import { StoryIntegrity } from '../types/t5.js' */
 /** @import { ServeContext } from '../types/serve.js' */
@@ -30,6 +31,8 @@ export const integrityEvent = (project, ledger) => ({
  * @param {string} why
  */
 export async function runIntegrity(srv, S, why) {
+  // The ledger is the project's: a suite's state runs it on its project (serve/suites.mjs).
+  S = baseOf(S);
   if (S.integrityRunning || S.running) return scheduleIntegrity(srv, S, why, 1500);
   S.integrityRunning = true;
   /** @type {((value?: unknown) => void) | undefined} */
@@ -70,9 +73,11 @@ export async function runIntegrity(srv, S, why) {
  * @param {number} [ms]
  */
 export function scheduleIntegrity(srv, S, why, ms = 1500) {
+  // A suite's decision or check: the ledger is its project's (serve/suites.mjs).
+  const base = baseOf(S);
   // clearTimeout(null) does nothing, as clearTimeout(undefined) does.
-  clearTimeout(/** @type {NodeJS.Timeout | undefined} */ (S.integrityTimer));
-  S.integrityTimer = setTimeout(() => runIntegrity(srv, S, why), ms);
+  clearTimeout(/** @type {NodeJS.Timeout | undefined} */ (base.integrityTimer));
+  base.integrityTimer = setTimeout(() => runIntegrity(srv, base, why), ms);
 }
 
 /**
