@@ -13,7 +13,7 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { undo, undoEntries } from '../src/lib/approvals.mjs';
@@ -55,12 +55,23 @@ const entry = (width, group = GROUP) => ({
 });
 
 /**
- * The fixture with widths 390 and 1280, the built-in `responsive` suite's manifest (one group, two
- * widths), its report (both new, each row about the render on disk) and the renders.
+ * The fixture with `capture.widths` (390 and 1280 unless `capture` says otherwise), the built-in
+ * `responsive` suite's manifest (one group at `widths`, the story's own when they differ), its
+ * report (each new, each row about the render on disk) and the renders.
  * @param {import('node:test').TestContext} t
- * @param {{ responsive?: object, rows?: Record<string, object>, extra?: object[] }} [o]
+ * @param {{ responsive?: object, rows?: Record<string, object>, extra?: object[], widths?: number[], capture?: object | null }} [o]
  */
-function withGroup(t, { responsive, rows = {}, extra = [] } = {}) {
+function withGroup(
+  t,
+  {
+    responsive,
+    rows = {},
+    extra = [],
+    widths = [390, 1280],
+    capture = { widths: [390, 1280] },
+  } = {}
+) {
+  const ids = widths.map((w) => `${GROUP}-${w}`);
   const f = fixture({ t });
   const cfgPath = join(f.repo, 'pxsig.config.json');
   const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
@@ -68,7 +79,7 @@ function withGroup(t, { responsive, rows = {}, extra = [] } = {}) {
     cfgPath,
     JSON.stringify({
       ...cfg,
-      capture: { widths: [390, 1280] },
+      ...(capture ? { capture } : { suites: { responsive: { widths: true } } }),
       ...(responsive ? { responsive } : {}),
     })
   );
@@ -79,7 +90,7 @@ function withGroup(t, { responsive, rows = {}, extra = [] } = {}) {
       project: 'fixture',
       suite: 'responsive',
       skipped: [],
-      stories: [entry(390), entry(1280), ...extra],
+      stories: [...widths.map((w) => entry(w)), ...extra],
     })
   );
   writeFileSync(
@@ -89,7 +100,7 @@ function withGroup(t, { responsive, rows = {}, extra = [] } = {}) {
       project: 'fixture',
       suite: 'responsive',
       summary: {},
-      rows: [W390, W1280].map((id) => ({
+      rows: ids.map((id) => ({
         id,
         story: STORY,
         mode: 'dark',
@@ -102,7 +113,7 @@ function withGroup(t, { responsive, rows = {}, extra = [] } = {}) {
       })),
     })
   );
-  for (const id of [W390, W1280]) writeFileSync(f.latest(id), CHECKER);
+  for (const id of ids) writeFileSync(f.latest(id), CHECKER);
   return f;
 }
 
@@ -314,6 +325,10 @@ test(
       assert.deepEqual(stale.approved, []);
       assert.match(stale.skipped[0].why, /render on disk is not the one its last check is about/);
 
+      // No render on disk at all: said so.
+      rmSync(f.latest(W390));
+      const gone = /** @type {any} */ ((await s.post('approve-group', body, s.cli)).json());
+      assert.equal(gone.skipped[0].why, 'no latest render: run a check');
       // Waiting in the suite's queue: refused as an approve of it alone is.
       const A = /** @type {any} */ (suiteOf(s.S, 'responsive'));
       writeFileSync(f.latest(W390), CHECKER);
@@ -337,15 +352,48 @@ test(
 );
 
 test(
-  'a manifest entry in the group at a width the suite does not have: nothing approved',
+  "a story's own widths are its group, in configured order then ascending; keys that disagree with the id stop it",
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async (t) => {
-    const f = withGroup(t, { extra: [entry(768)] });
+    for (const [
+      label,
+      o,
+      approved,
+    ] of /** @type {[string, Parameters<typeof withGroup>[1], number[]][]} */ ([
+      ['story widths [768, 1440]', { widths: [1440, 768] }, [768, 1440]],
+      ['story widths [390, 768]', { widths: [768, 390] }, [390, 768]],
+      ['a suite of story widths only', { widths: [390], capture: null }, [390]],
+    ])) {
+      const f = withGroup(t, o);
+      const s = await start(f);
+      try {
+        const r = await s.post('approve-group', { suite: 'responsive', group: GROUP }, s.cli);
+        assert.equal(r.status, 200, `${label}: ${r.text}`);
+        const out = /** @type {any} */ (r.json());
+        assert.deepEqual(
+          out.approved,
+          approved.map((w) => `${GROUP}-${w}`),
+          label
+        );
+        assert.deepEqual(
+          lines(f.px).map((l) => [l.id, l.group, l.batch]),
+          approved.map((w) => [`${GROUP}-${w}`, GROUP, out.batch]),
+          label
+        );
+      } finally {
+        await s.stop();
+      }
+    }
+    // An entry whose keys do not make its id: nothing is decided.
+    const f = withGroup(t, { extra: [{ ...entry(768), width: 1440 }] });
     const s = await start(f);
     try {
       const r = await s.post('approve-group', { suite: 'responsive', group: GROUP }, s.cli);
       assert.equal(r.status, 409, r.text);
-      assert.match(r.json().error, /^components-beta--default@dark-768: in group/);
+      assert.match(
+        r.json().error,
+        /^components-beta--default@dark-768: its manifest entry does not name group/
+      );
       assert.deepEqual(lines(f.px), []);
     } finally {
       await s.stop();

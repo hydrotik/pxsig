@@ -248,7 +248,7 @@ export function refuseOtherRender(S, id) {
       409,
       `${id} has no verdict in ${file}, and another manifest renders this id too: check it there before deciding it`
     );
-  if (says === 'other')
+  if (says === 'other' || says === 'no-render')
     throw httpError(
       409,
       `${id}: the render on disk is not the one its verdict in ${file} is about (another manifest renders this id too); re-check it there before deciding it`
@@ -258,11 +258,11 @@ export function refuseOtherRender(S, id) {
 /**
  * Whether the render on disk (`latest/<id>.png`) is the one the entry's row in `S`'s report is
  * about: `ok`, or for a row of a render that failed (about the failure, not an image: approve
- * refuses it on its own); `no-row` when the report has none; `other` when the row records no
- * render hash (`renderSha256`) or another one than the file's, or there is no file.
+ * refuses it on its own); `no-row` when the report has none; `no-render` when there is no file;
+ * `other` when the row records no render hash (`renderSha256`) or another one than the file's.
  * @param {ProjectState} S
  * @param {string} id
- * @returns {'ok' | 'no-row' | 'other'}
+ * @returns {'ok' | 'no-row' | 'no-render' | 'other'}
  */
 export function renderVsRow(S, id) {
   const rep = /** @type {CheckReport | null} */ (readJson(S.checkPath, null));
@@ -275,7 +275,7 @@ export function renderVsRow(S, id) {
       .update(readFileSync(join(baseOf(S).P.store.latest, `${id}.png`)))
       .digest('hex');
   } catch {
-    // no render on disk: no match
+    return 'no-render';
   }
   return row.renderSha256 && row.renderSha256 === onDisk ? 'ok' : 'other';
 }

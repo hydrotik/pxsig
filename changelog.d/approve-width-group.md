@@ -3,8 +3,9 @@
 - **`pxsig approve undo` restores suite entries.** It reads the store's suite manifests
   (`manifest.<suite>.json`) as well as the project's, so a batch that approved a suite's entries
   (a width group, or `check --suite <name> --update`) is restored instead of refusing those
-  entries as "not in the manifest any more". Restored suite entries are not re-checked by the
-  undo: the output names the `pxsig check --suite <name> --only <ids>` that re-checks them.
+  entries as "not in the manifest any more". Suite entries it restores or moves to trash/ are not
+  re-checked by the undo: the output names the `pxsig check --suite <name> --only <ids>` that
+  re-checks them, and `--json` adds it as `suiteRecheck`.
   To update: nothing to do.
 
 ### Added

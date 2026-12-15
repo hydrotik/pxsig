@@ -243,18 +243,20 @@ A width suite's entries that differ only in width are one group: `<story>[__<sta
 entry id without `-<width>` ([configuration](configuration.md#responsive)). The widths of one capture
 are one decision in review, an exception to "one entry, one decision":
 
-- **Members.** An entry of the suite's manifest is a member when its id is `<group>-<width>` for one
-  of the suite's configured widths, in configured order. Its `group` and `width` keys, when it has
-  them, must say the same, and an entry naming the group at another width stops the request (409,
-  "build the suite's manifest again"). `suite` must name a width suite (400 without one, or for a
-  suite with no widths); a group with no member is 404.
+- **Members.** The entries of the suite's manifest whose `group` key names the group, at the widths
+  the manifest has for them: the suite's, or the story's own `widths`
+  ([configuration](configuration.md#responsive)). They come in the suite's configured order, then
+  any other width ascending. Each one's id must be exactly `<group>-<width>` from its own `group`
+  and `width` keys; an entry whose keys and id disagree (or an id of the form `<group>-<digits>`
+  without them) stops the request (409, "build the suite's manifest again"). `suite` must name a
+  width suite (400 without one, or for a suite with no widths); a group with no member is 404.
 - **`POST /__pxsig/approve-group {suite, group, viewed?, generatedAt?, reason?}`** approves every
-  member that waits, in one batch, each through the same code and guards as `approve` on it alone:
-  a member that `approve` would refuse (no latest render, a render that failed, masks no approval
-  passes, a pass, being checked or queued) is left out with that refusal as its why. It also leaves
-  out, with why, every member Approve story leaves out (passes, not
-  checked, rejected, already approved, did not render, masks changed or blocked) and a member whose
-  render on disk is not the one its row is about (its `renderSha256`). The answer lists `approved`,
+  member that waits, in one batch, each through the same code and guards as `approve` on it alone.
+  A member is left out, with why, when Approve story would leave it out (passes, not checked,
+  rejected, already approved, did not render, masks changed or blocked), when it has no latest
+  render, when its render on disk is not the one its row is about (its `renderSha256`), and when
+  `approve` on it alone refuses it (being checked or queued, for example: the why is that
+  refusal). The answer lists `approved`,
   `skipped` (`{ id, width, why }`) and the `batch`. Each width gets its own `approvals.ndjson` line
   with the usual fields plus `group` and `viewed` (`true` when that width is in `viewed`).
   `pxsig approve undo <batch>` restores the whole group ([cli.md](cli.md#pxsig-approve)); the

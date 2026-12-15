@@ -74,11 +74,13 @@ async function approveEach(srv, S, story, meta) {
 }
 
 /**
- * A width group's members: the entries of the width suite `S` whose id is `<group>-<width>` for one
- * of the suite's configured widths, in configured order (docs/configuration.md, "responsive"). The
- * id and the config decide membership; an entry's own `group` and `width` keys (lib/manifest.mjs),
- * where it has them, must say the same, or the manifest is not trusted (409). Only a width suite has
- * groups (400), and a group with no member in its manifest is 404.
+ * A width group's members: the entries of the width suite `S` that belong to `group`, in the
+ * suite's configured width order, then any other width (a story's own `widths`,
+ * docs/configuration.md "Widths per story") ascending. An entry belongs when its `group` key names
+ * the group or its id is `<group>-<digits>`; either way its id must be exactly the one its own
+ * `group` and `width` keys make (lib/entry-id.mjs `widthEntryId`, as lib/manifest.mjs writes it),
+ * with a whole-number `width`, or the manifest is not trusted and nothing is decided (409). Only a
+ * width suite has groups (400), and a group with no member in its manifest is 404.
  * @param {ProjectState} S a suite's state (serve/suites.mjs `forRequest`)
  * @param {unknown} group `<story>[__<state>]@<mode>`
  * @returns {{ e: ManifestEntry, width: number }[]}
@@ -93,35 +95,32 @@ export function groupMembers(S, group) {
         : 'width groups are in a width suite: name it with `suite`'
     );
   if (!isEntryId(group) || !group.includes('@')) throw httpError(400, 'bad group');
-  const byId = new Map(S.manifest.stories.map((e) => [e.id, e]));
   /** @type {{ e: ManifestEntry, width: number }[]} */
   const members = [];
-  for (const width of widths) {
-    const e = byId.get(`${group}-${width}`);
-    if (!e) continue;
+  for (const e of S.manifest.stories) {
     const own = /** @type {{ group?: unknown, width?: unknown }} */ (e);
-    if ((own.group != null && own.group !== group) || (own.width != null && own.width !== width))
+    const shaped = e.id.startsWith(`${group}-`) && /^\d+$/.test(e.id.slice(group.length + 1));
+    if (own.group !== group && !shaped) continue;
+    if (
+      own.group !== group ||
+      !Number.isInteger(own.width) ||
+      e.id !== `${group}-${String(own.width)}`
+    )
       throw httpError(
         409,
-        `${e.id}: its manifest entry names another group or width; build the suite's manifest again`
+        `${e.id}: its manifest entry does not name group ${group} at its width; build the suite's manifest again`
       );
-    members.push({ e, width });
+    members.push({ e, width: /** @type {number} */ (own.width) });
   }
-  const stray = S.manifest.stories.find(
-    (e) => /** @type {{ group?: unknown }} */ (e).group === group && !members.some((m) => m.e === e)
-  );
-  if (stray)
-    throw httpError(
-      409,
-      `${stray.id}: in group ${group} but not at one of the suite's widths; build the suite's manifest again`
-    );
   if (!members.length) throw httpError(404, `unknown group ${group} in suite ${S.suite}`);
-  return members;
+  /** @param {number} w */
+  const rank = (w) => (widths.includes(w) ? widths.indexOf(w) : widths.length + w);
+  return members.sort((x, y) => rank(x.width) - rank(y.width));
 }
 
 /**
- * Whether a member's last check left something to decide: changed, new or an error (docs/spec.md
- * section 7, `groups`).
+ * Whether a member's last check left something to decide: a row that is changed, new or an error
+ * (docs/server.md, "Width groups").
  * @param {CheckRow | undefined} r
  */
 const changedRow = (r) => !!r && !r.skipped && (!!r.new || !r.pass);
@@ -205,11 +204,14 @@ async function approveMembers(srv, S, { group, viewed, generatedAt }, meta) {
   /** @type {{ id: string, width: number, why: string }[]} */
   const skipped = [];
   for (const { e, width } of members) {
+    const render = renderVsRow(S, e.id);
     const why =
       storySkip(rv[e.id]?.state, rows.get(e.id)) ??
-      (renderVsRow(S, e.id) === 'ok'
+      (render === 'ok'
         ? null
-        : 'its render on disk is not the one its last check is about: re-check it');
+        : render === 'no-render'
+          ? 'no latest render: run a check'
+          : 'its render on disk is not the one its last check is about: re-check it');
     if (why) {
       skipped.push({ id: e.id, width, why });
       continue;

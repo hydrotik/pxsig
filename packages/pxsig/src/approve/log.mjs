@@ -101,6 +101,13 @@ export function logCommand(cx) {
 }
 
 /**
+ * The command that re-checks a suite's entries after an undo.
+ * @param {string} suite
+ * @param {string[]} ids
+ */
+const recheck = (suite, ids) => `pxsig check --suite ${suite} --only ${ids.join(',')}`;
+
+/**
  * `pxsig approve undo <batch>`: restore the baselines a batch replaced (a person, typed confirm).
  * @param {ApproveContext} cx
  */
@@ -174,11 +181,12 @@ export async function undoCommand(cx) {
     if (voided.length) writeJson(reviewPath, rv, { pretty: true });
   }
   /** @type {LockHandle} */ (lock).release();
-  // A suite's entries are re-checked in their suite (`pxsig check --suite`), not here.
+  // A suite's entries, restored or moved to trash/, are re-checked in their suite (`pxsig check
+  // --suite`), not here: the output, and `suiteRecheck` in --json, name the command.
   const own = r.restored.filter((id) => !every.suites.has(id));
   /** @type {Map<string, string[]>} */
   const bySuite = new Map();
-  for (const id of r.restored.filter((x) => every.suites.has(x))) {
+  for (const id of [...r.restored, ...r.removed].filter((x) => every.suites.has(x))) {
     const s = /** @type {string} */ (every.suites.get(id));
     bySuite.set(s, [...(bySuite.get(s) ?? []), id]);
   }
@@ -212,13 +220,22 @@ export async function undoCommand(cx) {
             ? {}
             : { note: 'Nothing to re-check.' },
       ...[...bySuite].map(([s, ids]) => ({
-        note: `Restored in suite ${s}: re-check with \`pxsig check --suite ${s} --only ${ids.join(',')}\``,
+        note: `Undone in suite ${s}: re-check with \`${recheck(s, ids)}\``,
       })),
       /** @type {UndoResult} */ (res).refused.length
         ? { list: /** @type {UndoResult} */ (res).refused.map((x) => `${x.id} — ${x.why}`) }
         : {},
     ],
-    res
+    bySuite.size
+      ? {
+          ...r,
+          suiteRecheck: [...bySuite].map(([suite, ids]) => ({
+            suite,
+            ids,
+            command: recheck(suite, ids),
+          })),
+        }
+      : res
   );
   if (/** @type {UndoResult} */ (res).refused.length) process.exit(1);
   return;
