@@ -44,8 +44,17 @@ test('check --full beside the server: each flag or setting it would drop refuses
     '--update',
     'Approve in the dashboard',
   ]);
-  assert.equal(besideServer(S({}, { suite: 'matrix' }), {}).refused, '--suite');
+  // A suite's check goes to the server's queue too (its report is check-<suite>.json).
+  assert.deepEqual(besideServer(S({}, { suite: 'matrix' }), {}), {
+    refused: null,
+    fix: '',
+    notes: [],
+  });
   assert.equal(besideServer(S({ 'no-server': true }), {}).refused, 'this check');
+  assert.equal(
+    besideServer(S({ 'no-server': true }, { suite: 'matrix' }), {}).refused,
+    'this check'
+  );
   // From storybook-url on: the configuration every command takes as flags (flagLayer).
   for (const f of 'out sarif retries concurrency link-base storybook-url storybook-static storybook-config grid min-cell-px settle-ms browser'.split(
     ' '
@@ -168,7 +177,7 @@ test('a check pxsig started itself (the hand-off marker): its --retries is dropp
   // Everything else refuses as without the marker.
   assert.equal(besideServer(S({ 'strict-env': true }), h).refused, '--strict-env');
   assert.equal(besideServer(S({ update: true }), h).refused, '--update');
-  assert.equal(besideServer(S({}, { suite: 'matrix' }), h).refused, '--suite');
+  assert.equal(besideServer(S({}, { suite: 'matrix' }), h).refused, null);
   assert.equal(besideServer(S({ 'no-server': true }), h).refused, 'this check');
   assert.equal(besideServer(S({ retries: '1', sarif: 'a' }), h).refused, '--sarif');
   for (const f of 'out concurrency link-base storybook-url grid settle-ms browser'.split(' '))
@@ -240,10 +249,10 @@ test('beside the server, every refusal is named at once, each with what to do', 
       'Run without --out, --sarif; unset PXSIG_THRESHOLD; unset env.strict',
     ]
   );
-  // --update, --suite and --no-server are named alone, as before: no flag fix helps them.
+  // --update and --no-server are named alone, as before: no flag fix helps them.
   for (const [flags, suite, what] of /** @type {const} */ ([
     [{ update: true }, null, '--update'],
-    [{}, 'matrix', '--suite'],
+    [{ update: true }, 'matrix', '--update'],
     [{ 'no-server': true }, null, 'this check'],
   ]))
     assert.deepEqual(

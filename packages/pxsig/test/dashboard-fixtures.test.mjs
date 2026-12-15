@@ -60,6 +60,7 @@ const NOT_IN_SCENARIOS = new Set([
   'calibrationSuites', // the same
   'approvals', // approvals.byStory: off unless set
   'source', // `dashboard-screens` only for pxsig's own screens
+  'suites', // the suites' reports (serve/suites.mjs): no dashboard view reads them yet
 ]);
 
 /** The engine's text labels, from src/ (ONLY_SOME_RUNS paths are read relative to it). */

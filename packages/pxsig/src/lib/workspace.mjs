@@ -54,6 +54,7 @@ export {
   entryConfig,
   runDirFor,
   runManifest,
+  suiteManifestEntries,
   writeRunManifest,
 } from './workspace/run-manifest.mjs';
 export {
