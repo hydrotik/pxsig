@@ -18,7 +18,7 @@ import { byId } from '../lib/env.mjs';
 /**
  * @param {object} o
  * @param {Project} o.P
- * @param {(args: string[]) => string} o.engine runs the engine, its stdout (`baseline --json`)
+ * @param {(args: string[]) => string | Promise<string>} o.engine runs the engine, its stdout (`baseline --json`)
  * @param {string} o.runPath the run manifest
  * @param {string} o.pngDir the renders, `<id>.png`
  * @param {string} o.onlyFile where the ids to write go for the engine
@@ -34,7 +34,7 @@ import { byId } from '../lib/env.mjs';
  * @param {string} [o.gitHead] the HEAD each line logs, when the caller knows it better (a
  *   container that cannot read the checkout's git); read from the checkout otherwise
  */
-export function writeBaselines({
+export async function writeBaselines({
   P,
   engine,
   runPath,
@@ -77,7 +77,7 @@ export function writeBaselines({
   );
   let out;
   try {
-    out = engine([
+    out = await engine([
       'baseline',
       '--manifest',
       runPath,

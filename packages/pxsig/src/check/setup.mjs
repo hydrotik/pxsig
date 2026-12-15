@@ -4,7 +4,6 @@
  * conflicted store, a missing engine), the gates this run enforces, and `rust()`, the engine call
  * every stage uses, and the steps it shows (check/steps.mjs). Prints the run's first line.
  */
-import { spawnSync } from '../lib/spawn.mjs';
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { constants as osConstants } from 'node:os';
 import { conflictedStoreFiles } from '../lib/approvals.mjs';
@@ -14,6 +13,7 @@ import { flagLayer, openProject, runDirFor, writeRunManifest } from '../lib/work
 import { relPath } from '../lib/paths.mjs';
 import { herePath } from '../lib/machine.mjs';
 import { leadLine, resolveOrExit } from '../lib/enforcement.mjs';
+import { engineFault, runEngine } from '../lib/engine-run.mjs';
 import { checkSteps } from './steps.mjs';
 /** @import { Project } from '../types.js' */
 
@@ -126,17 +126,17 @@ export function openCheck(argv) {
   mkdirSync(reports, { recursive: true });
 
   /**
-   * `partial`: exit 2 with a JSON answer is some entries failing (`baseline`), not the command.
+   * One engine command (lib/engine-run.mjs: it always ends). `partial`: exit 2 with a JSON answer
+   * is some entries failing (`baseline`), not the command. Killed, timed out, ended by a signal or
+   * not started: the check stops (exit 2) with the reason.
    * @param {string[]} args
    * @param {{ allowFail?: boolean, partial?: boolean }} [opts]
    */
-  const rust = (args, { allowFail = true, partial = false } = {}) => {
+  const rust = async (args, { allowFail = true, partial = false } = {}) => {
     const t = performance.now();
-    const r = spawnSync(rustBin, args, {
-      encoding: 'utf8',
-      maxBuffer: 512 * 1024 * 1024,
-      cwd: P.workspaceRoot,
-    });
+    const r = await runEngine(rustBin, args, { cwd: P.workspaceRoot });
+    const fault = engineFault(args, r);
+    if (fault) die(fault);
     const answered = partial && r.stdout.trimStart().startsWith('{');
     if ((r.status === 2 && !answered) || (!allowFail && r.status !== 0))
       die(`pxsig ${args[0]} failed: ${r.stderr || r.stdout}`);

@@ -19,7 +19,6 @@
  * the container) and a git repository whose `main` is the example as committed: the base the
  * analysis compares with.
  */
-import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   existsSync,
@@ -33,6 +32,7 @@ import {
 } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnBounded } from '../lib/bounded-spawn.mjs';
 import { copyTree } from '../lib/copy-tree.mjs';
 
 export const repo = fileURLToPath(new URL('../..', import.meta.url));
@@ -181,14 +181,10 @@ function reactBase(dir, pnpm) {
   };
   /** @param {string[]} args */
   const git = (args) => {
-    const r = spawnSync(
+    const r = spawnBounded(
       'git',
       ['-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...args],
-      {
-        cwd: dir,
-        encoding: 'utf8',
-        env,
-      }
+      { cwd: dir, env }
     );
     if (r.status !== 0) throw new Error(`git ${args[0]}: ${r.stderr}`);
     return r.stdout.trim();

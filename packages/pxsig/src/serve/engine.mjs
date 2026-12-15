@@ -4,6 +4,7 @@
  * `kill()`: a call after that is refused and starts nothing, so a stopped server holds no engine.
  */
 import { createInterface } from 'node:readline';
+import { onEngineGone } from '../lib/engine-run.mjs';
 import { spawn } from '../lib/spawn.mjs';
 /** @import { Readable, Writable } from 'node:stream' */
 /**
@@ -56,11 +57,15 @@ export function startEngine(root, bin) {
           else p.resolve(msg.result);
         }
       });
-      proc.on('exit', (code) => {
-        for (const p of pending.values()) p.reject(new Error(`pxsig serve exited (${code})`));
-        engine = null;
+      // Exited (code or signal), not started, stopped reading or closed its output
+      // (lib/engine-run.mjs): every call still waiting is rejected; the next call starts another.
+      onEngineGone(proc, (e) => {
+        for (const p of pending.values()) p.reject(e);
+        pending.clear();
+        if (engine === self) engine = null;
       });
-      engine = {
+      /** @type {Engine} */
+      const self = {
         call(m, prm) {
           const id = ++seq;
           return new Promise((ok, fail) => {
@@ -73,6 +78,7 @@ export function startEngine(root, bin) {
         },
         kill: () => proc.kill(),
       };
+      engine = self;
     }
     return engine.call(method, params);
   }

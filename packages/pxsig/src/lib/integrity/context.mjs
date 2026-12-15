@@ -1,5 +1,6 @@
 /** Where integrity reads and writes (integrity.mjs): settings, paths, files on disk, staleness. */
 import { spawn } from '../spawn.mjs';
+import { onEngineGone } from '../engine-run.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -219,10 +220,11 @@ export function rustAffected(ctx) {
       else p.resolve(msg.result);
     }
   );
-  proc.on('error', (e) => (dead = e));
-  proc.on('exit', (code) => {
-    dead ??= new Error(`pxsig serve exited (${code})`);
-    for (const p of pending.values()) p.reject(dead);
+  // Exited, killed, not started, stopped reading or closed its output (lib/engine-run.mjs): every
+  // request still waiting is rejected, and so is every later one.
+  onEngineGone(proc, (e) => {
+    dead = e;
+    for (const p of pending.values()) p.reject(e);
     pending.clear();
   });
   return {
