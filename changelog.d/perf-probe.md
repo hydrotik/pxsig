@@ -25,3 +25,7 @@
   render time per phase. `react.renders` is its older name: an explicit `false` in either key turns
   both off. It is off with every React feature (`react: false`, `--no-react`, `PXSIG_REACT=off`)
   ([configuration](../docs/configuration.md#perf)).
+- **`pxsig init` asks "Performance probe".** Its default is the probe as a run reads it: no under
+  `react: false` or `react.renders: false`. Turning it off is a person's answer only while it is
+  on; yes on a config with `react.renders: false` also removes that key, which would keep the probe
+  off ([cli.md](../docs/cli.md#pxsig-init-dir)).

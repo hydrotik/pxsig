@@ -48,7 +48,7 @@ function terminal(lines) {
 }
 
 test('unreadKeys: the questions whose settings the schema does not have yet', () => {
-  assert.deepEqual(skip, ['responsive.sweep.hints', 'perf.probe', 'perf.samples', 'perf.gate']);
+  assert.deepEqual(skip, ['responsive.sweep.hints', 'perf.samples', 'perf.gate']);
   // a named suite's keys come through additionalProperties; a schema open to any key does not count
   const s = { properties: { suites: { additionalProperties: { properties: { modes: {} } } } } };
   assert.ok(!unreadKeys(s).includes('suites.responsive.modes'));
@@ -80,7 +80,10 @@ test('askPerson: Enter on every question gives no answers, and the same config a
     '  768px: Storybook viewport Tablet',
     '  1024px: token lg in tokens/size.json',
   ]);
-  assert.ok(!t.asked.some((q) => q.startsWith('Performance probe')), 'a left-out key is not asked');
+  assert.ok(
+    !t.asked.some((q) => q.startsWith('Extra perf samples')),
+    'a left-out key is not asked'
+  );
 });
 
 test('askPerson: a typed answer is kept, a bad one said and asked again, later questions follow', async () => {
