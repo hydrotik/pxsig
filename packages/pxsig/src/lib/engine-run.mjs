@@ -169,6 +169,19 @@ export function engineFault(args, r) {
 }
 
 /**
+ * `p`, marked handled where it is made: a request the engine's end rejects (a timer, its exit) may
+ * reject before its caller awaits it, and an unhandled rejection ends the process. The caller still
+ * receives the rejection when it awaits `p`.
+ * @template T
+ * @param {Promise<T>} p
+ * @returns {Promise<T>}
+ */
+export function handled(p) {
+  p.catch(() => {});
+  return p;
+}
+
+/**
  * Calls `gone(error)` once, at the first sign that a long-lived `pxsig serve` can answer nothing
  * more: it exited (its code, or the signal that ended it), could not start, stopped reading its
  * input (a write fails, EPIPE), or closed its output. After its output ends, its exit has

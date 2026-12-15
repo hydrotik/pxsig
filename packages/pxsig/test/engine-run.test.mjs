@@ -161,6 +161,26 @@ test(
 );
 
 test(
+  'serve clients: a request rejected before its caller awaits it is no unhandled rejection',
+  { skip, timeout: 20_000 },
+  async () => {
+    /** @type {unknown[]} */
+    const unhandled = [];
+    const on = (/** @type {unknown} */ e) => unhandled.push(e);
+    process.on('unhandledRejection', on);
+    try {
+      const requests = bothClients(fake(onRequest('process.exit(3);')));
+      // Not awaited until both have been rejected, and a turn has passed for node to report them.
+      await new Promise((r) => setTimeout(r, 1500));
+      assert.deepEqual(unhandled, []);
+      for (const p of requests) await assert.rejects(p, /^Error: pxsig serve exited \(3\)$/);
+    } finally {
+      process.off('unhandledRejection', on);
+    }
+  }
+);
+
+test(
   'serve clients: an engine that closes its output and runs on is killed, the request rejected',
   { skip, timeout: 20_000 },
   async () => {
