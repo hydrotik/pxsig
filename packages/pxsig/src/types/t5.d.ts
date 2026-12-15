@@ -201,6 +201,9 @@ export interface DecisionMeta {
   sha256?: string;
   /** Filled by the decision: what its answer tells the person (`notice`). */
   notices?: string[];
+  /** A width group's approval (serve/approve-batch.mjs): its group and this width's `viewed`. */
+  group?: string;
+  viewed?: boolean;
 }
 
 // --- check.json, as the server merges it -------------------------------------------------------

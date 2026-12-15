@@ -161,6 +161,8 @@ export function record(
     person,
     gitHead,
     after,
+    group,
+    viewed,
   }
 ) {
   const p = paths(P, entry);
@@ -180,6 +182,8 @@ export function record(
       // An approval of a masks change: its own kind, and what changed (selectors only).
       ...(masks ? { kind: 'masks', masks: maskDiff(masks) } : {}),
       ...(undo ? { undo } : {}),
+      // A width group's approval: one line per width, each with the group and whether it was viewed.
+      ...(group ? { group, viewed: viewed === true } : {}),
     },
     process.env,
     { person: person ?? PERSON_VIA.has(via) }

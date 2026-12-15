@@ -240,30 +240,44 @@ export function forRequest(S, body = {}) {
  * @param {string} id
  */
 export function refuseOtherRender(S, id) {
-  const base = baseOf(S);
-  if (manifestsWith(base, id).length < 2) return;
+  if (manifestsWith(baseOf(S), id).length < 2) return;
   const file = fileOf(S.suite ?? null);
-  const rep = /** @type {CheckReport | null} */ (readJson(S.checkPath, null));
-  const row = rep?.rows?.find((r) => r.id === id);
-  if (!row)
+  const says = renderVsRow(S, id);
+  if (says === 'no-row')
     throw httpError(
       409,
       `${id} has no verdict in ${file}, and another manifest renders this id too: check it there before deciding it`
     );
-  if (row.error) return;
-  let onDisk = null;
-  try {
-    onDisk = createHash('sha256')
-      .update(readFileSync(join(base.P.store.latest, `${id}.png`)))
-      .digest('hex');
-  } catch {
-    // no render on disk: no match
-  }
-  if (!row.renderSha256 || row.renderSha256 !== onDisk)
+  if (says === 'other')
     throw httpError(
       409,
       `${id}: the render on disk is not the one its verdict in ${file} is about (another manifest renders this id too); re-check it there before deciding it`
     );
+}
+
+/**
+ * Whether the render on disk (`latest/<id>.png`) is the one the entry's row in `S`'s report is
+ * about: `ok`, or for a row of a render that failed (about the failure, not an image: approve
+ * refuses it on its own); `no-row` when the report has none; `other` when the row records no
+ * render hash (`renderSha256`) or another one than the file's, or there is no file.
+ * @param {ProjectState} S
+ * @param {string} id
+ * @returns {'ok' | 'no-row' | 'other'}
+ */
+export function renderVsRow(S, id) {
+  const rep = /** @type {CheckReport | null} */ (readJson(S.checkPath, null));
+  const row = rep?.rows?.find((r) => r.id === id);
+  if (!row) return 'no-row';
+  if (row.error) return 'ok';
+  let onDisk = null;
+  try {
+    onDisk = createHash('sha256')
+      .update(readFileSync(join(baseOf(S).P.store.latest, `${id}.png`)))
+      .digest('hex');
+  } catch {
+    // no render on disk: no match
+  }
+  return row.renderSha256 && row.renderSha256 === onDisk ? 'ok' : 'other';
 }
 
 /**

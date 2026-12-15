@@ -3,7 +3,15 @@
  * context): the approvals by batch, and a batch's previous baselines put back.
  */
 import { join } from 'node:path';
-import { paths, readLog, record, sha256, traceLog, undo as undoBatch } from '../lib/approvals.mjs';
+import {
+  paths,
+  readLog,
+  record,
+  sha256,
+  traceLog,
+  undo as undoBatch,
+  undoEntries,
+} from '../lib/approvals.mjs';
 import { readReasons } from '../lib/decisions.mjs';
 import { readJson, writeJson } from '../lib/files.mjs';
 import { takeLock } from '../lib/lock.mjs';
@@ -97,7 +105,7 @@ export function logCommand(cx) {
  * @param {ApproveContext} cx
  */
 export async function undoCommand(cx) {
-  const { args, format, P, fail, run, manifest, byId, needHuman } = cx;
+  const { args, format, P, fail, run, manifest, needHuman } = cx;
   needHuman('approve undo');
   const batch = args[0] ?? fail('usage: approve undo <batch>  (see `approve log`)');
   const typed = await ask(
@@ -115,10 +123,13 @@ export async function undoCommand(cx) {
       /** @type {{ exit?: number }} */ (e).exit ?? 2
     );
   }
-  const before = new Map(manifest.stories.map((e) => [e.id, sha256(paths(P, e).sig)]));
+  // A width group's batch approved a suite's entries (serve/approve-batch.mjs): those count too.
+  const every = undoEntries(P, manifest);
+  const byId = new Map(every.stories.map((e) => [e.id, /** @type {ManifestEntry} */ (e)]));
+  const before = new Map(every.stories.map((e) => [e.id, sha256(paths(P, e).sig)]));
   let res;
   try {
-    res = undoBatch(P, manifest, batch);
+    res = undoBatch(P, every, batch);
   } catch (e) {
     /** @type {LockHandle} */ (lock).release();
     // undo throws Errors (no snapshot, no log line, an fs error).
@@ -163,8 +174,15 @@ export async function undoCommand(cx) {
     if (voided.length) writeJson(reviewPath, rv, { pretty: true });
   }
   /** @type {LockHandle} */ (lock).release();
-  if (/** @type {UndoResult} */ (res).restored.length)
-    await run('check', { ids: /** @type {UndoResult} */ (res).restored }).catch(() => null);
+  // A suite's entries are re-checked in their suite (`pxsig check --suite`), not here.
+  const own = r.restored.filter((id) => !every.suites.has(id));
+  /** @type {Map<string, string[]>} */
+  const bySuite = new Map();
+  for (const id of r.restored.filter((x) => every.suites.has(x))) {
+    const s = /** @type {string} */ (every.suites.get(id));
+    bySuite.set(s, [...(bySuite.get(s) ?? []), id]);
+  }
+  if (own.length) await run('check', { ids: own }).catch(() => null);
   emit(
     format,
     [
@@ -188,11 +206,14 @@ export async function undoCommand(cx) {
         : {},
       /** @type {UndoResult} */ (res).refused.length
         ? { h: 'Refused' }
-        : {
-            note: /** @type {UndoResult} */ (res).restored.length
-              ? 'Re-checked against the restored baselines.'
-              : 'Nothing to re-check.',
-          },
+        : own.length
+          ? { note: 'Re-checked against the restored baselines.' }
+          : bySuite.size
+            ? {}
+            : { note: 'Nothing to re-check.' },
+      ...[...bySuite].map(([s, ids]) => ({
+        note: `Restored in suite ${s}: re-check with \`pxsig check --suite ${s} --only ${ids.join(',')}\``,
+      })),
       /** @type {UndoResult} */ (res).refused.length
         ? { list: /** @type {UndoResult} */ (res).refused.map((x) => `${x.id} — ${x.why}`) }
         : {},

@@ -168,7 +168,14 @@ test("the MCP's token rejects and clears rejections, nothing that approves or ac
   assert.deepEqual([...AGENT_DECISIONS], ['reject', 'unreview', 'a11y-reject', 'a11y-unreview']);
   for (const action of AGENT_DECISIONS)
     assert.equal(viaOf(action, { 'x-pxsig-token': 'mmm' }), 'mcp', action);
-  for (const action of ['approve', 'approve-story', 'a11y-accept', 'a11y-unaccept'])
+  for (const action of [
+    'approve',
+    'approve-story',
+    'approve-group',
+    'reject-group',
+    'a11y-accept',
+    'a11y-unaccept',
+  ])
     assert.deepEqual(
       refuse(action, { 'x-pxsig-token': 'mmm' }),
       { status: 403, error: NEEDS_PERSON },
