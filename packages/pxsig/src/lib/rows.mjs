@@ -3,6 +3,8 @@
  * and serve.mjs (on-demand re-checks from the dashboard, the addon and watch
  * mode), so every producer writes the same shape into <store>/reports/check.json.
  */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 /** @import { CheckRow, CheckSummary, EngineResult, ManifestEntry, RenderResult } from '../types.js' */
 /** @import { RenderCounts } from '../types/react.js' */
 
@@ -26,6 +28,19 @@ export function assertColorRule(id, r) {
     throw new Error(
       `${id} was checked by an engine without the color rule (older than 0.7.7: a stale PXSIG_BIN, or a container image's): its verdict would pass a color change. Use this pxsig's engine`
     );
+}
+
+/**
+ * `{ renderSha256 }` of a render's file, or nothing when it cannot be read.
+ * @param {string} png
+ * @returns {{ renderSha256?: string }}
+ */
+function sha256Of(png) {
+  try {
+    return { renderSha256: createHash('sha256').update(readFileSync(png)).digest('hex') };
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -75,6 +90,9 @@ export function buildRow(e, rust, render, a11yBase, manifest, js) {
       ? { new: true, reasons: ['new: no baseline yet — approve its first render'], note: 'new' }
       : {}),
     renderMs: Math.round(rr.ms ?? 0),
+    // The bytes of the render this verdict is about (latest/<id>.png, after any trim): a decision
+    // on an entry another manifest also renders acts only on these (serve/suites.mjs).
+    ...(!rr.error && rr.png ? sha256Of(rr.png) : {}),
     // When this verdict was made. Rows carried forward keep theirs, so a report can
     // mix ages: pxsig_stale compares it with source edits.
     checkedAt: new Date().toISOString(),

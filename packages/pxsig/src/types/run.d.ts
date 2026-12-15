@@ -144,6 +144,8 @@ export interface CheckRow {
   baselineEnv?: string | null;
   /** The sha256 of the baseline file the engine compared (0.7.8 and later). */
   baselineSha256?: string;
+  /** The sha256 of the render this verdict is about (`latest/<id>.png`), when it rendered. */
+  renderSha256?: string;
   envMatch?: EnvMatch;
   envDiff?: string[];
   envFonts?: string[];

@@ -3,16 +3,16 @@
  * one, picking the one a request means, the list it answers, and each project's store lock.
  */
 import { mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readJson } from '../lib/files.mjs';
 import { resolveContext } from '../lib/integrity.mjs';
 import { acquireLock, describeLock, LockError } from '../lib/lock.mjs';
 import { shownPath } from '../lib/paths.mjs';
-import { flagLayer, loadProject, writeRunManifest } from '../lib/workspace.mjs';
+import { flagLayer, loadProject } from '../lib/workspace.mjs';
 import { httpError } from './http.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
 import { reactState } from './react.mjs';
+import { loadRun, suiteEntries } from './suites.mjs';
 import { traceCache } from './traces.mjs';
 /** @import { IntegrityContext, reconcile } from '../lib/integrity.mjs' */
 /** @import { applyRepairs } from '../lib/repair.mjs' */
@@ -55,6 +55,9 @@ import { traceCache } from './traces.mjs';
  * @property {boolean} measure the next check run counts React renders (Measure renders)
  * @property {Map<string, { compare: import('./check-compare.mjs').Compare | null, ids: Set<string> }>} batches
  *   the queued checks by what they compare with, in the order queued (serve/check-compare.mjs)
+ * @property {Map<string, ProjectState>} [suites] the suites opened so far (serve/suites.mjs)
+ * @property {string} [suite] a suite's state: its name (serve/suites.mjs)
+ * @property {ProjectState} [base] a suite's state: its project's
  */
 
 /**
@@ -92,25 +95,7 @@ export function openState(srv, ref) {
     measure: false,
     batches: new Map(),
   };
-  S.reload = () => {
-    try {
-      // Without the store lock (another process holds it) the run manifest goes to a temp folder.
-      const r = writeRunManifest(
-        P,
-        undefined,
-        S.lock ? {} : { dir: join(tmpdir(), `pxsig-serve-${process.pid}`, S.name) }
-      );
-      S.runPath = r.path;
-      S.manifest = r.manifest;
-      // Loaded: an earlier failure no longer applies.
-      delete S.error;
-    } catch (e) {
-      S.manifest = { stories: [] };
-      S.runPath = null;
-      // writeRunManifest throws Errors (an unreadable manifest, a bad config).
-      S.error = /** @type {Error} */ (e).message;
-    }
-  };
+  S.reload = () => loadRun(/** @type {ProjectState} */ (S), P.manifestPath());
   S.reload();
   // integrity.json is the ledger writeLedger wrote.
   S.integrity = /** @type {IntegrityLedger | null} */ (
@@ -129,7 +114,8 @@ export function openState(srv, ref) {
 }
 
 /**
- * The project a request means: named, or the only one, or the one owning the id / story.
+ * The project a request means: named, or the only one, or the one owning the id / story (in its
+ * manifest or a suite's).
  * @param {ServeContext} srv
  * @param {ProjectQuery} [query] from the request: any JSON value, compared as it is
  * @returns {ProjectState}
@@ -148,8 +134,11 @@ export function stateFor(srv, { project, id, story } = {}) {
   }
   // One project: the map's only value.
   if (srv.states.size === 1) return [...srv.states.values()][0];
-  const owners = [...srv.states.values()].filter((S) =>
-    S.manifest.stories.some((e) => (id && e.id === id) || (story && (e.story ?? e.id) === story))
+  /** @param {{ id: string, story?: string | null }} e */
+  const named = (e) => (id && e.id === id) || (story && (e.story ?? e.id) === story);
+  // An id or story of a suite names the suite's project too (serve/suites.mjs).
+  const owners = [...srv.states.values()].filter(
+    (S) => S.manifest.stories.some(named) || suiteEntries(S).some(named)
   );
   if (owners.length === 1) return owners[0];
   throw httpError(400, `name a project (projects: ${[...srv.states.keys()].join(', ')})`);
