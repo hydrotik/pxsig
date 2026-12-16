@@ -77,6 +77,12 @@
     - term: Max block Δ
     - definition: "0"
     - text: Signature images and the diff page are written only for entries that fail the gate.
+    - heading "React" [level=3]
+    - term: Renders
+    - definition: "1 commits · 6 rendered (production build: counts only)"
+    - term: Settled
+    - definition: "Yes"
+    - text: "t 2 Not compiled Anonymous 1 Not compiled O7 1 Not compiled ug 1 Not compiled w 1 Not compiled Since the check at 12:00:00 PM: 0"
     - heading "Files" [level=3]
     - list:
       - listitem:
