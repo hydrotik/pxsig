@@ -76,53 +76,17 @@
           - text: Since last
           - separator "Resize Since last column"
     - rowgroup:
-      - row "components-badge--danger 2 6 Anonymous ×1 · not compiled new":
+      - row "components-badge--danger 1 6 Anonymous ×1 · not compiled new":
         - gridcell "components-badge--danger"
-        - gridcell "2"
+        - gridcell "1"
         - gridcell "6"
         - gridcell "Anonymous ×1 · not compiled"
         - gridcell "new"
-      - row "components-badge--danger@dark 2 6 Anonymous ×1 · not compiled new":
+      - row "components-badge--danger@dark 1 6 Anonymous ×1 · not compiled new":
         - gridcell "components-badge--danger@dark"
-        - gridcell "2"
+        - gridcell "1"
         - gridcell "6"
         - gridcell "Anonymous ×1 · not compiled"
-        - gridcell "new"
-      - row "components-badge--success 2 6 Anonymous ×1 · not compiled new":
-        - gridcell "components-badge--success"
-        - gridcell "2"
-        - gridcell "6"
-        - gridcell "Anonymous ×1 · not compiled"
-        - gridcell "new"
-      - row "components-badge--success@dark 2 6 Anonymous ×1 · not compiled new":
-        - gridcell "components-badge--success@dark"
-        - gridcell "2"
-        - gridcell "6"
-        - gridcell "Anonymous ×1 · not compiled"
-        - gridcell "new"
-      - row "components-button--disabled 2 6 t ×2 · not compiled new":
-        - gridcell "components-button--disabled"
-        - gridcell "2"
-        - gridcell "6"
-        - gridcell "t ×2 · not compiled"
-        - gridcell "new"
-      - row "components-button--disabled@dark 2 6 t ×2 · not compiled new":
-        - gridcell "components-button--disabled@dark"
-        - gridcell "2"
-        - gridcell "6"
-        - gridcell "t ×2 · not compiled"
-        - gridcell "new"
-      - row "components-button--secondary 2 6 t ×2 · not compiled new":
-        - gridcell "components-button--secondary"
-        - gridcell "2"
-        - gridcell "6"
-        - gridcell "t ×2 · not compiled"
-        - gridcell "new"
-      - row "components-button--secondary@dark 2 6 t ×2 · not compiled new":
-        - gridcell "components-button--secondary@dark"
-        - gridcell "2"
-        - gridcell "6"
-        - gridcell "t ×2 · not compiled"
         - gridcell "new"
       - row "components-badge--neutral 1 6 Anonymous ×1 · not compiled new":
         - gridcell "components-badge--neutral"
@@ -136,6 +100,30 @@
         - gridcell "6"
         - gridcell "Anonymous ×1 · not compiled"
         - gridcell "new"
+      - row "components-badge--success 1 6 Anonymous ×1 · not compiled new":
+        - gridcell "components-badge--success"
+        - gridcell "1"
+        - gridcell "6"
+        - gridcell "Anonymous ×1 · not compiled"
+        - gridcell "new"
+      - row "components-badge--success@dark 1 6 Anonymous ×1 · not compiled new":
+        - gridcell "components-badge--success@dark"
+        - gridcell "1"
+        - gridcell "6"
+        - gridcell "Anonymous ×1 · not compiled"
+        - gridcell "new"
+      - row "components-button--disabled 1 6 t ×2 · not compiled new":
+        - gridcell "components-button--disabled"
+        - gridcell "1"
+        - gridcell "6"
+        - gridcell "t ×2 · not compiled"
+        - gridcell "new"
+      - row "components-button--disabled@dark 1 6 t ×2 · not compiled new":
+        - gridcell "components-button--disabled@dark"
+        - gridcell "1"
+        - gridcell "6"
+        - gridcell "t ×2 · not compiled"
+        - gridcell "new"
       - row "components-button--primary 1 6 t ×2 · not compiled new":
         - gridcell "components-button--primary"
         - gridcell "1"
@@ -144,6 +132,18 @@
         - gridcell "new"
       - row "components-button--primary@dark 1 6 t ×2 · not compiled new":
         - gridcell "components-button--primary@dark"
+        - gridcell "1"
+        - gridcell "6"
+        - gridcell "t ×2 · not compiled"
+        - gridcell "new"
+      - row "components-button--secondary 1 6 t ×2 · not compiled new":
+        - gridcell "components-button--secondary"
+        - gridcell "1"
+        - gridcell "6"
+        - gridcell "t ×2 · not compiled"
+        - gridcell "new"
+      - row "components-button--secondary@dark 1 6 t ×2 · not compiled new":
+        - gridcell "components-button--secondary@dark"
         - gridcell "1"
         - gridcell "6"
         - gridcell "t ×2 · not compiled"
