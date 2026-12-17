@@ -2,8 +2,8 @@
 
 - **`Math.random` in a capture is seeded, not a constant.** Every page used to get
   `Math.random = () => 0.5`, so every call returned the same value: code that makes ids from it got
-  the same id each time. Stories that register elements by such an id were reported to collide, so
-  all but one rendered the wrong content, with nothing flagged. Capture now installs a seeded
+  the same id each time. Stories that store their state under such an id were reported to collide,
+  so all but one rendered the wrong content, with nothing flagged. Capture now installs a seeded
   generator that gives a new value on each call. Each story renders from a seed made from its id,
   so, in the usual case, what it draws while rendering does not depend on the stories rendered
   before it (the exceptions are listed in `packages/pxsig/src/lib/capture/seeded-random.mjs`). For
@@ -19,5 +19,5 @@
 
 ### Fixed
 
-- **Ids made with `Math.random()` are no longer all the same in a capture.** Each call returns a
-  new value, and each story renders from a sequence of its own.
+- **Ids made with `Math.random()` are no longer all the same in a capture.** Each call returns a new
+  value, and, in the usual case, each story renders from a sequence of its own.

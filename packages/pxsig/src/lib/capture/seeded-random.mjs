@@ -100,7 +100,7 @@ export const DRAWN = () =>
 /**
  * After a page load, once the story `id` has rendered: if anything drew from `Math.random` since
  * its reseed, remount it (Storybook's `forceRemount`). Only a render that has finished is remounted
- * (it waits up to 1 s for `finished`): Storybook reloads the page to remount a pending one, and
+ * (it waits up to 1 s for `finished`): Storybook can reload the page to remount a pending one, and
  * aborts one that is still completing. Resolves false when it did not remount, and true once the
  * remount started rendering or ended (errored, aborted, finished), or after 10 s with no sign of it
  * (by then Storybook may have torn the old render down, its loaders still running); the caller
