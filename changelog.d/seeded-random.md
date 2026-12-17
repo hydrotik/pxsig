@@ -9,7 +9,8 @@
   before it (the exceptions are listed in `packages/pxsig/src/lib/capture/seeded-random.mjs`). For
   this, after a page load in which something drew from `Math.random` after the story's reseed (the
   story itself, or the renderer while it loads, as React DOM did in a built React Storybook), a
-  story without a play function is rendered once more, its loaders included. A story with a play
+  story without a play function (as the manifest records it) whose first render has finished is
+  rendered once more, its loaders, `beforeEach` and `afterEach` included. A story with a play
   function is not, so loaded fresh it draws after those values. The React render counts (`mount`) of
   a story rendered once more come from that render. Stories that draw something visible from
   `Math.random` (random data, colours, positions), and stories that rendered the wrong content

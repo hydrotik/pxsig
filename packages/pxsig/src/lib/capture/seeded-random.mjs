@@ -12,8 +12,8 @@
  *   emits it synchronously with `newPhase: 'rendering'` just before it calls the story's render
  *   (after the story's module is loaded, its loaders and `beforeEach` ran and the previous story
  *   was torn down), both after a load and when stories are switched in place. Each time, the
- *   sequence starts again from a hash of `seed` and the story's id. (Its `storyPrepared` comes
- *   too early: on a load, the preview still draws between the two.)
+ *   sequence starts again from a hash of `seed` and the story's id. (Not on `storyPrepared`: a
+ *   remount does not emit it, and loaders and `beforeEach` run between the two.)
  *
  * The first render on a page can also load the renderer: in a built React Storybook, React DOM
  * draws twice while its module is evaluated, after the reseed, and a story switched in place does

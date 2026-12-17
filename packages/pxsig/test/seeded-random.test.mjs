@@ -33,7 +33,7 @@ function fakeChannel() {
  * A page's globals for one test: the generator installed (and Storybook's channel set when asked),
  * then the real Math.random and the globals put back.
  * @template T
- * @param {(page: { prepared: (id: string) => void }) => T} fn
+ * @param {(page: { renders: (id: string) => void }) => T} fn
  * @param {{ seed?: number, storybook?: boolean }} [opts]
  * @returns {T}
  */
@@ -45,7 +45,7 @@ function onPage(fn, { seed = RANDOM_SEED, storybook = true } = {}) {
     const ch = fakeChannel();
     if (storybook) g.__STORYBOOK_ADDONS_CHANNEL__ = ch;
     return fn({
-      prepared: (id) => {
+      renders: (id) => {
         ch.emit('storyRenderPhaseChanged', { newPhase: 'loading', storyId: id });
         ch.emit('storyRenderPhaseChanged', { newPhase: 'rendering', storyId: id });
       },
@@ -82,31 +82,31 @@ test('values are in [0, 1), with a mean near 0.5 and both ends reached', () => {
   assert.ok(xs.some((x) => x < 0.1) && xs.some((x) => x > 0.9));
 });
 
-test("a story's values depend only on its own id, not on the stories rendered before it", () => {
+test('a story draws the same opened alone and rendered after other stories in its file', () => {
   // Opened on b: b's module drew while loading, then b, a and c render in place.
-  const inFile = onPage(({ prepared }) => {
+  const inFile = onPage(({ renders }) => {
     draw(9);
-    prepared('b');
+    renders('b');
     draw(4);
-    prepared('a');
+    renders('a');
     const a = draw(10);
-    prepared('c');
+    renders('c');
     return a;
   });
   // A subset run: the page opens on a alone, with other draws while loading.
-  const alone = onPage(({ prepared }) => {
+  const alone = onPage(({ renders }) => {
     draw(2);
-    prepared('a');
+    renders('a');
     return draw(10);
   });
   assert.deepEqual(inFile, alone);
 });
 
 test('different stories get different values, so ids made while rendering do not collide', () => {
-  const [a, b] = onPage(({ prepared }) => {
-    prepared('button--primary');
+  const [a, b] = onPage(({ renders }) => {
+    renders('button--primary');
     const x = draw(5);
-    prepared('button--secondary');
+    renders('button--secondary');
     return [x, draw(5)];
   });
   assert.equal(new Set([...a, ...b]).size, 10);
@@ -139,19 +139,19 @@ test('the function is self-contained, as an init script must be', () => {
     ls.forEach((f) => f({ newPhase: 'rendering', storyId: 'a' }));
     [before, Array.from({ length: 3 }, () => Math.random())]`;
   const [before, a] = vm.runInNewContext(src, {});
-  const expected = onPage(({ prepared }) => {
+  const expected = onPage(({ renders }) => {
     const b = draw(3);
-    prepared('a');
+    renders('a');
     return [b, draw(3)];
   });
   assert.deepEqual([Array.from(before), Array.from(a)], expected);
 });
 
 test('the page counts draws since the last story reseed, and not before the first', () => {
-  onPage(({ prepared }) => {
+  onPage(({ renders }) => {
     draw(3);
     assert.equal(DRAWN(), -1, 'not counted before a story reseed');
-    prepared('a');
+    renders('a');
     assert.equal(DRAWN(), 0);
     draw(2);
     assert.equal(DRAWN(), 2);
