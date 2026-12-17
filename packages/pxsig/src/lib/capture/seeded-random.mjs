@@ -17,8 +17,8 @@
  *
  * The first render on a page can also load the renderer: in a built React Storybook, React DOM
  * draws twice while its module is evaluated, after the reseed, and a story switched in place does
- * not. So after a load, capture calls `remountIfDrawn`, which renders the story (not one with a
- * play function) once more when anything drew since the reseed: the remount reseeds again, with
+ * not. So after a load, capture calls `remountIfDrawn` for a story without a play function, which
+ * renders it once more when anything drew since the reseed: the remount reseeds again, with
  * the renderer already loaded, so the story draws what a switched story draws.
  *
  * Not covered: draws in loaders, `beforeEach`, or a play function before `mount()` (they come
