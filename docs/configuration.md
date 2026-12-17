@@ -333,9 +333,11 @@ Another width suite can run beside the responsive one:
 
 Each is checked when the config loads, and a bad value is a setup error (exit 2) that names the key:
 a width list with a repeat or a width out of range, a `defaultWidth` not in the list, or a width
-whose id would be another mode's (`dark` at `390` and a mode named `dark-390`). Reviewing a width
-group as one item is not built yet: until it is, each width is an entry of its own in review, and
-`responsive.defaultWidth` and `responsive.reviewEveryWidth` are checked but not read.
+whose id would be another mode's (`dark` at `390` and a mode named `dark-390`). The server
+approves or rejects a width group as one item ([server.md](server.md#width-groups)), and with
+`responsive.reviewEveryWidth: true` refuses a group's approval until every changed width is reported
+viewed. The dashboard's width toggle is not built yet: until it is, each width is an entry of its
+own in the dashboard, and `responsive.defaultWidth` is checked but not read.
 
 ### `env`
 

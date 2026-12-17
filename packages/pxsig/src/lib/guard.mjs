@@ -1,7 +1,7 @@
 /**
  * guard.mjs — who may write through `pxsig serve`.
  *
- * Decisions (approve, approve a story, reject, mark reviewed, unreview, the a11y decisions, pruning accepted a11y
+ * Decisions (approve, approve a story, approve or reject a width group, reject, mark reviewed, unreview, the a11y decisions, pruning accepted a11y
  * rules, dismissing a rejection's reason, repairing baseline records) need a person: the dashboard (or the Storybook panel that embeds it), or `pxsig approve
  * apply` / `pxsig a11y --prune` at a terminal. Pruning accepted rules is the terminal's only
  * (CLI_ONLY). A safe repair that writes baseline files needs a person too (`personVia`,
@@ -49,6 +49,8 @@ export const TOKEN_HEADER = 'x-pxsig-token';
 export const DECISIONS = new Set([
   'approve',
   'approve-story',
+  'approve-group',
+  'reject-group',
   'reject',
   'mark-reviewed',
   'unreview',
