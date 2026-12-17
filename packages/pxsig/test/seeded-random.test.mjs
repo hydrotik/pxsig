@@ -2,49 +2,74 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {
+  DRAWN,
   installSeededRandom,
   RANDOM_SEED,
-  RESEED_RANDOM,
+  remountIfDrawn,
 } from '../src/lib/capture/seeded-random.mjs';
-
-/**
- * Run `fn` with the seeded generator installed, then put the real one back.
- * @template T
- * @param {number} seed
- * @param {() => T} fn
- * @returns {T}
- */
-function withSeeded(seed, fn) {
-  const real = Math.random;
-  try {
-    installSeededRandom(seed);
-    return fn();
-  } finally {
-    Math.random = real;
-  }
-}
 
 /** @param {number} n */
 const draw = (n) => Array.from({ length: n }, () => Math.random());
 
+/** A minimal Storybook channel: `on` and a synchronous `emit`, as the preview's is. */
+function fakeChannel() {
+  /** @type {Map<string, ((p: unknown) => void)[]>} */
+  const ls = new Map();
+  return {
+    /** @param {string} e @param {(p: unknown) => void} f */
+    on: (e, f) => ls.set(e, [...(ls.get(e) ?? []), f]),
+    /** @param {string} e @param {unknown} p */
+    emit: (e, p) => (ls.get(e) ?? []).forEach((f) => f(p)),
+  };
+}
+
+/**
+ * A page's globals for one test: the generator installed (and Storybook's channel set when asked),
+ * then the real Math.random and the globals put back.
+ * @template T
+ * @param {(page: { prepared: (id: string) => void }) => T} fn
+ * @param {{ seed?: number, storybook?: boolean }} [opts]
+ * @returns {T}
+ */
+function onPage(fn, { seed = RANDOM_SEED, storybook = true } = {}) {
+  const real = Math.random;
+  const g = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (globalThis));
+  try {
+    installSeededRandom(seed);
+    const ch = fakeChannel();
+    if (storybook) g.__STORYBOOK_ADDONS_CHANNEL__ = ch;
+    return fn({
+      prepared: (id) => {
+        ch.emit('storyRenderPhaseChanged', { newPhase: 'loading', storyId: id });
+        ch.emit('storyRenderPhaseChanged', { newPhase: 'rendering', storyId: id });
+      },
+    });
+  } finally {
+    Math.random = real;
+    delete g.__pxsigReseed;
+    delete g.__pxsigDrawn;
+    delete g.__STORYBOOK_ADDONS_CHANNEL__;
+  }
+}
+
 test('successive calls differ: 1,000 draws are all distinct', () => {
-  const xs = withSeeded(RANDOM_SEED, () => draw(1000));
+  const xs = onPage(() => draw(1000));
   assert.equal(new Set(xs).size, xs.length);
 });
 
 test('the same seed gives the same sequence, another seed another', () => {
   assert.deepEqual(
-    withSeeded(RANDOM_SEED, () => draw(50)),
-    withSeeded(RANDOM_SEED, () => draw(50))
+    onPage(() => draw(50)),
+    onPage(() => draw(50))
   );
   assert.notDeepEqual(
-    withSeeded(RANDOM_SEED, () => draw(50)),
-    withSeeded(RANDOM_SEED + 1, () => draw(50))
+    onPage(() => draw(50)),
+    onPage(() => draw(50), { seed: RANDOM_SEED + 1 })
   );
 });
 
-test('values are in [0, 1) and spread over the range', () => {
-  const xs = withSeeded(RANDOM_SEED, () => draw(10000));
+test('values are in [0, 1), with a mean near 0.5 and both ends reached', () => {
+  const xs = onPage(() => draw(10000));
   assert.ok(xs.every((/** @type {number} */ x) => x >= 0 && x < 1));
   const mean =
     xs.reduce((/** @type {number} */ a, /** @type {number} */ b) => a + b, 0) / xs.length;
@@ -52,32 +77,118 @@ test('values are in [0, 1) and spread over the range', () => {
   assert.ok(xs.some((x) => x < 0.1) && xs.some((x) => x > 0.9));
 });
 
-test('the function is self-contained, as an init script must be', () => {
-  // Playwright sends the source text: run from it alone, in a fresh context with its own Math.
-  const src = `(${installSeededRandom.toString()})(${RANDOM_SEED}); Array.from({ length: 5 }, () => Math.random())`;
-  const inPage = vm.runInNewContext(src, {});
+test("a story's values depend only on its own id, not on the stories rendered before it", () => {
+  // Opened on b: b's module drew while loading, then b, a and c render in place.
+  const inFile = onPage(({ prepared }) => {
+    draw(9);
+    prepared('b');
+    draw(4);
+    prepared('a');
+    const a = draw(10);
+    prepared('c');
+    return a;
+  });
+  // A subset run: the page opens on a alone, with other draws while loading.
+  const alone = onPage(({ prepared }) => {
+    draw(2);
+    prepared('a');
+    return draw(10);
+  });
+  assert.deepEqual(inFile, alone);
+});
+
+test('different stories get different values, so ids made while rendering do not collide', () => {
+  const [a, b] = onPage(({ prepared }) => {
+    prepared('button--primary');
+    const x = draw(5);
+    prepared('button--secondary');
+    return [x, draw(5)];
+  });
+  assert.equal(new Set([...a, ...b]).size, 10);
+});
+
+test('before any story is prepared, the sequence starts from the seed', () => {
   assert.deepEqual(
-    Array.from(inPage),
-    withSeeded(RANDOM_SEED, () => draw(5))
+    onPage(() => draw(5)),
+    onPage(() => draw(5), { storybook: false })
   );
 });
 
-test('a reseed starts the sequence again, as a story switched in place needs', () => {
-  const real = Math.random;
-  try {
-    installSeededRandom(RANDOM_SEED);
-    const first = draw(20);
-    draw(7); // a story before it in the file drew some values
-    RESEED_RANDOM();
-    assert.deepEqual(draw(20), first);
-  } finally {
-    Math.random = real;
-    delete (
-      /** @type {{ __pxsigReseed?: unknown }} */ (/** @type {unknown} */ (globalThis)).__pxsigReseed
-    );
-  }
+test('the function is self-contained, as an init script must be', () => {
+  // Playwright sends the source text: run from it alone, in a fresh context with its own Math.
+  const src = `(${installSeededRandom.toString()})(${RANDOM_SEED});
+    const ls = [];
+    globalThis.__STORYBOOK_ADDONS_CHANNEL__ = { on: (e, f) => ls.push(f) };
+    const before = Array.from({ length: 3 }, () => Math.random());
+    ls.forEach((f) => f({ newPhase: 'rendering', storyId: 'a' }));
+    [before, Array.from({ length: 3 }, () => Math.random())]`;
+  const [before, a] = vm.runInNewContext(src, {});
+  const expected = onPage(({ prepared }) => {
+    const b = draw(3);
+    prepared('a');
+    return [b, draw(3)];
+  });
+  assert.deepEqual([Array.from(before), Array.from(a)], expected);
 });
 
-test('a reseed before the generator is installed does nothing', () => {
-  assert.doesNotThrow(() => RESEED_RANDOM());
+test('the page counts draws since the last reseed', () => {
+  onPage(({ prepared }) => {
+    draw(3);
+    assert.equal(DRAWN(), 3);
+    prepared('a');
+    assert.equal(DRAWN(), 0);
+    draw(2);
+    assert.equal(DRAWN(), 2);
+  });
+});
+
+/**
+ * A preview whose channel answers `forceRemount` for the current story with a new render.
+ * @param {string} current
+ */
+function fakePreview(current) {
+  const ch = fakeChannel();
+  /** @type {string[]} */
+  const remounted = [];
+  ch.on('forceRemount', (p) => {
+    const { storyId } = /** @type {{ storyId: string }} */ (p);
+    remounted.push(storyId);
+    ch.emit('storyRenderPhaseChanged', { newPhase: 'rendering', storyId });
+    ch.emit('storyRendered', storyId);
+  });
+  return {
+    preview: { channel: { ...ch, off: () => {} }, currentRender: { id: current } },
+    remounted,
+  };
+}
+
+test('after a load whose render drew, the story is remounted from its seed', async () => {
+  const real = Math.random;
+  const g = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (globalThis));
+  try {
+    installSeededRandom(RANDOM_SEED);
+    const { preview, remounted } = fakePreview('a');
+    g.__STORYBOOK_ADDONS_CHANNEL__ = preview.channel;
+    g.__STORYBOOK_PREVIEW__ = preview;
+    preview.channel.emit('storyRenderPhaseChanged', { newPhase: 'rendering', storyId: 'a' });
+    draw(2); // the renderer's module, loaded by the first render
+    assert.equal(await remountIfDrawn('a'), true);
+    assert.deepEqual(remounted, ['a']);
+    assert.equal(DRAWN(), 0);
+    // Nothing drew since: no second remount.
+    assert.equal(await remountIfDrawn('a'), false);
+    // Another story than the current one: never.
+    draw(1);
+    assert.equal(await remountIfDrawn('b'), false);
+    assert.deepEqual(remounted, ['a']);
+  } finally {
+    Math.random = real;
+    for (const k of [
+      '__pxsigReseed',
+      '__pxsigDrawn',
+      '__STORYBOOK_ADDONS_CHANNEL__',
+      '__STORYBOOK_PREVIEW__',
+    ])
+      delete g[k];
+  }
 });

@@ -11,7 +11,7 @@ import { reactSettings } from '../react/config.mjs';
 import { RESET_RENDERS, reactHook } from './react-hook.mjs';
 import { textSettings } from '../text/config.mjs';
 import { captureEntry } from './entry.mjs';
-import { installSeededRandom, RANDOM_SEED, RESEED_RANDOM } from './seeded-random.mjs';
+import { installSeededRandom, RANDOM_SEED } from './seeded-random.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
 /** @import { RenderResult } from '../../types.js' */
 /** @import { FailedRequest } from '../../dashboard-check/requests.mjs' */
@@ -200,8 +200,6 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
           const canSwitch = fastSwitch && loadedGlobals === g;
           // A switch keeps the page: its render counters start again for this story.
           if (canSwitch && counting) await page.evaluate(RESET_RENDERS).catch(() => {});
-          // ...and its Math.random starts from the seed, as after a load (seeded-random.mjs).
-          if (canSwitch) await page.evaluate(RESEED_RANDOM).catch(() => {});
           const switched = canSwitch && (await switchStory(page, storyId));
           if (!switched) {
             const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(storyId)}&viewMode=story${g ? `&globals=${g}` : ''}`;

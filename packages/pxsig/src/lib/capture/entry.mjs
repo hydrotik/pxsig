@@ -15,7 +15,8 @@ import {
   waitMarkupStable,
 } from './page.mjs';
 import { saidFailed } from '../../dashboard-check/requests.mjs';
-import { STAYED_QUIET, readRenders, rowRenders } from './react-hook.mjs';
+import { RESET_RENDERS, STAYED_QUIET, readRenders, rowRenders } from './react-hook.mjs';
+import { DRAWN, remountIfDrawn } from './seeded-random.mjs';
 import { boxesFile, writeBoxes } from './boxes.mjs';
 import { writeFonts } from './fonts.mjs';
 import { MASKED, masksFor, writeMasks } from './masks.mjs';
@@ -114,21 +115,29 @@ export async function captureEntry(page, e, at, run) {
   const { storyId, png, fresh, failed, t } = at;
   const { target, settleMs, waitFor, css, tokens, counting, text, project, axe } = run;
   // Wait for the story (and its play function) to finish rendering.
-  await page
-    .waitForFunction(
-      (id) =>
-        window.__STORYBOOK_PREVIEW__?.currentRender?.id === id &&
-        // `phase` may be missing: then it is not one of these.
-        /** @type {(string | undefined)[]} */ ([
-          'finished',
-          'completed',
-          'aborted',
-          'errored',
-        ]).includes(window.__STORYBOOK_PREVIEW__.currentRender.phase),
-      storyId,
-      { timeout: e.play ? 20000 : 5000 }
-    )
-    .catch(() => {});
+  const rendered = () =>
+    page
+      .waitForFunction(
+        (id) =>
+          window.__STORYBOOK_PREVIEW__?.currentRender?.id === id &&
+          // `phase` may be missing: then it is not one of these.
+          /** @type {(string | undefined)[]} */ ([
+            'finished',
+            'completed',
+            'aborted',
+            'errored',
+          ]).includes(window.__STORYBOOK_PREVIEW__.currentRender.phase),
+        storyId,
+        { timeout: e.play ? 20000 : 5000 }
+      )
+      .catch(() => {});
+  await rendered();
+  // A load's first render also loads the renderer, which can draw from Math.random after the
+  // story's reseed: render it once more, as a story switched in place renders (seeded-random.mjs).
+  if (fresh && (await page.evaluate(DRAWN).catch(() => 0))) {
+    if (counting) await page.evaluate(RESET_RENDERS).catch(() => {});
+    if (await page.evaluate(remountIfDrawn, storyId).catch(() => false)) await rendered();
+  }
   // Never record Storybook's own error page as a render (a broken index, an unknown story,
   // a story that threw): that would turn "Unable to index files" into a baseline or a diff.
   const sentinel = await page
