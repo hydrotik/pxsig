@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
-import { installSeededRandom, RANDOM_SEED } from '../src/lib/capture/seeded-random.mjs';
+import {
+  installSeededRandom,
+  RANDOM_SEED,
+  RESEED_RANDOM,
+} from '../src/lib/capture/seeded-random.mjs';
 
 /**
  * Run `fn` with the seeded generator installed, then put the real one back.
@@ -23,14 +27,12 @@ function withSeeded(seed, fn) {
 /** @param {number} n */
 const draw = (n) => Array.from({ length: n }, () => Math.random());
 
-test('successive calls differ, so ids made from Math.random() do not collide', () => {
+test('successive calls differ: 1,000 draws are all distinct', () => {
   const xs = withSeeded(RANDOM_SEED, () => draw(1000));
   assert.equal(new Set(xs).size, xs.length);
-  const ids = withSeeded(RANDOM_SEED, () => draw(3).map((r) => `id_${r}`));
-  assert.equal(new Set(ids).size, 3);
 });
 
-test('the same seed gives the same sequence: a capture is the same on every run', () => {
+test('the same seed gives the same sequence, another seed another', () => {
   assert.deepEqual(
     withSeeded(RANDOM_SEED, () => draw(50)),
     withSeeded(RANDOM_SEED, () => draw(50))
@@ -58,4 +60,24 @@ test('the function is self-contained, as an init script must be', () => {
     Array.from(inPage),
     withSeeded(RANDOM_SEED, () => draw(5))
   );
+});
+
+test('a reseed starts the sequence again, as a story switched in place needs', () => {
+  const real = Math.random;
+  try {
+    installSeededRandom(RANDOM_SEED);
+    const first = draw(20);
+    draw(7); // a story before it in the file drew some values
+    RESEED_RANDOM();
+    assert.deepEqual(draw(20), first);
+  } finally {
+    Math.random = real;
+    delete (
+      /** @type {{ __pxsigReseed?: unknown }} */ (/** @type {unknown} */ (globalThis)).__pxsigReseed
+    );
+  }
+});
+
+test('a reseed before the generator is installed does nothing', () => {
+  assert.doesNotThrow(() => RESEED_RANDOM());
 });
