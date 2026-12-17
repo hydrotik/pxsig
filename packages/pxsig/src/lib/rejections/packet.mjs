@@ -28,6 +28,7 @@ import {
 import { join, resolve } from 'node:path';
 import { readImage } from '../psig.mjs';
 import { readJson } from '../files.mjs';
+import { withoutMode } from '../entry-id.mjs';
 import { relPath } from '../paths.mjs';
 import { execFile } from '../spawn.mjs';
 import { textLines } from '../text/say.mjs';
@@ -112,7 +113,7 @@ export class PacketError extends Error {}
  */
 export function structureLine(P, folder, id) {
   if (!folder) return null;
-  const [section, name] = id.replace(/@[a-z0-9-]+$/, '').split('--');
+  const [section, name] = withoutMode(id).split('--');
   if (!section || !name) return null;
   const file = join(section, `${name}.aria.yml`);
   const lock = resolve(P.root, folder, file);

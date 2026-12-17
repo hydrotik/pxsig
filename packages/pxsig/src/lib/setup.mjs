@@ -21,8 +21,11 @@ import { CONFIG_FILE, entryConfig, SetupError, WORKSPACE_FILE } from './workspac
 import { shortPath, toPosix } from './paths.mjs';
 import { writeJson } from './files.mjs';
 import { badNameLines, invalidNames } from './names.mjs';
+import { suiteWidths } from './responsive.mjs';
+import { applyOps } from './init/questions.mjs';
 /** @import { ManifestEntry, Project, WorkspaceFile } from '../types.js' */
 /** @import { BuiltManifest, DescribedConfig, InitConfig } from '../types/t6.js' */
+/** @import { Op } from './init/questions.mjs' */
 export {
   ensureGitattributes,
   PSIG_ATTRIBUTE,
@@ -79,7 +82,10 @@ export function detectStorybook(dir) {
  * Set a package up: its config (unless one exists), its store and, in a monorepo, its entry in
  * the workspace file. A colocated project also gets `*.psig binary diff=psig` in the root
  * `.gitattributes` (the workspace's, else its own). Returns what it wrote.
- * @param {{ dir: string, name?: string | null, label?: string | null, srcRoot?: string, storybookUrl?: string | null, storybookConfigDir?: string | null, storybookStaticDir?: string | null, workspaceRoot?: string | null, layout?: string | null }} opts
+ * `config` is the whole config a new package gets (`pxsig init`'s answers), in place of the
+ * single settings; `patch` the changes to an existing config (lib/init/questions.mjs operations),
+ * written only when it parses as an object.
+ * @param {{ dir: string, name?: string | null, label?: string | null, srcRoot?: string, storybookUrl?: string | null, storybookConfigDir?: string | null, storybookStaticDir?: string | null, workspaceRoot?: string | null, layout?: string | null, config?: Record<string, unknown> | null, patch?: Op[] | null }} opts
  * @returns {string[]}
  */
 export function initProject({
@@ -92,6 +98,8 @@ export function initProject({
   storybookStaticDir = null,
   workspaceRoot = null,
   layout = null,
+  config = null,
+  patch = null,
 }) {
   /** @type {string[]} */
   const wrote = [];
@@ -100,7 +108,10 @@ export function initProject({
     throw new SetupError('--layout must be "package" or "colocated"');
   if (label != null && (!label.trim() || label.trim().length > 60))
     throw new SetupError('--label must be text of 1 to 60 characters');
-  if (!existsSync(configPath)) {
+  if (!existsSync(configPath) && config) {
+    writeJson(configPath, config, { pretty: true });
+    wrote.push(configPath);
+  } else if (!existsSync(configPath)) {
     /** @type {InitConfig} */
     const cfg = {
       version: 1,
@@ -116,6 +127,14 @@ export function initProject({
       };
     if (layout) cfg.store = { layout };
     writeJson(configPath, cfg, { pretty: true });
+    wrote.push(configPath);
+  } else if (patch?.length) {
+    const was = readJson(configPath, null);
+    if (!was || typeof was !== 'object' || Array.isArray(was))
+      throw new SetupError(`${CONFIG_FILE} does not parse as an object: nothing changed`);
+    writeJson(configPath, applyOps(/** @type {Record<string, unknown>} */ (was), patch), {
+      pretty: true,
+    });
     wrote.push(configPath);
   }
   // the project's config, as written (by this function or by hand)
@@ -155,22 +174,27 @@ export function initProject({
 }
 
 /**
- * A suite's entry options: `{ modes: [...] }` means exactly those modes.
+ * A suite's entry options: `{ modes: [...] }` means exactly those modes, `"all"` every mode. A
+ * width suite (`widths`, lib/responsive.mjs) gives its widths and its modes, the default mode when
+ * it names none. The built-in `responsive` suite always resolves: with no widths it has none.
  * @param {Project} P
  * @param {string | null} suite
- * @returns {{ addModes?: string[], modes?: string[] }}
+ * @returns {{ addModes?: string[], modes?: string[], widths?: number[], widthModes?: 'default' | 'all' | string[] }}
  */
-function suiteOptions(P, suite) {
+export function suiteOptions(P, suite) {
   if (!suite) return {};
   const s = P.config.suites?.[suite];
-  if (!s)
+  const widths = suiteWidths(P.config, suite);
+  if (!s && !widths)
     throw new SetupError(
       `project "${P.name}" has no suite "${suite}" (suites: ${Object.keys(P.config.suites ?? {}).join(', ') || 'none'})`
     );
-  const modes = s.modes ?? s.addModes ?? [];
+  const named = s?.modes ?? s?.addModes;
+  const modes = named === 'all' ? Object.keys(P.modes) : (named ?? []);
   const unknown = modes.filter((m) => !P.modes[m]);
   if (unknown.length)
     throw new SetupError(`suite "${suite}" names unknown modes: ${unknown.join(', ')}`);
+  if (widths) return { widths, widthModes: named == null ? 'default' : modes };
   return { addModes: modes, modes };
 }
 

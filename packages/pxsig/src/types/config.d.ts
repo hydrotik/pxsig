@@ -127,6 +127,8 @@ export type Config = {
     ignore?: string[];
     /** Selectors added to the inherited list. */
     addIgnore?: string[];
+    /** The widths a width suite captures every story at, in configured order (lib/responsive.mjs). */
+    widths?: number[];
   };
   grid: number;
   minCellPx: number;
@@ -136,7 +138,13 @@ export type Config = {
   modes: Record<string, Mode>;
   defaultMode: string | null;
   modesByDefault: string[] | null;
-  suites: Record<string, { modes?: string[]; addModes?: string[] }>;
+  /** `widths` marks a width suite: true for capture.widths, or its own list (lib/responsive.mjs). */
+  suites: Record<
+    string,
+    { modes?: string[] | 'all'; addModes?: string[] | 'all'; widths?: true | number[] }
+  >;
+  /** The width suite's review settings (lib/responsive.mjs). */
+  responsive?: { defaultWidth?: number | null; reviewEveryWidth?: boolean };
   affects: {
     workspaceDeps: boolean;
     extra: string[];

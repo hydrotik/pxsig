@@ -24,7 +24,6 @@
  * inspector, can differ by a pixel between runs); else the step fails as "not deterministic". Any
  * difference keeps both renders under `keep` and is logged.
  */
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
@@ -40,6 +39,7 @@ import {
 import { waitMarkupStable } from '../../packages/pxsig/src/lib/capture.mjs';
 import { readToken } from '../../packages/pxsig/src/lib/guard.mjs';
 import { rustBinary } from '../../packages/pxsig/src/lib/workspace/peers.mjs';
+import { spawnBounded } from '../lib/bounded-spawn.mjs';
 import { copyTree } from '../lib/copy-tree.mjs';
 import { FEATURES, STEPS } from './flows.mjs';
 import { assertSafeUrl, DEAD_URL, fetch, idle, startLiveServer } from './server.mjs';
@@ -341,8 +341,8 @@ const notRendered = (reason) => ({ rendered: false, reason, errors: [], axe: [],
  */
 function withinGate(a, b, sig) {
   const bin = rustBinary();
-  spawnSync(bin, ['capture', a, '--out', sig], { encoding: 'utf8' });
-  const r = spawnSync(bin, ['compare', b, sig, '--json'], { encoding: 'utf8' });
+  spawnBounded(bin, ['capture', a, '--out', sig]);
+  const r = spawnBounded(bin, ['compare', b, sig, '--json']);
   try {
     // `pxsig compare --json` (docs/cli.md), as far as this reads it.
     const j = /** @type {{ pass?: boolean, metrics?: { ssim?: number } }} */ (JSON.parse(r.stdout));
@@ -394,7 +394,7 @@ export async function runLive({
   const image = process.env.PXSIG_BIN;
   const live = process.env.PXSIG_LIVE_BIN;
   if (live) {
-    const v = spawnSync(live, ['--version'], { encoding: 'utf8' });
+    const v = spawnBounded(live, ['--version']);
     if (v.status !== 0) throw new Error(`PXSIG_LIVE_BIN does not run here: ${v.stderr || v.error}`);
     log(`[live] engine: this checkout's (${v.stdout.trim()})`);
     process.env.PXSIG_BIN = live;

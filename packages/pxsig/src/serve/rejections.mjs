@@ -7,6 +7,7 @@
 import { decisionRef } from '../lib/approvals.mjs';
 import { notKept, reportsIgnoredAsync } from '../lib/decisions.mjs';
 /** @import { IgnoreState } from '../lib/decisions.mjs' */
+import { isEntryId } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import {
   afterCheck,
@@ -20,6 +21,7 @@ import {
 import { packetFor, refreshPackets } from '../lib/rejections/packet.mjs';
 import { httpError, json } from './http.mjs';
 import { needLock } from './projects.mjs';
+import { knownIds } from './suites.mjs';
 /** @import { CheckRow } from '../types.js' */
 /** @import { DecisionMeta, ReviewFile } from '../types/t5.js' */
 /**
@@ -58,7 +60,7 @@ export const hasNote = (meta) => sanitizeNote(meta.note) != null;
  * @param {string} id
  * @param {DecisionMeta} meta
  * @param {IgnoreState | null} ignore `reportsStateAsync(S.P)`, asked when `hasNote(meta)`: a note
- *   not kept is said in the log line and in `meta.notices`, the answer's notice (serve/routes.mjs)
+ *   not kept is said in the log line and in `meta.notices`, the answer's notice (serve/routes-review.mjs)
  * @returns {{ state: 'rejected', at: string, via: string, ref: string, note?: string, noteKept?: false }}
  */
 export function rejectWithNote(srv, S, kind, id, meta, ignore) {
@@ -134,7 +136,8 @@ export function closeAfter(srv, S, kind, id, as, by = {}) {
 export function rejectionsAfterCheck(srv, S, rows) {
   const list = [...rows];
   /** @type {AfterCheck} */
-  const r = afterCheck(S.P, list, { known: new Set(S.manifest.stories.map((e) => e.id)) });
+  // Known: every entry of the project, in its manifest or a suite's (serve/suites.mjs).
+  const r = afterCheck(S.P, list, { known: knownIds(S) });
   for (const c of r.closed) tell(srv, S, c.kind, c.id, null);
   for (const c of r.checked) tell(srv, S, c.kind, c.id, c.record);
   if (r.checked.length)
@@ -233,9 +236,6 @@ export async function packetsSettled(S, ms = SETTLE_MS) {
   }
 }
 
-/** The entry id pattern (docs/spec.md#entry-id), as `decide` checks it. */
-const ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
-
 /**
  * POST /__pxsig/rejection-dismiss {id, kind}: a person closes an open rejection after a re-check,
  * with no decision on the entry. A decision (lib/guard.mjs DECISIONS), never an assistant's.
@@ -250,7 +250,7 @@ export const rejectionRoutes = [
       project: 'body',
       run({ srv, res, body, S, auth }) {
         const { id, kind } = body;
-        if (typeof id !== 'string' || !ID.test(id)) return json(res, 400, { error: 'bad id' });
+        if (!isEntryId(id)) return json(res, 400, { error: 'bad id' });
         if (kind !== 'visual' && kind !== 'a11y')
           return json(res, 400, { error: 'kind is visual or a11y' });
         needLock(srv, S);

@@ -1,7 +1,11 @@
-// lib/rows.mjs: check rows (render and engine errors, the color-rule guard), dropStaleRows, summarize,
+// lib/rows.mjs: check rows (render and engine errors, the color-rule guard, the render's sha256), dropStaleRows, summarize,
 // storybookBroken, how the CLI counts and names failing rows (failingRows, failedText, failedLine),
 // and withGate. No Rust, no server.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   buildRow,
@@ -185,4 +189,24 @@ test("withGate: the project's gate, detail: false only when the project writes n
     gate,
   });
   assert.deepEqual(withGate({ gate }), { gate });
+});
+
+test("a row records the sha256 of the render it is about; a failed render's, none", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pxsig-rows-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const png = join(dir, `${entry.id}.png`);
+  writeFileSync(png, 'pixels');
+  const ok = { ...stale, pass: true, reasons: [] };
+  assert.equal(
+    buildRow(entry, ok, { id: entry.id, png, ms: 1 }, null, manifest).renderSha256,
+    createHash('sha256').update('pixels').digest('hex')
+  );
+  const failed = buildRow(entry, ok, { id: entry.id, png, error: 'timeout' }, null, manifest);
+  assert.equal(failed.renderSha256, undefined);
+  rmSync(png);
+  assert.equal(
+    buildRow(entry, ok, { id: entry.id, png, ms: 1 }, null, manifest).renderSha256,
+    undefined,
+    'no file: no hash'
+  );
 });

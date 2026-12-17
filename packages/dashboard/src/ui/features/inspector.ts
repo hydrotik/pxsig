@@ -153,7 +153,7 @@ export const INSPECTOR: Feature[] = [
       'Switch',
       'Kbd',
     ],
-    files: ['inspector/Inspector', 'inspector/controls', 'inspector/Stage'],
+    files: ['inspector/Inspector', 'inspector/Toolbar', 'inspector/controls', 'inspector/Stage'],
     screens: [
       {
         scenario: 'changed',

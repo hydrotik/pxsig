@@ -69,5 +69,7 @@ export interface Route {
   stage: 'open' | 'pre-auth' | 'authorized';
   /** How it picks its project: none, `?project=`, the body's, or split across projects (`check`). */
   project: 'none' | 'query' | 'body' | 'split';
+  /** A decision on a suite's entries too: `S` is the suite's state the body means (serve/suites.mjs). */
+  suites?: boolean;
   run(cx: RouteContext): Promise<void> | void;
 }

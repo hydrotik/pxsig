@@ -183,7 +183,7 @@ test(
   }
 );
 
-test('writeBaselines logs an id as written only when the engine wrote it', (t) => {
+test('writeBaselines logs an id as written only when the engine wrote it', async (t) => {
   const f = fixture({ t });
   const P = f.ctx.project;
   const runPath = join(f.px, 'reports', '.run', 'manifest.json');
@@ -201,7 +201,7 @@ test('writeBaselines logs an id as written only when the engine wrote it', (t) =
       failedIds: [],
       masksChanged: [],
     });
-  const { res, written } = writeBaselines({
+  const { res, written } = await writeBaselines({
     P,
     engine,
     runPath,

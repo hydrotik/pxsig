@@ -46,7 +46,7 @@ export {
   stamp,
   tornLines,
 } from './approvals/core.mjs';
-export { undo } from './approvals/undo.mjs';
+export { undo, undoEntries } from './approvals/undo.mjs';
 export { appendedSince, changedByRoute, mergeBase, route, traceLog } from './approvals/history.mjs';
 
 /**

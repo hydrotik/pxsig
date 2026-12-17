@@ -17,10 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Serialize;
 
 use super::colour::{Swaps, MAX_SWAPS};
-use crate::text::{Record, TextBox};
-
-/// The longest text in a label, in characters (quotes not counted).
-const LABEL_CHARS: usize = 24;
+use crate::text::{quoted, Record, TextBox};
 
 /// How an element's box changed. A move or resize within `move_px` is `Same`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -130,16 +127,6 @@ struct Item {
     label: String,
     base: Vec<TextBox>,
     cur: Vec<TextBox>,
-}
-
-/// `"text"`, cut to [`LABEL_CHARS`] characters with an ellipsis.
-fn quoted(s: &str) -> String {
-    let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    if s.chars().count() <= LABEL_CHARS {
-        return format!("\"{s}\"");
-    }
-    let cut: String = s.chars().take(LABEL_CHARS - 1).collect();
-    format!("\"{}…\"", cut.trim_end())
 }
 
 /// The items of one record, elements first, with their labels.

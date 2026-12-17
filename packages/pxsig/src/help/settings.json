@@ -83,6 +83,13 @@
       "default": "[900, 600]",
       "operation": "The size every render is taken at, unless a mode or story sets its own."
     },
+    "capture.widths": {
+      "file": "pxsig.config.json",
+      "meaning": "The widths the responsive suite (and any suite with widths: true) captures every story at, in CSS pixels, in configured order.",
+      "values": "a list of different whole numbers from 200 to 3840",
+      "default": "[]",
+      "operation": "pxsig manifest --suite responsive writes one entry per story, mode, state and width (<story>[__<state>]@<mode>-<width>); only the width changes, the height stays. The main manifest never uses it; it is checked whenever the config loads. []: no widths; a suite with widths: true (such as the built-in responsive suite) then has entries only for stories that set their own widths."
+    },
     "capture.settleMs": {
       "file": "pxsig.config.json",
       "meaning": "Minimum wait after fonts load, before the layout-stability wait.",
@@ -234,9 +241,29 @@
     },
     "suites": {
       "file": "pxsig.config.json",
-      "meaning": "Extra manifests (manifest.<suite>.json) for other mode sets.",
+      "meaning": "Extra manifests (manifest.<suite>.json) for other mode sets, or for widths: { modes, widths }.",
       "default": "{}",
-      "operation": "A larger set checked separately, for example nightly."
+      "operation": "A larger set checked separately, for example nightly. widths: true (capture.widths) or a list makes a width suite, in the default mode unless modes names others (\"all\": every mode). With capture.widths set, the suite responsive exists unless defined here."
+    },
+    "responsive": {
+      "file": "pxsig.config.json",
+      "meaning": "How the responsive suite's width groups are reviewed: defaultWidth and reviewEveryWidth.",
+      "default": "{ \"defaultWidth\": null, \"reviewEveryWidth\": false }",
+      "operation": "For the review of a width group (one story, state and mode at every width). Checked when the config loads; the group review that reads them is not built yet."
+    },
+    "responsive.defaultWidth": {
+      "file": "pxsig.config.json",
+      "meaning": "The width a width group shows first.",
+      "values": "one of the responsive suite's widths",
+      "default": "null (the first width in configured order)",
+      "operation": "Mobile first or desktop first. A width not in the list is a setup error. Not read yet: the width-group review is not built."
+    },
+    "responsive.reviewEveryWidth": {
+      "file": "pxsig.config.json",
+      "meaning": "Whether every changed width of a group must be viewed before its Approve.",
+      "values": "true | false",
+      "default": "false",
+      "operation": "Off, one Approve covers the group; on, the server refuses a group's approval (POST /__pxsig/approve-group) until every changed width is reported viewed for the check that was shown. The dashboard's width toggle is not built yet."
     },
     "affects": {
       "file": "pxsig.config.json",

@@ -161,6 +161,7 @@ The smallest config is `{}`: every key has a default. `pxsig init` writes
 | `store.dir`               | `".pxsig"`                                                 | The store folder (see [monorepo.md](monorepo.md#store-layout)).                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `store.layout`            | `"package"`                                                | `package`: baselines in `<store>/baselines/<component>/<id>.psig`. `colocated`: baselines in `<srcRoot>/<component>/__pxsig__/<id>.psig`.                                                                                                                                                                                                                                                                                                                                                                                  |
 | `capture.viewport`        | `[900, 600]`                                               | Browser viewport, `[width, height]` in CSS pixels, at device scale 1.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `capture.widths`          | `[]`                                                       | The widths a width suite captures every story at, in CSS pixels, in configured order: different whole numbers from 200 to 3840 ([responsive](#responsive)). The main manifest never uses it; it is checked whenever the config loads.                                                                                                                                                                                                                                                                                      |
 | `capture.settleMs`        | `200`                                                      | The shortest the layout-stability wait lasts, counted from after fonts load: the capture waits until the layout has been still for 300 ms (giving up after 8 s) and at least this long. A matching `capture.waitFor` rule's higher `minMs` replaces it; a story's `delay` adds to it.                                                                                                                                                                                                                                      |
 | `capture.target`          | `"#storybook-root"`                                        | The element captured. When it matches nothing, or its box is 1 px or less across, the viewport is captured instead. A story can override it.                                                                                                                                                                                                                                                                                                                                                                               |
 | `capture.ignore`          | `[]`                                                       | Selectors masked in every story of the project, besides every element with `data-volatile` ([masks](#masks)). Replaces the list inherited from the workspace `defaults`.                                                                                                                                                                                                                                                                                                                                                   |
@@ -177,7 +178,8 @@ The smallest config is `{}`: every key has a default. `pxsig init` writes
 | `modes`                   | `{ "default": { "globals": "", "colorScheme": "light" } }` | Named render settings (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `defaultMode`             | first key of `modes`                                       | The mode whose entries keep the bare story id.                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `modesByDefault`          | `[defaultMode]`                                            | Modes every story is rendered in, unless the story says otherwise.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `suites`                  | `{}`                                                       | Extra manifests for other mode sets (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `suites`                  | `{}`                                                       | Extra manifests for other mode sets, or for widths (below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `responsive`              | `{ "defaultWidth": null, "reviewEveryWidth": false }`      | How a width group is reviewed: the width shown first (`null`: the first width) and whether every changed width must be viewed ([responsive](#responsive)).                                                                                                                                                                                                                                                                                                                                                                 |
 | `affects.workspaceDeps`   | `true`                                                     | A change in the source of a workspace package this project depends on (runtime and peer dependencies with a `workspace:` range) selects every entry.                                                                                                                                                                                                                                                                                                                                                                       |
 | `affects.extra`           | `[]`                                                       | More paths whose change selects every entry (for example the Storybook config folder, a lockfile).                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `affects.ignore`          | `[]`                                                       | Globs for changed paths that select nothing when nothing traced claims them: docs, other apps, CI config ([ci.md](ci.md#how-selection-decides)). Anchored like `affects.extra` (the project folder; `$workspace/` for the workspace root), plus `$repo/` for paths outside the workspace. `*` within a folder, `**` any depth, `?`, `{a,b}`; a trailing `/` matches a folder's contents. Never hides a baseline, a store file, an "affects every entry" path or a module a story imports. Not replaced by `PXSIG_SOURCES`. |
@@ -267,8 +269,8 @@ warning; a suite that names one is a setup error.
 
 A mode's name is lower-case letters, digits and hyphens (it becomes `@<mode>` in entry ids); another
 name, for a mode some entry renders in, is the `name-invalid` warning (see [Story
-parameters](#story-parameters)). The default mode is never in an entry id, so its name is not
-checked.
+parameters](#story-parameters)). The default mode is in an entry id only in a width suite
+([responsive](#responsive)), so elsewhere its name is not checked.
 
 ### `suites`
 
@@ -282,7 +284,60 @@ that runs less often.
 `pxsig manifest --suite matrix` writes `<store>/manifest.matrix.json` with each story in exactly
 those modes (a story's own `modes` list still narrows it). `pxsig check --suite matrix` checks it
 and writes `check-matrix.json`, `summary-matrix.md` and `junit-matrix.xml`. Every mode a suite
-names must exist in `modes`. `addModes` is accepted as another name for `modes`.
+names must exist in `modes`; `"all"` names every mode. `addModes` is accepted as another name for
+`modes`. A suite with `widths` is a width suite ([responsive](#responsive)).
+
+### `responsive`
+
+The responsive suite captures every story at a list of widths. It runs only with
+`--suite responsive`, so `pxsig check` does not change: run it nightly or before a release.
+
+```json
+{
+  "capture": { "widths": [390, 768, 1280] },
+  "responsive": { "defaultWidth": 390 }
+}
+```
+
+`pxsig manifest --suite responsive` writes `<store>/manifest.responsive.json`: one entry per story,
+state, mode and width, and `pxsig check --suite responsive` checks it. A project with
+`capture.widths` and no suite named `responsive` has it built in, as if `suites.responsive` were
+`{ "widths": true }`. With no widths (no `capture.widths`, no list in `suites.responsive.widths` and no story `widths`), the suite has no
+entries.
+
+- **Ids.** A width entry is `<story>[__<state>]@<mode>-<width>`, for example
+  `button--primary@dark-390` or `menu--default__open@dark-390`. The mode is always named, the
+  default mode too; the main manifest's ids do not change. Each width entry also records
+  `width` and `group`, its id without the width ([spec.md](spec.md#entry-keys)).
+- **Size.** Only the width changes: the height stays the story's, the mode's or
+  `capture.viewport`'s.
+- **Modes.** The default mode only. A suite's `modes` names others (`"all"`: every mode), and a
+  story's `widthModes` replaces the suite's ([Story parameters](#story-parameters)). A story's own
+  `modes` and `addModes` are not read here. `"all"` includes modes with their own viewport, such as
+  a `mobile` mode: only their height is kept.
+- **Widths per story.** A story's `widths` replaces the list; `false` or `[]` leaves it out of the
+  suite (listed in `skipped`, reason `parameters.pxsig.widths`).
+
+`capture.widths` is a list of different whole numbers from 200 to 3840, in configured order. A
+suite's `widths` makes it a width suite: `true` takes `capture.widths`, a list its own widths.
+Another width suite can run beside the responsive one:
+
+```json
+{ "suites": { "tablet": { "widths": [768, 1024], "modes": "all" } } }
+```
+
+| Key                | Default         | Meaning                                                                                                                 |
+| ------------------ | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `defaultWidth`     | the first width | The width a width group shows first (mobile first or desktop first). It must be one of the responsive suite's widths.   |
+| `reviewEveryWidth` | `false`         | `true`: a width group's Approve waits until every changed width has been viewed. `false`: one Approve covers the group. |
+
+Each is checked when the config loads, and a bad value is a setup error (exit 2) that names the key:
+a width list with a repeat or a width out of range, a `defaultWidth` not in the list, or a width
+whose id would be another mode's (`dark` at `390` and a mode named `dark-390`). The server
+approves or rejects a width group as one item ([server.md](server.md#width-groups)), and with
+`responsive.reviewEveryWidth: true` refuses a group's approval until every changed width is reported
+viewed. The dashboard's width toggle is not built yet: until it is, each width is an entry of its
+own in the dashboard, and `responsive.defaultWidth` is checked but not read.
 
 ### `env`
 
@@ -674,6 +729,7 @@ do not read `staleAfterSourceChange`, `sourceRoots` or `maxTracedFiles`.
 | `PXSIG_UI_ADAPTER`                                                                                    | dashboard build          | The UI adapter, by built-in name or path; above `dashboard.ui`.                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `PXSIG_AGENT`                                                                                         | CLI, MCP, server         | Marks the shell as a coding assistant's, for one that sets no marker of its own: plain output, commands that need a person are refused, and log lines carry `agent` (the value, or `agent` for `1`). The other markers are in [agents.md](agents.md#markers).                                                                                                                                                                                                          |
 | `PXSIG_NO_DELEGATE`                                                                                   | CLI                      | Do not hand over to the workspace root's install (see [monorepo.md](monorepo.md#installs)).                                                                                                                                                                                                                                                                                                                                                                            |
+| `PXSIG_ENGINE_TIMEOUT_MS`                                                                             | CLI                      | How long one engine command of `pxsig check` (affected, trim, compare, report, baseline) may run, in milliseconds, before it is killed and the check stops with exit 2. Default: 1800000 (30 minutes). An engine that closed its output but whose exit is not reported within 10 seconds is killed the same way.                                                                                                                                                       |
 | `PXSIG_THREADS`                                                                                       | binary                   | Worker threads for batch commands. Default: rayon's (`RAYON_NUM_THREADS`, else logical CPUs).                                                                                                                                                                                                                                                                                                                                                                          |
 | `PXSIG_THRESHOLD`, `PXSIG_MIN_SSIM`, `PXSIG_MAX_CHANGED_PCT`, `PXSIG_MAX_EDGE_PCT`, `PXSIG_MIN_CELLS` | CLI, binary              | Gate values above the project's `gate` and below the gate flags and every story's own gate (see [spec.md](spec.md#gate-resolution)). Beside a server that holds the store, `check --full` refuses one the engine reads (a number; a value it ignores, such as `lots`, is ignored here too) with exit 2: the server's engine gates with its own environment ([cli.md](cli.md#pxsig-check---full)).                                                                      |
 | `PXSIG_ENFORCEMENT`                                                                                   | CLI                      | `enforce`: every gate enforced for this run, whatever the config says ([enforcement](#enforcement)). `warn` is refused (exit 2): warn mode comes from the committed config or `--warn` at a terminal.                                                                                                                                                                                                                                                                  |
@@ -720,21 +776,23 @@ export const Menu = {
 };
 ```
 
-| Key        | Meaning                                                             |
-| ---------- | ------------------------------------------------------------------- |
-| `disable`  | `true` leaves the story out. The tag `no-pxsig` does the same.      |
-| `modes`    | Render in exactly these modes.                                      |
-| `addModes` | Render in `modesByDefault` plus these.                              |
-| `gate`     | Gate overrides for this story's entries (same keys as `gate`).      |
-| `grid`     | Signature grid for this story. Turns the adaptive grid off.         |
-| `detail`   | `false`: no detail channel in this story's baselines.               |
-| `viewport` | `[width, height]`, overrides the mode's and the project's viewport. |
-| `ignore`   | CSS selectors masked before every capture ([masks](#masks)).        |
-| `states`   | Extra captures after an interaction, one entry each (below).        |
-| `delay`    | Extra settle time, in ms.                                           |
-| `target`   | The element to capture, instead of `capture.target`.                |
-| `a11y`     | `false` skips the axe pass.                                         |
-| `text`     | `false`: no text record for this story's renders ([`text`](#text)). |
+| Key          | Meaning                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------- |
+| `disable`    | `true` leaves the story out. The tag `no-pxsig` does the same.                                            |
+| `modes`      | Render in exactly these modes.                                                                            |
+| `addModes`   | Render in `modesByDefault` plus these.                                                                    |
+| `gate`       | Gate overrides for this story's entries (same keys as `gate`).                                            |
+| `grid`       | Signature grid for this story. Turns the adaptive grid off.                                               |
+| `detail`     | `false`: no detail channel in this story's baselines.                                                     |
+| `viewport`   | `[width, height]`, overrides the mode's and the project's viewport.                                       |
+| `ignore`     | CSS selectors masked before every capture ([masks](#masks)).                                              |
+| `states`     | Extra captures after an interaction, one entry each (below).                                              |
+| `delay`      | Extra settle time, in ms.                                                                                 |
+| `target`     | The element to capture, instead of `capture.target`.                                                      |
+| `a11y`       | `false` skips the axe pass.                                                                               |
+| `text`       | `false`: no text record for this story's renders ([`text`](#text)).                                       |
+| `widths`     | A width suite's widths for this story; `false` or `[]` leaves it out ([responsive](#responsive)).         |
+| `widthModes` | The modes of its width entries: `"default"`, `"all"` or a list of mode names ([responsive](#responsive)). |
 
 Each item in `states`:
 

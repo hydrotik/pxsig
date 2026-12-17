@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { foreignServer, openProject } from '../lib/workspace.mjs';
 import { relPath } from '../lib/paths.mjs';
+import { ENTRY_ID } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import { drifts } from '../lib/drift.mjs';
 import { textBrief } from '../lib/text/say.mjs';
@@ -189,7 +190,7 @@ async function server(C) {
   return { up: true, running: s.running, queued: s.queued, dashboard: s.dashboard };
 }
 
-const ID_RE = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
+const ID_RE = ENTRY_ID;
 /**
  * A text content item: a string as is, anything else as indented JSON.
  * @param {unknown} v

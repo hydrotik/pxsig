@@ -29,6 +29,7 @@ import { PNG } from 'pngjs';
 import { alignmentTargets, EDGE_TOLERANCE, GRAPHIC_MAX, inkOffsets, SMALL } from './alignment.mjs';
 import { screenContext, settle } from './capture.mjs';
 import { storybookSentinel } from '../lib/capture/page.mjs';
+import { isStoryId } from '../lib/entry-id.mjs';
 /** @import { Browser, Page } from 'playwright' */
 /** @import { ParityConformance, ParityDifference, ParityPair, ParityResult, ParitySide, ParityTree } from '../types/parity.js' */
 
@@ -55,8 +56,7 @@ export function parityPairs(conformance) {
   for (const [component, entry] of Object.entries(conformance.components ?? {}))
     (entry.parity ?? []).forEach((p, i) => {
       const at = `${component}.parity[${i}]`;
-      if (typeof p.story !== 'string' || !/^[a-z0-9-]+--[a-z0-9-]+$/.test(p.story))
-        problems.push(`${at}: story must be a Storybook story id`);
+      if (!isStoryId(p.story)) problems.push(`${at}: story must be a Storybook story id`);
       else if ((p.expect ?? []).some((e) => !e?.property || !e?.reason))
         problems.push(`${at}: each expect entry needs a property and a reason`);
       else pairs.push({ component, ...p });

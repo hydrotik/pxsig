@@ -30,7 +30,7 @@ import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { FONTS_USED, fontsOf, NEW_TEXT_FALLBACK } from '../lib/fonts-used.mjs';
 import { annotateRow, byId, envLine, envSummary } from '../lib/env.mjs';
 import { driftLine, driftSummary, warnAt } from '../lib/drift.mjs';
-import { PXSIG_VERSION } from '../lib/workspace.mjs';
+import { PXSIG_VERSION, suiteManifestEntries } from '../lib/workspace.mjs';
 import {
   appendReadiness,
   checkCounts,
@@ -239,16 +239,18 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   // decision with its carried row, and one gone from the manifest loses it. Open rejections
   // outlive the decisions (lib/rejections.mjs): a pass closes one, else it gains the check.
   if (outName === 'check') {
+    // The suites' entries are not gone: their decisions and open rejections stay.
+    const suites = suite ? [] : suiteManifestEntries(P);
     keepOnDisk(
       { reports, a11y: P.store.a11y, root: P.workspaceRoot },
-      manifest.stories,
+      [...manifest.stories, ...suites],
       out.filter((r) => selected.has(r.id)).map((r) => [r.id, r]),
       // A suite's manifest is not the main one (`--suite <name> --out check`): an entry missing
       // from it is not gone.
       { manifest: !suite }
     );
     // A suite's manifest is not the main one: an entry outside it has not left the manifest.
-    const known = suite ? null : new Set(manifest.stories.map((e) => e.id));
+    const known = suite ? null : new Set([...manifest.stories, ...suites].map((e) => e.id));
     const after = afterCheck(P, out, { known });
     // The packets of the rejections still open, refreshed with this run's renders (no path logged).
     if (after.checked.length)
@@ -263,7 +265,7 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   }
   const link = str('link-base');
   const sfx = outName === 'check' ? '' : `-${outName.replace(/^check-/, '')}`;
-  rust(
+  await rust(
     [
       'report',
       '--input',
@@ -276,7 +278,7 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
     ],
     { allowFail: false }
   );
-  rust(
+  await rust(
     [
       'report',
       '--input',

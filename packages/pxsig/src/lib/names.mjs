@@ -9,7 +9,7 @@
 
 /** A state or mode name: lower-case letters, digits and hyphens. */
 export const NAME_RE = /^[a-z0-9-]+$/;
-/** The actions the capture performs (lib/capture/render.mjs). */
+/** The actions the capture performs (lib/capture/entry.mjs). */
 export const ACTIONS = ['hover', 'focus', 'click', 'rightclick', 'press'];
 
 /**
@@ -19,8 +19,8 @@ export const ACTIONS = ['hover', 'focus', 'click', 'rightclick', 'press'];
 /**
  * Each state name, mode name and action not of its form, once per kind and name, with the first
  * story that uses it. A mode counts only when it is in an entry id: any mode an entry uses, except
- * the default mode, which is never in one (lib/manifest.mjs `keyOf`).
- * @param {{ entries?: { id: string, story?: string | null, state?: string | null, mode?: string | null, interaction?: { action?: unknown } | null }[], defaultMode?: string | null }} input
+ * the default mode, which is in one only in a width entry (lib/manifest.mjs `keyOf`, `widthEntryId`).
+ * @param {{ entries?: { id: string, story?: string | null, state?: string | null, mode?: string | null, width?: number | null, interaction?: { action?: unknown } | null }[], defaultMode?: string | null }} input
  * @returns {BadName[]}
  */
 export function invalidNames({ entries = [], defaultMode = null }) {
@@ -31,7 +31,7 @@ export function invalidNames({ entries = [], defaultMode = null }) {
   for (const e of entries) {
     const story = e.story ?? e.id;
     if (e.state != null && !NAME_RE.test(e.state)) add({ what: 'state', name: e.state, story });
-    if (e.mode != null && e.mode !== defaultMode && !NAME_RE.test(e.mode))
+    if (e.mode != null && (e.mode !== defaultMode || e.width != null) && !NAME_RE.test(e.mode))
       add({ what: 'mode', name: e.mode, story });
     const action = e.interaction?.action;
     if (action !== undefined && !ACTIONS.includes(/** @type {string} */ (action)))

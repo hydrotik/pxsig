@@ -12,9 +12,12 @@
  * apply`): an agent or a script posting to the server, or reading the page, is refused with 403
  * (lib/guard.mjs). A decision's `via` in the log is what it carried (`dashboard` or `cli`); a
  * `via` in the body is ignored. An approve works for an entry with no baseline yet (a NEW entry):
- * the first render becomes its baseline, logged with `before: null`.
+ * the first render becomes its baseline, logged with `before: null`. The review routes and the
+ * decisions are serve/routes-review.mjs. A project's suites (serve/suites.mjs): a decision or
+ * approve-story that names a `suite`, or an entry id only a suite's manifest has, acts on that
+ * suite's state, past the same guards; `suites` and `suite` read them, and a check takes `suite`.
  */
-import { ownBatch } from '../lib/approvals.mjs';
+import { storyOf } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import { filterLedger } from '../lib/integrity.mjs';
 import { repairSummary } from '../lib/repair.mjs';
@@ -30,7 +33,6 @@ import {
 } from '../lib/guard.mjs';
 import { approving, LINK_EXPIRED } from '../lib/dashboard-link.mjs';
 import { buildData } from '../report.mjs';
-import { a11yPrune, a11yReview } from './a11y.mjs';
 import { enqueue } from './checks.mjs';
 import { compareOf } from './check-compare.mjs';
 /** @import { Compare } from './check-compare.mjs' */
@@ -38,11 +40,20 @@ import { gateReportRoutes } from './gate-report.mjs';
 import { json, otherOrigin, readBody } from './http.mjs';
 import { runIntegrity, storyIntegrity } from './integrity.mjs';
 import { projectsList, stateFor } from './projects.mjs';
+import {
+  forRequest,
+  queuedCount,
+  suiteBrief,
+  suiteDetail,
+  suiteNames,
+  suitesData,
+  suiteTargets,
+} from './suites.mjs';
 import { linked, liveOf, reactRoutes } from './react.mjs';
 import { rejectionRoutes } from './rejections.mjs';
 import { recordRepairRoutes } from './record-repair.mjs';
 import { repairRoutes } from './repair.mjs';
-import { approveStory, review } from './review.mjs';
+import { decide, reviewRoutes } from './routes-review.mjs';
 import { entryStatus, outranks } from './status.mjs';
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 /** @import { AddressInfo } from 'node:net' */
@@ -145,7 +156,8 @@ const table = [
           running: [...srv.states.values()].some(
             (/** @type {{ running: unknown }} */ S) => S.running
           ),
-          queued: [...srv.states.values()].reduce((n, S) => n + S.queued.size, 0),
+          // The project's and its suites' (serve/suites.mjs).
+          queued: [...srv.states.values()].reduce((n, S) => n + queuedCount(S), 0),
           repairing: [...srv.states.values()].some(
             (/** @type {{ repairing: unknown }} */ S) => S.repairing
           ),
@@ -183,6 +195,38 @@ const table = [
         }),
     },
   ],
+  // GET /__pxsig/suites?project=: the project's suites, each with its manifest and report in brief
+  [
+    'suites',
+    {
+      methods: 'GET',
+      stage: 'open',
+      project: 'query',
+      run: ({ res, S }) =>
+        json(res, 200, {
+          project: S.name,
+          suites: suiteNames(S).map((name) => suiteBrief(S, name)),
+        }),
+    },
+  ],
+  // GET /__pxsig/suite?project=&suite=: one suite's manifest entries and report
+  [
+    'suite',
+    {
+      methods: 'GET',
+      stage: 'open',
+      project: 'query',
+      run({ res, q, S }) {
+        const name = q.get('suite');
+        if (!name) return json(res, 400, { error: 'suite required' });
+        if (!suiteNames(S).includes(name))
+          return json(res, 404, {
+            error: `project "${S.name}" has no suite "${name.slice(0, 80)}" (suites: ${suiteNames(S).join(', ') || 'none'})`,
+          });
+        return json(res, 200, suiteDetail(S, name));
+      },
+    },
+  ],
   // GET /__pxsig/data?project=: one project's live report
   [
     'data',
@@ -197,6 +241,8 @@ const table = [
           ...buildData(S.P, { live: liveOf(S) }),
           repair: S.integrity ? repairSummary(S.integrity) : null,
           storeHeld: !!S.lock,
+          // Each suite's brief, report and width groups (serve/suites.mjs).
+          suites: suitesData(S),
         }),
     },
   ],
@@ -272,7 +318,7 @@ const table = [
       },
     },
   ],
-  // POST /__pxsig/check {ids?|story?|stories?|all?, renders?, since?|changed?, react?}: queue renders +
+  // POST /__pxsig/check {ids?|story?|stories?|all?, suite?, renders?, since?|changed?, react?}: queue renders +
   // engine checks, answer 202; `renders: true` (Measure renders, the link only) counts React renders
   // in that run; `since` / `changed` compare as `pxsig check --since` does (400 when not valid)
   [
@@ -286,9 +332,12 @@ const table = [
         // Measure renders (`renders: true`) replaces visual results: a person, with the link.
         if (body.renders === true && !linked(cx))
           return json(res, 403, { error: NEEDS_LINK_RUN, code: NEEDS_LINK_CODE });
-        // Without a project, a check is split across the projects that own the ids / stories.
-        const targets =
-          body.project || srv.states.size === 1 ? [stateFor(srv, body)] : [...srv.states.values()];
+        // Without a project, a check is split across the projects that own the ids / stories; with
+        // `suite`, across the projects that have that suite (serve/suites.mjs).
+        const targets = suiteTargets(
+          body.project || srv.states.size === 1 ? [stateFor(srv, body)] : [...srv.states.values()],
+          body
+        );
         // `since` / `changed` (lib/git-ref.mjs): refused before anything is queued.
         const compares = targets.map((S) => compareOf(body, S));
         const bad = compares.find((c) => 'error' in c);
@@ -306,7 +355,7 @@ const table = [
         const queued = results.flatMap((r) => r.queued);
         const skipped = results.flatMap((r) => r.skipped);
         // Split across projects, a name only one project knows is not skipped by the others.
-        const named = new Set(queued.flatMap((id) => [id, id.replace(/(__[^@]+)?(@.+)?$/, '')]));
+        const named = new Set(queued.flatMap((id) => [id, storyOf(id)]));
         return json(res, 202, {
           ok: true,
           queued,
@@ -316,47 +365,8 @@ const table = [
       },
     },
   ],
-  // POST /__pxsig/a11y-prune {plan, batch, reason?}: `pxsig a11y --prune`, the CLI's token only
-  [
-    'a11y-prune',
-    {
-      methods: 'POST',
-      stage: 'authorized',
-      project: 'body',
-      run: async ({ srv, res, body, S, auth }) =>
-        // A decision (lib/guard.mjs DECISIONS): `authorize` let it through only with its `via` set.
-        json(res, 200, {
-          ok: true,
-          project: S.name,
-          ...(await a11yPrune(srv, S, body, /** @type {string} */ (auth.via))),
-        }),
-    },
-  ],
-  // POST /__pxsig/approve-story {story, reason?}: every entry of a story that waits, one batch
-  [
-    'approve-story',
-    {
-      methods: 'POST',
-      stage: 'authorized',
-      project: 'body',
-      async run({ srv, res, body, S, auth }) {
-        const { story } = body;
-        if (typeof story !== 'string' || !/^[a-z0-9-]+--[a-z0-9-]+$/.test(story))
-          return json(res, 400, { error: 'bad story' });
-        /**
-         * @param {unknown} v
-         * @param {number} max
-         */
-        const s = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
-        // `via` is how the decision reached the server (the token it carried), never the body's word.
-        return json(res, 200, {
-          ok: true,
-          project: S.name,
-          ...(await approveStory(srv, S, story, { via: auth.via, reason: s(body.reason, 500) })),
-        });
-      },
-    },
-  ],
+  // a11y-prune, approve-story (serve/routes-review.mjs)
+  ...reviewRoutes,
   // react/analyse, react/skip, check/cancel (serve/react.mjs)
   ...reactRoutes,
   // rejection-dismiss (serve/rejections.mjs)
@@ -370,59 +380,6 @@ const table = [
 ];
 /** The routes by action: `create.mjs` copies them into `srv.routes`. */
 export const routes = new Map(table);
-
-/** The kinds an approval may carry: `pxsig approve apply`'s classes (approve/plan.mjs). */
-export const APPROVE_KINDS = new Set(['colour', 'shape', 'masks']);
-
-/**
- * Every other POST: a decision on one entry, by its id.
- *   POST /__pxsig/approve {id, batch?, reason?, kind?}: the latest render becomes the baseline
- *   POST /__pxsig/reject {id, note?} · /__pxsig/unreview {id}: unreviewing an approval restores the
- *     old baseline; a reject's note (its reason) stays open past the check (serve/rejections.mjs)
- *   POST /__pxsig/mark-reviewed {id, sha256}: a passing unreviewed baseline, as it is
- *   POST /__pxsig/a11y-accept {id} · a11y-reject {id, note?} · a11y-unreview: the axe violations
- *   POST /__pxsig/a11y-unaccept {id, rule?}: a rule (or all) off the entry's accepted list
- * Any other name is 404 "unknown action", once the id is checked.
- * @param {RouteContext} cx
- */
-async function decide({ srv, res, action, body, S, auth }) {
-  const { id } = body;
-  if (typeof id !== 'string' || !/^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/.test(id))
-    return json(res, 400, { error: 'bad id' });
-  /**
-   * @param {unknown} v
-   * @param {number} max
-   */
-  const s = (v, max) => (typeof v === 'string' ? v.slice(0, max) : undefined);
-  // An approval's kind is the one `pxsig approve apply` classified (approve/plan.mjs), or none:
-  // never one of pxsig's own (`record-repair`, `environment`), which change how the line counts.
-  const kind = action === 'approve' ? (body.kind ?? undefined) : undefined;
-  if (kind !== undefined && !APPROVE_KINDS.has(/** @type {string} */ (kind)))
-    return json(res, 400, { error: `kind is ${[...APPROVE_KINDS].join(', ')} or none` });
-  // A rule given is one rule: one that is not a rule id refuses, never "every rule".
-  const given = action === 'a11y-unaccept' && body.rule != null;
-  const rule = given ? s(body.rule, 80)?.replace(/[^\w-]/g, '') : undefined;
-  if (given && !rule) return json(res, 400, { error: 'bad rule' });
-  const meta = {
-    // pxsig's own batch name (`pxsig approve apply` sends one per plan), else the server's.
-    batch: ownBatch(body.batch) ?? undefined,
-    via: auth.via,
-    reason: s(body.reason, 500),
-    kind: /** @type {string | undefined} */ (kind),
-    rule,
-    // Cut to one line of 280 characters where it is stored (lib/rejections.mjs `sanitizeNote`).
-    note: s(body.note, 4096),
-    // Mark reviewed's, checked in serve/review.mjs `markReviewed`; 65 so a longer one fails.
-    sha256: s(body.sha256, 65),
-    notices: /** @type {string[]} */ ([]),
-  };
-  const entry = action.startsWith('a11y-')
-    ? await a11yReview(srv, S, action, id, meta)
-    : await review(srv, S, action, id, meta);
-  // A reject's note not kept, an undo's list left (meta.notices): the answer says so.
-  const said = meta.notices;
-  json(res, 200, { ok: true, project: S.name, id, entry, ...(said[0] ? { notice: said[0] } : {}) });
-}
 
 /**
  * `/__pxsig/<action>`: routes that answer any method; then GET (the project picked first, 405
@@ -465,6 +422,9 @@ export async function dispatch(srv, req, res, action, q) {
   const body = await readBody(req);
   if (post?.project === 'split')
     return post.run(/** @type {RouteContext} */ ({ ...cx, body, auth }));
-  const S = stateFor(srv, body);
+  const P = stateFor(srv, body);
+  // A decision (and approve-story): the suite the body names, or the one manifest with its id
+  // (serve/suites.mjs). Every other route acts on the project, whatever the body says.
+  const S = !post || post.suites ? forRequest(P, body) : P;
   return (post ?? { run: decide }).run({ ...cx, body, S, auth });
 }

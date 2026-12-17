@@ -3,8 +3,8 @@
  *
  * `reactHook` is an init script: it defines React's DevTools hook before the story's bundle runs
  * (or wraps one that exists), and on every commit counts the components that rendered. The counts
- * live on the page; render.mjs resets them before a story switch and reads them before the
- * screenshot (and around an interaction). It sends nothing anywhere and never throws into React.
+ * live on the page; render.mjs resets them before a story switch, and entry.mjs reads them before
+ * the screenshot (and around an interaction). It sends nothing anywhere and never throws into React.
  */
 /** @import { Page } from 'playwright' */
 /** @import { DevtoolsHook, HookFiber, HookInternals, RenderCounts, RenderRead } from '../../types/react.js' */
