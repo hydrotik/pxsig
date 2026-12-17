@@ -19,12 +19,18 @@
  * draws twice while its module is evaluated, after the reseed, and a story switched in place does
  * not. So after a load, capture calls `remountIfDrawn`, which renders the story (not one with a
  * play function) once more when anything drew since the reseed: the remount reseeds again, with
- * the renderer already loaded, so the story draws what a switched story draws. Not covered: draws in loaders, `beforeEach`, or a play function before `mount()`
- * (they come before the reseed), timers left by the previous story, and other modules first
- * imported during a render.
+ * the renderer already loaded, so the story draws what a switched story draws.
+ *
+ * Not covered: draws in loaders, `beforeEach`, or a play function before `mount()` (they come
+ * before the reseed); timers left by the previous story; other modules first imported during a
+ * render; a loaded story with a play function, or whose render is not finished in time (it keeps
+ * the renderer's draws); a preview without render-phase events (one sequence per page).
  */
 
-/** The seed every capture starts from. Changing it changes every render that draws on randomness. */
+/**
+ * The seed every page load starts from, and that every story seed is made from. Changing it
+ * changes every render that draws on randomness.
+ */
 export const RANDOM_SEED = 0x5eed;
 
 /**
@@ -83,19 +89,19 @@ export function installSeededRandom(seed) {
   }
 }
 
-/** For `page.evaluate`: how many values the page drew since the last story reseed (-1 or 0 when none). */
+/** For `page.evaluate`: the draws since the last story reseed (-1 before the first). */
 export const DRAWN = () =>
   /** @type {{ __pxsigDrawn?: () => number }} */ (
     /** @type {unknown} */ (globalThis)
   ).__pxsigDrawn?.() ?? -1;
 
 /**
- * After a page load, once the story `id` has rendered: if anything drew from `Math.random` since its
- * reseed, remount it (Storybook's `forceRemount`). Only a render that has finished is remounted
+ * After a page load, once the story `id` has rendered: if anything drew from `Math.random` since
+ * its reseed, remount it (Storybook's `forceRemount`). Only a render that has finished is remounted
  * (it waits up to 1 s for `finished`): Storybook reloads the page to remount a pending one, and
  * aborts one that is still completing. Resolves false when it did not remount, and true once the
- * remount started rendering, ended (errored, aborted, finished) or sent nothing for 10 s; the caller
- * then waits for it to finish. In the page, via `page.evaluate(remountIfDrawn, id)`.
+ * remount started rendering or ended (errored, aborted, finished), or after 10 s with no sign of it
+ * (the old render then stands as it was); the caller then waits for the render to finish. In the page, via `page.evaluate(remountIfDrawn, id)`.
  * @param {string} id
  * @returns {Promise<boolean>}
  */
@@ -127,6 +133,9 @@ export function remountIfDrawn(id) {
       ch.on('storyRenderPhaseChanged', on);
       ch.emit('forceRemount', { storyId: id });
     });
+  // From a 'finished' emit, `forceRemount` runs inside it (the channel is synchronous): Storybook
+  // tears the render down and starts the remount with 'loading', so no event of the old render
+  // follows.
   if (pv?.currentRender?.phase === 'finished') return remount();
   return new Promise((resolve) => {
     const on = (/** @type {Phase} */ p) => {

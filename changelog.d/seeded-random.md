@@ -6,12 +6,12 @@
   all but one rendered the wrong content, with nothing flagged. Capture now installs a seeded
   generator that gives a new value on each call. Each story renders from a seed made from its id,
   so what it draws while rendering does not depend on the stories rendered before it. For this,
-  after a page load in which something drew from `Math.random` during the first render (in a React
-  Storybook, React DOM can, while it loads), a story without a play function is rendered once more,
-  its loaders included. A story with a play function is not, so loaded fresh it draws after those
-  values. A story that draws something visible from
-  `Math.random` (random data, colours, positions), and a story that rendered the wrong content
-  because of colliding ids, renders differently from its baseline after upgrading.
+  after a page load in which something drew from `Math.random` after the story's reseed (the story
+  itself, or the renderer while it loads, as React DOM did in a built React Storybook), a story
+  without a play function is rendered once more, its loaders included. A story with a play function
+  is not, so loaded fresh it draws after those values. Stories that draw something visible from
+  `Math.random` (random data, colours, positions), and stories that rendered the wrong content
+  because of colliding ids, render differently from their baselines after upgrading.
   To update: re-check, review the stories that changed for this reason and approve them.
 
 ### Fixed

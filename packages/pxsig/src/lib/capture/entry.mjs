@@ -145,7 +145,7 @@ export async function captureEntry(page, e, at, run) {
     await page.addStyleTag({ content: FREEZE_CSS + css });
     if (tokens) await page.evaluate(applyTokenOverrides, tokens);
   }
-  // A load's first render also loads the renderer, which can draw from Math.random after the
+  // A load's first render can also load the renderer, which can draw from Math.random after the
   // story's reseed: render it once more, as a story switched in place renders (seeded-random.mjs).
   // Not a story with a play function, which would run twice. Its render counters start again, as
   // for a switch (lost for the first render if Storybook then does not remount).
