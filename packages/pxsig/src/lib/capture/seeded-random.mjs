@@ -101,7 +101,9 @@ export const DRAWN = () =>
  * (it waits up to 1 s for `finished`): Storybook reloads the page to remount a pending one, and
  * aborts one that is still completing. Resolves false when it did not remount, and true once the
  * remount started rendering or ended (errored, aborted, finished), or after 10 s with no sign of it
- * (the old render then stands as it was); the caller then waits for the render to finish. In the page, via `page.evaluate(remountIfDrawn, id)`.
+ * (by then Storybook may have torn the old render down, its loaders still running); the caller
+ * then waits, with its own limit, until the current render has ended. In the page, via
+ * `page.evaluate(remountIfDrawn, id)`.
  * @param {string} id
  * @returns {Promise<boolean>}
  */
@@ -133,13 +135,13 @@ export function remountIfDrawn(id) {
       ch.on('storyRenderPhaseChanged', on);
       ch.emit('forceRemount', { storyId: id });
     });
-  // From a 'finished' emit, `forceRemount` runs inside it (the channel is synchronous): Storybook
-  // tears the render down and starts the remount with 'loading', so no event of the old render
-  // follows.
   if (pv?.currentRender?.phase === 'finished') return remount();
   return new Promise((resolve) => {
     const on = (/** @type {Phase} */ p) => {
       if (p?.storyId !== id || p.newPhase !== 'finished') return;
+      // The remount starts inside this 'finished' emit (the channel is synchronous). No phase
+      // event of the old render follows: Storybook skips `aborted` for a finished render, and the
+      // remount's 'loading' comes only after its teardown.
       clearTimeout(timer);
       ch.off('storyRenderPhaseChanged', on);
       resolve(remount());

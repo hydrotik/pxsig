@@ -572,8 +572,9 @@ story with no React).
 }
 ```
 
-`mount` counts from the start of the story (a story switch, or the page load) to the capture, or
-to the interaction when there is one; `interaction` from there to the capture. `rendered` counts
+`mount` counts from the start of the story (a story switch, the page load, or the remount that
+can follow a page load, see `packages/pxsig/src/lib/capture/seeded-random.mjs`) to the capture,
+or to the interaction when there is one; `interaction` from there to the capture. `rendered` counts
 the function, class, `forwardRef` and `memo` components that rendered in those commits,
 `mounted` the ones rendered for the first time; both are `null` when the story was too large to
 walk (over 200,000 fibers) and only commits were counted. `top` lists at most five components by
