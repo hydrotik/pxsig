@@ -11,13 +11,13 @@
   story itself, or the renderer while it loads, as React DOM did in a built React Storybook), a
   story without a play function (as the manifest records it) whose first render has finished is
   rendered once more, its loaders, `beforeEach` and `afterEach` included. A story with a play
-  function is not, so loaded fresh it draws after those values. The React render counts (`mount`) of
-  a story rendered once more come from that render. Stories that draw something visible from
-  `Math.random` (random data, colours, positions), and stories that rendered the wrong content
-  because of colliding ids, render differently from their baselines after upgrading.
+  function is not, so when loaded fresh it draws after the renderer's values. The React render
+  counts (`mount`) of a story rendered once more come from that render. Stories that draw something
+  visible from `Math.random` (random data, colours, positions), and stories that rendered the wrong
+  content because of colliding ids, render differently from their baselines after upgrading.
   To update: re-check, review the stories that changed for this reason and approve them.
 
 ### Fixed
 
-- **Ids made with `Math.random()` no longer repeat in a capture.** Each call returns a new value,
-  and each story renders from a sequence of its own.
+- **Ids made with `Math.random()` are no longer all the same in a capture.** Each call returns a
+  new value, and each story renders from a sequence of its own.
