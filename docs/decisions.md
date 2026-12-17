@@ -83,9 +83,9 @@ stops moving.
 
 **Why.** A pixel gate is only as good as its renders. Animation, carets, random data and late fonts
 are the usual sources of false failures. `Math.random` is seeded rather than constant so ids made
-from it stay distinct, and each story's seed is made from its id so its values do not depend on
-the stories rendered before it. Waiting for layout stability instead of a fixed delay handles
-components that measure themselves.
+from it stay distinct, and each story renders from a seed made from its id so what it draws while
+rendering does not depend on the stories rendered before it. Waiting for layout stability instead
+of a fixed delay handles components that measure themselves.
 
 ## The doctor never writes signatures or approves
 

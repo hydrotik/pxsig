@@ -46,7 +46,6 @@ function onPage(fn, { seed = RANDOM_SEED, storybook = true } = {}) {
     });
   } finally {
     Math.random = real;
-    delete g.__pxsigReseed;
     delete g.__pxsigDrawn;
     delete g.__STORYBOOK_ADDONS_CHANNEL__;
   }
@@ -107,10 +106,21 @@ test('different stories get different values, so ids made while rendering do not
   assert.equal(new Set([...a, ...b]).size, 10);
 });
 
-test('before any story is prepared, the sequence starts from the seed', () => {
+/** Reference mulberry32, written apart from the module. @param {number} seed @param {number} n */
+function mulberry32(seed, n) {
+  let a = seed >>> 0;
+  return Array.from({ length: n }, () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  });
+}
+
+test('before any story renders, the sequence is mulberry32 from the seed', () => {
   assert.deepEqual(
     onPage(() => draw(5)),
-    onPage(() => draw(5), { storybook: false })
+    mulberry32(RANDOM_SEED, 5)
   );
 });
 
@@ -131,10 +141,10 @@ test('the function is self-contained, as an init script must be', () => {
   assert.deepEqual([Array.from(before), Array.from(a)], expected);
 });
 
-test('the page counts draws since the last reseed', () => {
+test('the page counts draws since the last story reseed, and not before the first', () => {
   onPage(({ prepared }) => {
     draw(3);
-    assert.equal(DRAWN(), 3);
+    assert.equal(DRAWN(), -1, 'not counted before a story reseed');
     prepared('a');
     assert.equal(DRAWN(), 0);
     draw(2);
@@ -171,24 +181,21 @@ test('after a load whose render drew, the story is remounted from its seed', asy
     g.__STORYBOOK_ADDONS_CHANNEL__ = preview.channel;
     g.__STORYBOOK_PREVIEW__ = preview;
     preview.channel.emit('storyRenderPhaseChanged', { newPhase: 'rendering', storyId: 'a' });
-    draw(2); // the renderer's module, loaded by the first render
+    const first = draw(5); // the first render's draws, the renderer's among them
     assert.equal(await remountIfDrawn('a'), true);
     assert.deepEqual(remounted, ['a']);
     assert.equal(DRAWN(), 0);
     // Nothing drew since: no second remount.
     assert.equal(await remountIfDrawn('a'), false);
+    // The remounted story draws from a's seed again, without the renderer's values.
+    assert.deepEqual(draw(3), first.slice(0, 3));
     // Another story than the current one: never.
     draw(1);
     assert.equal(await remountIfDrawn('b'), false);
     assert.deepEqual(remounted, ['a']);
   } finally {
     Math.random = real;
-    for (const k of [
-      '__pxsigReseed',
-      '__pxsigDrawn',
-      '__STORYBOOK_ADDONS_CHANNEL__',
-      '__STORYBOOK_PREVIEW__',
-    ])
+    for (const k of ['__pxsigDrawn', '__STORYBOOK_ADDONS_CHANNEL__', '__STORYBOOK_PREVIEW__'])
       delete g[k];
   }
 });

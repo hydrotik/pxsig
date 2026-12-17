@@ -132,12 +132,6 @@ export async function captureEntry(page, e, at, run) {
       )
       .catch(() => {});
   await rendered();
-  // A load's first render also loads the renderer, which can draw from Math.random after the
-  // story's reseed: render it once more, as a story switched in place renders (seeded-random.mjs).
-  if (fresh && (await page.evaluate(DRAWN).catch(() => 0))) {
-    if (counting) await page.evaluate(RESET_RENDERS).catch(() => {});
-    if (await page.evaluate(remountIfDrawn, storyId).catch(() => false)) await rendered();
-  }
   // Never record Storybook's own error page as a render (a broken index, an unknown story,
   // a story that threw): that would turn "Unable to index files" into a baseline or a diff.
   const sentinel = await page
@@ -147,6 +141,13 @@ export async function captureEntry(page, e, at, run) {
   if (fresh) {
     await page.addStyleTag({ content: FREEZE_CSS + css });
     if (tokens) await page.evaluate(applyTokenOverrides, tokens);
+  }
+  // A load's first render also loads the renderer, which can draw from Math.random after the
+  // story's reseed: render it once more, as a story switched in place renders (seeded-random.mjs).
+  // Not a story with a play function, which would run twice.
+  if (fresh && !e.play && (await page.evaluate(DRAWN).catch(() => 0)) > 0) {
+    if (counting) await page.evaluate(RESET_RENDERS).catch(() => {});
+    if (await page.evaluate(remountIfDrawn, storyId).catch(() => false)) await rendered();
   }
   await page.evaluate(() => (document.fonts ? document.fonts.ready : null));
   // Capture once the layout stops moving, not after a fixed delay: components that
