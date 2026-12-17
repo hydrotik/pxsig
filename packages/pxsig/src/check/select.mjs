@@ -6,10 +6,10 @@ import { refFault } from '../lib/git-ref.mjs';
 /** @import { CheckSetup, Die } from './setup.mjs' */
 /** @import { AffectedResult } from '../types/t4.js' */
 
-/** @typedef {ReturnType<typeof select>} Selection */
+/** @typedef {Awaited<ReturnType<typeof select>>} Selection */
 
 /** @param {CheckSetup} S */
-export function select(S) {
+export async function select(S) {
   const { manifest, str, rust, runPath, P, suite } = S;
   /** @type {Die} */
   const die = S.die;
@@ -31,7 +31,7 @@ export function select(S) {
     const how = /** @type {string[]} */ (
       str('changed') ? ['--files', str('changed')] : ['--since', str('since')]
     );
-    const r = rust([
+    const r = await rust([
       'affected',
       '--manifest',
       runPath,

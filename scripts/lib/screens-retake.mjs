@@ -111,7 +111,7 @@ export async function retake({
   }
   const lock = await takeLock(P, { holder: 'screens-check --update' });
   try {
-    const { res, written } = writeBaselines({
+    const { res, written } = await writeBaselines({
       P,
       engine,
       runPath: run.path,

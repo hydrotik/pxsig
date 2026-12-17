@@ -39,6 +39,11 @@ import { LIVE_BASE, liveDir } from './stage.mjs';
 
 /** @import { ScreenResult } from '../../packages/pxsig/src/types/t4.js' */
 /** @typedef {{ theme: 'dark' | 'light', base: string, dir: string }} LiveWorkspace */
+/**
+ * How long one theme's run may take (a flow and its CLI calls, each bounded by
+ * lib/bounded-spawn.mjs) before its process is killed: 60 minutes, times `repeat`.
+ */
+export const THEME_MS = 60 * 60_000;
 /** @typedef {{ dashboard: string, axe: string, out: string, keep: string, repeat: number, only: string[] | null, text: { ignore: string[] } | null }} ThemeOptions */
 
 const CHILD = fileURLToPath(new URL('./theme-run.mjs', import.meta.url));
@@ -109,8 +114,17 @@ function inProcess(theme, o, log) {
     themeLog((m) => console.error(m), theme)
   );
   return new Promise((ok, fail) => {
-    child.on('error', fail);
+    // A theme still running after THEME_MS a run is killed and fails the run (a crash, exit 2):
+    // settled here, not on 'close', which a lost exit would never bring.
+    const ms = THEME_MS * Math.max(1, o.repeat || 1);
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      child.unref();
+      fail(new Error(`[live] ${theme}: still running after ${ms / 60_000} min, killed`));
+    }, ms);
+    child.on('error', (e) => (clearTimeout(timer), fail(e)));
     child.on('close', (code, signal) => {
+      clearTimeout(timer);
       if (code === 0 && existsSync(output))
         // results.json, as theme-run.mjs wrote it.
         ok(/** @type {ScreenResult[]} */ (JSON.parse(readFileSync(output, 'utf8'))));

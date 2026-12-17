@@ -1,7 +1,7 @@
 /**
  * shared.mjs — examples-test.mjs's paths, environment, process helpers and the expect/failure count.
  */
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -14,6 +14,7 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnBounded } from '../lib/bounded-spawn.mjs';
 import { copyTree } from '../lib/copy-tree.mjs';
 
 /** @import { SpawnSyncReturns, StdioOptions } from 'node:child_process' */
@@ -46,11 +47,11 @@ export const env = {
   CI: '1',
 };
 /** @type {(cmd: string, args: string[], cwd: string, opts?: ShOpts) => SpawnSyncReturns<string>} */
+// A child that hangs is killed and throws (lib/bounded-spawn.mjs), as does one ended by a signal.
 export const sh = (cmd, args, cwd, opts = {}) => {
-  const r = spawnSync(cmd, args, {
+  const r = spawnBounded(cmd, args, {
     cwd,
     env,
-    encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     ...opts,
   });

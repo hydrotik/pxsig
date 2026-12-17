@@ -71,7 +71,7 @@ import { startReact } from './check/react.mjs';
 async function main(argv) {
   const S = openCheck(argv);
   const t0 = performance.now();
-  const sel = select(S);
+  const sel = await select(S);
   const prep = await prepare(S, sel);
   // Once the store is held: the compiler analysis runs while the entries render.
   const analysis = startReact(S);
@@ -80,7 +80,7 @@ async function main(argv) {
   const retake = S.flags.update && S.kind === 'environment';
   if (S.flags.update && !retake) await update(S, sel, prep, run);
   const react = await analysis;
-  const cmp = compare(S, sel, run, react, prep.current);
+  const cmp = await compare(S, sel, run, react, prep.current);
   if (retake) await update(S, sel, prep, run, cmp);
   const retryMs = await retry(S, sel, prep, run, cmp);
   await report(S, sel, prep, run, cmp, { t0, retryMs, react });

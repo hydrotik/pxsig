@@ -17,7 +17,7 @@ import { blockedFixes, blockedReasons, LARGE_SHARE, maskChange } from '../lib/ma
 /** @import { ReactRun } from '../types/react.js' */
 /** @import { EnvRecord } from '../types.js' */
 
-/** @typedef {ReturnType<typeof compare>} Compared */
+/** @typedef {Awaited<ReturnType<typeof compare>>} Compared */
 
 /**
  * @param {CheckSetup} S
@@ -26,7 +26,7 @@ import { blockedFixes, blockedReasons, LARGE_SHARE, maskChange } from '../lib/ma
  * @param {ReactRun | null} [react] the compiler analysis, when the run asked for it
  * @param {Record<string, EnvRecord>} [current] the run's env per browser (check/prepare.mjs)
  */
-export function compare(S, sel, run, react = null, current = {}) {
+export async function compare(S, sel, run, react = null, current = {}) {
   const { runPath, P, reports, enf, a11yBaselinePath, rust, pngDir, diffDir } = S;
   const { entries } = sel;
   const { results, onlyFile } = run;
@@ -80,7 +80,7 @@ export function compare(S, sel, run, react = null, current = {}) {
     historyEnf.push('--history-extra', `@${extraFile}`);
   }
   let rc = entries.length
-    ? rust(
+    ? await rust(
         checkArgs(pngDir, diffDir, [
           '--cache',
           join(P.store.cache, 'check'),

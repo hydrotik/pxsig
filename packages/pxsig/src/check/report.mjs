@@ -265,7 +265,7 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   }
   const link = str('link-base');
   const sfx = outName === 'check' ? '' : `-${outName.replace(/^check-/, '')}`;
-  rust(
+  await rust(
     [
       'report',
       '--input',
@@ -278,7 +278,7 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
     ],
     { allowFail: false }
   );
-  rust(
+  await rust(
     [
       'report',
       '--input',
