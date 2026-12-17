@@ -15,11 +15,11 @@
  *   sequence starts again from a hash of `seed` and the story's id. (Its `storyPrepared` comes
  *   too early: on a load, the preview still draws between the two.)
  *
- * The first render on a page also loads the renderer: React DOM draws twice while its module is
- * evaluated, after the reseed, and a story switched in place does not. So after a load, capture
- * calls `remountIfDrawn`, which renders the story once more when anything drew since the reseed:
- * the remount reseeds again, with the renderer already loaded, so the story draws what a switched
- * story draws. Not covered: draws in loaders, `beforeEach`, or a play function before `mount()`
+ * The first render on a page can also load the renderer: in a built React Storybook, React DOM
+ * draws twice while its module is evaluated, after the reseed, and a story switched in place does
+ * not. So after a load, capture calls `remountIfDrawn`, which renders the story (not one with a
+ * play function) once more when anything drew since the reseed: the remount reseeds again, with
+ * the renderer already loaded, so the story draws what a switched story draws. Not covered: draws in loaders, `beforeEach`, or a play function before `mount()`
  * (they come before the reseed), timers left by the previous story, and other modules first
  * imported during a render.
  */
@@ -91,34 +91,54 @@ export const DRAWN = () =>
 
 /**
  * After a page load, once the story `id` has rendered: if anything drew from `Math.random` since its
- * reseed, remount it (Storybook's `forceRemount`). Resolves true once the remount has started
- * rendering (or after 10 s without a sign of it): the caller then waits for it to finish, with its
- * own timeout. In the page, via `page.evaluate(remountIfDrawn, id)`.
+ * reseed, remount it (Storybook's `forceRemount`). Only a render that has finished is remounted
+ * (it waits up to 1 s for `finished`): Storybook reloads the page to remount a pending one, and
+ * aborts one that is still completing. Resolves false when it did not remount, and true once the
+ * remount started rendering, ended (errored, aborted, finished) or sent nothing for 10 s; the caller
+ * then waits for it to finish. In the page, via `page.evaluate(remountIfDrawn, id)`.
  * @param {string} id
  * @returns {Promise<boolean>}
  */
 export function remountIfDrawn(id) {
   /** @typedef {{ newPhase?: string, storyId?: string }} Phase */
   const w =
-    /** @type {{ __pxsigDrawn?: () => number, __STORYBOOK_PREVIEW__?: { channel?: { on: (e: string, f: (p: Phase) => void) => void, off: (e: string, f: (p: Phase) => void) => void, emit: (e: string, p: unknown) => void }, currentRender?: { id?: string } } }} */ (
+    /** @type {{ __pxsigDrawn?: () => number, __STORYBOOK_PREVIEW__?: { channel?: { on: (e: string, f: (p: Phase) => void) => void, off: (e: string, f: (p: Phase) => void) => void, emit: (e: string, p: unknown) => void }, currentRender?: { id?: string, phase?: string } } }} */ (
       /** @type {unknown} */ (globalThis)
     );
   const pv = w.__STORYBOOK_PREVIEW__;
   const ch = pv?.channel;
   if (!ch || !((w.__pxsigDrawn?.() ?? -1) > 0) || pv?.currentRender?.id !== id)
     return Promise.resolve(false);
+  const remount = () =>
+    new Promise((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        ch.off('storyRenderPhaseChanged', on);
+        resolve(true);
+      };
+      const on = (/** @type {Phase} */ p) => {
+        if (
+          p?.storyId === id &&
+          ['rendering', 'errored', 'aborted', 'finished'].includes(p.newPhase ?? '')
+        )
+          done();
+      };
+      const timer = setTimeout(done, 10000);
+      ch.on('storyRenderPhaseChanged', on);
+      ch.emit('forceRemount', { storyId: id });
+    });
+  if (pv?.currentRender?.phase === 'finished') return remount();
   return new Promise((resolve) => {
-    const done = () => {
+    const on = (/** @type {Phase} */ p) => {
+      if (p?.storyId !== id || p.newPhase !== 'finished') return;
       clearTimeout(timer);
       ch.off('storyRenderPhaseChanged', on);
-      resolve(true);
+      resolve(remount());
     };
-    const on = (/** @type {Phase} */ p) => {
-      if (p?.storyId === id && ['rendering', 'errored', 'aborted'].includes(p.newPhase ?? ''))
-        done();
-    };
-    const timer = setTimeout(done, 10000);
+    const timer = setTimeout(() => {
+      ch.off('storyRenderPhaseChanged', on);
+      resolve(false);
+    }, 1000);
     ch.on('storyRenderPhaseChanged', on);
-    ch.emit('forceRemount', { storyId: id });
   });
 }

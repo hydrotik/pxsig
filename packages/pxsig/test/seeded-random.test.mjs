@@ -18,6 +18,12 @@ function fakeChannel() {
   return {
     /** @param {string} e @param {(p: unknown) => void} f */
     on: (e, f) => ls.set(e, [...(ls.get(e) ?? []), f]),
+    /** @param {string} e @param {(p: unknown) => void} f */
+    off: (e, f) =>
+      ls.set(
+        e,
+        (ls.get(e) ?? []).filter((g) => g !== f)
+      ),
     /** @param {string} e @param {unknown} p */
     emit: (e, p) => (ls.get(e) ?? []).forEach((f) => f(p)),
   };
@@ -155,8 +161,9 @@ test('the page counts draws since the last story reseed, and not before the firs
 /**
  * A preview whose channel answers `forceRemount` for the current story with a new render.
  * @param {string} current
+ * @param {string} [phase] the current render's phase
  */
-function fakePreview(current) {
+function fakePreview(current, phase = 'finished') {
   const ch = fakeChannel();
   /** @type {string[]} */
   const remounted = [];
@@ -167,7 +174,7 @@ function fakePreview(current) {
     ch.emit('storyRendered', storyId);
   });
   return {
-    preview: { channel: { ...ch, off: () => {} }, currentRender: { id: current } },
+    preview: { channel: ch, currentRender: { id: current, phase } },
     remounted,
   };
 }
@@ -193,6 +200,34 @@ test('after a load whose render drew, the story is remounted from its seed', asy
     draw(1);
     assert.equal(await remountIfDrawn('b'), false);
     assert.deepEqual(remounted, ['a']);
+  } finally {
+    Math.random = real;
+    for (const k of ['__pxsigDrawn', '__STORYBOOK_ADDONS_CHANNEL__', '__STORYBOOK_PREVIEW__'])
+      delete g[k];
+  }
+});
+
+test('a render that has not finished is remounted only once it finishes, within 1 s', async () => {
+  const real = Math.random;
+  const g = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (globalThis));
+  try {
+    installSeededRandom(RANDOM_SEED);
+    for (const [phase, finishes, expected] of /** @type {const} */ ([
+      ['completing', true, true],
+      ['rendering', false, false],
+    ])) {
+      const { preview, remounted } = fakePreview('a', phase);
+      g.__STORYBOOK_ADDONS_CHANNEL__ = preview.channel;
+      g.__STORYBOOK_PREVIEW__ = preview;
+      preview.channel.emit('storyRenderPhaseChanged', { newPhase: 'rendering', storyId: 'a' });
+      draw(2);
+      const p = remountIfDrawn('a');
+      assert.deepEqual(remounted, [], `${phase}: not before it finishes`);
+      if (finishes)
+        preview.channel.emit('storyRenderPhaseChanged', { newPhase: 'finished', storyId: 'a' });
+      assert.equal(await p, expected, phase);
+      assert.deepEqual(remounted, expected ? ['a'] : [], phase);
+    }
   } finally {
     Math.random = real;
     for (const k of ['__pxsigDrawn', '__STORYBOOK_ADDONS_CHANNEL__', '__STORYBOOK_PREVIEW__'])
