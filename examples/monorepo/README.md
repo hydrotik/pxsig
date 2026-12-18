@@ -30,3 +30,8 @@ free port. A running `storybook dev` on port 6407 works too.
 The `pnpm.overrides` entry in `package.json` lifts `glob` under Storybook's docgen plugin to a
 release with a security fix (the plugin's range stops at glob 13). It can go once the plugin allows
 glob 14.
+
+`typescript@^6` in `apps/storybook` is there for Storybook 11, which reads component props with the
+TypeScript compiler API. Without it, the lockfile had TypeScript 7.0.2 as Storybook's peer
+dependency; 7.0 has no such API, so `storybook build` warned and fell back to the deprecated builder
+docgen.
