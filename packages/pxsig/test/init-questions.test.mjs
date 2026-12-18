@@ -65,6 +65,7 @@ test('plan: person-only questions say so, and when', () => {
   const only = questions.filter((x) => x.personOnly).map((x) => x.key);
   assert.deepEqual(only, [
     'a11y',
+    'text',
     'perf.probe',
     'perf.gate',
     'approvals.byStory',
@@ -256,6 +257,24 @@ test('an agent may not turn off a11y or the perf probe; a person may', () => {
   const p = run({ a11y: 'no', 'perf.probe': false });
   assert.deepEqual(p.refused, []);
   assert.deepEqual(p.config, { a11y: false, perf: { probe: false } });
+});
+
+test('an agent may not turn text capture off; a person may, and an agent may on a config with it off', () => {
+  const r = run({ text: 'no' }, { agent: true });
+  assert.deepEqual(
+    r.refused.map((x) => [x.key, x.say]),
+    [['text', 'ask your user to run: pxsig init --set text=no in a terminal']]
+  );
+  assert.deepEqual(r.ops, []);
+  assert.deepEqual(run({ text: 'no' }).config, { text: false });
+  const q = (/** @type {Record<string, unknown>} */ config) =>
+    plan({ dirName: 'web', config }).questions.find((x) => x.key === 'text');
+  assert.equal(q({})?.personOnlyWhen, 'turning it off');
+  assert.equal(q({ text: { ignore: ['.clock'] } })?.personOnly, true);
+  for (const off of [false, 'off']) {
+    assert.equal(q({ text: off })?.personOnly, false);
+    assert.deepEqual(run({ text: 'no' }, { agent: true, config: { text: off } }).refused, []);
+  }
 });
 
 test('gate names are written trimmed; plan defaults read the config', () => {
