@@ -1,5 +1,6 @@
 /** Where integrity reads and writes (integrity.mjs): settings, paths, files on disk, staleness. */
 import { spawn } from '../spawn.mjs';
+import { handled, onEngineGone } from '../engine-run.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -219,23 +220,27 @@ export function rustAffected(ctx) {
       else p.resolve(msg.result);
     }
   );
-  proc.on('error', (e) => (dead = e));
-  proc.on('exit', (code) => {
-    dead ??= new Error(`pxsig serve exited (${code})`);
-    for (const p of pending.values()) p.reject(dead);
+  // Exited, killed, not started, stopped reading or closed its output (lib/engine-run.mjs): every
+  // request still waiting is rejected, and so is every later one.
+  onEngineGone(proc, (e) => {
+    dead = e;
+    for (const p of pending.values()) p.reject(e);
     pending.clear();
   });
   return {
     affected: (file) => {
-      if (dead) return Promise.reject(dead);
+      if (dead) return handled(Promise.reject(dead));
       const id = ++seq;
-      return new Promise((ok, fail) => {
-        pending.set(id, { resolve: (r) => ok(r.traced ?? r.ids ?? []), reject: fail });
-        // stdio[0] is 'pipe': stdin is a stream.
-        /** @type {import('node:stream').Writable} */ (proc.stdin).write(
-          `${JSON.stringify({ id, method: 'affected', params: { manifest: ctx.manifestPath, root: ctx.repoRoot, files: [file] } })}\n`
-        );
-      });
+      // Marked handled at once (lib/engine-run.mjs): the engine's end may reject it before it is awaited.
+      return handled(
+        new Promise((ok, fail) => {
+          pending.set(id, { resolve: (r) => ok(r.traced ?? r.ids ?? []), reject: fail });
+          // stdio[0] is 'pipe': stdin is a stream.
+          /** @type {import('node:stream').Writable} */ (proc.stdin).write(
+            `${JSON.stringify({ id, method: 'affected', params: { manifest: ctx.manifestPath, root: ctx.repoRoot, files: [file] } })}\n`
+          );
+        })
+      );
     },
     close: () => /** @type {import('node:stream').Writable} */ (proc.stdin).end(),
   };

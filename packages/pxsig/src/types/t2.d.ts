@@ -133,6 +133,10 @@ export interface RecordOptions {
   after?: string;
   /** An undo line: where it was asked for, and where the baseline came back from. */
   undo?: UndoMark;
+  /** A width group's approval (serve/approve-batch.mjs): the group, on the line with `viewed`. */
+  group?: string;
+  /** Whether the dashboard reported this width viewed before the group's approval. */
+  viewed?: boolean;
 }
 
 /** `undo` on an undo line of the approval log (since 0.7.6). */

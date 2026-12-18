@@ -96,9 +96,9 @@ export async function update(S, sel, prep, run, cmp) {
   const step = S.steps.step('Writing baselines');
   // The write itself, shared with the pxsig repository's own screens (check/write-baselines.mjs).
   const reason = str('reason');
-  const { res, ignored, state } = writeBaselines({
+  const { res, ignored, state } = await writeBaselines({
     P,
-    engine: (a) => rust(a, { partial: true }).out,
+    engine: async (a) => (await rust(a, { partial: true })).out,
     runPath,
     pngDir,
     onlyFile,

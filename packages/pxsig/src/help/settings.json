@@ -263,7 +263,7 @@
       "meaning": "Whether every changed width of a group must be viewed before its Approve.",
       "values": "true | false",
       "default": "false",
-      "operation": "Off, one Approve is to cover the group; on, Approve is to wait until every changed width has been viewed. Not read yet: the width-group review is not built."
+      "operation": "Off, one Approve covers the group; on, the server refuses a group's approval (POST /__pxsig/approve-group) until every changed width is reported viewed for the check that was shown. The dashboard's width toggle is not built yet."
     },
     "affects": {
       "file": "pxsig.config.json",

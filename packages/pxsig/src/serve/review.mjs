@@ -163,6 +163,7 @@ export async function approve(srv, S, id, meta = {}) {
     masks: current?.masksChanged ?? null,
     before,
     gitHead: await head,
+    ...(meta.group ? { group: meta.group, viewed: meta.viewed === true } : {}),
   });
   return {
     ...res,

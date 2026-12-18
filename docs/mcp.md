@@ -63,7 +63,7 @@ Markdown when an assistant runs it (`pxsig status`, `pxsig list`, `pxsig entry <
 
 ## Tools
 
-Every tool but `pxsig_projects` and `pxsig_help` takes an optional `project`. With several projects
+Every tool but `pxsig_projects`, `pxsig_help` and `pxsig_setup_plan` takes an optional `project`. With several projects
 in the workspace it is required; `pxsig_projects` lists them.
 
 | Tool                | Arguments                                                                                                                                                                                                                                     | Returns                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -83,6 +83,46 @@ in the workspace it is required; `pxsig_projects` lists them.
 | `pxsig_doctor`      | `project`, `component`, `status`, `limit` (40), `repair` (`none`, `plan`, `apply`), `only`, `offline`, `stale`                                                                                                                                | The integrity ledger, filtered; with `repair`, the plan or the applied repairs (`stale: true` also re-checks stale verdicts). `apply` takes the store lock, or goes through the server that holds it; it refuses while another process holds it. Never prunes, never approves. The repairs that write baseline files (`restore-baseline-image`, `convert-legacy`) are a person's: here they are planned blocked, and naming one in `only` with `apply` is refused ("refused: <action>: repairs that write baseline files need a person: use the dashboard or `pxsig doctor --repair --apply` in a terminal").                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `pxsig_history`     | `project`, `limit` (10)                                                                                                                                                                                                                       | The last runs; a run under warn mode carries `wouldFail` and its gates                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `pxsig_help`        | `name` (a command, `command subcommand`, topic, setting key or `global`; none: the list of names)                                                                                                                                             | pxsig's own help, the same as `pxsig help <name>`. Read-only.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `pxsig_setup_plan`  | `dir` (the folder the server serves, the default, or a project its workspace lists, by path or name)                                                                                                                                          | `pxsig init`'s plan for the folder, the same as `pxsig init --plan --json`: `existing`, `undecided`, `questions`, with `dir` (relative) and `apply` (the command an agent answers with, and its rules). Read-only ([setting a package up](#setting-a-package-up)).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+## Setting a package up
+
+`pxsig_setup_plan` returns the questions `pxsig init` would ask in a folder, as data: each with its
+`key`, `ask`, `default`, what was detected (`detected`: the Storybook folders, the stories folder,
+the breakpoint width candidates with where each was seen), `choices`, `personOnly` and
+`personOnlyWhen`, `set` (the config has it), `applies` and `action`; `existing` (the folder has a
+config) and `undecided` (`["capture.widths"]`: the widths are left to a person). It is the plan
+`pxsig init --plan --json` prints without `--yes` ([cli.md](cli.md#pxsig-init-dir)), with folder
+settings that leave the project redacted (below), plus `dir`, the folder relative to the one the server serves, and `apply`, the
+command and its rules.
+
+It writes nothing. An agent applies answers only through the CLI, `pxsig init [dir] --set
+<key>=<value> --write` run from the folder the server serves, under the agent's rules: only keys the
+config does not have, and never a person-only answer (init refuses one, names the command for the
+person and keeps the default). A question with `personOnly` (or the case in `personOnlyWhen`) needs
+a person: ask your user to run `pxsig init [dir] --set <key>=<value>` in a terminal
+(`apply.personOnly` has the exact command).
+
+`dir` is the folder the server serves (`.`, the default: `PXSIG_WORKSPACE`, or the legacy
+`PXSIG_ROOT`, when set, else the one it started in) or a project its workspace lists
+(`pxsig.workspace.json`), by its path from that folder or by its name; anything else is refused.
+Folders are compared by identity (device and inode), not by how their path is spelt: a folder whose
+real path is not under the served folder's is refused, and so is the home folder or any folder above
+it, whatever path (a symlink, another case, a macOS firmlink) names it. A folder whose file system
+reports an inode of 0 has no identity and matches no other: it is refused as `dir`, and when the
+served folder is one, the tool refuses every `dir` and returns no plan.
+
+In the answer, the folder settings (`srcRoot`, `storybook.configDir`, `storybook.staticDir`) are
+never returned as written. Each is resolved as the config resolves it (`$workspace/x` from the
+workspace root, which may be above the served folder; a relative value from the package folder),
+real-pathed where it exists, and shown as its path from the served folder (`web/src`) when it is
+inside it, which is decided by identity (dev:ino), so a link or a Windows short name does not change
+the answer. Otherwise it reads `(outside the project)`, and so does a value pxsig does not show: one
+starting with `~` or a `$` other than `$workspace/`; one whose path (after `$workspace/`) starts
+with two slashes of either kind (`//`, `\\`, `/\`, `\/`) or names a drive letter (on Windows, an
+absolute path on the served folder's drive excepted), which is never given to the file system (a UNC
+lookup, or one on a mapped drive, would reach the network); or a backslash form on macOS or Linux.
+Other values are as the config has them.
 
 ## Rejections
 

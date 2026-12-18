@@ -63,7 +63,7 @@ the shell it uses.
 
 Most other commands work as without a marker: reads, checks, repairs, `approve plan`, the MCP
 tools. `pxsig setup` prints only. `pxsig init` asks nothing: an assistant reads its questions with
-`pxsig init --plan --json` and answers with `--set` or `--answers`, only for keys the config does
+`pxsig init --plan --json` (or the MCP's `pxsig_setup_plan`) and answers with `--set` or `--answers`, only for keys the config does
 not have and never one only a person may give ([cli.md](cli.md#pxsig-init-dir)).
 
 ### Sources
