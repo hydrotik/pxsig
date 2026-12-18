@@ -566,9 +566,8 @@ object, or a `text.ignore` that is not an array of selectors, is one warning lin
 off for the run, never a failed check; a `movePx`, `edgePx` or `noisePx` that is not a number of 0
 or more (`noisePx` a whole number) is a warning and its default; a key this version does not know is
 a warning and ignored. `pxsig doctor` says whether it is on, and how many baselines have a text
-record. A
-baseline approved before text capture, or with it off, has none until it is approved again: nothing
-rewrites a baseline on its own.
+record. A baseline approved before text capture, or with it off, has none until it is approved
+again: nothing rewrites a baseline on its own.
 
 ### Masks
 

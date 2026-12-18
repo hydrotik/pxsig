@@ -259,7 +259,7 @@ test('an agent may not turn off a11y or the perf probe; a person may', () => {
   assert.deepEqual(p.config, { a11y: false, perf: { probe: false } });
 });
 
-test('an agent may not turn text capture off; a person may, and an agent saying no changes nothing on a config with it off', () => {
+test('an agent may not turn text capture off; a person may, and an agent saying no is not refused on a config with it off', () => {
   const r = run({ text: 'no' }, { agent: true });
   assert.deepEqual(
     r.refused.map((x) => [x.key, x.say]),
