@@ -201,7 +201,8 @@ function personOps(key, v, C) {
 /** Whether only a person may give the answer. @param {string} key @param {any} v @param {Obj} C */
 function personOnly(key, v, C) {
   const rank = (/** @type {unknown} */ l) => LEVELS.indexOf(String(l));
-  if (key === 'a11y' || key === 'perf.probe') return v === false && get(C, key) !== false;
+  if (['a11y', 'perf.probe', 'text'].includes(key))
+    return v === false && ![false, 'off'].includes(get(C, key));
   if (key === 'perf.gate')
     return ['default', 'ci', 'container'].some((e) => rank(v[e]) < rank(gateNow(C)[e]));
   if (key === 'approvals.byStory') return v !== (get(C, key) ?? false);
@@ -420,7 +421,7 @@ test('every config, question, answer and role: exactly the operations and refusa
   }
   assert.deepEqual(
     [...personOnlySeen].sort(),
-    ['a11y', 'approvals.byStory', 'enforcement.gates', 'perf.gate', 'perf.probe'],
+    ['a11y', 'approvals.byStory', 'enforcement.gates', 'perf.gate', 'perf.probe', 'text'],
     'each person-only rule refuses on its own somewhere'
   );
   assert.ok(

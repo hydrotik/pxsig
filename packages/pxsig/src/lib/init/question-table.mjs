@@ -116,9 +116,11 @@ function warnedGates(c) {
   const d = isObject(e) ? e.default : undefined;
   return GATES.filter((k) => (g[k] ?? (k === 'a11y' ? undefined : d)) === 'warn');
 }
-/** Turning a check off loosens it, as lowering a gate does. @param {string} key */
-function offIsPersonOnly(key) {
-  const on = (/** @type {Ctx} */ c) => getPath(c.config, key) !== false;
+/**
+ * Turning a check off loosens it, as lowering a gate does. `on` reads whether the config has it on
+ * (default: any value but false). @param {string} key @param {(c: Ctx) => boolean} [on]
+ */
+function offIsPersonOnly(key, on = (c) => getPath(c.config, key) !== false) {
   return {
     when: 'turning it off',
     now: on,
@@ -226,6 +228,9 @@ export const QUESTIONS = [
       return t == null ? undefined : t !== false && t !== 'off';
     },
     fallback: fixed(true),
+    // with it off, renders write no text record: check's text labels go, and what pxsig-core
+    // reads from records (the elements of a change, the layout at a width) has nothing to read
+    personOnly: offIsPersonOnly('text', (c) => c.config.text !== false && c.config.text !== 'off'),
     read: yesNo('text'),
   }),
   plain('react.compiler', {
