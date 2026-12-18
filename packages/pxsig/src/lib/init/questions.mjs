@@ -113,7 +113,8 @@ const ctxOf = ({ config = {}, dirName, detected = {} }) => ({
 });
 
 /**
- * The operations an answer makes; a removal only of keys the config has.
+ * The operations an answer makes; a removal only of keys the config has, or this run wrote (a
+ * follow-up taking back an earlier answer).
  * @param {Question} q
  * @param {unknown} v
  * @param {Ctx} c
@@ -127,7 +128,7 @@ function opsOf(q, v, c) {
       : q.ops
         ? q.ops(v, c)
         : [{ op: 'set', key: q.key, value: v }];
-  return ops.filter((o) => o.op === 'set' || getPath(c.config, o.key) !== undefined);
+  return ops.filter((o) => o.op === 'set' || getPath(c.next, o.key) !== undefined);
 }
 
 /** @param {Ctx} c @param {Op[]} ops */
@@ -269,7 +270,13 @@ function walk(input, answers, agent, onlyMissing, seen) {
     ops.push(...mine);
     advance(c, mine);
   }
-  // one operation per key: the last (new widths are written, then written in order)
-  const last = ops.filter((o, i) => !ops.slice(i + 1).some((p) => p.key === o.key));
+  // one operation per key: the last (new widths are written, then written in order); none when a
+  // later one took an earlier one back, leaving the key as the config has it
+  const back = (/** @type {Op} */ o) =>
+    ops.filter((p) => p.key === o.key).length > 1 &&
+    (o.op === 'set'
+      ? same(o.value, getPath(c.config, o.key))
+      : getPath(c.config, o.key) === undefined);
+  const last = ops.filter((o, i) => !ops.slice(i + 1).some((p) => p.key === o.key) && !back(o));
   return { ops: last, config: c.next, values, asked, refused, actions };
 }

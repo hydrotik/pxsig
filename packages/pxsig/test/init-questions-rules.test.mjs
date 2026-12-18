@@ -68,6 +68,7 @@ const CONFIGS = [
 // --- the oracle ---
 const GATES = ['visual', 'a11y', 'verify', 'env', 'doctor', 'stale'];
 const LEVELS = ['off', 'report', 'warn', 'fail'];
+const OFF = [false, 'off'];
 const ONE_MODE = { default: { globals: '', colorScheme: 'light' } };
 const isObj = (/** @type {unknown} */ v) => v != null && typeof v === 'object' && !Array.isArray(v);
 /** @param {Obj} o @param {string} k @returns {any} */
@@ -101,6 +102,7 @@ const widths = (/** @type {Obj} */ C) => /** @type {number[]} */ (get(C, 'captur
 
 /** The answer the config gives a question now, or undefined. @param {string} key @param {Obj} C */
 function current(key, C) {
+  if (key === 'react') return undefined;
   if (key === 'text') return C.text == null ? undefined : C.text !== false && C.text !== 'off';
   if (key === 'react.compiler') {
     const v = get(C, 'react.compiler');
@@ -144,6 +146,8 @@ function personOps(key, v, C) {
     return { [k]: remove(k), ...(drops ? { defaultMode: remove('defaultMode') } : {}) };
   }
   if (eq(v, current(key, C))) return {};
+  // under React off, Enter on the follow-up (no) takes the probe's yes back
+  if (follows(key, v, C).includes('react')) return {};
   const a = /** @type {any} */ (v);
   const listOrRemove = () =>
     a.length ? { [key]: set(key, a) } : has(C, key) ? { [key]: remove(key) } : {};
@@ -216,6 +220,7 @@ function follows(key, v, C) {
   if (key === 'capture.widths' && has(C, 'responsive.defaultWidth'))
     return ['responsive.defaultWidth'];
   if (key === 'modes' && C.defaultMode != null && !(C.defaultMode in v)) return ['defaultMode'];
+  if (key === 'perf.probe' && v === true && OFF.includes(C.react)) return ['react'];
   return [];
 }
 
@@ -270,6 +275,7 @@ function builtIn(key, C) {
     'approvals.byStory': false,
     'enforcement.gates': [],
     assistant: false,
+    react: false,
   };
   return B[key];
 }
@@ -280,7 +286,7 @@ const WIDTH_QUESTIONS = [
 ];
 /** What the plan shows for a question: whether it applies, and its default. @param {string} key @param {Obj} C */
 const shownOf = (key, C) => ({
-  applies: !WIDTH_QUESTIONS.includes(key) || widths(C).length > 0,
+  applies: key !== 'react' && (!WIDTH_QUESTIONS.includes(key) || widths(C).length > 0),
   default: norm(current(key, C) ?? builtIn(key, C)),
 });
 /** The config with set operations applied (the oracle's own). @param {Obj} C @param {Obj} ops */
@@ -400,7 +406,9 @@ test('every config, question, answer and role: exactly the operations and refusa
         assert.deepEqual(person.refused, [], `${where}: person`);
         const agent = resolveAnswers({ ...ask, agent: true });
         const touched =
-          writes.length && v !== REMOVE ? [...writes, ...follows(p.key, v, C)] : writes;
+          (writes.length || p.key === 'perf.probe') && v !== REMOVE
+            ? [...writes, ...follows(p.key, v, C)]
+            : writes;
         const isHeld = touched.some((k) => held(C, k));
         const isOnly = !isHeld && writes.length > 0 && v !== REMOVE && personOnly(p.key, v, C);
         if (isHeld || isOnly) {

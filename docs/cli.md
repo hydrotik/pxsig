@@ -139,7 +139,9 @@ accessibility checks, text capture, React compiler analysis, breakpoint widths a
 first, reviewing every changed width, the responsive suite's themes, approving a story's entries
 together, gates on warn while adopting, and whether to set the coding assistant up now (which runs
 `pxsig setup assistant`). A question whose setting this version of pxsig does not read yet is not
-asked. `--yes` asks no setup question and keeps every default; on an existing config a person is still
+asked. With React off (`react: false` or `"off"`), a yes to the performance probe asks next
+"perf.probe needs React analysis, which is off. Turn it on?": yes writes `react: true` and
+`perf.probe: true`; no, or Enter, writes neither, since the probe does not run with React off. `--yes` asks no setup question and keeps every default; on an existing config a person is still
 asked for a typed `yes`. CI, piped output, an assistant and `--json` are never asked: every
 question takes its default, except the breakpoint widths, which are a person's choice. Init then
 writes no `capture.widths`, lists the widths it found, and names the commands that set them
@@ -174,7 +176,8 @@ each question with its default, what was detected, and whether only a person may
 removes a key), `--set key=value` (repeatable, as typed at the prompt) and the flags below answer
 questions; the rest keep their defaults (the widths are left unset, as above). Without a person, an answer may only fill a key the config
 does not have and never be one only a person may give (turning `a11y` off, turning
-`responsive.reviewEveryWidth` off where the config has it on, changing `approvals.byStory`,
+`responsive.reviewEveryWidth` off where the config has it on, turning React analysis on for the
+performance probe, changing `approvals.byStory`,
 putting a gate on warn): such an
 answer is refused, listed under `refused` with the command for the person ("ask your user to run:
 pxsig init --set approvals.byStory=yes in a terminal"), and its default kept. A bad answer, or a key
