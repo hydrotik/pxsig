@@ -125,6 +125,24 @@ function offIsPersonOnly(key) {
     refuse: (/** @type {unknown} */ v, /** @type {Ctx} */ c) => v === false && on(c),
   };
 }
+/**
+ * The React probe as a run reads it (lib/react/config.mjs `reactSettings`): off under
+ * `react: false`, or a false `perf.probe` or `react.renders` (its older name); `react.renders: true`
+ * alone sets it on. @param {Ctx} c
+ */
+function probeCurrent(c) {
+  const probe = getPath(c.config, 'perf.probe');
+  const renders = getPath(c.config, 'react.renders');
+  if (reactOff(c) || probe === false || renders === false) return false;
+  return probe ?? (renders === true ? true : undefined);
+}
+/** Turning the probe off is a person's answer only while it is on (as offIsPersonOnly). */
+const probeOffIsPersonOnly = {
+  when: 'turning it off',
+  now: (/** @type {Ctx} */ c) => probeCurrent(c) !== false,
+  refuse: (/** @type {unknown} */ v, /** @type {Ctx} */ c) =>
+    v === false && probeCurrent(c) !== false,
+};
 /** A width list: set, or removed when empty. @param {string} key */
 const widthOps = (key) => (/** @type {unknown} */ v) =>
   Array.isArray(v) && v.length ? [set(key, v)] : [remove(key)];
@@ -320,9 +338,17 @@ export const QUESTIONS = [
   }),
   plain('perf.probe', {
     ask: 'Performance probe',
+    current: probeCurrent,
     fallback: fixed(true),
-    personOnly: offIsPersonOnly('perf.probe'),
+    personOnly: probeOffIsPersonOnly,
     read: yesNo('perf.probe'),
+    // `react.renders` is the probe's older name, and its false keeps the probe off: yes removes it
+    ops: (v, c) => [
+      set('perf.probe', v),
+      ...(v === true && getPath(c.config, 'react.renders') === false
+        ? [remove('react.renders')]
+        : []),
+    ],
   }),
   plain('perf.samples', {
     ask: 'Extra perf samples per capture',

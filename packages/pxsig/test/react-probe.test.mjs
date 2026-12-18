@@ -1,0 +1,319 @@
+/**
+ * react-probe.test.mjs — the React probe (`perf.probe`, lib/capture/react-probe.mjs), in process on
+ * fake fiber trees: commits and their times, self and total, mounts, unmounts through `deletions`,
+ * why a component rendered (prop names, never values), the caps, the record's size limit, the row's
+ * `perf`, its counts equal to `renders` v1 on the same commits, and the `perf.probe` setting.
+ *
+ *   node --test packages/pxsig/test/react-probe.test.mjs
+ */
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, test } from 'node:test';
+import { READ_RENDERS, reactHook, rowRenders } from '../src/lib/capture/react-hook.mjs';
+import {
+  KEEP,
+  MAX_BYTES,
+  NAME_CHARS,
+  READ_PROBE,
+  perfFile,
+  perfRecord,
+  reactProbe,
+  measuredFields,
+  rowPerf,
+  writePerf,
+} from '../src/lib/capture/react-probe.mjs';
+import { countingAsked, perfProbe, reactSettings } from '../src/lib/react/config.mjs';
+import { reactData } from '../src/lib/react/data.mjs';
+import { buildRow } from '../src/lib/rows.mjs';
+import { tempDir } from './fixture.mjs';
+import { App, Item, Leaf, again, fiber, g, page, scenario } from './react-probe-helpers.mjs';
+/** @import { HookFiber, RenderRead } from '../src/types/react.js' */
+/** @import { ProbeRead } from '../src/types/perf.js' */
+
+beforeEach(() => {
+  g.window = undefined;
+});
+
+test('commits, phases and times; mounts, unmounts through deletions; why, by name only', () => {
+  const { read } = scenario();
+  assert.equal(read.build, 'development');
+  assert.equal(read.react, '19.2.0');
+  assert.equal(read.broken, false);
+  assert.deepEqual(
+    read.commits.map((c) => [c.phase, c.dur, c.rendered, c.mounted, c.unmounted]),
+    [
+      ['mount', 3, 6, 6, 0],
+      ['interaction', 2, 4, 0, 2],
+      ['after', null, 1, 0, 0],
+    ]
+  );
+  assert.ok(read.commits.every((c, i) => c.t >= 0 && (i === 0 || c.t >= read.commits[i - 1].t)));
+  assert.deepEqual(Object.keys(read.marks), ['start', 'interaction', 'capture']);
+  const rec = perfRecord(read, { settled: true, concurrency: 3 });
+  /** @param {string} name */
+  const comp = (name) => rec.components.find((c) => c.name === name);
+  assert.deepEqual(comp('Item'), {
+    name: 'Item',
+    ours: null,
+    instances: 3,
+    mounts: 3,
+    unmounts: 1,
+    renders: 5,
+    self: 5,
+    total: 5.5,
+    // Item a's label changed; Item b rendered with equal props: its parent's doing.
+    why: { props: 1, state: 0, context: 0, hooks: 0, parent: 1 },
+    whyKeys: ['label'],
+    compiled: false,
+  });
+  assert.deepEqual(comp('Leaf'), { ...comp('Leaf'), mounts: 1, unmounts: 1, renders: 1 });
+  // The state hook changed twice; the effect after it never counts.
+  assert.deepEqual(comp('App')?.why, { props: 0, state: 2, context: 0, hooks: 0, parent: 0 });
+  assert.deepEqual(comp('Reader')?.why, { props: 0, state: 0, context: 1, hooks: 0, parent: 0 });
+  // By self time: Item (5), App (1), then Reader and Leaf (0.5 each), Reader rendering more.
+  assert.deepEqual(
+    rec.components.map((c) => c.name),
+    ['Item', 'App', 'Reader', 'Leaf']
+  );
+  // A span per render; start is React's actualStartTime from the window's start.
+  assert.equal(rec.spans.length, 11);
+  assert.deepEqual(rec.spans[0], { c: 1, commit: 0, start: 1, self: 0.5, total: 4.75 });
+  assert.deepEqual(
+    rec.spans.filter((s) => s.commit === 1).map((s) => rec.components[s.c].name),
+    ['App', 'Item', 'Item', 'Reader']
+  );
+  assert.equal(rec.window.settled, read.commits[1].t);
+  assert.deepEqual(rec.env, { build: 'development', react: '19.2.0', samples: 0, concurrency: 3 });
+  assert.equal(rec.truncated, undefined);
+  // Names only: no prop value reaches the record.
+  assert.doesNotMatch(JSON.stringify(rec), /SECRET/);
+});
+
+test('the row: counts before the capture, React time per phase; equal to renders v1', () => {
+  const { mountRead, second, read } = scenario();
+  const row = rowPerf(perfRecord(read, { settled: true }), true);
+  assert.deepEqual(row, {
+    v: 1,
+    counts: {
+      mount: { commits: 1, rendered: 6, mounted: 6, excess: 0 },
+      interaction: { commits: 1, rendered: 4 },
+      unmounted: 2,
+    },
+    settled: true,
+    ms: { mount: 3, interaction: 2 },
+  });
+  // renders v1 from the same commits: the same numbers.
+  const v1 = /** @type {NonNullable<ReturnType<typeof rowRenders>>} */ (
+    rowRenders(mountRead, second)
+  );
+  const counts = row?.counts;
+  assert.deepEqual(v1.mount, {
+    commits: counts?.mount.commits,
+    rendered: counts?.mount.rendered,
+    mounted: counts?.mount.mounted,
+  });
+  assert.deepEqual(v1.interaction, counts?.interaction);
+  // A production build: no durations, spans are point markers at their commit's time.
+  const prod = scenario('production');
+  const rec = perfRecord(prod.read, { settled: false });
+  assert.equal(rec.components[0].self, null);
+  assert.ok(rec.spans.every((s) => s.self === null && s.total === null));
+  assert.equal(rec.spans[0].start, prod.read.commits[0].t);
+  const prow = rowPerf(rec, false);
+  assert.equal(prow?.ms, undefined);
+  assert.equal(prow?.settled, false);
+  assert.equal(prow?.counts?.interaction, undefined);
+  // No React renderer on the page reads null; no probe reads undefined.
+  g.window = {};
+  reactHook();
+  reactProbe();
+  assert.equal(READ_PROBE(), null);
+  g.window = {};
+  reactHook();
+  assert.equal(READ_PROBE(), undefined);
+  assert.equal(rowPerf(null, false), null);
+  assert.equal(rowPerf(undefined, false), undefined);
+  // The row carries it when it was read, and only then.
+  const m = { defaultMode: 'light' };
+  assert.equal('perf' in buildRow({ id: 'a--b' }, { pass: true }, { ms: 1 }, null, m), false);
+  assert.deepEqual(
+    buildRow({ id: 'a--b' }, { pass: true }, { ms: 1, perf: row }, null, m).perf,
+    row
+  );
+});
+
+test('caps: 500 commits, 2,000 spans, 8 prop names, 200 components; at most 256 KB', () => {
+  const { commit } = page();
+  const types = Array.from({ length: 250 }, (_, i) => ({ name: `C${String(i).padStart(3, '0')}` }));
+  const kids = () => types.map((type) => fiber(0, type));
+  let root = fiber(0, App, {}, kids());
+  commit(fiber(3, null, {}, [root]));
+  for (let i = 1; i < 600; i++) {
+    // App renders with ten changed props each time, nothing under it.
+    const props = Object.fromEntries(Array.from({ length: 10 }, (_, k) => [`p${k}`, i]));
+    const next = again(root, { memoizedProps: props });
+    next.child = root.child;
+    commit(fiber(3, null, {}, [next]));
+    root = next;
+  }
+  // Eight more commits, each mounting the 250 components again.
+  for (let i = 0; i < 8; i++) commit(fiber(3, null, {}, kids()));
+  const read = /** @type {ProbeRead} */ (READ_PROBE());
+  assert.equal(read.commits.length, 500);
+  assert.equal(read.dropped.commits, 108);
+  assert.equal(read.totals.mount?.commits, 608);
+  // 251 + 599 + 2,000 renders.
+  assert.equal(read.spans.length, 2000);
+  assert.equal(read.dropped.spans, 850);
+  const rec = perfRecord(read, { settled: true });
+  assert.equal(rec.truncated, true);
+  assert.equal(rec.components.length, KEEP);
+  // No durations: by renders (App, then C000…C198), the other 51 folded.
+  assert.equal(rec.components[0].name, 'App');
+  assert.equal(rec.components[0].self, null);
+  assert.deepEqual(rec.folded, { components: 51, renders: 459, mounts: 459, unmounts: 0 });
+  const app = rec.components[0];
+  assert.equal(app.whyKeys.length, 8);
+  assert.equal(app.why.props, 599);
+  // Folded components' spans are left out.
+  assert.ok(rec.spans.every((s) => s.c < KEEP));
+  assert.ok(rec.spans.length < 2000);
+  // Names are cut at 120 characters; past the size limit spans, then commits, are halved.
+  /** @type {ProbeRead} */
+  const long = { ...read, names: read.names.map(([n, x]) => [n.padEnd(2000, 'x'), x]) };
+  const cut = perfRecord(long, { settled: true });
+  assert.ok(cut.components.every((c) => c.name.length === NAME_CHARS));
+  assert.ok(Buffer.byteLength(JSON.stringify(cut)) <= MAX_BYTES);
+  const small = perfRecord(read, { settled: true, maxBytes: 40000 });
+  const size = Buffer.byteLength(JSON.stringify(small));
+  assert.ok(size <= 40000, `${size} bytes`);
+  assert.equal(small.spans.length, 0);
+  assert.ok(small.commits.length < 500 && small.commits.length > 0);
+});
+
+test('a fiber the probe cannot read: the probe stops, render counting goes on, React never sees it', () => {
+  const { commit } = page();
+  const bad = fiber(0, Item);
+  const good = fiber(0, Leaf);
+  const root = fiber(0, App, {}, [good]);
+  commit(fiber(3, null, {}, [root]));
+  const next = again(good);
+  Object.defineProperty(next, 'memoizedProps', {
+    get() {
+      throw new Error('internals changed');
+    },
+  });
+  const app2 = again(root);
+  app2.child = next;
+  next.sibling = bad;
+  assert.doesNotThrow(() => commit(fiber(3, null, {}, [app2])));
+  const read = /** @type {ProbeRead} */ (READ_PROBE());
+  assert.equal(read.broken, true);
+  const counts = /** @type {RenderRead} */ (READ_RENDERS());
+  assert.equal(window.__pxsigRenders?.broken, false);
+  assert.deepEqual(counts.phase, { commits: 2, rendered: 5, mounted: 3 });
+  const row = rowPerf(perfRecord(read, { settled: true }), false);
+  assert.deepEqual(row, { v: 1, counts: null, settled: true, broken: true });
+});
+
+test('writePerf: the record beside the PNG, an older one removed when nothing was read', (t) => {
+  const dir = tempDir('react-probe', t);
+  const png = join(dir, 'button--primary.png');
+  assert.equal(perfFile(png), join(dir, 'button--primary.perf.json'));
+  const { read } = scenario();
+  const row = writePerf(png, read, { settled: true, interaction: true, concurrency: 2 });
+  assert.equal(row?.counts?.mount.rendered, 6);
+  const rec = JSON.parse(readFileSync(perfFile(png), 'utf8'));
+  assert.equal(rec.v, 1);
+  assert.equal(rec.env.concurrency, 2);
+  assert.equal(writePerf(png, undefined, { settled: true, interaction: false }), undefined);
+  assert.equal(existsSync(perfFile(png)), false);
+  writeFileSync(perfFile(png), '{}');
+  assert.equal(writePerf(png, null, { settled: true, interaction: false }), null);
+  assert.equal(existsSync(perfFile(png)), false);
+});
+
+test('perf.probe: on by default; an explicit false in either key, or React off, turns it off', () => {
+  /** @type {string[]} */
+  const lines = [];
+  const warn = (/** @type {string} */ l) => lines.push(l);
+  const s = (/** @type {Record<string, unknown>} */ config, env = {}) =>
+    reactSettings(config, { env, warn });
+  assert.deepEqual(perfProbe(undefined), { probe: true, problem: null });
+  assert.deepEqual(perfProbe({}), { probe: true, problem: null });
+  assert.deepEqual(perfProbe({ probe: false }), { probe: false, problem: null });
+  assert.deepEqual(s({}), { off: null, renders: true });
+  assert.deepEqual(s({ perf: { probe: true } }), { off: null, renders: true });
+  assert.deepEqual(s({ perf: { probe: false } }), { off: null, renders: false });
+  // react.renders is its older name: an explicit false in either key turns both off.
+  assert.deepEqual(s({ react: { renders: false } }), { off: null, renders: false });
+  assert.deepEqual(s({ react: { renders: true }, perf: { probe: false } }), {
+    off: null,
+    renders: false,
+  });
+  assert.deepEqual(s({ react: { renders: false }, perf: { probe: true } }), {
+    off: null,
+    renders: false,
+  });
+  assert.deepEqual(s({ react: false }), { off: 'react: false', renders: false });
+  assert.deepEqual(s({}, { PXSIG_REACT: 'off' }), { off: 'PXSIG_REACT=off', renders: false });
+  assert.equal(lines.length, 0);
+  assert.deepEqual(s({ perf: { probe: 'yes' } }), { off: null, renders: false });
+  assert.deepEqual(s({ perf: true }), { off: null, renders: false });
+  assert.deepEqual(lines, [
+    '[pxsig] perf.probe must be true or false: the React probe is off for this run',
+    '[pxsig] perf must be an object: the React probe is off for this run',
+  ]);
+});
+
+test('no React and counting only on by default: the row gets no renders and no perf, and the dashboard no React data', (t) => {
+  const counts = /** @type {import('../src/types/react.js').RenderCounts} */ ({
+    v: 1,
+    build: 'production',
+    react: '19.2.0',
+    mount: { commits: 1, rendered: 1, mounted: 1 },
+    top: [],
+    settled: true,
+  });
+  const perf = /** @type {import('../src/types/perf.js').PerfRow} */ ({
+    v: 1,
+    counts: null,
+    settled: true,
+  });
+  // React on the page: always recorded.
+  assert.deepEqual(measuredFields(counts, perf, false), { renders: counts, perf });
+  // No React: recorded as null only when counting was asked for.
+  assert.deepEqual(measuredFields(null, null, false), {});
+  assert.deepEqual(measuredFields(null, null, true), { renders: null, perf: null });
+  assert.deepEqual(measuredFields(undefined, undefined, true), {});
+  assert.equal(countingAsked({}), false);
+  assert.equal(countingAsked({ perf: { probe: true } }), true);
+  assert.equal(countingAsked({ react: { renders: true } }), true);
+  assert.equal(countingAsked({ perf: { probe: false }, react: { renders: false } }), false);
+  // The dashboard's React data (lib/react/data.mjs) for a no-React run's rows: none, as before.
+  const m = { defaultMode: 'light' };
+  const row = buildRow(
+    { id: 'a--b' },
+    { pass: true },
+    { ms: 1, ...measuredFields(null, null, false) },
+    null,
+    m
+  );
+  assert.equal('renders' in row, false);
+  assert.equal('perf' in row, false);
+  const dir = tempDir('react-probe-data', t);
+  const P = /** @type {import('../src/types.js').Project} */ (
+    /** @type {unknown} */ ({ store: { reports: join(dir, 'reports') }, config: {} })
+  );
+  assert.equal(reactData(P, { check: { rows: [row] } }), null);
+  // Asked for: the null row still says React was looked for, as before the probe.
+  const asked = buildRow(
+    { id: 'a--b' },
+    { pass: true },
+    { ms: 1, ...measuredFields(null, null, true) },
+    null,
+    m
+  );
+  assert.equal(asked.renders, null);
+});

@@ -99,6 +99,8 @@ export interface RenderResult {
   a11y?: { violations?: A11yViolation[]; error?: string } | null;
   /** React commits and renders (`react.renders`); null when no React renderer loaded. */
   renders?: import('./react.js').RenderCounts | null;
+  /** The React probe's summary (`perf.probe`); null when no React renderer loaded. */
+  perf?: import('./perf.js').PerfRow | null;
   /** The text record this render wrote beside its PNG (`text` on); never in check.json. */
   text?: import('./text.js').TextCapture;
   /** The fonts this render drew its text in (Chromium; lib/capture/fonts.mjs); never in check.json. */
@@ -124,6 +126,8 @@ export interface CheckRow {
   a11y?: A11yResult | null;
   /** React commits and renders at capture (`react.renders`); null when no React renderer loaded. */
   renders?: import('./react.js').RenderCounts | null;
+  /** The React probe's summary at capture (`perf.probe`, docs/spec.md "Performance record"). */
+  perf?: import('./perf.js').PerfRow | null;
   js?: unknown;
   skipped?: boolean;
   /** Approved in review since this verdict (the server marks the row; the next check clears it). */
