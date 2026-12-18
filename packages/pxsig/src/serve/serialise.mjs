@@ -30,3 +30,10 @@ export function serialise(key, fn) {
   });
   return run;
 }
+
+/**
+ * Whether a call with `key` is in flight (its chain is removed a tick after its last call settles,
+ * so this may say true just after it did: a caller then waits for nothing).
+ * @param {string} key
+ */
+export const busy = (key) => chains.has(key);

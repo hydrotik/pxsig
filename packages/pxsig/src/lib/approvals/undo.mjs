@@ -4,9 +4,53 @@ import { spawnSync } from '../spawn.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAtomic } from '../files.mjs';
-import { gitShow, paths, readLog, sha256 } from './core.mjs';
+import { batchTime, gitShow, paths, readLog, sha256 } from './core.mjs';
 /** @import { ApprovalLine, Project } from '../../types.js' */
 /** @import { EntryPaths, UndoResult } from '../../types/t2.js' */
+
+/**
+ * The entries `pxsig approve undo` may restore: the project manifest's, then those of each suite
+ * manifest in the store (`manifest.<suite>.json`) that it lacks, such as a width group's
+ * (serve/approve-batch.mjs), with the suite each of those came from. An unreadable suite manifest
+ * adds nothing.
+ * @param {{ store: { root: string } }} P
+ * @param {{ stories: readonly EntryPaths[] }} manifest
+ * @returns {{ stories: EntryPaths[], suites: Map<string, string> }}
+ */
+export function undoEntries(P, manifest) {
+  const stories = [...manifest.stories];
+  const seen = new Set(stories.map((e) => e.id));
+  /** @type {Map<string, string>} */
+  const suites = new Map();
+  /** @type {string[]} */
+  let files = [];
+  try {
+    files = readdirSync(P.store.root).sort();
+  } catch {
+    // no store: the project's manifest alone
+  }
+  for (const f of files) {
+    const name = f.match(/^manifest\.(.+)\.json$/)?.[1];
+    if (!name) continue;
+    /** @type {{ stories?: EntryPaths[] }} */
+    let m;
+    try {
+      // A suite manifest pxsig wrote (`pxsig manifest --suite`, docs/spec.md section 6).
+      m = /** @type {{ stories?: EntryPaths[] }} */ (
+        JSON.parse(readFileSync(join(P.store.root, f), 'utf8'))
+      );
+    } catch {
+      continue;
+    }
+    for (const e of m.stories ?? [])
+      if (!seen.has(e.id)) {
+        seen.add(e.id);
+        stories.push(e);
+        suites.set(e.id, name);
+      }
+  }
+  return { stories, suites };
+}
 
 /** @param {Buffer} b */
 const sha256Bytes = (b) => createHash('sha256').update(b).digest('hex');
@@ -28,8 +72,10 @@ function candidateRevs(file, gitHead) {
 
 /**
  * Restore every entry a batch approved (or only `ids` of them) to the baseline it replaced. Returns
- * `{ restored: [id], removed: [id], refused: [{ id, why }], source }`; `source` is `history` (the
- * local snapshot) or `git`. With neither available for an entry, it is refused, never guessed.
+ * `{ restored: [id], removed: [id], unmarked: [id], unchanged: [id], refused: [{ id, why }], source }`;
+ * `source` is `history` (the local snapshot) or `git`. With neither available for an entry, it is
+ * refused, never guessed. `unmarked`: reviews ("Mark reviewed") in the batch, which wrote no
+ * baseline and restore none: their undo line voids them.
  * @param {Project} P
  * @param {{ stories: readonly EntryPaths[] }} manifest
  * @param {string} batch
@@ -48,7 +94,14 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
   if (!local && !git) throw new Error(`no snapshot for batch ${batch} on this machine`);
   const byId = new Map(manifest.stories.map((s) => [s.id, s]));
   /** @type {UndoResult} */
-  const out = { restored: [], removed: [], refused: [], source: local ? 'history' : 'git' };
+  const out = {
+    restored: [],
+    removed: [],
+    unmarked: [],
+    unchanged: [],
+    refused: [],
+    source: local ? 'history' : 'git',
+  };
   const trashDir = join(P.store.trash, `undo-${batch}`);
   /**
    * @param {string} file
@@ -103,6 +156,45 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
         why: `approved again in batch ${newer.batch} after this one: undo that batch first`,
       });
       continue;
+    }
+    // A review ("Mark reviewed") wrote no baseline: its undo restores none, and its line voids it.
+    if (l?.kind === 'review' && !snaps.has(id)) {
+      out.unmarked.push(id);
+      continue;
+    }
+    // A baseline written since the logged approval, outside pxsig (an edit, a checkout): refused.
+    // Still the batch's bytes, or already the old ones (undone before): restored.
+    if (l?.after && l.before != null && existsSync(file)) {
+      const now = sha256(file);
+      if (now !== l.after && now !== l.before) {
+        out.refused.push({ id, why: 'the baseline changed after this batch: not restoring it' });
+        continue;
+      }
+    }
+    // A snapshot with no log line in this batch: restored only for an approval a crash cut short
+    // before its line, what `verify` lists as `interrupted` (lib/approvals.mjs): the batch started
+    // at or after the entry's last log line, and its snapshot holds the bytes that line logged. The
+    // bytes the crash wrote are not recorded, so an edit made after it cannot be told apart.
+    if (snaps.has(id) && !l && existsSync(file)) {
+      const last = log.findLast((x) => x.id === id);
+      const t = batchTime(batch);
+      if (
+        !last?.after ||
+        t == null ||
+        !(t >= Date.parse(last.at)) ||
+        sha256(join(dir, `${id}.psig`)) !== last.after
+      ) {
+        out.refused.push({
+          id,
+          why: 'no approval was logged for it in this batch: not restoring it',
+        });
+        continue;
+      }
+      if (sha256(file) === last.after) {
+        // Already the bytes the log last approved: nothing to write, nothing to log.
+        out.unchanged.push(id);
+        continue;
+      }
     }
     if (snaps.has(id)) {
       writeAtomic(file, readFileSync(join(dir, `${id}.psig`)));

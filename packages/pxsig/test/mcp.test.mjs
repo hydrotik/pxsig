@@ -164,6 +164,7 @@ test('tools/list exposes every tool with a JSON schema and no handler', async ()
     'pxsig_history',
     'pxsig_doctor',
     'pxsig_help',
+    'pxsig_setup_plan',
   ])
     assert.ok(names.includes(n), n);
   for (const t of result.tools) {

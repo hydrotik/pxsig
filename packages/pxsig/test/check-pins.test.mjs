@@ -10,9 +10,9 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { fixture, hasRust, rustBin } from './fixture.mjs';
 import { fakeStorybook, needs, src } from './server-helpers.mjs';
@@ -80,7 +80,7 @@ test(
 );
 
 test(
-  'beside a server holding the store, --no-server and --suite refuse; nothing is queued',
+  'beside a server holding the store, --no-server and a flag it would drop refuse; --suite is handed to the server',
   { skip: rust },
   async (t) => {
     const f = fixture({ t });
@@ -88,6 +88,14 @@ test(
       join(f.px, 'reports', '.lock'),
       `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), host: hostname(), holder: 'serve', command: 'pxsig serve', url: 'http://127.0.0.1:1' })}\n`
     );
+    // The server's run manifest, which its engine reads: a refused check leaves it as it was, and
+    // the temporary folder the check wrote its own to is gone (TMPDIR: this test's).
+    const tmp = join(f.repo, 'tmp');
+    mkdirSync(tmp);
+    f.env.TMPDIR = tmp;
+    const run = join(f.px, 'reports', '.run', 'manifest.json');
+    mkdirSync(dirname(run), { recursive: true });
+    writeFileSync(run, '{"the server":"wrote this"}\n');
     const r = await check(f, ['--only', f.ids.ok, '--no-server']);
     assert.equal(r.code, 2);
     assert.match(
@@ -98,9 +106,22 @@ test(
       join(f.px, 'manifest.matrix.json'),
       readFileSync(join(f.px, 'manifest.json'), 'utf8')
     );
+    // A suite's check goes to the server's queue (this stand-in lock names a server that does not
+    // answer, so the hand-off fails), as the project's own does.
     const s = await check(f, ['--only', f.ids.ok, '--suite', 'matrix']);
     assert.equal(s.code, 2);
-    assert.match(s.err, /: --suite cannot run beside it\./);
+    assert.match(s.out, /queueing 1 entries there/);
+    assert.match(s.err, /^\[check\] the server holding the store did not take the check \(/);
+    // A flag the server's check would drop refuses too (the full list: check-beside-server.test.mjs),
+    // and every refusal is named at once, each with what to do.
+    const x = await check(f, ['--only', f.ids.ok, '--strict-env', '--sarif', 'a.sarif']);
+    assert.equal(x.code, 2);
+    assert.match(
+      x.err,
+      /: --sarif, --strict-env cannot run beside it\. Run without --sarif; run without --strict-env, or stop the server and run again\.\n$/
+    );
+    assert.equal(readFileSync(run, 'utf8'), '{"the server":"wrote this"}\n');
+    assert.deepEqual(readdirSync(tmp), []);
   }
 );
 

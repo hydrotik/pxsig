@@ -83,6 +83,13 @@
       "default": "[900, 600]",
       "operation": "The size every render is taken at, unless a mode or story sets its own."
     },
+    "capture.widths": {
+      "file": "pxsig.config.json",
+      "meaning": "The widths the responsive suite (and any suite with widths: true) captures every story at, in CSS pixels, in configured order.",
+      "values": "a list of different whole numbers from 200 to 3840",
+      "default": "[]",
+      "operation": "pxsig manifest --suite responsive writes one entry per story, mode, state and width (<story>[__<state>]@<mode>-<width>); only the width changes, the height stays. The main manifest never uses it; it is checked whenever the config loads. []: no widths; a suite with widths: true (such as the built-in responsive suite) then has entries only for stories that set their own widths."
+    },
     "capture.settleMs": {
       "file": "pxsig.config.json",
       "meaning": "Minimum wait after fonts load, before the layout-stability wait.",
@@ -234,9 +241,29 @@
     },
     "suites": {
       "file": "pxsig.config.json",
-      "meaning": "Extra manifests (manifest.<suite>.json) for other mode sets.",
+      "meaning": "Extra manifests (manifest.<suite>.json) for other mode sets, or for widths: { modes, widths }.",
       "default": "{}",
-      "operation": "A larger set checked separately, for example nightly."
+      "operation": "A larger set checked separately, for example nightly. widths: true (capture.widths) or a list makes a width suite, in the default mode unless modes names others (\"all\": every mode). With capture.widths set, the suite responsive exists unless defined here."
+    },
+    "responsive": {
+      "file": "pxsig.config.json",
+      "meaning": "How the responsive suite's width groups are reviewed: defaultWidth and reviewEveryWidth.",
+      "default": "{ \"defaultWidth\": null, \"reviewEveryWidth\": false }",
+      "operation": "For the review of a width group (one story, state and mode at every width). Checked when the config loads; the group review that reads them is not built yet."
+    },
+    "responsive.defaultWidth": {
+      "file": "pxsig.config.json",
+      "meaning": "The width a width group shows first.",
+      "values": "one of the responsive suite's widths",
+      "default": "null (the first width in configured order)",
+      "operation": "Mobile first or desktop first. A width not in the list is a setup error. Not read yet: the width-group review is not built."
+    },
+    "responsive.reviewEveryWidth": {
+      "file": "pxsig.config.json",
+      "meaning": "Whether every changed width of a group must be viewed before its Approve.",
+      "values": "true | false",
+      "default": "false",
+      "operation": "Off, one Approve covers the group; on, the server refuses a group's approval (POST /__pxsig/approve-group) until every changed width is reported viewed for the check that was shown. The dashboard's width toggle is not built yet."
     },
     "affects": {
       "file": "pxsig.config.json",
@@ -387,7 +414,7 @@
     "react": {
       "file": "pxsig.config.json",
       "meaning": "React features: the compiler analysis (`pxsig react`) and render counting, as alerts. false (or \"off\") turns all of them off; an object sets them one by one. Also under the workspace file's `defaults`.",
-      "default": "{} (compiler analysis on when the project has the compiler installed; render counting off)",
+      "default": "{} (compiler analysis on when the project has the compiler installed; render counting and the React probe on)",
       "operation": "Alerts only: never an exit code, a gate, a JUnit failure or a baseline. A bad value is one warning line, a doctor finding (`react-config`), and the part it belongs to off for the run, never a failed check.",
       "flag": "--no-react",
       "env": "PXSIG_REACT=off"
@@ -436,8 +463,22 @@
       "file": "pxsig.config.json",
       "meaning": "Count React commits and component renders in every render.",
       "values": "true | false",
-      "default": "false",
-      "operation": "Each check row gets renders; an entry React was still committing at capture is an alert, never a failure."
+      "default": "true",
+      "operation": "Each check row gets renders; an entry React was still committing at capture is an alert, never a failure. The React probe's older name: false turns perf.probe off too."
+    },
+    "perf": {
+      "file": "pxsig.config.json",
+      "meaning": "Performance records of the render pxsig takes the screenshot from. Also under the workspace file's `defaults`.",
+      "values": "{ probe }",
+      "default": "{}",
+      "operation": "Information only: never an exit code, a gate or a baseline. A bad value is one warning line and the probe off for the run, never a failed check."
+    },
+    "perf.probe": {
+      "file": "pxsig.config.json",
+      "meaning": "The React probe: each commit, the components that rendered and why (names only, never values), and the ones unmounted.",
+      "values": "true | false",
+      "default": "true",
+      "operation": "Each render writes <id>.perf.json beside its PNG (git-ignored, like the renders) and each check row gets perf. Counts renders too: react.renders is its older name, and false in either key turns both off. Unmounts need React 18 or later. Off with every React feature (react: false, --no-react, PXSIG_REACT=off)."
     },
     "text": {
       "file": "pxsig.config.json",
@@ -606,7 +647,7 @@
     "rejections": {
       "file": "pxsig.config.json",
       "meaning": "A rejection's note and its packet: reports/rejected/<id>/ with rejection.md, rejection.json, the images and full-size crops of the changed regions, in the store's git-ignored reports/.",
-      "operation": "See rejections.note.ask, rejections.packet, rejections.crop and rejections.structure. Nothing is written while reports/ is not git-ignored (pxsig doctor: reports-not-ignored)."
+      "operation": "See rejections.note.ask, rejections.packet, rejections.crop and rejections.structure. Nothing is written while reports/ is not git-ignored, or git could not say (pxsig doctor: reports-not-ignored)."
     },
     "rejections.note": {
       "file": "pxsig.config.json",

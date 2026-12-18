@@ -52,7 +52,9 @@ export { loadProject } from './workspace/project.mjs';
 export {
   componentOfImport,
   entryConfig,
+  runDirFor,
   runManifest,
+  suiteManifestEntries,
   writeRunManifest,
 } from './workspace/run-manifest.mjs';
 export {

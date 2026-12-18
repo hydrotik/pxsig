@@ -15,3 +15,6 @@ of names that must not appear.
   in process before a spawned CLI, a CLI before a browser. When only an end-to-end test can reach
   some logic, move the logic into a module a unit test can call, rather than adding the test. A new
   test file that starts a process or a browser needs a `// test-layer: <layer> — <reason>` line.
+- **Versions:** which number a release bumps is decided in docs/releasing.md ("Which number goes
+  up"): fixes are patches even when listed under Breaking changes; a minor is for significant
+  features or deliberate workflow and API changes.

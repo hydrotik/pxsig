@@ -9,7 +9,15 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import fs, {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -165,6 +173,90 @@ test('a live holder is never taken over, whatever its pid and start time say', a
       );
     assert.equal(body(P).nonce, live.nonce, "the holder's lock is untouched");
   } finally {
+    await kill(h);
+  }
+});
+
+/**
+ * Run `fn`, returning each call it made to node:fs's openSync (for writing), writeFileSync,
+ * linkSync, renameSync, rmSync, unlinkSync or mkdirSync: every call that creates, renames or removes
+ * a file (the lock code's writeSync and fsyncSync write only through a file openSync opened for
+ * writing).
+ * @param {() => void} fn
+ * @returns {string[]}
+ */
+function writesOf(fn) {
+  const { O_WRONLY, O_RDWR, O_CREAT } = fs.constants;
+  const writing = (/** @type {unknown} */ flags) =>
+    typeof flags === 'string'
+      ? /[wa+]/.test(flags)
+      : typeof flags === 'number' && (flags & (O_WRONLY | O_RDWR | O_CREAT)) !== 0;
+  /** @type {string[]} */
+  const seen = [];
+  /** @type {Record<string, (...args: any[]) => any>} */
+  const real = {};
+  /** @type {Record<string, (args: any[]) => boolean>} */
+  const watch = {
+    openSync: (a) => writing(a[1]),
+    writeFileSync: () => true,
+    linkSync: () => true,
+    renameSync: () => true,
+    rmSync: () => true,
+    unlinkSync: () => true,
+    mkdirSync: () => true,
+  };
+  const f = /** @type {Record<string, any>} */ (/** @type {unknown} */ (fs));
+  // Node's rmSync may keep a reference to the wrapped unlinkSync after the restore below, so a
+  // wrapper records only while `fn` runs: a later call never sees stray entries.
+  let recording = true;
+  for (const [name, writes] of Object.entries(watch)) {
+    real[name] = f[name];
+    f[name] = (/** @type {any[]} */ ...args) => {
+      if (recording && writes(args)) seen.push(`${name} ${String(args[0])}`);
+      return real[name](...args);
+    };
+  }
+  syncBuiltinESMExports();
+  try {
+    fn();
+  } finally {
+    recording = false;
+    Object.assign(f, real);
+    syncBuiltinESMExports();
+  }
+  return seen;
+}
+
+test('a taker refused by a live lock writes nothing into the store, with a token or without one', async () => {
+  const P = store();
+  const h = holder(P);
+  const s = sleeper();
+  try {
+    await said(h, 'held');
+    const withToken = readFileSync(lockPath(P), 'utf8');
+    // An older pxsig's lock: no token, so it is judged by its pid and `ps` (the slow path).
+    const noToken = JSON.stringify({
+      pid: s.pid,
+      startedAt: new Date(Date.now() + 60_000).toISOString(),
+      host: hostname(),
+      holder: 'serve',
+      command: 'pxsig serve',
+    });
+    for (const lock of [withToken, noToken]) {
+      writeFileSync(lockPath(P), lock);
+      const before = readdirSync(P.store.reports).sort();
+      const writes = writesOf(() =>
+        assert.throws(
+          () => acquireLock(P, { holder: 'test' }),
+          (e) => e instanceof LockError && /holds the store/.test(e.message)
+        )
+      );
+      assert.deepEqual(writes, [], 'no token file, no temporary lock file, nothing removed');
+      assert.deepEqual(readdirSync(P.store.reports).sort(), before);
+      assert.equal(readFileSync(lockPath(P), 'utf8'), lock, "the holder's lock is untouched");
+    }
+  } finally {
+    s.kill();
     await kill(h);
   }
 });

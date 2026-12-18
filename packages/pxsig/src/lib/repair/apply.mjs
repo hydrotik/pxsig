@@ -7,6 +7,7 @@ import { reconcile, readJson, writeJsonAtomic } from '../integrity.mjs';
 import { dropTorn } from '../files.mjs';
 import { relPath } from '../paths.mjs';
 import { foreignServer } from '../workspace/peers.mjs';
+import { handoffEnv } from '../lock.mjs';
 import { isSocketError, retryOnce } from '../retry.mjs';
 import { guardWrite, logRepair } from './core.mjs';
 import { logRegister, registerStories } from './register.mjs';
@@ -143,7 +144,9 @@ export function defaultHooks(ctx, { serverUrl, root = null, timeoutMs = 15 * 60_
         const p = spawn(
           process.execPath,
           [checkJs, '--project', ctx.project.name, '--only', ids.join(','), '--retries', '1'],
-          { cwd: ctx.repoRoot, stdio: ['ignore', 'pipe', 'pipe'] }
+          // Beside a server that holds the store, check.mjs hands the run to it and, under the
+          // hand-off marker, drops --retries there (lib/lock.mjs HANDOFF_ENV).
+          { cwd: ctx.repoRoot, env: handoffEnv(), stdio: ['ignore', 'pipe', 'pipe'] }
         );
         let log = '';
         // stdio[1] and stdio[2] are 'pipe': both are streams.

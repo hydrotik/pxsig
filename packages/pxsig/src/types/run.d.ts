@@ -99,6 +99,8 @@ export interface RenderResult {
   a11y?: { violations?: A11yViolation[]; error?: string } | null;
   /** React commits and renders (`react.renders`); null when no React renderer loaded. */
   renders?: import('./react.js').RenderCounts | null;
+  /** The React probe's summary (`perf.probe`); null when no React renderer loaded. */
+  perf?: import('./perf.js').PerfRow | null;
   /** The text record this render wrote beside its PNG (`text` on); never in check.json. */
   text?: import('./text.js').TextCapture;
   /** The fonts this render drew its text in (Chromium; lib/capture/fonts.mjs); never in check.json. */
@@ -124,6 +126,8 @@ export interface CheckRow {
   a11y?: A11yResult | null;
   /** React commits and renders at capture (`react.renders`); null when no React renderer loaded. */
   renders?: import('./react.js').RenderCounts | null;
+  /** The React probe's summary at capture (`perf.probe`, docs/spec.md "Performance record"). */
+  perf?: import('./perf.js').PerfRow | null;
   js?: unknown;
   skipped?: boolean;
   /** Approved in review since this verdict (the server marks the row; the next check clears it). */
@@ -142,6 +146,10 @@ export interface CheckRow {
   /** The render's env id (lib/env.mjs `annotateRow`). */
   env?: string | null;
   baselineEnv?: string | null;
+  /** The sha256 of the baseline file the engine compared (0.7.8 and later). */
+  baselineSha256?: string;
+  /** The sha256 of the render this verdict is about (`latest/<id>.png`), when it rendered. */
+  renderSha256?: string;
   envMatch?: EnvMatch;
   envDiff?: string[];
   envFonts?: string[];
@@ -313,6 +321,8 @@ export interface LockOptions {
 export interface SarifRule {
   id: string;
   shortDescription: { text: string };
+  /** The longer description: a masks rule whose short one leaves the causes out. */
+  fullDescription?: { text: string };
   helpUri: string;
   properties: { tags: string[] };
 }

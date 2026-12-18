@@ -4,15 +4,16 @@
  * conflicted store, a missing engine), the gates this run enforces, and `rust()`, the engine call
  * every stage uses, and the steps it shows (check/steps.mjs). Prints the run's first line.
  */
-import { spawnSync } from '../lib/spawn.mjs';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { constants as osConstants } from 'node:os';
 import { conflictedStoreFiles } from '../lib/approvals.mjs';
 import { parseArgs, strFlag } from '../lib/args.mjs';
 import { humanAtTerminal, whyNotPerson } from '../lib/term.mjs';
-import { flagLayer, openProject, writeRunManifest } from '../lib/workspace.mjs';
+import { flagLayer, openProject, runDirFor, writeRunManifest } from '../lib/workspace.mjs';
 import { relPath } from '../lib/paths.mjs';
 import { herePath } from '../lib/machine.mjs';
 import { leadLine, resolveOrExit } from '../lib/enforcement.mjs';
+import { engineFault, runEngine } from '../lib/engine-run.mjs';
 import { checkSteps } from './steps.mjs';
 /** @import { Project } from '../types.js' */
 
@@ -47,8 +48,32 @@ export function openCheck(argv) {
   const suite = str('suite');
   const manifestPath = P.manifestPath(suite);
   let run;
+  // Beside another holder of the store lock (the server, a check), not in its .run/, which the
+  // holder's engine reads: a temporary folder until this check takes the lock (check/prepare.mjs
+  // then writes .run/ and removes it) or hands over or refuses. Removed on exit and on a signal.
+  const runDir = runDirFor(P);
+  /** The listeners that remove it, which prepare.mjs takes off once it has. */
+  /** @type {[string, () => void][]} */
+  const runDirListeners = [];
+  if (runDir) {
+    const gone = () => rmSync(runDir, { recursive: true, force: true });
+    runDirListeners.push(['exit', gone]);
+    const sigs =
+      process.platform === 'win32' ? ['SIGINT', 'SIGTERM'] : ['SIGINT', 'SIGTERM', 'SIGHUP'];
+    for (const sig of /** @type {NodeJS.Signals[]} */ (sigs)) {
+      const on = () => {
+        gone();
+        // The signal's own end when nothing else listens (not on Windows); else the exit code for it.
+        if (process.listenerCount(sig) === 0 && process.platform !== 'win32')
+          process.kill(process.pid, sig);
+        else process.exit(128 + (osConstants.signals[sig] ?? 0));
+      };
+      runDirListeners.push([sig, on]);
+    }
+    for (const [ev, fn] of runDirListeners) process.once(ev, fn);
+  }
   try {
-    run = writeRunManifest(P, manifestPath);
+    run = writeRunManifest(P, manifestPath, { dir: runDir });
   } catch (e) {
     // writeRunManifest throws an Error that says what is wrong.
     die(/** @type {Error} */ (e).message);
@@ -68,6 +93,11 @@ export function openCheck(argv) {
   if (kind != null && !/^[a-z][a-z0-9-]{0,15}$/.test(kind))
     die(
       `--kind takes a short lower-case word (up to 16 characters, e.g. environment); got "${kind}"`
+    );
+  // pxsig's own kind for a record repair, which is not a review (lib/integrity/unreviewed.mjs).
+  if (kind === 'record-repair')
+    die(
+      "--kind record-repair is pxsig's own (record repairs, which are not a review): use another word"
     );
   if ((kind != null || str('reason') != null || flags['allow-masks'] != null) && !flags.update)
     die('--kind, --reason and --allow-masks go with --update');
@@ -96,17 +126,17 @@ export function openCheck(argv) {
   mkdirSync(reports, { recursive: true });
 
   /**
-   * `partial`: exit 2 with a JSON answer is some entries failing (`baseline`), not the command.
+   * One engine command (lib/engine-run.mjs: it always ends). `partial`: exit 2 with a JSON answer
+   * is some entries failing (`baseline`), not the command. Killed, timed out, ended by a signal or
+   * not started: the check stops (exit 2) with the reason.
    * @param {string[]} args
    * @param {{ allowFail?: boolean, partial?: boolean }} [opts]
    */
-  const rust = (args, { allowFail = true, partial = false } = {}) => {
+  const rust = async (args, { allowFail = true, partial = false } = {}) => {
     const t = performance.now();
-    const r = spawnSync(rustBin, args, {
-      encoding: 'utf8',
-      maxBuffer: 512 * 1024 * 1024,
-      cwd: P.workspaceRoot,
-    });
+    const r = await runEngine(rustBin, args, { cwd: P.workspaceRoot });
+    const fault = engineFault(args, r);
+    if (fault) die(fault);
     const answered = partial && r.stdout.trimStart().startsWith('{');
     if ((r.status === 2 && !answered) || (!allowFail && r.status !== 0))
       die(`pxsig ${args[0]} failed: ${r.stderr || r.stdout}`);
@@ -127,6 +157,9 @@ export function openCheck(argv) {
     suite,
     manifestPath,
     runPath,
+    /** The temporary folder the run manifest is in while another process holds the lock. */
+    runDir,
+    runDirListeners,
     manifest,
     pngDir,
     diffDir,

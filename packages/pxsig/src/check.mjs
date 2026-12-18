@@ -44,8 +44,13 @@
  *
  * One writer per store (lib/lock.mjs): the check takes `<store>/reports/.lock`. When the pxsig server
  * holds it (it serves this project), the selection goes through the server's queue instead
- * (POST /__pxsig/check, then wait) and the result is read back from its report; `--update`,
- * `--suite` and `--no-server` refuse instead. Another running check makes this one refuse.
+ * (POST /__pxsig/check, then wait) and the result is read back from its report (a suite's:
+ * check-<suite>.json); `--update`, `--no-server`, a flag the server's check does not take, strict env and the gate
+ * variables (PXSIG_THRESHOLD, …) refuse instead (check/via-server.mjs `besideServer`); strict
+ * env is a note with the env gate on warn, and under the hand-off marker (lib/lock.mjs
+ * HANDOFF_ENV, the quick check's and a repair's re-check's check.mjs) `--retries` is dropped and
+ * strict env from the config or the environment and the gate variables are notes. Another
+ * running check makes this one refuse.
  *
  * Storybook: when `storybook.url` does not answer and `storybook.staticDir` holds a build, the
  * check serves that build itself on a free port (lib/static.mjs).
@@ -66,7 +71,7 @@ import { startReact } from './check/react.mjs';
 async function main(argv) {
   const S = openCheck(argv);
   const t0 = performance.now();
-  const sel = select(S);
+  const sel = await select(S);
   const prep = await prepare(S, sel);
   // Once the store is held: the compiler analysis runs while the entries render.
   const analysis = startReact(S);
@@ -75,7 +80,7 @@ async function main(argv) {
   const retake = S.flags.update && S.kind === 'environment';
   if (S.flags.update && !retake) await update(S, sel, prep, run);
   const react = await analysis;
-  const cmp = compare(S, sel, run, react, prep.current);
+  const cmp = await compare(S, sel, run, react, prep.current);
   if (retake) await update(S, sel, prep, run, cmp);
   const retryMs = await retry(S, sel, prep, run, cmp);
   await report(S, sel, prep, run, cmp, { t0, retryMs, react });

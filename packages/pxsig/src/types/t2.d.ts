@@ -129,14 +129,21 @@ export interface RecordOptions {
   person?: boolean;
   /** The short HEAD, read beforehand (`headOf`); by default `record` reads it itself. */
   gitHead?: string;
+  /** The bytes the line logs, checked beforehand (Mark reviewed); by default the file's now. */
+  after?: string;
   /** An undo line: where it was asked for, and where the baseline came back from. */
   undo?: UndoMark;
+  /** A width group's approval (serve/approve-batch.mjs): the group, on the line with `viewed`. */
+  group?: string;
+  /** Whether the dashboard reported this width viewed before the group's approval. */
+  viewed?: boolean;
 }
 
 /** `undo` on an undo line of the approval log (since 0.7.6). */
 export interface UndoMark {
   in: 'dashboard' | 'terminal';
-  from: 'snapshot' | 'git';
+  /** `none`: the undo of a review (`kind: review`), which wrote no baseline to restore. */
+  from: 'snapshot' | 'git' | 'none';
 }
 
 /** An entry `undo` would not restore, and why. */
@@ -149,6 +156,10 @@ export interface Refusal {
 export interface UndoResult {
   restored: string[];
   removed: string[];
+  /** Reviews ("Mark reviewed") the undo voids: they wrote no baseline, so none is restored. */
+  unmarked: string[];
+  /** Already the bytes the log last approved: nothing written, no undo line. */
+  unchanged: string[];
   refused: Refusal[];
   source: 'history' | 'git';
 }

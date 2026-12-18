@@ -9,9 +9,9 @@ developer's machine, in the dashboard.
 - The repository with full history, when you use `--since` (it needs the merge base).
 - Node 22 or later, the workspace's dependencies, and Playwright's Chromium (plus Firefox or WebKit
   if a mode uses them).
-- The `pxsig` engine binary. Once pxsig is published, the npm install brings the platform package.
-  Until then, build it from a clone with `cargo build --release` and set `PXSIG_BIN` to
-  `target/release/pxsig`.
+- The `pxsig` engine binary. Installing `pxsig` from npm brings it, in the platform package
+  `@pxsig/cli-<platform>-<arch>`. To use another build (one made in a clone with
+  `cargo build --release`), set `PXSIG_BIN` to its path.
 - A Storybook the job can reach at the project's `storybook.url` (or `PXSIG_STORYBOOK_URL`). A
   static build served over HTTP works: it includes `index.json`.
 
@@ -40,7 +40,7 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
@@ -94,8 +94,9 @@ jobs:
 
 Notes on the example:
 
-- `check --full` exits 1 when an entry changed, is new, or failed to render, which fails the job.
-  The later steps use `if: always()` so the report is still uploaded.
+- `check --full` exits 1 when an entry changed, is new, or failed to render, which fails the job,
+  unless the config puts the visual gate on warn ([Warn mode](#warn-mode)). The later steps use
+  `if: always()` so the report is still uploaded.
 - `--since origin/<base>` selects the entries affected by the files changed since the merge base,
   plus any uncommitted files ([How selection decides](#how-selection-decides)). A path the
   selection cannot trace selects everything, and the job log and `summary.md` say which.
@@ -112,6 +113,8 @@ Notes on the example:
   is a warning; `--ci` fails on errors only.
 - `pxsig doctor --ci` exits 1 on any error-severity code, 2 on a setup error such as a broken
   Storybook index.
+- The example runs on the runner's own Ubuntu, not in the pxsig container image. For renders that
+  match baselines approved from the image, run the job in it ([Render environment](#render-environment)).
 
 [required-checks.md](required-checks.md) makes the job a required check and runs it in a merge
 queue. [local-ci.md](local-ci.md) runs the same steps on a machine without hosted CI.
@@ -143,7 +146,8 @@ Each changed path gets one class, by the first row that matches:
 | `outside`           | is outside `srcRoot`, in the workspace                                                                                                                  | all                                                                                      |
 | `outside-workspace` | is elsewhere in the repository                                                                                                                          | all                                                                                      |
 
-The last three are the fail-safe. `pxsig affected` prints one line for each; the `check` line and
+The last three are the fail-safe. `pxsig affected` prints one line for each, up to 10 (the rest
+are in `--json`); the `check` line and
 `summary.md` name the first (`All N entries selected: <path> (<class>)`). A path that never
 changes a render (docs, other apps, CI config) belongs in `affects.ignore`
 ([configuration.md](configuration.md)). An ignore entry never hides a path in the rows above it.
@@ -244,8 +248,9 @@ Fonts and font rendering differ between operating systems. The signature gate ab
 anti-aliasing noise, but a different fallback font is a real visual change. Approve baselines from
 renders made in the same environment as CI, or make sure the fonts a story uses are loaded by
 Storybook rather than taken from the system. The pxsig container image
-(`ghcr.io/hydrotik/pxsig:<pxsig>-pw<playwright>`) is that environment: CI runs the check in it, and
-a Mac renders with its browser through `pxsig browser start` ([container.md](container.md)). Each
+(`ghcr.io/hydrotik/pxsig:<pxsig>-pw<playwright>`, or its `-r<N>` rebuild) can be that environment: CI runs the check in it
+(as the job's `container:`, or with `docker run`), and a Mac renders with its browser through
+`pxsig browser start`, on Apple silicon with `--platform linux/amd64` ([container.md](container.md)). Each
 render records the environment it was made in, and a check warns when a baseline came from another
 one ([configuration.md](configuration.md#env)).
 
@@ -280,9 +285,9 @@ appears, then one ADVISORY line and a `summary.md` lead, exit 0. Set `enforcemen
 
 ## Exit codes
 
-| Command                | 0                                                              | 1                                                                                                                                           | 2                                                       |
-| ---------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `pxsig check --full`   | pass (or only gates on warn would have failed: `advisoryExit`) | changed, new or render error (with `a11y: enforce`, new axe violations)                                                                     | setup error                                             |
-| `pxsig approve verify` | every baseline matches its approval                            | a mismatch, an interrupted approval, a baseline with no log line (unless `--no-strict`), or with `--since` a rewritten log or no merge base | setup error                                             |
-| `pxsig doctor --ci`    | no error-severity codes                                        | error-severity codes                                                                                                                        | setup error                                             |
-| `pxsig report`         | written                                                        |                                                                                                                                             | dashboard not built, no project, or output not writable |
+| Command                | 0                                                                                                               | 1                                                                                                                                           | 2                                                       |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `pxsig check --full`   | pass (or only gates on warn would have failed: `advisoryExit`)                                                  | changed, new or render error (with `a11y: enforce`, new axe violations)                                                                     | setup error                                             |
+| `pxsig approve verify` | every baseline matches its approval (or only baselines with no log line, with `verify` on warn: `advisoryExit`) | a mismatch, an interrupted approval, a baseline with no log line (unless `--no-strict`), or with `--since` a rewritten log or no merge base | setup error                                             |
+| `pxsig doctor --ci`    | no error-severity codes (or, with `doctor` on warn: `advisoryExit`)                                             | error-severity codes                                                                                                                        | setup error                                             |
+| `pxsig report`         | written                                                                                                         |                                                                                                                                             | dashboard not built, no project, or output not writable |

@@ -30,7 +30,7 @@ import { decisionsFile, readReasons } from '../src/lib/decisions.mjs';
 import { reconcile } from '../src/lib/integrity.mjs';
 import { migrateLegacy } from '../src/lib/setup/migrate.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
-import { fixture, hasRust, png, rustBin, testEnv, testHome } from './fixture.mjs';
+import { fixture, markChanged, hasRust, png, rustBin, testEnv, testHome } from './fixture.mjs';
 import { fakeStorybook, needs, serve, src } from './server-helpers.mjs';
 import { skipUnless } from './strict.mjs';
 /** @import { ManifestEntry } from '../src/types.js' */
@@ -195,6 +195,7 @@ test(
   async (t) => {
     const { f, P } = project(t, false);
     const id = f.ids.changed;
+    markChanged(f.px, [f.ids.drift]);
     writeFileSync(
       paths(
         P,

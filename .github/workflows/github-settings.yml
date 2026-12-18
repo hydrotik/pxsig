@@ -1,0 +1,39 @@
+# Does the Main ruleset on GitHub still require the checks infra/github applies? Reads the ruleset
+# (public, so the run's read-only token is enough; no admin token in CI) and compares it with
+# infra/github/required-checks.json (scripts/check-github-settings.mjs). Not a required check: a
+# failure means the settings drifted, fixed by `tofu apply` (infra/github/README.md).
+name: github settings
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - infra/github/**
+      - scripts/check-github-settings.mjs
+      - .github/workflows/github-settings.yml
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ruleset:
+    name: Main ruleset matches infra/github
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/rulesets/25790342" > "$RUNNER_TEMP/main.json"
+          node scripts/check-github-settings.mjs "$RUNNER_TEMP/main.json"

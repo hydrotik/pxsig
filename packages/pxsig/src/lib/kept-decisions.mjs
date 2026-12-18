@@ -1,0 +1,140 @@
+/**
+ * lib/kept-decisions.mjs — what a check keeps of the decisions on the entries it checked
+ * (reports/review.json, reports/a11y-review.json). A fresh verdict replaces a decision on the old
+ * one, except a person's approval, review or accept whose bytes are unchanged:
+ *
+ * - an approval, or a review ("Mark reviewed", which wrote none: its `after` is the bytes it
+ *   vouched for), stays while the entry's baseline file still holds the bytes the approval wrote (the
+ *   record's `after`, their sha256) and the new render passes against them at the first try (a
+ *   flaky row, which passed on a retry, drops it). A drifting row passes, so it keeps it; so does
+ *   another decision that wrote the same bytes again;
+ * - an accept stays while the entry's accepted list in a11y.json is still the one the accept wrote
+ *   (the record's `after`) and the new render has no violation off that list. A render without axe
+ *   results (`--no-a11y`) did not check accessibility and leaves it; a render error drops it.
+ *
+ * Every other decision on a checked entry goes, as before (an accessibility one only where the
+ * check has axe results or an error): a rejection (its open rejection, with the reasons, stays in
+ * reports/rejections.json), an approval or accept without `after`, and an approval that wrote an
+ * accessibility list but recorded no `a11yAfter` (pxsig 0.7.7's).
+ * Approvals, reviews and accepts are a person's only (lib/guard.mjs: the MCP's token may reject,
+ * never approve, mark reviewed or accept). A check needs no token (the MCP's pxsig_check, a project's Storybook page):
+ * clearing a person's approval there would let an assistant's reject take its place
+ * (serve/review.mjs `agentMayClear` reads the record) and drop the approval's one-click undo.
+ */
+import { rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { sha256 } from './approvals.mjs';
+import { readJson, writeJson } from './files.mjs';
+/** @import { CheckRow } from '../types.js' */
+/** @import { A11yBaseline } from '../types/t5.js' */
+/** @import { A11yReviewEntry, A11yReviewFile, ReviewEntry, ReviewFile } from '../types/t5.js' */
+
+/**
+ * An undo's notice when the accepted list it would restore changed since its decision.
+ * @param {string} id
+ */
+export const LIST_LEFT = (id) =>
+  `${id}: the accepted list changed after that decision (an accept, an unaccept or a prune); the undo left it as it is`;
+
+/**
+ * A render that has a verdict: rendered, not skipped, no error.
+ * @param {Partial<CheckRow> | undefined} row
+ * @returns {row is Partial<CheckRow>}
+ */
+const checked = (row) => !!row && !row.skipped && !row.error;
+
+/**
+ * Whether a check keeps a person's approval or review: the baseline still holds the approved (or
+ * reviewed) bytes, and the new render passes against them at the first try.
+ * @param {ReviewEntry | undefined} d the entry's review.json record
+ * @param {Partial<CheckRow> | undefined} row the check's new row
+ * @param {string | null} sha the sha256 of the entry's baseline file now (null: no file)
+ */
+export const keepsApproval = (d, row, sha) =>
+  (d?.state === 'approved' || d?.state === 'reviewed') &&
+  typeof d.after === 'string' &&
+  d.after === sha &&
+  // One that wrote an accessibility list has kept it since `a11yAfter`, without which its undo
+  // could not tell an accept made since (serve/review.mjs `unapprove`): such a record goes.
+  (!('a11yBefore' in d) || Array.isArray(d.a11yAfter)) &&
+  checked(row) &&
+  row.pass === true &&
+  !row.flaky;
+
+/**
+ * Whether a check keeps a person's accept: a11y.json still holds the list the accept wrote, and
+ * every violation of the new render is on it.
+ * @param {A11yReviewEntry | undefined} d the entry's a11y-review.json record
+ * @param {Partial<CheckRow> | undefined} row the check's new row
+ * @param {string[] | null | undefined} accepted the entry's accepted rule ids in a11y.json now
+ */
+export function keepsAccept(d, row, accepted) {
+  if (d?.state !== 'accepted' || !Array.isArray(d.after) || !Array.isArray(accepted)) return false;
+  if (d.after.length !== accepted.length || d.after.some((r, i) => r !== accepted[i])) return false;
+  const found = checked(row) ? row.a11y?.violations : null;
+  return Array.isArray(found) && found.every((v) => accepted.includes(v.id));
+}
+
+/**
+ * Drop, in place, the decisions a check does not keep on the entries it checked.
+ * @param {{ review: ReviewFile, a11yReview: A11yReviewFile }} files the two review files, read
+ * @param {Iterable<[string, Partial<CheckRow> | undefined]>} rows entry id → its new row, for the
+ *   entries this check rendered
+ * @param {{ sha: (id: string) => string | null, accepted: Record<string, string[]> | null }} now
+ *   the entry's baseline sha256 (asked only for an approval), and a11y.json as it is
+ * @returns {boolean} whether either file changed
+ */
+export function afterCheckDecisions({ review, a11yReview }, rows, now) {
+  let changed = false;
+  for (const [id, row] of rows) {
+    if (review[id] && !keepsApproval(review[id], row, review[id].after ? now.sha(id) : null)) {
+      delete review[id];
+      changed = true;
+    }
+    // A row without axe results (`--no-a11y`, a skipped entry) did not check accessibility: its
+    // decision stays, as on an entry the check did not render. A render error drops it.
+    const a11yChecked = !!row?.error || Array.isArray(row?.a11y?.violations);
+    if (a11yReview[id] && a11yChecked && !keepsAccept(a11yReview[id], row, now.accepted?.[id])) {
+      delete a11yReview[id];
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/**
+ * The review files on disk after a check (the server's, within its decisions' chain, and
+ * `pxsig check`'s): the decisions it keeps on the entries it rendered (`rows`), every decision on
+ * an entry it did not. With `manifest`, `entries` is the whole manifest: a decision on an entry gone
+ * from it goes, and a file left with none is removed (`pxsig check` deleted both files before).
+ * @param {{ reports: string, a11y: string, root: string }} at the store's reports/, its a11y.json
+ *   and the workspace root (an entry's `sig` is relative to it)
+ * @param {{ id: string, sig: string }[]} entries the entries the check knows, with their baselines
+ * @param {Iterable<[string, Partial<CheckRow> | undefined]>} rows entry id → its new row
+ * @param {{ manifest?: boolean }} [opts]
+ */
+export function keepOnDisk(at, entries, rows, { manifest = false } = {}) {
+  const paths = {
+    review: join(at.reports, 'review.json'),
+    a11yReview: join(at.reports, 'a11y-review.json'),
+  };
+  // pxsig's own files.
+  const files = {
+    review: /** @type {ReviewFile} */ (readJson(paths.review, {}) ?? {}),
+    a11yReview: /** @type {A11yReviewFile} */ (readJson(paths.a11yReview, {}) ?? {}),
+  };
+  const sig = new Map(entries.map((e) => [e.id, resolve(at.root, e.sig)]));
+  if (manifest)
+    for (const file of [files.review, files.a11yReview])
+      for (const id of Object.keys(file)) if (!sig.has(id)) delete file[id];
+  afterCheckDecisions(files, rows, {
+    sha: (id) => {
+      const path = sig.get(id);
+      return path ? sha256(path) : null;
+    },
+    accepted: /** @type {A11yBaseline | null} */ (readJson(at.a11y, null)),
+  });
+  for (const k of /** @type {const} */ (['review', 'a11yReview']))
+    if (!manifest || Object.keys(files[k]).length) writeJson(paths[k], files[k], { pretty: true });
+    else rmSync(paths[k], { force: true });
+}

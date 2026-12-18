@@ -3,8 +3,8 @@
 //! the record as its header's `masks`, `{ v: 1, masks: [] }` when none applied (docs/spec.md,
 //! section 5). `check` compares the render's masks with its baseline's: a mask added, removed,
 //! grown, moved or matching another number of elements is "masks changed", a change for a person
-//! to approve, never a pass. All masks over a quarter of the capture warn; over half, or on the
-//! story root, fail the entry and no baseline is written from it.
+//! to approve, never a pass. Masks over 25% of the capture warn; over 50%, a story-root mask on
+//! 95% or more, or a failed mask check fail the entry; no baseline is written.
 
 use std::fs;
 use std::path::{Path, PathBuf};

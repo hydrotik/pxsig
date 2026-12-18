@@ -1,7 +1,23 @@
-// buildRow: what a render error and an engine error leave in a check row. No Rust, no server.
+// lib/rows.mjs: check rows (render and engine errors, the color-rule guard, the render's sha256), dropStaleRows, summarize,
+// storybookBroken, how the CLI counts and names failing rows (failingRows, failedText, failedLine),
+// and withGate. No Rust, no server.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { buildRow, dropStaleRows, storybookBroken, summarize } from '../src/lib/rows.mjs';
+import {
+  buildRow,
+  dropStaleRows,
+  failedLine,
+  failedText,
+  failKind,
+  failingRows,
+  storybookBroken,
+  summarize,
+  withGate,
+} from '../src/lib/rows.mjs';
 
 const entry = { id: 'a-b--c', story: 'a-b--c', mode: 'dark' };
 const manifest = { defaultMode: 'dark' };
@@ -126,4 +142,71 @@ test('Storybook is broken only when many renders hit its error page, not when on
   assert.equal(storybookBroken(3, 3), true);
   assert.equal(storybookBroken(3, 10), false);
   assert.equal(storybookBroken(6, 10), true);
+});
+
+test('the CLI counts and names each failing row once: error, then new, then changed', () => {
+  const rows = [
+    { id: 'a', pass: false, reasons: ['ssim 0.9 < min 0.99'] },
+    { id: 'b', pass: false, new: true, reasons: ['new: no baseline yet'] },
+    { id: 'c', pass: false, new: true, error: 'render failed' },
+    { id: 'd', pass: false, error: 'render failed' },
+  ];
+  assert.equal(failedText(rows), '1 changed · 1 new · 2 errors');
+  assert.equal(failedText(rows.slice(0, 1)), '1 changed');
+  assert.equal(failedText(rows.slice(2, 3)), '0 changed · 1 error');
+  assert.equal(failedText([]), '0 changed');
+  assert.deepEqual(rows.map(failKind), ['CHANGED', 'NEW', 'ERROR', 'ERROR']);
+  assert.equal(failedLine(rows[0]), `  CHANGED ${'a'.padEnd(60)} ssim 0.9 < min 0.99`);
+  assert.equal(failedLine(rows[1]), `  NEW     ${'b'.padEnd(60)} new: no baseline yet`);
+  assert.equal(failedLine(rows[3]), `  ERROR   ${'d'.padEnd(60)} render failed`);
+});
+
+test('an approved row that is not re-checked yet is neither counted nor listed as failing', () => {
+  const approved = { at: '2026-12-07T00:00:00.000Z', batch: 'b1' };
+  const rows = [
+    { id: 'a', pass: false, reasons: ['ssim 0.9 < min 0.99'] },
+    { id: 'b', pass: false, reasons: ['ssim 0.9 < min 0.99'], approved },
+    { id: 'c', pass: false, new: true, approved },
+    { id: 'd', pass: true },
+  ];
+  assert.deepEqual(
+    failingRows(rows).map((r) => r.id),
+    ['a']
+  );
+  assert.equal(failedText(failingRows(rows)), '1 changed');
+  assert.equal(failingRows(new Map(rows.map((r) => [r.id, r])).values()).length, 1);
+});
+
+test("withGate: the project's gate, detail: false only when the project writes no detail channel", () => {
+  const gate = { threshold: 40 };
+  assert.deepEqual(withGate({ gate, detail: false }, { grid: 64 }), {
+    grid: 64,
+    gate,
+    detail: false,
+  });
+  assert.deepEqual(withGate({ gate, detail: true }, { grid: 64, detail: false }), {
+    grid: 64,
+    gate,
+  });
+  assert.deepEqual(withGate({ gate }), { gate });
+});
+
+test("a row records the sha256 of the render it is about; a failed render's, none", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pxsig-rows-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const png = join(dir, `${entry.id}.png`);
+  writeFileSync(png, 'pixels');
+  const ok = { ...stale, pass: true, reasons: [] };
+  assert.equal(
+    buildRow(entry, ok, { id: entry.id, png, ms: 1 }, null, manifest).renderSha256,
+    createHash('sha256').update('pixels').digest('hex')
+  );
+  const failed = buildRow(entry, ok, { id: entry.id, png, error: 'timeout' }, null, manifest);
+  assert.equal(failed.renderSha256, undefined);
+  rmSync(png);
+  assert.equal(
+    buildRow(entry, ok, { id: entry.id, png, ms: 1 }, null, manifest).renderSha256,
+    undefined,
+    'no file: no hash'
+  );
 });

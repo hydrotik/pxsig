@@ -1,14 +1,17 @@
 /**
  * serve/review.mjs — visual decisions through the server: approve (the latest render becomes the
- * baseline), reject (with an optional reason: serve/rejections.mjs), unreview (an approval's undo,
- * or a rejection's), and approving a whole story at once. An approval or an undo closes the
- * entry's open rejection.
+ * baseline), reject (with an optional reason: serve/rejections.mjs), mark-reviewed (a person vouches
+ * for a passing baseline no person approved; nothing is written but the log line) and unreview (an
+ * approval's undo, a review's, or a rejection's). Approving a whole story at once is
+ * serve/approve-batch.mjs. An approval
+ * or an undo closes the entry's open rejection.
  */
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   decisionRef,
   headOf,
+  readLog,
   newBatch,
   PERSON_VIA,
   paths,
@@ -17,19 +20,23 @@ import {
   snapshot,
   undo,
 } from '../lib/approvals.mjs';
-import { reportsIgnoredAsync } from '../lib/decisions.mjs';
-import { BY_STORY_OFF, byStory, storySkip } from '../lib/approvals/story.mjs';
+import { reportsIgnoredAsync, reportsStateAsync } from '../lib/decisions.mjs';
+import { reviewState } from '../lib/integrity/unreviewed.mjs';
 import { readJson, writeJson } from '../lib/files.mjs';
 import { blockedSay } from '../lib/mask-words.mjs';
 import { boxesFile } from '../lib/capture/boxes.mjs';
 import { textSettings } from '../lib/text/config.mjs';
 import { NEEDS_PERSON } from '../lib/guard.mjs';
 import { blockedReasons } from '../lib/mask-words.mjs';
+import { LIST_LEFT } from '../lib/kept-decisions.mjs';
+import { enqueue } from './checks.mjs';
 import { httpError } from './http.mjs';
+import { scheduleIntegrity } from './integrity.mjs';
 import { needLock } from './projects.mjs';
 import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './rejections.mjs';
 import { checkPatch, updateCheckRows } from './report-rows.mjs';
 import { serialise } from './serialise.mjs';
+import { queuedAnywhere, refuseOtherRender, suiteTag } from './suites.mjs';
 /**
  * @import { A11yBaseline, CheckReport, DecisionMeta, ReviewEntry, ReviewFile } from '../types/t5.js'
  */
@@ -38,17 +45,39 @@ import { serialise } from './serialise.mjs';
 /** @import { Written } from './report-rows.mjs' */
 
 /**
- * An agent clears its own kind of decision only: never a person's approval or accept.
+ * An agent clears its own kind of decision only: never a person's approval, review or accept. With
+ * `rejecting`, the same for a reject over one: it would replace the person's decision, and a later
+ * unreview of the rejection would erase it.
  * @param {DecisionMeta} meta
  * @param {string | undefined} state
+ * @param {'clearing' | 'rejecting'} [verb]
  */
-export const agentMayClear = (meta, state) => {
-  if (meta.via === 'mcp' && (state === 'approved' || state === 'accepted'))
+export const agentMayClear = (meta, state, verb = 'clearing') => {
+  /** @type {Record<string, string>} */
+  const what = { approved: 'an approval', accepted: 'an accept', reviewed: 'a review' };
+  if (meta.via === 'mcp' && state && what[state])
     throw httpError(
       403,
-      `clearing an ${state === 'approved' ? 'approval' : 'accept'} ${NEEDS_PERSON.slice('approving '.length)}`
+      // Undoing an approval or a review has a terminal command (`pxsig approve undo`); rejecting has
+      // none, and no terminal command accepts one entry's violations alone (`pxsig check --update
+      // --only <id>` also writes its baseline): the dashboard only.
+      (state === 'approved' || state === 'reviewed') && verb === 'clearing'
+        ? `clearing ${what[state]} ${NEEDS_PERSON.slice('approving '.length)}`
+        : `${verb} ${what[state]} needs a person: use the dashboard`
     );
 };
+
+/**
+ * Mid-check, latest/ and check.json are being replaced: a decision now would bake in the old.
+ * @param {ProjectState} S
+ * @param {string} id
+ * @param {string} verb what the person does once the check finishes
+ */
+export function refuseChecking(S, id, verb) {
+  // Any queue of the project: every manifest's check writes the same render (serve/suites.mjs).
+  if (S.checking?.has(id) || queuedAnywhere(S, id))
+    throw httpError(409, `${id} is being re-checked; ${verb} it once the check finishes`);
+}
 
 /**
  * @param {ServeContext} srv
@@ -63,9 +92,7 @@ export async function approve(srv, S, id, meta = {}) {
   if (!e) throw httpError(404, `unknown entry ${id}`);
   const latest = join(P.store.latest, `${id}.png`);
   if (!existsSync(latest)) throw httpError(409, `no latest render for ${id}; run a check`);
-  // Mid-check, latest/ holds renders not yet trimmed or verified: approving one bakes in that.
-  if (S.checking?.has(id) || S.queued.has(id))
-    throw httpError(409, `${id} is being re-checked; approve it once the check finishes`);
+  refuseChecking(S, id, 'approve');
   // A render that failed (an error page, a timeout) left the previous image behind, not this story.
   // check.json is pxsig's own file (the fallback has its `rows`), read once: the entry's row cannot
   // change while it is approved (not queued, not checking, checked above).
@@ -82,6 +109,11 @@ export async function approve(srv, S, id, meta = {}) {
       409,
       `${id}: ${blockedReasons(current).join('; ')}: no approval passes it until the masks are smaller`
     );
+  // A passing entry has no change to approve: approving it would write its latest render over the
+  // baseline unasked (the inspector's A key once did). A baseline no person approved is cleared
+  // with Mark reviewed, which writes no image.
+  if (current?.pass && !current.new && !current.changed)
+    throw httpError(409, `${id} passes: nothing to approve`);
   const batch = meta.batch ?? newBatch(meta.via ?? 'dashboard');
   // The log line's HEAD, read beside the engine call instead of blocking the event loop.
   const head = headOf(P.workspaceRoot);
@@ -106,14 +138,18 @@ export async function approve(srv, S, id, meta = {}) {
       ? { boxes: boxesFile(latest) }
       : {}),
   });
-  // The a11y baseline follows the approved render; the old list is kept so an undo can put it back.
+  // The a11y baseline follows the approved render; the old list is kept so an undo can put it
+  // back, and the new one so that undo leaves a list written since (an accept) alone.
   /** @type {string[] | null | undefined} */
   let a11yBefore;
+  /** @type {string[] | undefined} */
+  let a11yAfter;
   if (current?.a11y?.violations) {
     // a11y.json is pxsig's own file: entry id → accepted rule ids.
     const base = /** @type {A11yBaseline} */ (readJson(P.store.a11y, {}));
     a11yBefore = base[id] ?? null;
-    base[id] = current.a11y.violations.map((v) => v.id).sort();
+    a11yAfter = current.a11y.violations.map((v) => v.id).sort();
+    base[id] = a11yAfter;
     writeJson(P.store.a11y, base, { pretty: true });
   }
   const logged = record(P, e, {
@@ -127,13 +163,14 @@ export async function approve(srv, S, id, meta = {}) {
     masks: current?.masksChanged ?? null,
     before,
     gitHead: await head,
+    ...(meta.group ? { group: meta.group, viewed: meta.viewed === true } : {}),
   });
   return {
     ...res,
     batch,
     ref: logged.ref,
     after: logged.after,
-    ...(a11yBefore !== undefined ? { a11yBefore } : {}),
+    ...(a11yBefore !== undefined ? { a11yBefore, a11yAfter } : {}),
   };
 }
 
@@ -145,8 +182,9 @@ export async function approve(srv, S, id, meta = {}) {
  * @param {string} id
  * @param {ReviewEntry & { batch: string }} entry the approval's review.json entry
  * @param {string} [via]
+ * @param {string[]} [notices] what the answer tells the person (an accepted list left as it is)
  */
-export function unapprove(S, id, entry, via = 'dashboard') {
+export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
   const { P, manifest } = S;
   const e = manifest.stories.find((s) => s.id === id);
   if (!e) throw httpError(404, `unknown entry ${id}`);
@@ -156,21 +194,110 @@ export function unapprove(S, id, entry, via = 'dashboard') {
     ids: [id],
   });
   if (res.refused.length) throw httpError(409, `cannot undo ${id}: ${res.refused[0].why}`);
-  if (!res.restored.length && !res.removed.length)
+  if (!res.restored.length && !res.removed.length && !res.unchanged.length)
     throw httpError(409, `cannot undo ${id}: nothing in batch ${entry.batch} to restore`);
-  record(P, e, {
-    batch: `${entry.batch}-undo`,
-    via: 'undo',
-    undo: { in: 'dashboard', from: 'snapshot' },
-    before,
-    person: PERSON_VIA.has(via),
-  });
+  // Already the bytes before the approval (`unchanged`): nothing was written, so nothing is logged.
+  if (!res.unchanged.length)
+    record(P, e, {
+      batch: `${entry.batch}-undo`,
+      via: 'undo',
+      undo: { in: 'dashboard', from: 'snapshot' },
+      before,
+      person: PERSON_VIA.has(via),
+    });
   if ('a11yBefore' in entry) {
     const base = /** @type {A11yBaseline} */ (readJson(P.store.a11y, {}));
-    if (entry.a11yBefore == null) delete base[id];
-    else base[id] = entry.a11yBefore;
-    writeJson(P.store.a11y, base, { pretty: true });
+    // A list changed since the approval (an accept, an unaccept or a prune after a check that
+    // kept it) is not the approval's to undo: it stays, and the answer says so. A record from
+    // before `a11yAfter` restores, as it did (a check drops such a record: lib/kept-decisions.mjs).
+    if (entry.a11yAfter && JSON.stringify(base[id] ?? null) !== JSON.stringify(entry.a11yAfter))
+      notices.push(LIST_LEFT(id));
+    else {
+      if (entry.a11yBefore == null) delete base[id];
+      else base[id] = entry.a11yBefore;
+      writeJson(P.store.a11y, base, { pretty: true });
+    }
   }
+}
+
+/**
+ * "Mark reviewed": a person looked at a baseline no person approved, whose entry passes its last
+ * check, and vouches for it as it is (docs/integrity.md, "Unreviewed baselines"). The request names
+ * the bytes the dashboard showed (`sha256`); other bytes are refused, and so are bytes the last
+ * check did not compare (its row's `baselineSha256`): a baseline written since keeps the old
+ * row's pass. One log line, `kind: review`,
+ * `before` = `after`: no baseline, snapshot or accepted list is written.
+ * @param {ProjectState} S
+ * @param {string} id
+ * @param {DecisionMeta} meta
+ */
+async function markReviewed(S, id, meta) {
+  if (!/^[0-9a-f]{64}$/.test(String(meta.sha256))) throw httpError(400, 'sha256 required');
+  const { P, manifest } = S;
+  const e = manifest.stories.find((s) => s.id === id);
+  if (!e) throw httpError(404, `unknown entry ${id}`);
+  // First: no write by this server (a repair) lands between the bytes checked and the line.
+  const gitHead = await headOf(P.workspaceRoot);
+  refuseChecking(S, id, 'mark');
+  const hash = sha256(paths(P, e).sig);
+  if (!hash) throw httpError(409, `${id} has no baseline: approve its first render instead`);
+  if (meta.sha256 !== hash)
+    throw httpError(409, `${id}: its baseline changed since it was shown; look at it again`);
+  // check.json is pxsig's own file.
+  const row = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.find(
+    (r) => r.id === id
+  );
+  if (!row?.pass || row.error || row.skipped || row.new || row.changed)
+    throw httpError(
+      409,
+      `${id} does not pass its last check: approve or reject its render instead`
+    );
+  // A retried pass: its render is the failed one, and no check keeps a review on it.
+  if (row.flaky) throw httpError(409, `${id} passed only on a retry: re-check it first`);
+  if (row.baselineSha256 !== hash)
+    throw httpError(
+      409,
+      `${id}: its last check did not compare this baseline (written since, or checked before 0.7.8); re-check it first`
+    );
+  if (
+    reviewState(
+      readLog(P).filter((l) => l.id === id),
+      hash
+    ).reviewed
+  )
+    throw httpError(409, `${id}: this baseline is already reviewed`);
+  const batch = newBatch(meta.via ?? 'dashboard');
+  const logged = record(P, e, {
+    batch,
+    via: meta.via ?? 'dashboard',
+    kind: 'review',
+    before: hash,
+    // As checked: bytes written since stay unreviewed.
+    after: hash,
+    gitHead,
+  });
+  return { batch, ref: logged.ref, after: logged.after };
+}
+
+/**
+ * Undo a review (`unreview` on an entry marked reviewed): an undo line voids it
+ * (lib/integrity/unreviewed.mjs). Nothing was written, so nothing is restored.
+ * @param {ProjectState} S
+ * @param {string} id
+ * @param {string} batch the review's batch
+ * @param {string} via
+ */
+function unmarkReviewed(S, id, batch, via) {
+  const e = S.manifest.stories.find((s) => s.id === id);
+  if (!e) throw httpError(404, `unknown entry ${id}`);
+  record(S.P, e, {
+    batch: `${batch}-undo`,
+    via: 'undo',
+    kind: 'review',
+    undo: { in: 'dashboard', from: 'none' },
+    before: sha256(paths(S.P, e).sig),
+    person: PERSON_VIA.has(via),
+  });
 }
 
 /**
@@ -178,12 +305,12 @@ export function unapprove(S, id, entry, via = 'dashboard') {
  * review.json, awaits the capture, and writes the file back.
  * @param {ServeContext} srv
  * @param {ProjectState} S
- * @param {string} action `approve`, `reject` or `unreview`
+ * @param {string} action `approve`, `reject`, `mark-reviewed` or `unreview`
  * @param {string} id
  * @param {DecisionMeta} [meta]
  */
 export const review = (srv, S, action, id, meta = {}) =>
-  serialise(S.reviewPath, () => decide(srv, S, action, id, meta));
+  serialise(S.reviewPath, () => decideInLock(srv, S, action, id, meta));
 
 /**
  * Masks no approval passes (`masksBlocked` on the entry's row): no decision is recorded on the
@@ -200,17 +327,25 @@ export function refuseBlocked(S, id) {
 }
 
 /**
+ * One visual decision, unserialised: `review` and serve/approve-batch.mjs (already inside
+ * `serialise`) call it. Call it only inside `serialise(S.reviewPath, …)`; a route calls `review`.
  * @param {ServeContext} srv
  * @param {ProjectState} S
  * @param {string} action
  * @param {string} id
  * @param {DecisionMeta} meta
  */
-async function decide(srv, S, action, id, meta) {
+export async function decideInLock(srv, S, action, id, meta) {
   needLock(srv, S);
-  if (action !== 'unreview') refuseBlocked(S, id);
+  if (action !== 'unreview') {
+    refuseBlocked(S, id);
+    // Only on the render its row is about, when another manifest renders it too (serve/suites.mjs).
+    refuseOtherRender(S, id);
+  }
+  // Approve and Mark reviewed refuse it where they read the row; a reject too, on any queue.
+  if (action === 'reject') refuseChecking(S, id, 'reject');
   // Asked before anything is read, and only for a reject with a note: no spawn otherwise.
-  const ignored = action === 'reject' && hasNote(meta) ? await reportsIgnoredAsync(S.P) : false;
+  const ignore = action === 'reject' && hasNote(meta) ? await reportsStateAsync(S.P) : null;
   // review.json is this server's own file.
   const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
   /** @type {Written | null} */
@@ -229,18 +364,41 @@ async function decide(srv, S, action, id, meta) {
         : null
     );
     closeAfter(srv, S, 'visual', id, 'approved', { via: meta.via ?? 'dashboard', ref: rv[id].ref });
-  } else if (action === 'reject') rv[id] = rejectWithNote(srv, S, 'visual', id, meta, ignored);
-  else if (action === 'unreview') {
+  } else if (action === 'reject') {
+    agentMayClear(meta, rv[id]?.state, 'rejecting');
+    rv[id] = rejectWithNote(srv, S, 'visual', id, meta, ignore);
+  } else if (action === 'mark-reviewed') {
+    // Not over another decision: its undo would close a rejection nobody undid.
+    if (rv[id] && rv[id].state !== 'reviewed')
+      throw httpError(409, `${id} has a decision (${rv[id].state}): undo it first`);
+    rv[id] = {
+      state: 'reviewed',
+      at: new Date().toISOString(),
+      ...(await markReviewed(S, id, meta)),
+    };
+  } else if (action === 'unreview') {
     agentMayClear(meta, rv[id]?.state);
     agentMayClearRejection(S, meta, 'visual', id, rv[id]);
-    if (rv[id]?.state === 'approved' && rv[id].batch)
+    if (rv[id]?.state === 'approved' && rv[id].batch) {
       // An approval with its batch: checked just above.
       unapprove(
         S,
         id,
         /** @type {ReviewEntry & { batch: string }} */ (rv[id]),
-        meta.via ?? 'dashboard'
+        meta.via ?? 'dashboard',
+        meta.notices
       );
+      // A check since the approval (which kept it: lib/kept-decisions.mjs) compared the render
+      // with the approved baseline, now gone: check the entry again against the restored one.
+      const row = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.find(
+        (r) => r.id === id
+      );
+      if (row && row.approved?.batch !== rv[id].batch)
+        void enqueue(srv, S, { ids: [id], via: 'undo' }).catch((/** @type {Error} */ e) =>
+          console.error(`[serve] ${S.name}: re-check after undoing ${id}: ${e.message}`)
+        );
+    } else if (rv[id]?.state === 'reviewed' && rv[id].batch)
+      unmarkReviewed(S, id, rv[id].batch, meta.via ?? 'dashboard');
     delete rv[id];
     closeAfter(srv, S, 'visual', id, 'undone', {
       via: meta.via ?? 'dashboard',
@@ -255,63 +413,13 @@ async function decide(srv, S, action, id, meta) {
   console.log(`[serve] ${S.name}: ${action} ${id} (via ${meta.via ?? 'dashboard'})`);
   srv.broadcast('review', {
     project: S.name,
+    ...suiteTag(S),
     id,
     entry: rv[id] ?? null,
     ...checkPatch(written, id),
   });
+  // The ledger follows (its unreviewed count, the entry's state): a decision that writes no
+  // baseline (Mark reviewed, Reject, an undone review) is seen by no file watch (serve/watch.mjs).
+  scheduleIntegrity(srv, S, 'decision');
   return rv[id] ?? null;
-}
-
-/**
- * Approve every entry of one story that waits for a decision (each mode and state), in one batch:
- * a person's single click in the dashboard, with `approvals.byStory` on. Entries that passed, did not render, were rejected or
- * are already approved are left out, with why. Each approval is logged and undone like any other.
- * @param {ServeContext} srv
- * @param {ProjectState} S
- * @param {string} story
- * @param {DecisionMeta} [meta]
- */
-export async function approveStory(srv, S, story, meta = {}) {
-  if (!byStory(S.P.config)) throw httpError(403, BY_STORY_OFF);
-  return serialise(S.reviewPath, () => approveEach(srv, S, story, meta));
-}
-
-/**
- * @param {ServeContext} srv
- * @param {ProjectState} S
- * @param {string} story
- * @param {DecisionMeta} meta
- */
-async function approveEach(srv, S, story, meta) {
-  needLock(srv, S);
-  if (!S.running) S.reload();
-  const entries = S.manifest.stories.filter((e) => (e.story ?? e.id) === story);
-  if (!entries.length) throw httpError(404, `unknown story ${story}`);
-  const rows = new Map(
-    /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.map((r) => [r.id, r])
-  );
-  const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
-  const batch = meta.batch ?? newBatch(meta.via ?? 'dashboard');
-  /** @type {string[]} */
-  const approved = [];
-  /** @type {{ id: string, why: string }[]} */
-  const skipped = [];
-  for (const e of entries) {
-    const why = storySkip(rv[e.id]?.state, rows.get(e.id));
-    if (why) {
-      skipped.push({ id: e.id, why });
-      continue;
-    }
-    try {
-      await decide(srv, S, 'approve', e.id, { ...meta, batch });
-      approved.push(e.id);
-    } catch (err) {
-      // review throws Errors (httpError, or the engine's).
-      skipped.push({ id: e.id, why: /** @type {Error} */ (err).message });
-    }
-  }
-  console.log(
-    `[serve] ${S.name}: approve story ${story}: ${approved.length} approved, ${skipped.length} left (batch ${batch})`
-  );
-  return { story, batch, approved, skipped };
 }

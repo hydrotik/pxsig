@@ -2,6 +2,78 @@
 
 ## Upgrading to 0.7
 
+0.7.8: a person's decisions are guarded against an assistant and a project's Storybook, the
+repairs that write baseline files need a person, Mark reviewed clears an unreviewed baseline that
+passes, an environment re-take compares before it writes, and the dashboard's record repair opens
+in Review Stories. Each breaking and behaviour change has its `To update:` line in `CHANGELOG.md`
+under 0.7.8; by who acts:
+
+**Baselines.**
+
+- Before `pxsig check --full --update --kind environment`, approve the changed entries in the
+  dashboard: the re-take writes only the entries that pass the gate with a baseline from a
+  different environment, counts the passing ones it keeps, and names each entry it refuses with
+  why. An entry it names as not re-taken needs a decision in the dashboard.
+- Baselines re-taken before 0.7.8 stay unreviewed (their log lines cannot show they passed):
+  review them from the "Unreviewed" tile in the dashboard's Coverage view.
+- Re-check once after upgrading before using **Mark reviewed**: a check row from before 0.7.8
+  records no `baselineSha256`, and Mark reviewed refuses the entry until a check has compared its
+  baseline.
+- Run `pxsig doctor --repair --apply` yourself in a terminal, or **Run safe repairs** in the
+  dashboard, for missing baseline images and legacy baselines (`restore-baseline-image`,
+  `convert-legacy`): they no longer run from CI, the MCP or a script without the CLI's token. Until
+  a person does, `pxsig doctor --ci` fails on `missing-baseline-image`. When the run at a terminal
+  stops because the server left no token file, restart `pxsig serve` and run it again.
+- `pxsig approve undo` and the dashboard's undo refuse a baseline changed since the approval: put
+  the approved bytes back (for example git checkout the `.psig`) and undo again, or approve the
+  current file instead.
+- An assistant's reject of an entry a person approved or accepted is refused: the person undoes the
+  approval in the dashboard, and rejects the change too if it should stay flagged.
+
+**Stories and configuration.**
+
+- State names, mode names and actions that are not of their form are a warning now (`pxsig
+  manifest`, `name-invalid` in `pxsig doctor`) and an error in 0.8.0: rename such states and modes,
+  and fix such actions, before then. A renamed state, or a renamed mode other than the default
+  mode, gives its entries new ids, which arrive NEW for a person to approve; `pxsig doctor` lists
+  the old baselines as orphaned.
+- `pxsig browser start` without `--image` picks a release image with the project's Playwright
+  major.minor; for an image dispatched by hand for this pxsig, pass
+  `--image ghcr.io/hydrotik/pxsig:<pxsig>-pw<version>`.
+
+**Scripts and CI.**
+
+- `pxsig check --full` beside the server refuses the flags and variables the server's check would
+  drop (exit 2, each named): stop the server first, or drop them; with `env.strict`,
+  `PXSIG_STRICT_ENV` or a gate variable the engine reads set, run the full check with the server
+  stopped, or unset it.
+- The `[check]` summary line counts new entries and render errors on their own: a script that
+  read the count before `changed` as every entry that did not pass adds the `new` and `errors`
+  counts (or reads `summary.failed` from `check.json` for a check of every entry), and one that
+  matches `CHANGED <id>` also matches the `NEW` and `ERROR` lines (the kind is padded to 7
+  characters: `NEW     <id>`, `ERROR   <id>`).
+- A CI job that runs `pxsig doctor --repair --apply --only` drops `restore-baseline-image` and
+  `convert-legacy` from the list: naming one exits 3, and a person runs those repairs.
+- `pxsig manifest` takes the store lock: stop `pxsig serve` (or wait for the check) first, or name
+  the story to `pxsig check <story id>`, which registers it.
+- `pxsig projects`, `pxsig setup --json` and `pxsig manifest --json` no longer print absolute
+  paths: resolve them from the workspace root.
+- `POST /__pxsig/approve` refuses an entry that passes: refresh such a baseline with
+  `pxsig check --update`, or clear an unreviewed one with Mark reviewed.
+- `POST /__pxsig/approve` takes a `kind` of `colour`, `shape` or `masks`, or none, and
+  `pxsig check --update --kind record-repair` exits 2.
+- `POST /__pxsig/a11y-unaccept` refuses a `rule` that is not a rule id: leave `rule` out to take
+  every rule off.
+- A client of `/__pxsig/status` sees `new`, `rejected` and `skipped` where it read `changed` or
+  `pass`, and `blocked: true` on entries and stories (CHANGELOG.md lists each). A Storybook page that read routes other than
+  the addon's three reads them from the dashboard instead.
+- A script that clicks "Repair baseline records" clicks "Review records to repair", then
+  "Repair `<n>` records".
+
+**Nothing to do** for the rest, listed under "Upgrading from 0.7.7" in `CHANGELOG.md`; among them,
+`pxsig check --full` prints its steps on stderr as it runs, and a re-check keeps a person's
+approval or accept while the bytes are unchanged and the render passes.
+
 0.7.7: masks are recorded and reviewed like any other change, the gate fails colour changes in
 flat areas and cells, captures draw text in grayscale and raster every tile in full, and
 `pxsig doctor` finds baselines whose record and image come from different renders. Each change
@@ -23,8 +95,8 @@ has its `To update:` line in `CHANGELOG.md` under 0.7.7; by who acts:
   masks): approve them.
 - Run `pxsig doctor`. For the baselines it lists under `baseline-pair-mismatch` (a record and an
   image from different renders, left by an earlier `pxsig migrate`), run
-  `pxsig approve repair-records` for the eligible ones, or use Review records to repair in the
-  dashboard, and review the rest. It is an error: `pxsig doctor` exits 2 until they are fixed.
+  `pxsig approve repair-records` for the eligible ones, or **Review records to repair** on the
+  dashboard's Coverage page (it opens Review Stories on them), and review the rest. It is an error: `pxsig doctor` exits 2 until they are fixed.
 
 **Stories and components.**
 
@@ -202,6 +274,16 @@ dashboard link's 5 minutes to be accessed (up from 2). Optional: a `label` in
 - **Scripts calling `pxsig list` or `pxsig a11y`:** a flag without its value (`--component`
   alone) exits 2; give the value.
 
+## Upgrading to 0.5: the a11y gate
+
+0.5.0 adds warn mode (`enforcement`, [configuration.md](configuration.md#enforcement)). With no
+`enforcement` key, every gate is enforced as before, and every exit code and report is the same,
+with one addition: new axe violations (not on an entry's accepted list) are now a gate on `warn`
+by default. When a run finds one, it prints one line, `[pxsig] ADVISORY: would have failed (exit
+1): N entries with new a11y violations. Not blocking.`, `summary.md` opens with an advisory lead,
+and `check.json` carries `enforcement`. The exit stays 0. `enforcement.gates.a11y: "off"` removes
+the line; `"enforce"` makes new violations fail the run.
+
 ## Upgrading to 0.4: strict `approve verify`
 
 From 0.4.0, `pxsig approve verify` fails (exit 1) when a baseline has no line in
@@ -215,16 +297,6 @@ pxsig approve verify --adopt [--all-suites]   # a person, in a terminal: type AD
 ```
 
 Commit the log lines it adds. `--no-strict` keeps the old result where a team needs time.
-
-## Upgrading to 0.5: the a11y gate
-
-0.5.0 adds warn mode (`enforcement`, [configuration.md](configuration.md#enforcement)). With no
-`enforcement` key, every gate is enforced as before, and every exit code and report is the same,
-with one addition: new axe violations (not on an entry's accepted list) are now a gate on `warn`
-by default. When a run finds one, it prints one line, `[pxsig] ADVISORY: would have failed (exit
-1): N entries with new a11y violations. Not blocking.`, `summary.md` opens with an advisory lead,
-and `check.json` carries `enforcement`. The exit stays 0. `enforcement.gates.a11y: "off"` removes
-the line; `"enforce"` makes new violations fail the run.
 
 ## Migrating a pre-0.2 store
 

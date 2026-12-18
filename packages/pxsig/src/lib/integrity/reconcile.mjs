@@ -6,6 +6,7 @@ import { workspaceProblems } from '../workspace.mjs';
 import { toPosix } from '../paths.mjs';
 import { portabilityProblems } from '../portability.mjs';
 import { readLines } from '../files.mjs';
+import { storyOf } from '../entry-id.mjs';
 import { driftReason, drifts } from '../drift.mjs';
 import { SCHEMA_VERSION, issue, byGravity, primaryOf, summarise } from './codes.mjs';
 import {
@@ -28,7 +29,7 @@ import {
   reportProblems,
   warnModeProblems,
   conflictProblems,
-  decisionProblems,
+  configProblems,
   tornProblems,
   setupProblems,
 } from './problems.mjs';
@@ -417,7 +418,7 @@ export async function reconcile(ctx, opts = {}) {
     ];
     entries.push({
       id: o.id,
-      story: o.id.replace(/(__[^@]+)?(@.+)?$/, ''),
+      story: storyOf(o.id),
       component: o.component,
       mode: null,
       state: null,
@@ -542,7 +543,7 @@ export async function reconcile(ctx, opts = {}) {
       ...tornProblems(rel(ctx.files.approvals), torn),
       ...unloggedProblems(unlogged, ctx),
       ...conflictProblems(ctx),
-      ...decisionProblems(ctx),
+      ...configProblems(ctx),
       ...reportProblems(report, ctx),
       ...warnModeProblems(ctx),
     ],

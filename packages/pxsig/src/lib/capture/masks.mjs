@@ -1,5 +1,5 @@
 /**
- * Masks (lib/capture/render.mjs): what a capture paints over, where each mask comes from, and the
+ * Masks (lib/capture/entry.mjs): what a capture paints over, where each mask comes from, and the
  * record of the masks that applied, `<id>.masks.json` beside `<id>.png`. Measuring them as the
  * capture is taken: mask-measure.mjs; painting them: mask-paint.mjs.
  *

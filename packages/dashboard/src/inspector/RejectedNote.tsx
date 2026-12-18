@@ -3,7 +3,7 @@
  * ("Rejected. Reason: …"), the re-check command, Edit reason and Copy for an agent. On an entry
  * checked again since its rejection (it differs still, and waits for a decision): "Rejected
  * earlier", with Dismiss reason. Also what the server did not keep: a reason while the store's
- * reports/ is not git-ignored, and a rejection packet it could not write.
+ * reports/ is not git-ignored (or git could not say), and a rejection packet it could not write.
  */
 import React from 'react';
 import { Button, CopyValue } from '@ui';

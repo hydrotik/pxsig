@@ -29,7 +29,7 @@ export interface ServeContext {
     method: M,
     params: EngineMethods[M]['params']
   ): Promise<EngineMethods[M]['result']>;
-  /** Stops both engines, when running. */
+  /** Stops both engines for good: a later call is refused and starts nothing (serve/engine.mjs). */
   kill(): void;
   /** One event to every page on `/__pxsig/events`. */
   broadcast(event: string, data?: Record<string, unknown>): void;
@@ -69,5 +69,7 @@ export interface Route {
   stage: 'open' | 'pre-auth' | 'authorized';
   /** How it picks its project: none, `?project=`, the body's, or split across projects (`check`). */
   project: 'none' | 'query' | 'body' | 'split';
+  /** A decision on a suite's entries too: `S` is the suite's state the body means (serve/suites.mjs). */
+  suites?: boolean;
   run(cx: RouteContext): Promise<void> | void;
 }

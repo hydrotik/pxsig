@@ -1,8 +1,8 @@
 /** Setup and environment problems the ledger reports (integrity.mjs). */
 import { conflictedStoreFiles } from '../approvals.mjs';
 import { enforcementProblems, readinessTally, resolveEnforcement } from '../enforcement.mjs';
-import { reportsIgnored } from '../decisions.mjs';
-import { relPath } from '../paths.mjs';
+import { reportsState } from '../decisions.mjs';
+import { shortPath } from '../paths.mjs';
 import { readJson, readLines } from '../files.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -10,6 +10,7 @@ import { iso } from './context.mjs';
 import { driftProblems } from '../drift.mjs';
 import { dashboardProblems } from './dashboard.mjs';
 import { SCREENS } from '../source.mjs';
+import { badNameLines, invalidNames } from '../names.mjs';
 /** @import { EnvSummary, Project, StoryIndex, TornLine } from '../../types.js' */
 /** @import { IntegrityReport, IntegrityRow, LedgerSetup } from '../../types/t3.js' */
 /** @import { IntegrityContext } from './context.mjs' */
@@ -227,12 +228,16 @@ export function decisionProblems(ctx) {
       ...(count ? { count } : {}),
       reason,
     });
-  if (!reportsIgnored(P)) {
-    const store = relPath(P.workspaceRoot, P.store.root) || '.';
+  const ign = reportsState(P);
+  if (!ign.ignored) {
+    // The folder's name when the store is outside the workspace: never a ../ or absolute path.
+    const store = shortPath(P.workspaceRoot, P.store.root);
     add(
       'reports-not-ignored',
       'warn',
-      `${store}/reports/ is not git-ignored: reasons given with a decision, rejection notes and rejection packets are not kept, so none can be committed. Add \`reports/\` to ${store}/.gitignore (pxsig init writes it)`
+      ign.why
+        ? `git could not say whether ${store}/reports/ is git-ignored (${ign.why}): reasons given with a decision, rejection notes and rejection packets are not kept until it can. Fix git here, and keep \`reports/\` in ${store}/.gitignore (pxsig init writes it)`
+        : `${store}/reports/ is not git-ignored: reasons given with a decision, rejection notes and rejection packets are not kept, so none can be committed. Add \`reports/\` to ${store}/.gitignore (pxsig init writes it)`
     );
   }
   const identity = P.config.approvals?.identity;
@@ -253,6 +258,41 @@ export function decisionProblems(ctx) {
     );
   return out;
 }
+
+/**
+ * `name-invalid`: state names, the names of modes in entry ids (any mode an entry uses, except the
+ * default mode) and actions not of their form (lib/names.mjs). A warning; `integrity.severity` overrides it.
+ * @param {IntegrityContext} ctx
+ * @returns {LedgerSetup[]}
+ */
+export function nameProblems(ctx) {
+  const m = /** @type {{ stories?: Parameters<typeof invalidNames>[0]['entries'] } | null} */ (
+    readJson(ctx.manifestPath, null)
+  );
+  const bad = invalidNames({
+    entries: m?.stories ?? [],
+    // The project's default mode now: the manifest records none, so one written before
+    // `defaultMode` changed is judged by the new one until the next `pxsig manifest` rewrites it.
+    defaultMode: ctx.project?.defaultMode ?? null,
+  });
+  if (!bad.length) return [];
+  const lines = badNameLines(bad);
+  return [
+    {
+      code: 'name-invalid',
+      severity: ctx.integrity?.severity?.['name-invalid'] ?? 'warn',
+      count: bad.length,
+      reason: `${bad.length} ${bad.length === 1 ? 'name is' : 'names are'} not of the form pxsig expects: ${lines.slice(0, 3).join('; ')}${bad.length > 3 ? '; …' : ''}`,
+    },
+  ];
+}
+
+/**
+ * What the config, the manifest and the logs say ({@link decisionProblems}, {@link nameProblems}).
+ * @param {IntegrityContext} ctx
+ * @returns {LedgerSetup[]}
+ */
+export const configProblems = (ctx) => [...decisionProblems(ctx), ...nameProblems(ctx)];
 
 /**
  * The files that set `approvals.identity`, by name: the project's config, the workspace file's

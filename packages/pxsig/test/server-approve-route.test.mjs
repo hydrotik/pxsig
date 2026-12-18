@@ -18,7 +18,7 @@ import { forgetIgnored } from '../src/lib/decisions.mjs';
 import { findWorkspace } from '../src/lib/workspace.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
-import { fixture, hasRust } from './fixture.mjs';
+import { fixture, markChanged, hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
 
 /** @import { CheckReport } from '../src/types/t5.js' */
@@ -28,6 +28,7 @@ test(
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async () => {
     const f = fixture();
+    markChanged(f.px, [f.ids.a11y]);
     rmSync(join(f.repo, '.git'), { recursive: true });
     /** @param {string[]} args */
     const git = (args) =>

@@ -162,6 +162,17 @@ export function merge(parts) {
 }
 
 /**
+ * Whether a `To update:` line asks no one to act, so "Upgrading from" lists it in its one
+ * "Nothing to do" line: "nothing to do" alone, or with only a why after `.`, `:` or `;`. Not when
+ * it names who has nothing to do ("nothing to do for the dashboard", "in the dashboard", "with the
+ * addon of the same release"): the rest says what the others do. Nor when a clause after `;` starts
+ * with to, if, when or with: the case in which someone acts.
+ * @param {string} what the line, as `toUpdate` returns it
+ */
+export const nothingToDo = (what) =>
+  /^nothing to do(?:[.:;]|$)/i.test(what) && !/;\s*(to|if|when|with)\b/i.test(what);
+
+/**
  * "Upgrading from <previous>": every `To update:` line of the breaking and behaviour changes, as
  * a list at the top of a release's section; '' when there is none.
  * @param {Map<string, string>[]} parts
@@ -176,9 +187,8 @@ export function upgrading(parts, previous) {
       for (const e of entries(p.get(h) ?? '')) {
         const what = toUpdate(e);
         if (!what) continue;
-        // "Nothing to do" alone, or with only a why: one line for all of them, at the end.
-        if (/^nothing to do[.;]?(\s|$)/i.test(what) && !/;\s*(to|if|when)\b/i.test(what))
-          none.push(lead(e));
+        // One line for all of them, at the end.
+        if (nothingToDo(what)) none.push(lead(e));
         else lines.push(`- **${lead(e)}.** ${what[0].toUpperCase()}${what.slice(1)}`);
       }
   if (none.length) lines.push(`- **Nothing to do:** ${none.join('; ')}.`);

@@ -70,7 +70,10 @@ npx pxsig init packages/charts --name charts --storybook-config '$workspace/apps
 - `<store>/.gitignore` and `<store>/.gitattributes` (below);
 - the project's entry in `pxsig.workspace.json`, when a workspace file exists above the package.
 
-It never overwrites an existing config. `pxsig projects` lists the registered projects.
+On an existing config, init adds the settings it lacks: after a person's typed `yes`, or with
+`--write` when nobody is asked. A key the config sets changes only when a person at a terminal
+answers it and confirms; an agent, CI or any run with `--json` never overwrites one
+([cli.md](cli.md#pxsig-init-dir)). `pxsig projects` lists the registered projects.
 
 One Storybook can serve several projects. Each project owns the stories whose files are under
 its `srcRoot`. Set `storybook.configDir` when Storybook runs from another folder, so pxsig can
@@ -114,6 +117,7 @@ packages/ui/
     baselines/<component>/<id>.psig    committed: signature + baseline image
     approvals.ndjson                   committed: every approval, with hashes before and after
     a11y.json                          committed: accepted axe violations per entry
+    a11y-decisions.ndjson              committed: every accept, unaccept, undo and prune of an a11y violation
     renders/latest/  renders/retry/    ignored: the latest renders
     diffs/                             ignored: diff images for failures
     reports/                           ignored: check.json, integrity.json, review.json, history.ndjson, junit.xml, summary.md,
@@ -146,8 +150,10 @@ sha256 of the baseline it replaced, and a file is restored from a commit only wh
 to exactly that value (see [cli.md](cli.md#pxsig-approve)).
 
 **One writer per store.** Commands that write a store take `<store>/reports/.lock` (pid, start
-time, host, command): `check --full`, `approve undo` and `verify --adopt`, `migrate --apply`,
-`doctor --repair --apply`, and the server for every project it serves. A second writer is refused
+time, host, command): `check --full` (`--update` included), `approve undo`, `approve verify
+--adopt`, `approve repair-records --yes`, `a11y --prune`, `pxsig manifest`, `migrate --apply`, `doctor --repair --apply`
+(and the MCP's `pxsig_doctor` repair), and the server for every project it serves; `approve apply`
+approves through the server. A second writer is refused
 with the holder's name, or, for a full check against a served project, queued on the server. The
 lock records a random `token`, and its holder keeps `<store>/reports/.lock-<token>` open while it
 holds the lock (another process proves it with an exclusive open, which Windows and macOS refuse while
@@ -201,7 +207,10 @@ when there is no workspace file, unless a line for `*.psig` is already there.
 
 The CLI and the MCP server find a running server through `PXSIG_URL`, else `server.json`, else
 `server.port` in the workspace file, else port 6070, and use it only when its status answer names
-this workspace ([server.md](server.md#reading)). The addon's order is in
+this workspace ([server.md](server.md#reading)), with two exceptions: a server that names no
+workspace (pxsig 0.6 or earlier) is used at the address `PXSIG_URL` or this workspace's
+`server.json` gives, and a server at `PXSIG_URL` that names another workspace is used too, with a
+warning on stderr. The addon's order is in
 [storybook.md](storybook.md#finding-the-server).
 
 ## Keeping the registry honest

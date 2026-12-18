@@ -6,7 +6,8 @@
  */
 import { decisionRef } from '../lib/approvals.mjs';
 import { notKept, reportsIgnoredAsync } from '../lib/decisions.mjs';
-import { NEEDS_PERSON } from '../lib/guard.mjs';
+/** @import { IgnoreState } from '../lib/decisions.mjs' */
+import { isEntryId } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import {
   afterCheck,
@@ -20,6 +21,7 @@ import {
 import { packetFor, refreshPackets } from '../lib/rejections/packet.mjs';
 import { httpError, json } from './http.mjs';
 import { needLock } from './projects.mjs';
+import { knownIds } from './suites.mjs';
 /** @import { CheckRow } from '../types.js' */
 /** @import { DecisionMeta, ReviewFile } from '../types/t5.js' */
 /**
@@ -47,8 +49,8 @@ const tell = (srv, S, kind, id, record) =>
 export const hasNote = (meta) => sanitizeNote(meta.note) != null;
 
 /**
- * A reject: its reason (sanitized) opens the rejection, or is added to the open one; while the
- * store's reports/ is not git-ignored the rejection opens with no note and the decision says so
+ * A reject: its reason (sanitized) opens the rejection, or is added to the open one; while git does
+ * not say the store's reports/ is ignored the rejection opens with no note and the decision says so
  * (`noteKept: false`, and one line in the server's log). Answers the decision the review file
  * keeps: the leading reason's, so an assistant's note on a person's rejection leaves the person's
  * decision in place.
@@ -57,10 +59,12 @@ export const hasNote = (meta) => sanitizeNote(meta.note) != null;
  * @param {RejectionKind} kind
  * @param {string} id
  * @param {DecisionMeta} meta
- * @param {boolean} ignored `reportsIgnoredAsync(S.P)`, asked when `hasNote(meta)`
+ * @param {IgnoreState | null} ignore `reportsStateAsync(S.P)`, asked when `hasNote(meta)`: a note
+ *   not kept is said in the log line and in `meta.notices`, the answer's notice (serve/routes-review.mjs)
  * @returns {{ state: 'rejected', at: string, via: string, ref: string, note?: string, noteKept?: false }}
  */
-export function rejectWithNote(srv, S, kind, id, meta, ignored) {
+export function rejectWithNote(srv, S, kind, id, meta, ignore) {
+  const ignored = ignore?.ignored ?? false;
   const note = sanitizeNote(meta.note);
   const r = openRejection(S.P, kind, id, { via: meta.via ?? 'dashboard', note, ignored });
   tell(srv, S, kind, id, r);
@@ -72,7 +76,11 @@ export function rejectWithNote(srv, S, kind, id, meta, ignored) {
     ],
     note ? ignored : null
   );
-  if (note && !ignored) console.error(`[serve] ${S.name}: ${notKept(S.P, 'Note')}`);
+  if (note && !ignored) {
+    const said = notKept(S.P, 'Note', ignore);
+    meta.notices?.unshift(said);
+    console.error(`[serve] ${S.name}: ${said}`);
+  }
   const n = lead(r.notes);
   return {
     state: 'rejected',
@@ -101,7 +109,8 @@ export function agentMayClearRejection(S, meta, kind, id, decision) {
   if (person)
     throw httpError(
       403,
-      `clearing a person's rejection ${NEEDS_PERSON.slice('approving '.length)}`
+      // No terminal command rejects or clears a rejection: the dashboard only.
+      "clearing a person's rejection needs a person: use the dashboard"
     );
 }
 
@@ -127,7 +136,8 @@ export function closeAfter(srv, S, kind, id, as, by = {}) {
 export function rejectionsAfterCheck(srv, S, rows) {
   const list = [...rows];
   /** @type {AfterCheck} */
-  const r = afterCheck(S.P, list, { known: new Set(S.manifest.stories.map((e) => e.id)) });
+  // Known: every entry of the project, in its manifest or a suite's (serve/suites.mjs).
+  const r = afterCheck(S.P, list, { known: knownIds(S) });
   for (const c of r.closed) tell(srv, S, c.kind, c.id, null);
   for (const c of r.checked) tell(srv, S, c.kind, c.id, c.record);
   if (r.checked.length)
@@ -190,8 +200,41 @@ export function packetsLater(srv, S, job, known = null) {
   return next;
 }
 
-/** The entry id pattern (docs/spec.md#entry-id), as `decide` checks it. */
-const ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
+/** How long the server's stop() waits for packet jobs before it goes on without them. */
+export const SETTLE_MS = 3000;
+
+/**
+ * Whether every packet job of `S` queued so far, and any queued while waiting, finished within
+ * `ms`. The server's stop() waits for it before it lets go of the store lock and the engine the
+ * jobs use; a job still running then (a git or engine call that does not answer) is left behind,
+ * as a stop used to leave every job, so a Ctrl+C never waits longer than this.
+ * @param {ProjectState} S
+ * @param {number} [ms]
+ * @returns {Promise<boolean>}
+ */
+export async function packetsSettled(S, ms = SETTLE_MS) {
+  const all = async () => {
+    /** @type {Promise<void> | undefined} */
+    let seen;
+    // A job never rejects (run() above catches), so each await only waits.
+    for (let p = queues.get(S); p && p !== seen; p = queues.get(S)) {
+      seen = p;
+      await p;
+    }
+    return true;
+  };
+  /** @type {ReturnType<typeof setTimeout> | undefined} */
+  let timer;
+  /** @type {Promise<boolean>} */
+  const late = new Promise((ok) => {
+    timer = setTimeout(() => ok(false), ms);
+  });
+  try {
+    return await Promise.race([all(), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * POST /__pxsig/rejection-dismiss {id, kind}: a person closes an open rejection after a re-check,
@@ -207,7 +250,7 @@ export const rejectionRoutes = [
       project: 'body',
       run({ srv, res, body, S, auth }) {
         const { id, kind } = body;
-        if (typeof id !== 'string' || !ID.test(id)) return json(res, 400, { error: 'bad id' });
+        if (!isEntryId(id)) return json(res, 400, { error: 'bad id' });
         if (kind !== 'visual' && kind !== 'a11y')
           return json(res, 400, { error: 'kind is visual or a11y' });
         needLock(srv, S);

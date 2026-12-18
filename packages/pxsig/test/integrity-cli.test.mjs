@@ -83,7 +83,7 @@ test(
     const f = fixture();
     const json = JSON.parse(readFileSync(f.sig(f.ids.legacy), 'utf8'));
     const led = await reconcile(f.ctx, { index: f.index, affected: f.affected });
-    const plan = planRepairs(led, { only: ['convert-legacy'] });
+    const plan = planRepairs(led, { only: ['convert-legacy'], person: true });
     const res = await applyRepairs(f.ctx, plan, {
       via: 't',
       reconcileOpts: { index: f.index, affected: f.affected },

@@ -29,13 +29,23 @@ export const TYPES = {
  */
 export const httpError = (status, message) => Object.assign(new Error(message), { status });
 /**
+ * The routes a project's Storybook (the addon, storybook-addon/manager.mjs and panel-store.mjs)
+ * reads or posts to from its own origin: the statuses, the event stream and a check. No other
+ * route answers another origin with CORS headers, so a Storybook page cannot read the decisions'
+ * reasons (`/__pxsig/data`) or anything else.
+ */
+export const CORS_ROUTES = new Set(['/__pxsig/status', '/__pxsig/events', '/__pxsig/check']);
+
+/**
+ * CORS headers for a project's Storybook, on `CORS_ROUTES` only.
  * @param {Set<string>} allowedOrigins
  * @param {IncomingMessage} req
  * @param {ServerResponse} res
+ * @param {string} path the request's decoded path
  */
-export const cors = (allowedOrigins, req, res) => {
+export const cors = (allowedOrigins, req, res, path) => {
   const o = req.headers.origin;
-  if (o && allowedOrigins.has(o)) {
+  if (o && allowedOrigins.has(o) && CORS_ROUTES.has(path)) {
     res.setHeader('access-control-allow-origin', o);
     res.setHeader('access-control-allow-methods', 'GET, POST, OPTIONS');
     // Never x-pxsig-token: another origin cannot send a decision.
@@ -43,6 +53,23 @@ export const cors = (allowedOrigins, req, res) => {
     res.setHeader('vary', 'origin');
   }
 };
+
+/**
+ * The event stream's subscribers on another origin (a Storybook's addon, which listens for the
+ * event names only): they get no reasons.
+ * @type {WeakSet<ServerResponse>}
+ */
+export const otherOrigin = new WeakSet();
+
+/**
+ * An event as another origin's subscriber gets it: no `rejection` (its record holds the reasons),
+ * and a `review` with its project and id only (its entry may hold a note). Null: not sent.
+ * @param {string} event
+ * @param {Record<string, unknown>} data
+ * @returns {Record<string, unknown> | null}
+ */
+export const forOtherOrigin = (event, data) =>
+  event === 'rejection' ? null : event === 'review' ? { project: data.project, id: data.id } : data;
 /**
  * @param {ServerResponse} res
  * @param {number} status

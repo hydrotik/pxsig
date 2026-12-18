@@ -1,38 +1,25 @@
 import React from 'react';
-import {
-  CopyValue,
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-  Progress,
-  Switch,
-  Toolbar,
-  ToolbarEnd,
-  ToolbarStart,
-} from '@ui';
-import { type Data, type Queue, type Row, decisionOf, fmt, served, statusOf } from '../data';
+import { CopyValue, Dialog, DialogDescription, DialogTitle, Progress } from '@ui';
+import { type Data, type Queue, type Row, decisionOf, fmt, served } from '../data';
 import { analyse, cellsLayer, loadImg, readPixels, type Analysis } from './analyse';
 import { Stage } from './Stage';
 import { DiffViewer, type DiffViewerActions } from '../diff-viewer';
-import { StatusOf } from '../parts/StatusOf';
 import { t } from '../copy';
 import * as s from '../dashboard.css';
 import { MODES, useInspectorPrefs } from './prefs';
 import { useInspectorActions } from './useInspectorActions';
 import { useInspectorKeys } from './useInspectorKeys';
+import { decisionsOpen, idleOf } from './decision-rules';
 import { useDetailOnly } from './detailOnly';
-import { masksOnly } from './masks';
 import {
-  ChangeNav,
   KeyHelp,
-  ModeChoice,
   RecheckButton,
   ReviewButtons,
   SiblingToggle,
   StoryNav,
   ViewControls,
-  ZoomButtons,
 } from './controls';
+import { InspectorToolbar } from './Toolbar';
 import { Header } from './Header';
 import { useApproving } from '../link';
 import { SessionSummary } from './SessionSummary';
@@ -221,7 +208,8 @@ export function Inspector({
     onNavigate,
     setBusy,
   });
-  const { siblings, storyOpen, note, notice, checking, pending, act, dismiss, dismissed } = actions;
+  const { siblings, storyOpen, note, notice, checking, pending, act, dismiss, dismissed, mark } =
+    actions;
   const { unaccept, recheckOne, approveAll } = actions;
   // Reject (button or R) opens the reason's row; `decide` is `act` with that step.
   const { asking, setAsking, decide, edit, submit } = useRejectNote({ data, row, act, a11yMode });
@@ -239,8 +227,9 @@ export function Inspector({
     stepRegion,
     step,
     canReview,
-    busy: busy || !settled,
-    row,
+    // Without the link the buttons are disabled: A and R decide nothing either.
+    busy: busy || !settled || readOnly,
+    open: row ? decisionsOpen(row, review, a11yMode, mark ? mark.marked : null) : null,
     act: decide,
     originals,
     setOriginals,
@@ -305,13 +294,9 @@ export function Inspector({
   );
   const storyNav = <StoryNav list={list} index={index} step={step} />;
   const newA11y = row.a11y?.new ?? 0;
-  // Rows from older reports may lack `changed`: a failed verdict is a change.
-  // A render error has no image of the story: nothing to approve (older reports still
-  // mark these changed).
-  const changed = !row.error && (row.changed ?? !row.pass);
   // In the dialog the group stays (disabled) on an entry with nothing to decide, so the story
   // arrows beside it do not move between a changed entry and a passing one.
-  const idle = a11yMode ? !(newA11y || review) : !(changed || review);
+  const idle = idleOf(row, review, a11yMode);
   const reviewButtons = (
     <ReviewButtons
       canReview={canReview}
@@ -324,13 +309,13 @@ export function Inspector({
       review={review}
       act={decide}
       newA11y={newA11y}
-      changed={changed}
       row={row}
       a11yDecision={a11yDecision}
       storyOpen={storyOpen}
       target={target}
       approveAll={approveAll}
       readOnly={readOnly}
+      mark={mark}
     />
   );
   const recheckButton = screens ? null : (
@@ -460,41 +445,11 @@ export function Inspector({
         {readOnlyNote}
         {rejectedNote}
         {actionNote}
-        <Toolbar size="sm" bar>
-          <ToolbarStart>
-            {embedded ? <StatusOf status={statusOf(row, data.review)} /> : null}
-            {/* The diff viewer's mode group and zoom controls, rendered with the contract's components. */}
-            <DiffViewer.ModeGroup
-              label={t('inspector.modes.label')}
-              render={(_, g) => (
-                <ModeChoice mode={g.mode} setMode={g.setMode} embedded={embedded} />
-              )}
-            />
-            <DiffViewer.ZoomControls render={(_, z) => <ZoomButtons z={z} />} />
-            {embedded ? null : viewControls}
-          </ToolbarStart>
-          <ToolbarEnd>
-            {embedded ? (
-              <label className={s.ctl} data-control>
-                <Switch
-                  checked={showSide}
-                  onCheckedChange={setShowSide}
-                  label={t('inspector.toggles.detailsLabel')}
-                />{' '}
-                {t('inspector.toggles.details')}
-              </label>
-            ) : null}
-            {embedded ? siblingToggle : null}
-            {/* Last: Approve at the right edge (controls.tsx ReviewButtons). */}
-            {embedded ? reviewButtons : null}
-            {pixels && !embedded ? (
-              <ChangeNav
-                {...{ regions, region, stepRegion }}
-                masksOnly={masksOnly(row, analysis)}
-              />
-            ) : null}
-          </ToolbarEnd>
-        </Toolbar>
+        <InspectorToolbar
+          {...{ data, row, embedded, analysis, regions, region, stepRegion, showSide, setShowSide }}
+          {...{ viewControls, siblingToggle, reviewButtons }}
+          hasPixels={!!pixels}
+        />
 
         <div className={s.insMain}>
           <div className={s.insStageWrap} aria-busy={!settled || undefined}>

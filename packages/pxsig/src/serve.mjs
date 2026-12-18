@@ -102,7 +102,11 @@ async function main(argv) {
   } catch (e) {
     cannotStart(e);
   }
+  let stopping = false;
   const shutdown = async () => {
+    // A second Ctrl+C while stop() waits for a packet: exit at once.
+    if (stopping) process.exit(0);
+    stopping = true;
     await app.stop();
     process.exit(0);
   };

@@ -3,28 +3,33 @@
  * lacks registered first, and the run that renders, checks and merges the rows into check.json.
  * A run reports its progress (`check` events, `progress`), can count React renders (Measure
  * renders) and can be cancelled (`check/cancel`): the entries rendered by then keep their new
- * results, the others their last ones.
+ * results, the others their last ones. A suite's check (serve/suites.mjs) runs here too, against
+ * its manifest and into its report, one run at a time with the project's.
  */
 import { join } from 'node:path';
 import { browserPool, renderStories, STORYBOOK_ERROR } from '../lib/capture.mjs';
 import { fontsOf } from '../lib/fonts-used.mjs';
 import { annotateRow, byId, envConfig } from '../lib/env.mjs';
-import { readJson, writeJson } from '../lib/files.mjs';
+import { readJson } from '../lib/files.mjs';
+import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { envPlan } from '../lib/text/env-plan.mjs';
 import { fetchStoryIndex, loadStoryIndex } from '../lib/integrity.mjs';
 import { defaultHooks, registerNamed } from '../lib/repair.mjs';
-import { buildRow, stampRenders, storybookBroken } from '../lib/rows.mjs';
+import { buildRow, failedText, failingRows, stampRenders, storybookBroken } from '../lib/rows.mjs';
 import { PXSIG_VERSION } from '../lib/workspace.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
+import { httpError } from './http.mjs';
 import { needLock } from './projects.mjs';
+import { baseOf, nextQueued, suiteTag } from './suites.mjs';
+import { busy, serialise } from './serialise.mjs';
 import { rejectionsAfterCheck } from './rejections.mjs';
 import { updateCheckRows } from './report-rows.mjs';
 import { compareKeys, queueBatch, startCompare, takeBatch } from './check-compare.mjs';
 import { historyExtra } from '../check/react.mjs';
 /**
- * @import { A11yBaseline, A11yReviewFile, CheckReport, Enqueued, RequestBody, ReviewFile, SetupError
- * } from '../types/t5.js'
+ * @import { A11yBaseline, CheckReport, Enqueued, RequestBody, SetupError } from '../types/t5.js'
  */
+/** @import { CheckRow } from '../types.js' */
 /** @import { ServeContext } from '../types/serve.js' */
 /** @import { ProjectState } from './projects.mjs' */
 /** @import { Compare } from './check-compare.mjs' */
@@ -52,12 +57,23 @@ export async function runChecks(srv, S) {
     const t0 = performance.now();
     srv.broadcast('check', {
       project: S.name,
+      ...suiteTag(S),
       state: 'running',
       ids,
       ...(renders ? { renders: true } : {}),
     });
     try {
+      // The manifest as the check starts, before the route answers 202 (as a check always read it).
       S.reload();
+      // After the decisions already in the project's chain (serve/serialise.mjs): an approval
+      // whose capture is under way, or the undo that queued this check, finishes before anything
+      // renders, so the render is judged against the baseline it leaves; then the manifest again,
+      // as that decision left it. A decision sent after this point does not wait for the render; an
+      // approval of an entry being checked is refused (409).
+      if (busy(S.reviewPath)) {
+        await serialise(S.reviewPath, () => Promise.resolve());
+        S.reload();
+      }
       // The manifest stopped loading since these ids were queued: say why, render nothing.
       // Rejected rather than thrown: it lands after `S.running` is set, so `finally` clears it.
       if (!S.runPath)
@@ -106,6 +122,7 @@ export async function runChecks(srv, S) {
           tick = Date.now();
           srv.broadcast('check', {
             project: S.name,
+            ...suiteTag(S),
             state: 'progress',
             done,
             total: entries.length,
@@ -124,6 +141,7 @@ export async function runChecks(srv, S) {
         console.log(`[serve] ${S.name}: check cancelled before any entry was rendered`);
         srv.broadcast('check', {
           project: S.name,
+          ...suiteTag(S),
           state: 'cancelled',
           ids,
           done: 0,
@@ -173,12 +191,6 @@ export async function runChecks(srv, S) {
       const at = new Date().toISOString();
       const byRender = new Map(results.map((r) => [r.id, r]));
       const a11yBase = /** @type {A11yBaseline | null} */ (readJson(P.store.a11y, null));
-      const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
-      for (const id of ids) delete rv[id]; // a fresh verdict replaces a decision on the old one
-      writeJson(S.reviewPath, rv, { pretty: true });
-      const av = /** @type {A11yReviewFile} */ (readJson(S.a11yReviewPath, {}));
-      for (const id of ids) delete av[id];
-      writeJson(S.a11yReviewPath, av, { pretty: true });
       const envs = { ...res.baselineEnvs, ...byId(current) };
       const fresh = new Map(
         entries
@@ -196,6 +208,11 @@ export async function runChecks(srv, S) {
               at
             ),
           ])
+      );
+      await keepDecisions(
+        S,
+        entries,
+        ids.map((id) => [id, fresh.get(id)])
       );
       const full = !cancelled && entries.length === manifest.stories.length;
       const timing = full
@@ -215,21 +232,23 @@ export async function runChecks(srv, S) {
           ? { affected: null, react: undefined }
           : null;
       updateCheckRows(S, (r) => fresh.get(r.id), fresh, timing, envs, keys);
-      // Open rejections outlive the decisions cleared above: a pass closes one, else it gains the check.
+      // Open rejections outlive the decisions dropped above: a pass closes one, else it gains the check.
       rejectionsAfterCheck(srv, S, fresh.values());
-      const failed = [...fresh.values()].filter((r) => !r.pass).length;
+      const failing = failingRows(fresh.values());
+      const failed = failing.length;
       console.log(
-        `[serve] ${S.name}: re-checked ${ids.length} entries · ${failed} changed · ${((performance.now() - t0) / 1000).toFixed(1)} s (Rust ${res.summary.elapsedMs.toFixed(0)} ms)`
+        `[serve] ${S.name}: re-checked ${ids.length} entries · ${failedText(failing)} · ${((performance.now() - t0) / 1000).toFixed(1)} s (Rust ${res.summary.elapsedMs.toFixed(0)} ms)`
       );
       srv.broadcast('check', {
         project: S.name,
+        ...suiteTag(S),
         state: cancelled ? 'cancelled' : 'done',
         ids,
         failed,
         ms: performance.now() - t0,
         ...(cancelled ? { done: ids.length, total: entries.length } : {}),
       });
-      srv.broadcast('data', { project: S.name });
+      srv.broadcast('data', { project: S.name, ...suiteTag(S) });
     } catch (e) {
       // What a check throws is an Error: a setup error carries `setup`.
       console.error(`[serve] ${S.name}: check failed: ${/** @type {SetupError} */ (e).message}`);
@@ -242,6 +261,7 @@ export async function runChecks(srv, S) {
       };
       srv.broadcast('check', {
         project: S.name,
+        ...suiteTag(S),
         state: 'error',
         ids,
         error: /** @type {SetupError} */ (e).message,
@@ -251,17 +271,41 @@ export async function runChecks(srv, S) {
       S.running = null;
       S.checking = null;
       S.cancel = null;
-      if (S.queued.size) void runChecks(srv, S);
-      else scheduleIntegrity(srv, S, 'check', 0);
+      // The next queued check, of this state, its project or a suite (serve/suites.mjs).
+      const next = nextQueued(S);
+      if (next) void runChecks(srv, next);
+      else scheduleIntegrity(srv, baseOf(S), 'check', 0);
     }
   })();
   return S.running;
 }
 
 /**
+ * The review files after a check, after the project's decisions before it (serve/serialise.mjs):
+ * the decisions it keeps on the entries it rendered (lib/kept-decisions.mjs). Read and written in
+ * the chain, so a decision under way (an approval awaiting its capture) cannot write back a record
+ * the check dropped.
+ * @param {ProjectState} S
+ * @param {{ id: string, sig: string }[]} entries the entries the check rendered
+ * @param {[string, CheckRow | undefined][]} rows entry id → its new row
+ */
+export const keepDecisions = (S, entries, rows) =>
+  serialise(S.reviewPath, () =>
+    Promise.resolve().then(() =>
+      keepOnDisk(
+        { reports: S.P.store.reports, a11y: S.P.store.a11y, root: S.P.workspaceRoot },
+        entries,
+        rows
+      )
+    )
+  );
+
+/**
  * Queue a check. Names (ids or stories) the manifest does not have are registered first when
  * Storybook is healthy (NEW entries, no signature), so checking a new story is one request;
- * anything that cannot be registered comes back in `skipped`, with why.
+ * anything that cannot be registered comes back in `skipped`, with why. A suite's state (`S`
+ * from serve/suites.mjs) queues from the suite's manifest and registers nothing: a name it lacks
+ * is skipped, and a manifest that did not load is 409.
  * @param {ServeContext} srv
  * @param {ProjectState} S
  * @param {RequestBody} body `{ ids?, story?, stories?, all?, via? }`
@@ -287,7 +331,15 @@ export async function enqueue(srv, S, body, compare = null) {
   const unknown = [...new Set([...ids, ...stories])].filter((n) => !known(n));
   /** @type {Awaited<ReturnType<typeof registerNamed>>} */
   let registered = { added: [], stories: [], skipped: [] };
-  if (unknown.length && !body.all) {
+  // A suite's entries come from its manifest (`pxsig manifest --suite`): nothing is registered.
+  if (S.suite) {
+    if (S.error) throw httpError(409, `suite ${S.suite}: ${S.error}`);
+    if (!body.all)
+      registered.skipped = unknown.map((name) => ({
+        name,
+        why: `not in suite ${S.suite}'s manifest`,
+      }));
+  } else if (unknown.length && !body.all) {
     const index = await loadStoryIndex(S.ctx);
     registered = await registerNamed(S.ctx, unknown, {
       index,
@@ -312,6 +364,6 @@ export async function enqueue(srv, S, body, compare = null) {
   // Measure renders: the run that takes these counts React renders.
   if (body.renders === true && queued.length) S.measure = true;
   void runChecks(srv, S);
-  if (registered.added.length) scheduleIntegrity(srv, S, 'registered', 0);
+  if (registered.added.length) scheduleIntegrity(srv, baseOf(S), 'registered', 0);
   return { queued, registered: registered.added, skipped: registered.skipped };
 }

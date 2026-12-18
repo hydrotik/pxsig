@@ -30,8 +30,9 @@ const IDS = ['button--primary', 'button--small'];
 /**
  * A stand-in Storybook for the fixture's two entries. Each page has a renderer that injects into
  * React's DevTools hook and commits a one-component tree; an id with "small" commits every 40 ms.
+ * `react: false`: the same pages with no renderer (a Storybook without React).
  */
-async function reactStorybook() {
+async function reactStorybook({ react = true } = {}) {
   /** @param {string} id */
   const page = (
     id
@@ -40,7 +41,7 @@ async function reactStorybook() {
 <script>window.__STORYBOOK_PREVIEW__ = { storeInitializationPromise: Promise.resolve(), currentRender: { id: ${JSON.stringify(id)}, phase: 'finished' },
   storyStoreValue: { loadStory: async () => ({ parameters: { pxsig: {} }, tags: [], playFunction: null }) } };
 const hook = window.__REACT_DEVTOOLS_GLOBAL_HOOK__;
-if (hook) {
+if (hook && ${JSON.stringify(react)}) {
   const id = hook.inject({ bundleType: 0, version: '19.3.1' });
   const Button = function Button() {};
   let alternate = null;
@@ -253,7 +254,8 @@ test(
     const sb = await reactStorybook();
     t.after(() => sb.close());
     // Nothing changed in Button.tsx: analysed, no alert, nothing in summary.md.
-    const quiet = project(t, sb.url, {}, BASE);
+    // The React probe off: a story still committing at capture would be a React alert.
+    const quiet = project(t, sb.url, { perf: { probe: false } }, BASE);
     const q = await check(quiet, RUN);
     assert.match(
       q.out,
@@ -272,6 +274,7 @@ test(
     assert.doesNotMatch(o.out, /\[check\] (react|renders):/);
     assert.deepEqual(JSON.parse(report(off, 'check.json')).react, { skipped: 'off' });
     // No --since / --changed: no analysis and no `react` key.
+    // Render counting is on by default (the React probe): the renders line and history counts.
     const full = project(t, sb.url);
     const f = await check(full, ['--retries', '0']);
     assert.doesNotMatch(f.out, /\[check\] react:/);
@@ -280,7 +283,30 @@ test(
       .trim()
       .split('\n')
       .map((l) => JSON.parse(l));
-    assert.equal(history.at(-1).react, undefined, 'no counts: the line as before');
+    assert.match(
+      f.out,
+      /\n\[check\] renders: 2 entries · 1 still rendering at capture \(button--small\)\n/
+    );
+    assert.deepEqual(history.at(-1).react, { renderAlerts: 1 });
+    // A Storybook without React: nothing in the terminal, check.json or history.
+    const none = await reactStorybook({ react: false });
+    t.after(() => none.close());
+    const bare0 = project(t, none.url);
+    const n = await check(bare0, ['--retries', '0']);
+    assert.doesNotMatch(n.out, /\[check\] (react|renders):/);
+    const nj = JSON.parse(report(bare0, 'check.json'));
+    // Counting is only on by default: a page with no React gives its row no `renders`, no `perf`.
+    assert.ok(
+      nj.rows.every((/** @type {object} */ r) => !('renders' in r) && !('perf' in r)),
+      'no renders or perf on rows without React'
+    );
+    assert.equal(nj.summary.renderAlerts, undefined);
+    const nh = report(bare0, 'history.ndjson').trim().split('\n');
+    assert.equal(
+      JSON.parse(/** @type {string} */ (nh.at(-1))).react,
+      undefined,
+      'no React: the line as before'
+    );
     // The compiler absent in a project without React: nothing said; check.json says why.
     const plain = reactProject(t, { babel: null, config: { storybook: { url: sb.url } } });
     const p = await check(plain, RUN);

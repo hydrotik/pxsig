@@ -111,7 +111,6 @@ export function componentOf(d: Data, r: Row): string {
   return integrityOf(d, r.id)?.component ?? (r.story ?? r.id).split('--')[0];
 }
 
-/** A review decision (made on this run's results; a new check clears them) wins over the verdict. */
 /**
  * Passes while its render differs from the baseline, so it keeps its old baseline (the CLI's
  * lib/drift.mjs `drifts`): the engine's `differs`, else, on a row from before 0.7.7, SSIM below 1.
@@ -122,6 +121,10 @@ export function drifts(r: Row): boolean {
   return !!r.metrics && r.metrics.ssim < 1;
 }
 
+/**
+ * A review decision wins over the verdict. A new check drops it, except a person's approval or
+ * accept whose bytes are unchanged and whose render still passes (pxsig's lib/kept-decisions.mjs).
+ */
 export function statusOf(
   r: Row,
   review: Record<string, ReviewEntry>
@@ -139,7 +142,8 @@ export function statusOf(
   // queue, still failing (inspector/masks.ts says why).
   if (r.masksBlocked && !r.pass && !r.skipped) return 'blocked';
   const rv = review[r.id];
-  if (rv) return rv.state;
+  // A review vouches for a passing baseline: the status stays the verdict's.
+  if (rv && rv.state !== 'reviewed') return rv.state;
   if (r.skipped) return 'skipped';
   if (r.new) return 'new';
   if (r.error) return 'error';

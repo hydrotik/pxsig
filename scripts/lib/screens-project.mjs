@@ -6,8 +6,9 @@
  *   pxsig   the reference build (the design system's adapter), store packages/dashboard/.pxsig: the
  *           fixture screens and the live ones, locks in packages/dashboard/fixtures/locked/
  *   plain   the plain adapter's build (`PXSIG_UI_ADAPTER=plain`), store
- *           packages/dashboard/plain/.pxsig: the fixture screens only (a required check in CI,
- *           .github/workflows/screens.yml), locks in
+ *           packages/dashboard/plain/.pxsig: the fixture screens only (CI's "Dashboard screens
+ *           (plain)" job in .github/workflows/screens.yml, which fails the run on a screen to
+ *           review; not a required check), locks in
  *           packages/dashboard/plain/locked/ (with its geometry.json and unstable.json), never in
  *           fixtures/, which ships in the npm package
  *

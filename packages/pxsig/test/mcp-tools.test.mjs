@@ -11,11 +11,13 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { readFileSync, utimesSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
 
+import { affected } from '../src/tools/staleness.mjs';
 import { fixture, hasRust, rustBin } from './fixture.mjs';
 import { fakeStorybook, needs, serve, src } from './server-helpers.mjs';
 import { skipUnless } from './strict.mjs';
@@ -90,6 +92,60 @@ test(
     const none = await call('pxsig_affected', {});
     assert.equal(none.isError, true);
     assert.match(none.content[0].text, /give files or since/);
+  }
+);
+
+test(
+  "pxsig_affected beside another holder of the store lock leaves the holder's run manifest alone",
+  { skip },
+  async (t) => {
+    const f = fixture({ withSigs: false, t });
+    // A live process (this one) holds the lock as the server; its engine reads .run/manifest.json.
+    writeFileSync(
+      join(f.px, 'reports', '.lock'),
+      `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), host: hostname(), holder: 'serve', command: 'pxsig serve' })}\n`
+    );
+    const run = join(f.px, 'reports', '.run', 'manifest.json');
+    mkdirSync(dirname(run), { recursive: true });
+    writeFileSync(run, '{"the server":"wrote this"}\n');
+    // Its own run manifest goes to a temporary folder (TMPDIR: this test's), removed after.
+    const tmp = join(f.repo, 'tmp');
+    mkdirSync(tmp);
+    f.env.TMPDIR = tmp;
+    const { json } = mcp(f, t);
+    const a = await json('pxsig_affected', { files: ['src/components/Beta/Beta.stories.tsx'] });
+    assert.ok(/** @type {string[]} */ (a.ids).length > 0, JSON.stringify(a));
+    assert.equal(readFileSync(run, 'utf8'), '{"the server":"wrote this"}\n');
+    assert.deepEqual(readdirSync(tmp), []);
+  }
+);
+
+test(
+  'affected removes its temporary run folder when it fails beside another holder of the lock',
+  { skip },
+  async (t) => {
+    const f = fixture({ withSigs: false, t });
+    // Another live process holds the lock: affected writes its run manifest to a temporary folder.
+    const holder = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)']);
+    t.after(() => holder.kill());
+    writeFileSync(
+      join(f.px, 'reports', '.lock'),
+      `${JSON.stringify({ pid: holder.pid, startedAt: new Date(Date.now() + 5000).toISOString(), host: hostname(), holder: 'check', command: 'pxsig check' })}\n`
+    );
+    const tmp = join(f.repo, 'tmp');
+    mkdirSync(tmp);
+    const saved = process.env.TMPDIR;
+    process.env.TMPDIR = tmp;
+    t.after(() => {
+      if (saved === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = saved;
+    });
+    const C = /** @type {any} */ ({ P: f.ctx.project, rustBin, root: f.repo });
+    // A manifest that is not there: the run manifest cannot be written, after the folder was made.
+    assert.throws(() =>
+      affected(C, { files: ['x.ts'], manifestPath: join(f.px, 'manifest.nope.json') })
+    );
+    assert.deepEqual(readdirSync(tmp), []);
   }
 );
 

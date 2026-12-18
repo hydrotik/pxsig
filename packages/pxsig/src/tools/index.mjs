@@ -9,6 +9,7 @@ import { reactTools } from './react.mjs';
 import { readTools } from './read.mjs';
 import { rejectedTools } from './rejected.mjs';
 import { reportTools } from './report.mjs';
+import { setupTools } from './setup.mjs';
 
 // Spreading the const groups keeps each tool's literal name (types/t6.d.ts).
 export const tools = /** @type {const} */ ([
@@ -19,6 +20,7 @@ export const tools = /** @type {const} */ ([
   ...reactTools,
   ...actTools,
   ...infoTools,
+  ...setupTools,
 ]);
 export { ctxOf, PROBLEMS } from './context.mjs';
 export { doctor } from './doctor.mjs';

@@ -11,6 +11,7 @@ import { readHeader, readImage } from '../lib/psig.mjs';
 // A live binding: report.mjs `useDashboard` sets it to the folder serve.mjs chose.
 import { dashboardDir, dashboardPageDir } from '../report.mjs';
 import { inside, json, sendFile, TYPES } from './http.mjs';
+import { entryIn } from './suites.mjs';
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
 /** @import { ServeContext } from '../types/serve.js' */
 
@@ -28,8 +29,9 @@ export function projectFile(srv, req, res, name, rest) {
   const S = srv.states.get(name);
   if (!S) return json(res, 404, { error: `no project "${name}"` });
   const { P } = S;
+  // An entry of the project's manifest or a suite's (serve/suites.mjs).
   /** @param {string} id */
-  const entryOf = (id) => S.manifest.stories.find((e) => e.id === id);
+  const entryOf = (id) => entryIn(S, id);
   let m = rest.match(/^renders\/base\/(.+)\.png$/);
   if (m) {
     const e = entryOf(m[1]);
@@ -39,6 +41,7 @@ export function projectFile(srv, req, res, name, rest) {
       'content-type': 'image/png',
       'content-length': img.length,
       'cache-control': 'no-cache',
+      'x-content-type-options': 'nosniff',
     });
     return res.end(req.method === 'HEAD' ? undefined : img);
   }

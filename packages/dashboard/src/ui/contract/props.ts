@@ -253,12 +253,16 @@ export interface DialogTitleProps extends WithClass {
   ref?: React.Ref<HTMLHeadingElement>;
   /** An identifier as the name: mono, one line, cut with an ellipsis (since 1.11.0). */
   mono?: boolean;
+  /** The whole name as a tooltip, for a `mono` title cut with an ellipsis (since 1.12.0). */
+  title?: string;
   children: React.ReactNode;
 }
 export interface DialogDescriptionProps extends WithClass {
   style?: React.CSSProperties;
   /** One line of micro caps (mono, tracked, muted), cut with an ellipsis (since 1.11.0). */
   micro?: boolean;
+  /** The whole text as a tooltip, for a `micro` line cut with an ellipsis (since 1.12.0). */
+  title?: string;
   children: React.ReactNode;
 }
 /** One number on a range, with its label and value shown. */

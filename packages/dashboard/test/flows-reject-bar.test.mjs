@@ -112,17 +112,21 @@ test('a reason not kept and a packet not written say so on the rejected note', a
     note: null,
     notes: [],
     packet: null,
-    packetError: 'not written: the store’s reports/ is not git-ignored',
+    packetError: 'not written: the store’s reports/ is not git-ignored, or git could not say',
   };
   const { page } = await open(d, { hash: `#inspect=${story}`, images: true, approving });
   try {
     await ready(page);
     await page.getByText('Rejected. Fix the component, then re-run the check:').waitFor();
     await page
-      .getByText('Note not kept: .pxsig/reports/ is not git-ignored. pxsig doctor shows the fix.')
+      .getByText(
+        'Note not kept: .pxsig/reports/ is not git-ignored, or git could not say. pxsig doctor shows why and the fix.'
+      )
       .waitFor();
     await page
-      .getByText('Rejection packet not written: the store’s reports/ is not git-ignored.')
+      .getByText(
+        'Rejection packet not written: the store’s reports/ is not git-ignored, or git could not say.'
+      )
       .waitFor();
     assert.equal(await page.getByRole('link', { name: 'Rejection packet' }).count(), 0);
   } finally {

@@ -16,6 +16,15 @@
       "minItems": 2,
       "maxItems": 2
     },
+    "widths": {
+      "type": "array",
+      "description": "Widths in CSS pixels, in configured order: different whole numbers from 200 to 3840.",
+      "items": { "type": "integer", "minimum": 200, "maximum": 3840 },
+      "uniqueItems": true
+    },
+    "suiteModes": {
+      "oneOf": [{ "type": "array", "items": { "type": "string" } }, { "const": "all" }]
+    },
     "detailGate": {
       "description": "Detail-channel rule: false turns it off, true uses the defaults, an object tunes it.",
       "oneOf": [
@@ -135,7 +144,7 @@
         },
         "extends": {
           "type": "string",
-          "description": "Another mode's name: its keys are copied first. One level only."
+          "description": "Another mode's name: its resolved keys are copied first, then this mode's. Chains of any length resolve; a cycle or an unknown name is a setup error."
         }
       }
     }
@@ -228,6 +237,11 @@
           "default": [],
           "description": "Chromium arguments added after pxsig's own (--disable-lcd-text, --font-render-hinting=none, --disable-partial-raster), so a later value of the same switch wins. Recorded in each render's environment (browser.launchArgs). Not passed to a browser server (capture.browserEndpoint), Firefox or WebKit."
         },
+        "widths": {
+          "$ref": "#/$defs/widths",
+          "default": [],
+          "description": "The widths a width suite (suites.<name>.widths, the built-in responsive suite) captures every story at, in configured order. Only the width changes: the height stays the story's, the mode's or capture.viewport's. [] or absent: no widths; a suite with widths: true (the built-in responsive suite) then has entries only for stories that set their own widths. The main manifest never reads it."
+        },
         "ignore": {
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
@@ -317,22 +331,41 @@
     "suites": {
       "type": "object",
       "default": {},
-      "description": "Extra manifests (manifest.<suite>.json) for other mode sets.",
+      "description": "Extra manifests (manifest.<suite>.json) for other mode sets, or for widths (a width suite). A project with capture.widths and no suite named responsive has the built-in responsive suite, as if it were { \"widths\": true }.",
       "propertyNames": { "pattern": "^[a-z0-9-]+$" },
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "modes": {
-            "type": "array",
-            "items": { "type": "string" },
-            "description": "The suite's modes."
+            "$ref": "#/$defs/suiteModes",
+            "description": "The suite's modes; \"all\": every mode. In a width suite, absent means the default mode only."
           },
           "addModes": {
-            "type": "array",
-            "items": { "type": "string" },
+            "$ref": "#/$defs/suiteModes",
             "description": "Another name for modes."
+          },
+          "widths": {
+            "oneOf": [{ "const": true }, { "$ref": "#/$defs/widths" }],
+            "description": "Makes this a width suite: every story at every width, its entries named <story>[__<state>]@<mode>-<width>. true: capture.widths; a list: these widths."
           }
+        }
+      }
+    },
+    "responsive": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the responsive suite's width groups are reviewed.",
+      "properties": {
+        "defaultWidth": {
+          "type": ["integer", "null"],
+          "default": null,
+          "description": "The width a group shows first. Must be one of the responsive suite's widths. Default: the first width in configured order."
+        },
+        "reviewEveryWidth": {
+          "type": "boolean",
+          "default": false,
+          "description": "true: a group's Approve waits until every changed width has been viewed. false: one Approve covers the group."
         }
       }
     },
@@ -536,8 +569,20 @@
         },
         "renders": {
           "type": "boolean",
-          "default": false,
-          "description": "Count React commits and component renders in every render (check rows' renders)."
+          "default": true,
+          "description": "Count React commits and component renders in every render (check rows' renders). The React probe's older name: false turns perf.probe off too."
+        }
+      }
+    },
+    "perf": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Performance records. Information only: never an exit code, a gate or a baseline. A bad value is a warning and the probe off for the run, never a failed check.",
+      "properties": {
+        "probe": {
+          "type": "boolean",
+          "default": true,
+          "description": "The React probe: during the render pxsig takes the screenshot from, record each commit, the components that rendered and why (names only, never values) and the ones unmounted, in <id>.perf.json beside the render, and a summary in the check row's perf. Counts renders too (react.renders is its older name: false in either key turns both off). React 18 and later for unmounts. Off with every React feature (react: false, --no-react, PXSIG_REACT=off)."
         }
       }
     },

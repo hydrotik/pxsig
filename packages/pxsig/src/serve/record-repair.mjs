@@ -14,6 +14,7 @@
  *
  * Nothing else starts a repair: the safe repairs (serve/repair.mjs) never do.
  */
+import { isEntryId } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import {
   applyRecordRepair,
@@ -27,7 +28,6 @@ import { needLock } from './projects.mjs';
 /** @import { Route } from '../types/serve.js' */
 /** @import { ProjectState } from './projects.mjs' */
 
-const ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
 const SHA = /^[0-9a-f]{64}$/;
 /** At most this many entries in one repair. */
 const MAX_ITEMS = 5000;
@@ -54,7 +54,7 @@ export function itemsOf(v) {
     throw httpError(400, `items is a list of 1 to ${MAX_ITEMS} { id, file }`);
   return v.map((x) => {
     const o = /** @type {{ id?: unknown, file?: unknown }} */ (x ?? {});
-    if (typeof o.id !== 'string' || !ID.test(o.id)) throw httpError(400, 'bad id');
+    if (!isEntryId(o.id)) throw httpError(400, 'bad id');
     if (typeof o.file !== 'string' || !SHA.test(o.file)) throw httpError(400, 'bad file sha256');
     return { id: o.id, file: o.file };
   });

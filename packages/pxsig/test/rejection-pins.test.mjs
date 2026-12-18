@@ -2,21 +2,23 @@
  * rejection-pins.test.mjs — what a rejection records and who may clear it, pinned before the
  * reason and the open rejections are added (design: the rejection packet, PR 2): the decision
  * `POST /__pxsig/reject` writes, that no rejection reaches `approvals.ndjson`, that a re-check and
- * a full check clear the decisions, the MCP token's limits, `pxsig_entry` and `pxsig_list
- * rejected`, and the `review` of `/__pxsig/status`. A decision reference (`ref`, opaque) is the one
- * key a decision may gain.
+ * `pxsig check` clear the rejections on the entries they render, the MCP token's limits (a
+ * re-check keeps a person's approval, so its check then reject is refused), `pxsig_entry` and
+ * `pxsig_list rejected`, and the `review` of `/__pxsig/status`. A decision reference (`ref`,
+ * opaque) is the one key a decision may gain.
  *
  *   node --test packages/pxsig/test/rejection-pins.test.mjs
  *
  * Needs the Rust binary; the checks also need Chromium (a stand-in Storybook serves them).
  */
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { verify } from '../src/lib/approvals.mjs';
 import { readToken } from '../src/lib/guard.mjs';
+import { openRejection, readRejections } from '../src/lib/rejections.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
 import { tools } from '../src/tools/index.mjs';
 import { fixture, hasRust, rustBin } from './fixture.mjs';
@@ -152,27 +154,179 @@ test(
   }
 );
 
-test('a full check removes review.json and a11y-review.json', { skip: needs }, async (t) => {
-  const f = fixture({ t });
-  const sb = await fakeStorybook(f.index.stories);
-  t.after(() => sb.close());
-  useStorybook(f, sb.url);
-  const at = new Date().toISOString();
-  const decision = JSON.stringify({ [f.ids.changed]: { state: 'rejected', at, via: 'cli' } });
-  writeFileSync(join(f.px, 'reports', 'review.json'), decision);
-  writeFileSync(join(f.px, 'reports', 'a11y-review.json'), decision);
-  const code = await new Promise((ok) => {
-    const p = spawn(
-      process.execPath,
-      [join(src, 'check.mjs'), '--only', f.ids.ok, '--retries', '0', '--no-a11y'],
-      { cwd: f.repo, env: { ...f.env, PXSIG_BIN: rustBin, PXSIG_WORKSPACE: '' }, stdio: 'ignore' }
+test(
+  '`pxsig check` drops the rejections on the entries it renders (accessibility ones only with axe results); the others keep theirs',
+  { skip: needs },
+  async (t) => {
+    const f = fixture({ t });
+    const sb = await fakeStorybook(f.index.stories);
+    t.after(() => sb.close());
+    useStorybook(f, sb.url);
+    const at = new Date().toISOString();
+    const kept = { state: 'rejected', at, via: 'cli' };
+    const decision = JSON.stringify({ [f.ids.ok]: kept, [f.ids.changed]: kept, gone: kept });
+    writeFileSync(join(f.px, 'reports', 'review.json'), decision);
+    writeFileSync(join(f.px, 'reports', 'a11y-review.json'), decision);
+    const code = await new Promise((ok) => {
+      const p = spawn(
+        process.execPath,
+        [join(src, 'check.mjs'), '--only', f.ids.ok, '--retries', '0', '--no-a11y'],
+        { cwd: f.repo, env: { ...f.env, PXSIG_BIN: rustBin, PXSIG_WORKSPACE: '' }, stdio: 'ignore' }
+      );
+      p.on('close', ok);
+    });
+    assert.ok(code === 0 || code === 1, `the check ran (exit ${code})`);
+    // Rendered: its rejection goes; not rendered: kept with its carried row; not in the manifest: gone.
+    assert.deepEqual(reportJson(f, 'review'), { [f.ids.changed]: kept });
+    // `--no-a11y` checked no accessibility: the rendered entry's accessibility decision stays too.
+    assert.deepEqual(reportJson(f, 'a11y-review'), { [f.ids.ok]: kept, [f.ids.changed]: kept });
+  }
+);
+
+test(
+  '`pxsig check --suite <name> --out check` leaves the decisions of entries outside the suite',
+  { skip: needs },
+  async (t) => {
+    const f = fixture({ t });
+    const sb = await fakeStorybook(f.index.stories);
+    t.after(() => sb.close());
+    useStorybook(f, sb.url);
+    // A suite of one entry: its manifest beside the main one.
+    const main = JSON.parse(readFileSync(join(f.px, 'manifest.json'), 'utf8'));
+    const stories = main.stories.filter((/** @type {{ id: string }} */ e) => e.id === f.ids.ok);
+    writeFileSync(join(f.px, 'manifest.matrix.json'), JSON.stringify({ ...main, stories }));
+    const kept = { state: 'rejected', at: new Date().toISOString(), via: 'cli' };
+    writeFileSync(join(f.px, 'reports', 'review.json'), JSON.stringify({ [f.ids.changed]: kept }));
+    const P = openProject({ cwd: f.repo, env: { PXSIG_BIN: rustBin, PXSIG_WORKSPACE: '' } });
+    openRejection(P, 'visual', f.ids.changed, { via: 'dashboard', note: 'too dark' });
+    const code = await new Promise((ok) => {
+      const p = spawn(
+        process.execPath,
+        [
+          join(src, 'check.mjs'),
+          '--suite',
+          'matrix',
+          '--out',
+          'check',
+          '--retries',
+          '0',
+          '--no-a11y',
+        ],
+        { cwd: f.repo, env: { ...f.env, PXSIG_BIN: rustBin, PXSIG_WORKSPACE: '' }, stdio: 'ignore' }
+      );
+      p.on('close', ok);
+    });
+    assert.ok(code === 0 || code === 1, `the check ran (exit ${code})`);
+    assert.deepEqual(reportJson(f, 'review'), { [f.ids.changed]: kept }, 'not in the suite: kept');
+    assert.equal(
+      readRejections(P).visual[f.ids.changed]?.note,
+      'too dark',
+      'its rejection stays open'
     );
-    p.on('close', ok);
-  });
-  assert.ok(code === 0 || code === 1, `the check ran (exit ${code})`);
-  assert.ok(!existsSync(join(f.px, 'reports', 'review.json')));
-  assert.ok(!existsSync(join(f.px, 'reports', 'a11y-review.json')));
-});
+  }
+);
+
+test(
+  "`pxsig check --only` keeps a person's approval of the entry it renders again",
+  { skip: needs },
+  async (t) => {
+    const f = fixture({ t });
+    const sb = await fakeStorybook(f.index.stories);
+    t.after(() => sb.close());
+    const id = f.ids.changed;
+    const S = await serve(f, { storybook: sb.url });
+    let approved;
+    try {
+      // This Storybook's render, approved by a person (the CLI's token).
+      assert.equal((await S.post('check', { ids: [id] })).status, 202);
+      await S.idle();
+      assert.equal((await S.post('approve', { id })).status, 200);
+      approved = reportJson(f, 'review')[id];
+      assert.equal(approved.state, 'approved');
+    } finally {
+      await S.stop();
+    }
+    const code = await new Promise((ok) => {
+      const p = spawn(
+        process.execPath,
+        [join(src, 'check.mjs'), '--only', id, '--retries', '0', '--no-a11y'],
+        { cwd: f.repo, env: { ...f.env, PXSIG_BIN: rustBin, PXSIG_WORKSPACE: '' }, stdio: 'ignore' }
+      );
+      p.on('close', ok);
+    });
+    assert.equal(code, 0, 'the render passes against the approved baseline');
+    assert.deepEqual(reportJson(f, 'review')[id], approved, 'the approval is kept');
+  }
+);
+
+test(
+  "a re-check keeps a person's approval: the MCP's check, then its reject, is refused",
+  { skip: needs },
+  async (t) => {
+    const f = fixture({ t });
+    const sb = await fakeStorybook(f.index.stories);
+    t.after(() => sb.close());
+    const id = f.ids.changed;
+    const S = await serve(f, { storybook: sb.url });
+    try {
+      const token = /** @type {string} */ (readToken(f.repo, S.base, 'mcp'));
+      /**
+       * @param {string} action
+       * @param {unknown} body
+       */
+      const mcp = (action, body) =>
+        fetch(`${S.base}/__pxsig/${action}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-pxsig-token': token },
+          body: JSON.stringify(body),
+        });
+      const row = () =>
+        reportJson(f, 'check').rows.find((/** @type {{ id: string }} */ r) => r.id === id);
+      // This Storybook's render, approved by a person (the CLI's token).
+      assert.equal((await S.post('check', { ids: [id] })).status, 202);
+      await S.idle();
+      assert.equal((await S.post('approve', { id })).status, 200);
+      const approved = reportJson(f, 'review')[id];
+      assert.equal(approved.state, 'approved');
+
+      // The MCP's token: a check (it passes against the approved baseline), then a reject.
+      assert.equal((await mcp('check', { ids: [id] })).status, 202);
+      await S.idle();
+      assert.equal(row().pass, true);
+      assert.deepEqual(reportJson(f, 'review')[id], approved, 'the re-check keeps the approval');
+      const r = await mcp('reject', { id, note: 'looks off' });
+      assert.equal(r.status, 403);
+      assert.deepEqual(await r.json(), {
+        error: 'rejecting an approval needs a person: use the dashboard',
+      });
+      assert.deepEqual(reportJson(f, 'review')[id], approved, 'the approval stands');
+
+      // Its undo stays: the old baseline comes back, and the entry is checked against it again.
+      assert.equal((await S.post('unreview', { id })).status, 200);
+      await S.idle();
+      assert.equal(reportJson(f, 'review')[id], undefined);
+      assert.equal(row().pass, false, 'the restored baseline is not this render');
+
+      // A baseline written since the approval: the next check drops the record, though it passes.
+      assert.equal((await S.post('approve', { id })).status, 200);
+      const json = join(f.repo, '.tmp', `${id}.since.pxsig.json`);
+      let c = spawnSync(rustBin, ['capture', f.latest(id), '--out', json, '--grid', '16'], {
+        encoding: 'utf8',
+      });
+      assert.equal(c.status, 0, c.stderr);
+      const pack = ['pack', json, '--out', f.sig(id), '--entry', JSON.stringify({ id })];
+      c = spawnSync(rustBin, [...pack, '--image', f.latest(id)], { encoding: 'utf8' });
+      assert.equal(c.status, 0, c.stderr);
+      assert.equal((await mcp('check', { ids: [id] })).status, 202);
+      await S.idle();
+      assert.equal(row().pass, true);
+      assert.equal(reportJson(f, 'review')[id], undefined, 'the bytes it approved are gone');
+      assert.equal((await mcp('reject', { id })).status, 200);
+    } finally {
+      await S.stop();
+    }
+  }
+);
 
 test(
   'pxsig_entry with no images: the JSON and baseline, current, diff; pxsig_list rejected',

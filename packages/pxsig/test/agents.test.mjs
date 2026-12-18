@@ -181,6 +181,8 @@ test('commands that need a person exit 3 and name the assistant', () => {
     ['serve', '--link', '--copy'],
     ['check', '--full', '--update'],
     ['doctor', '--repair', '--apply', '--prune'],
+    ['doctor', '--repair', '--apply', '--only', 'restore-baseline-image'],
+    ['doctor', '--repair', '--apply', '--only', 'convert-legacy'],
   ]) {
     const r = pxsig(args, env, f.repo);
     assert.equal(r.status, 3, `${args.join(' ')}: ${r.stdout}${r.stderr}`);

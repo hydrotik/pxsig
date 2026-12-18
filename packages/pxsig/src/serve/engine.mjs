@@ -1,8 +1,10 @@
 /**
  * serve/engine.mjs — the Rust engine the server keeps running: `pxsig serve` (stdio JSON, one
- * request and one answer per line), spawned on the first call and again after it exits.
+ * request and one answer per line), spawned on the first call and again after it exits, until
+ * `kill()`: a call after that is refused and starts nothing, so a stopped server holds no engine.
  */
 import { createInterface } from 'node:readline';
+import { handled, onEngineGone } from '../lib/engine-run.mjs';
 import { spawn } from '../lib/spawn.mjs';
 /** @import { Readable, Writable } from 'node:stream' */
 /**
@@ -17,6 +19,10 @@ import { spawn } from '../lib/spawn.mjs';
 export function startEngine(root, bin) {
   /** @type {Engine | null} */
   let engine = null;
+  // Set by kill(): work still running when the server stopped (a packet's diff, a trace) would
+  // otherwise start an engine nobody kills, which keeps the process alive and, on Windows, its
+  // working folder (the workspace) busy.
+  let stopped = false;
   /**
    * One call to the engine: its answer's `result`, or a rejection with its `error`.
    * @template {EngineMethod} M
@@ -25,6 +31,8 @@ export function startEngine(root, bin) {
    * @returns {Promise<EngineMethods[M]['result']>}
    */
   function rust(method, params) {
+    if (stopped)
+      return handled(Promise.reject(new Error(`pxsig serve stopped: ${method} not sent`)));
     if (!engine) {
       const proc = spawn(bin, ['serve'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
       /** @type {Map<number | null, EnginePending>} */
@@ -50,25 +58,39 @@ export function startEngine(root, bin) {
           else p.resolve(msg.result);
         }
       });
-      proc.on('exit', (code) => {
-        for (const p of pending.values()) p.reject(new Error(`pxsig serve exited (${code})`));
-        engine = null;
+      // Exited (code or signal), not started, stopped reading or closed its output
+      // (lib/engine-run.mjs): every call still waiting is rejected; the next call starts another.
+      onEngineGone(proc, (e) => {
+        for (const p of pending.values()) p.reject(e);
+        pending.clear();
+        if (engine === self) engine = null;
       });
-      engine = {
+      /** @type {Engine} */
+      const self = {
         call(m, prm) {
           const id = ++seq;
-          return new Promise((ok, fail) => {
-            pending.set(id, { resolve: ok, reject: fail });
-            // A pipe (`stdio` above), so not null.
-            /** @type {Writable} */ (proc.stdin).write(
-              `${JSON.stringify({ id, method: m, params: prm })}\n`
-            );
-          });
+          // Marked handled at once (lib/engine-run.mjs): the engine's end may reject it before it is awaited.
+          return handled(
+            new Promise((ok, fail) => {
+              pending.set(id, { resolve: ok, reject: fail });
+              // A pipe (`stdio` above), so not null.
+              /** @type {Writable} */ (proc.stdin).write(
+                `${JSON.stringify({ id, method: m, params: prm })}\n`
+              );
+            })
+          );
         },
         kill: () => proc.kill(),
       };
+      engine = self;
     }
     return engine.call(method, params);
   }
-  return { rust, kill: () => engine?.kill() };
+  return {
+    rust,
+    kill: () => {
+      stopped = true;
+      engine?.kill();
+    },
+  };
 }

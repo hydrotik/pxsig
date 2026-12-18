@@ -8,7 +8,7 @@
 export interface ReactSettings {
   /** Why everything React is off (`react: false`, `--no-react`, `PXSIG_REACT=off`), else null. */
   off: string | null;
-  /** Count React commits and renders in every render (`react.renders`). */
+  /** Count React commits and renders in every render, with the probe (`react.renders`, or its alias `perf.probe`). */
   renders: boolean;
 }
 
@@ -65,6 +65,19 @@ export interface HookFiber {
   sibling: HookFiber | null;
   updateQueue?: { memoCache?: unknown } | null;
   actualDuration?: number;
+  /** The probe's reads (types/perf.d.ts): why it rendered, what it unmounted, its timing. */
+  memoizedProps?: unknown;
+  memoizedState?: unknown;
+  dependencies?: { firstContext?: HookContextItem | null } | null;
+  deletions?: HookFiber[] | null;
+  selfBaseDuration?: number;
+  actualStartTime?: number;
+}
+
+/** A context a fiber read, as React lists them (`dependencies.firstContext`). */
+export interface HookContextItem {
+  memoizedValue?: unknown;
+  next: HookContextItem | null;
 }
 
 /** What React's renderer hands the hook (`inject`). */

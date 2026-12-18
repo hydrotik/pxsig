@@ -62,6 +62,14 @@ test('SARIF: the limit is an error, a masks change and masks over 25% together a
     log.runs[0].tool.driver.rules.map((r) => r.id),
     ['pxsig/mask-limit', 'pxsig/masks-changed', 'pxsig/large-mask']
   );
+  // The limit's causes are in its full description; the short one names them briefly.
+  const limit = log.runs[0].tool.driver.rules[0];
+  assert.match(limit.shortDescription.text, /^Masks no approval passes: /);
+  assert.match(
+    limit.fullDescription?.text ?? '',
+    /mask on a container, with no reason or with content outside its box, or a mask not measured/
+  );
+  assert.equal(log.runs[0].tool.driver.rules[1].fullDescription, undefined);
   // `pxsig a11y --sarif` stays a11y only.
   assert.equal(sarifLog(rows).runs[0].results.length, 0);
 });

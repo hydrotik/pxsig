@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { readLog, record, snapshot, undo } from '../src/lib/approvals.mjs';
 import { readToken } from '../src/lib/guard.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
-import { fixture, hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
+import { fixture, markChanged, hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
 import { env, tree, cli } from './features-helpers.mjs';
 import { startServer } from './server-proc.mjs';
 import { skipUnless } from './strict.mjs';
@@ -156,6 +156,7 @@ test(
   async () => {
     const f = fixture();
     const id = f.ids.unrecoverable;
+    markChanged(f.px, [id]);
     // The fixture's manifest holds that id.
     const file = join(
       f.repo,
@@ -210,6 +211,7 @@ test(
   async () => {
     const f = fixture();
     const id = f.ids.unrecoverable;
+    markChanged(f.px, [id]);
     // The fixture's manifest holds that id.
     const file = join(
       f.repo,

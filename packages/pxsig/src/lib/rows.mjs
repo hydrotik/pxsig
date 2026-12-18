@@ -3,6 +3,8 @@
  * and serve.mjs (on-demand re-checks from the dashboard, the addon and watch
  * mode), so every producer writes the same shape into <store>/reports/check.json.
  */
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 /** @import { CheckRow, CheckSummary, EngineResult, ManifestEntry, RenderResult } from '../types.js' */
 /** @import { RenderCounts } from '../types/react.js' */
 
@@ -26,6 +28,19 @@ export function assertColorRule(id, r) {
     throw new Error(
       `${id} was checked by an engine without the color rule (older than 0.7.7: a stale PXSIG_BIN, or a container image's): its verdict would pass a color change. Use this pxsig's engine`
     );
+}
+
+/**
+ * `{ renderSha256 }` of a render's file, or nothing when it cannot be read.
+ * @param {string} png
+ * @returns {{ renderSha256?: string }}
+ */
+function sha256Of(png) {
+  try {
+    return { renderSha256: createHash('sha256').update(readFileSync(png)).digest('hex') };
+  } catch {
+    return {};
+  }
 }
 
 /**
@@ -75,12 +90,17 @@ export function buildRow(e, rust, render, a11yBase, manifest, js) {
       ? { new: true, reasons: ['new: no baseline yet — approve its first render'], note: 'new' }
       : {}),
     renderMs: Math.round(rr.ms ?? 0),
+    // The bytes of the render this verdict is about (latest/<id>.png, after any trim): a decision
+    // on an entry another manifest also renders acts only on these (serve/suites.mjs).
+    ...(!rr.error && rr.png ? sha256Of(rr.png) : {}),
     // When this verdict was made. Rows carried forward keep theirs, so a report can
     // mix ages: pxsig_stale compares it with source edits.
     checkedAt: new Date().toISOString(),
     a11y,
     // React commits and renders at capture (`react.renders`); absent when not counted.
     ...(rr.renders !== undefined ? { renders: rr.renders } : {}),
+    // The React probe's summary of the same render (`perf.probe`); absent when it is off.
+    ...(rr.perf !== undefined ? { perf: rr.perf } : {}),
     ...(js ? { js } : {}),
   };
 }
@@ -173,3 +193,57 @@ export function stampRenders(row, old, at) {
  * @param {number} total
  */
 export const storybookBroken = (errors, total) => errors >= Math.max(3, total / 2);
+
+/**
+ * The rows the CLI counts and lists as failing: not passing, and not approved since their verdict
+ * (an approval through the server marks the row `approved` and leaves `pass` as it was, until a
+ * check re-checks that entry, or the approval is undone).
+ * @param {Iterable<CheckRow>} rows
+ */
+export const failingRows = (rows) => [...rows].filter((r) => !r.pass && !r.approved);
+
+/**
+ * How the CLI names a failing row: ERROR, NEW (no baseline yet) or CHANGED. An error is an entry
+ * with no verdict to approve: the render failed, the engine could not compare it, or its render was
+ * identical to many other failing entries', which points at an error overlay or a blank preview,
+ * not a design change (crates/pxsig-cli/src/batch/check.rs flag_identical_renders).
+ */
+export const failKind = (/** @type {CheckRow} */ r) =>
+  r.error ? 'ERROR' : r.new ? 'NEW' : 'CHANGED';
+
+/**
+ * The failing rows of a run as the CLI counts them, each in one kind (`failKind`):
+ * `3 changed · 1 new · 2 errors`. `changed` always shows; `new` and `errors` only
+ * when there are any.
+ * @param {CheckRow[]} failing rows that did not pass
+ */
+export function failedText(failing) {
+  const n = { CHANGED: 0, NEW: 0, ERROR: 0 };
+  for (const r of failing) n[failKind(r)]++;
+  return [
+    `${n.CHANGED} changed`,
+    ...(n.NEW ? [`${n.NEW} new`] : []),
+    ...(n.ERROR ? [`${n.ERROR} error${n.ERROR === 1 ? '' : 's'}`] : []),
+  ].join(' · ');
+}
+
+/** The line the CLI lists a failing row with: its kind, its id and why. */
+export const failedLine = (/** @type {CheckRow} */ r) =>
+  `  ${failKind(r).padEnd(7)} ${r.id.padEnd(60)} ${r.error ?? (r.reasons ?? []).join('; ')}`;
+
+/**
+ * check.json's `manifest` with the gate keys Help › Gate reads: the project's gate, and
+ * `detail: false` when the project writes no detail channel into new baselines (absent otherwise).
+ * Both the CLI check (check/report.mjs) and the server's checks (serve/report-rows.mjs) record
+ * them; the other keys of `prev` are kept.
+ * @param {{ gate?: unknown, detail?: boolean }} manifest the run manifest the check ran with
+ * @param {Record<string, unknown>} [prev] the `manifest` block to add them to
+ * @returns {Record<string, unknown>}
+ */
+export function withGate(manifest, prev = {}) {
+  /** @type {Record<string, unknown>} */
+  const out = { ...prev, gate: manifest.gate };
+  if (manifest.detail === false) out.detail = false;
+  else delete out.detail;
+  return out;
+}
