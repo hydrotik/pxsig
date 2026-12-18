@@ -13,3 +13,11 @@
   come. A bad width list, a `defaultWidth` not in it, or a width whose id would be a mode's
   (`dark-390`) is a setup error naming the key
   ([configuration](../docs/configuration.md#responsive)).
+- **A story's widths render on one page.** A width suite renders a story file at every width on one
+  page, resized in place, instead of opening a browser context per width; each story is mounted
+  afresh at each width ([configuration](../docs/configuration.md#responsive)).
+
+### Fixed
+
+- **React render counts after a story switch.** With `react.renders` on, the commit in which
+  Storybook unmounts the previous story is no longer counted in the next story's `mount.commits`.

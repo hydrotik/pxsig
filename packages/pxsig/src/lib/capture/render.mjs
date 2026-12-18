@@ -12,25 +12,32 @@ import { RESET_RENDERS, reactHook } from './react-hook.mjs';
 import { reactProbe } from './react-probe.mjs';
 import { textSettings } from '../text/config.mjs';
 import { captureEntry } from './entry.mjs';
+import { contextOf, planGroups, steal } from './plan.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
 /** @import { RenderResult } from '../../types.js' */
 /** @import { FailedRequest } from '../../dashboard-check/requests.mjs' */
 /** @import { BrowserSource, PxsigBrowser, RenderEntry, RenderOptions, RenderOutput, StorybookPreview } from '../../types/t4.js' */
+/** @import { PlannedEntry } from './plan.mjs' */
 
 /**
  * Ask the loaded preview to render another story; resolves false if it does not within 10 s.
+ * `remount`: a story already shown is torn down and mounted again (Storybook's `forceRemount`), so
+ * its components start over (an open menu, a size it measured); module state, storage and args
+ * stay on the page.
  * @param {Page} page
  * @param {string} storyId
+ * @param {boolean} [remount]
  * @returns {Promise<boolean>}
  */
-async function switchStory(page, storyId) {
+async function switchStory(page, storyId, remount = false) {
   return page
     .evaluate(
-      (id) =>
+      ({ id, again }) =>
         new Promise((/** @type {(rendered: boolean) => void} */ resolve) => {
           const pv = window.__STORYBOOK_PREVIEW__;
           if (!pv?.channel) return resolve(false);
-          if (pv.currentRender?.id === id) return resolve(true);
+          const shown = pv.currentRender?.id === id;
+          if (shown && !again) return resolve(true);
           // `pv.channel` is checked above; Storybook keeps one channel for the page's life.
           /** @typedef {NonNullable<StorybookPreview['channel']>} Channel */
           const timer = setTimeout(
@@ -45,9 +52,10 @@ async function switchStory(page, storyId) {
             resolve(true);
           };
           pv.channel.on('storyRendered', on);
-          pv.channel.emit('setCurrentStory', { storyId: id, viewMode: 'story' });
+          if (shown) pv.channel.emit('forceRemount', { storyId: id });
+          else pv.channel.emit('setCurrentStory', { storyId: id, viewMode: 'story' });
         }),
-      storyId
+      { id: storyId, again: remount }
     )
     .catch(() => false);
 }
@@ -70,6 +78,9 @@ async function resetPage(page) {
  * An entry is `{ id }` (a plain story, using the run options) or a manifest v2 entry with its own
  * `story`, `globals`, `colorScheme`, `viewport`, `browser`, `ignore`, `interaction`, `delay`,
  * `target`, `play`, `a11y`. Masks, and their record `<id>.masks.json`: masks.mjs.
+ * A width suite's entries (`width`, `group`) render on one page per story file, resized to each
+ * width and remounted (plan.mjs), story → state → width ascending; a page left with no work takes
+ * the back half of the largest such unit another page is on (`steal`).
  * `browser` is a Browser (chromium) or a `browserPool()`.
  *
  * opts: { baseUrl, globals, viewport, colorScheme, settleMs, target, waitFor, concurrency,
@@ -80,7 +91,7 @@ async function resetPage(page) {
  * the entries started (the others' slots stay empty); `onEntry(done, entry)` follows the run.
  * Returns [{ id, png, ms, error, a11y, renders }] in input order plus wall-clock ms.
  * @param {PxsigBrowser | BrowserSource} browser
- * @param {RenderEntry[]} stories
+ * @param {PlannedEntry[]} stories
  * @param {string} outDir
  * @param {RenderOptions} [opts]
  * @returns {Promise<RenderOutput>}
@@ -125,34 +136,22 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
   /** @type {RenderResult[]} */
   const results = Array.from({ length: stories.length });
   const t0 = performance.now();
-  const cfgOf = (/** @type {RenderEntry} */ e) => {
-    const vp = e.viewport ?? viewport;
-    return {
-      browser: e.browser ?? 'chromium',
-      vp,
-      scheme: e.colorScheme ?? colorScheme,
-      key: `${e.browser ?? 'chromium'}|${vp.join('x')}|${e.colorScheme ?? colorScheme}`,
-    };
-  };
+  const cfgOf = (/** @type {RenderEntry} */ e) => contextOf(e, { viewport, colorScheme });
   // Work is handed out per (browser context, story file): a worker renders a whole file's
   // stories on one page, switching in place, and reloads between files. Storybook's dev
   // server injects each component's CSS when it is first rendered, so letting a page carry
-  // CSS from other files would make equal-specificity rules resolve by visit order.
+  // CSS from other files would make equal-specificity rules resolve by visit order. A width
+  // suite's context leaves the width out (plan.mjs), so its page is resized to each width.
   const groupKey = (/** @type {RenderEntry} */ e) =>
     `${cfgOf(e).key}|${e.importPath ?? e.story ?? e.id}|${e.globals ?? globals}`;
-  /** @type {Map<string, number[]>} */
-  const groups = new Map();
-  stories.forEach((e, i) => {
-    const k = groupKey(e);
-    if (!groups.has(k)) groups.set(k, []);
-    // Set on the line above when it was missing.
-    /** @type {number[]} */ (groups.get(k)).push(i);
-  });
-  const queue = [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, idx]) => idx);
+  const queue = planGroups(stories, groupKey);
+  // The units pages are rendering, with the entries each has left.
+  /** @type {Set<number[]>} */
+  const active = new Set();
   let next = 0;
   let done = 0;
   // Pages capturing at this moment, recorded with each performance record.
-  let active = 0;
+  let capturing = 0;
   const axe = a11y && project ? axeScript(project) : '';
   /** @type {import('./entry.mjs').CaptureRun} */
   const run = { target, settleMs, waitFor, css, tokens, counting, asked, text, project, axe };
@@ -170,11 +169,16 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
     /** @type {FailedRequest[]} */
     const failed = [];
     for (;;) {
-      const g = next++;
-      if (g >= queue.length || signal?.aborted) break;
+      if (signal?.aborted) break;
+      // The next unit; once there are none, part of a width unit another page is still on.
+      const unit = next < queue.length ? queue[next++] : steal(active, stories);
+      if (!unit) break;
+      active.add(unit);
       loadedGlobals = null; // a new story file starts on a fresh page load
-      for (const i of queue[g]) {
+      while (unit.length) {
         if (signal?.aborted) break;
+        // Taken from the front, so a page that steals from this unit takes what is left.
+        const i = /** @type {number} */ (unit.shift());
         const e = stories[i];
         const cfg = cfgOf(e);
         const storyId = e.story ?? e.id;
@@ -203,6 +207,10 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
             watchRequests(page, failed);
             ctxKey = cfg.key;
           }
+          // Only a width entry's page can be at another size: resize it in place.
+          const size = page.viewportSize();
+          if (size && (size.width !== cfg.vp[0] || size.height !== cfg.vp[1]))
+            await page.setViewportSize({ width: cfg.vp[0], height: cfg.vp[1] });
           failed.length = 0;
           const g = e.globals ?? globals;
           // Switch stories inside the loaded preview (~40 ms) instead of reloading the
@@ -210,7 +218,8 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
           const canSwitch = fastSwitch && loadedGlobals === g;
           // A switch keeps the page: its render counters start again for this story.
           if (canSwitch && counting) await page.evaluate(RESET_RENDERS).catch(() => {});
-          const switched = canSwitch && (await switchStory(page, storyId));
+          // A width entry never reuses the mount of an earlier width: it remounts its story.
+          const switched = canSwitch && (await switchStory(page, storyId, e.width != null));
           if (!switched) {
             const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(storyId)}&viewMode=story${g ? `&globals=${g}` : ''}`;
             // A connection that broke (lib/retry.mjs NAV_CODES, e.g. Windows' ERR_NO_BUFFER_SPACE) is
@@ -222,6 +231,8 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
                 before: async () => {
                   await page.close().catch(() => {});
                   page = await /** @type {BrowserContext} */ (context).newPage();
+                  if (e.width != null)
+                    await page.setViewportSize({ width: cfg.vp[0], height: cfg.vp[1] });
                   watchRequests(page, failed);
                 },
               }
@@ -235,7 +246,7 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
             loadedGlobals = g;
             reloads++;
           }
-          active++;
+          capturing++;
           results[i] = await captureEntry(
             page,
             e,
@@ -246,10 +257,10 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
               fresh: !switched,
               failed,
               t,
-              concurrency: active,
+              concurrency: capturing,
             },
             run
-          ).finally(() => active--);
+          ).finally(() => capturing--);
           // Leave nothing behind for the next story on this page: pointer, focus, scroll.
           if (fastSwitch) await resetPage(page);
         } catch (err) {
@@ -263,6 +274,7 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
         }
         onEntry?.(++done, e);
       }
+      active.delete(unit);
     }
     await context?.close();
   }
