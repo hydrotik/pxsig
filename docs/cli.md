@@ -141,22 +141,22 @@ approving a story's entries together, gates on warn while adopting, and whether 
 assistant up now (which runs `pxsig setup assistant`). A question whose setting this version of
 pxsig does not read yet is not asked. With React off in `pxsig.config.json` (`react: false` or
 `"off"`; init does not read a workspace's `defaults.react` or `PXSIG_REACT=off`), the config already
-answers the performance probe, so init does not ask it. A person's yes given with `pxsig init --set
-perf.probe=yes` or `--answers` at a terminal (without `--yes`) then asks "perf.probe needs React
-analysis, which is off. Turn it on?": yes writes `react: true` and `perf.probe: true`; no, or Enter,
-writes neither, since the probe does not run with React off. `react` is answered only after that
-yes, with yes or no; answered alone it does nothing.
-`--yes` asks no setup question and keeps every default; on an existing config a person is still
-asked for a typed `yes`. CI, piped output, an assistant and `--json` are never asked: every
-question takes its default, except the breakpoint widths, which are a person's choice. Init then
-writes no `capture.widths`, lists the widths it found, and names the commands that set them
+answers the performance probe, so init does not ask it. A person's yes given with
+`pxsig init --set perf.probe=yes` or `--answers` at a terminal (without `--yes`) then asks
+"perf.probe needs React analysis, which is off. Turn it on?": yes writes `react: true` and
+`perf.probe: true`; no, or Enter, writes neither, since the probe does not run with React off.
+`react` is answered only after that yes, with yes or no; answered alone it does nothing. `--yes`
+asks no setup question and keeps every default; on an existing config a person is still asked for a
+typed `yes`. CI, piped output, an assistant and `--json` are never asked: every question takes its
+default, except the breakpoint widths, which are a person's choice. Init then writes no
+`capture.widths`, lists the widths it found, and names the commands that set them
 (`pxsig init --set capture.widths=… --write`, or `pxsig init --yes` at a terminal); in `--json`,
 `undecided` holds the key, the suggested widths and every candidate with where it was seen, and
-`next` the commands (`{ cmd, why }`). A printed command never repeats this run's answers: each
-names one thing. It names the folder only by a path under the current one; a folder elsewhere is
-named by its name in the description. A default is written only when
-it differs from the built-in one, or when an earlier answer needs it (new widths get their order and
-`responsive.defaultWidth`); `srcRoot` is always written.
+`next` the commands (`{ cmd, why }`). A printed command never repeats this run's answers: each names
+one thing. It names the folder only by a path under the current one; a folder elsewhere is named by
+its name in the description. A default is written only when it differs from the built-in one, or
+when an earlier answer needs it (new widths get their order and `responsive.defaultWidth`);
+`srcRoot` is always written.
 
 The defaults come from what init finds in the folder, and init lists every setting it writes:
 `.storybook/` as `storybook.configDir`, a `storybook-static/` build folder as
@@ -173,19 +173,20 @@ pxsig init --storybook-static storybook-static
 pxsig manifest && pxsig check --full
 ```
 
-**For an agent.** `pxsig init --plan --json` writes nothing and prints
-`{ existing, undecided, questions: [{ key, ask, default, detected?, choices?, personOnly, personOnlyWhen?, set, applies?, action? }] }`
-(`undecided`: the keys whose default this run would not take, `["capture.widths"]` without `--yes`):
-each question with its default, what was detected, and whether only a person may give the answer
-(`personOnly`, and `personOnlyWhen` for when). `--answers <file.json>` (`{ "<key>": answer }`, null
-removes a key), `--set key=value` (repeatable, as typed at the prompt) and the flags below answer
-questions; the rest keep their defaults (the widths are left unset, as above). Without a person, an
-answer may only fill a key the config does not have and never be one only a person may give (turning
-`a11y` off, turning `responsive.reviewEveryWidth` off where the config has it on, turning React
-analysis on for the performance probe, changing `approvals.byStory`, putting a gate on warn): such
-an answer is refused, listed under `refused` with the command for the person ("ask your user to run:
-pxsig init --set approvals.byStory=yes in a terminal"), and its default kept. A bad answer, or a key
-that is no question, exits 2 and writes nothing.
+**For an agent.** `pxsig init --plan --json` writes nothing and prints `{ existing, undecided,
+questions: [{ key, ask, default, detected?, choices?, personOnly, personOnlyWhen?, set, applies?,
+action? }] }` (`undecided`: the keys whose default this run would not take, `["capture.widths"]`
+without `--yes`): each question with its default, what was detected, and whether only a person may
+give the answer (`personOnly`, and `personOnlyWhen` for when). `--answers <file.json>` (`{ "<key>":
+answer }`, null removes a key, except `react`, the probe's follow-up, which takes only yes or no),
+`--set key=value` (repeatable, as typed at the prompt) and the flags below answer questions; the
+rest keep their defaults (the widths are left unset, as above). Without a person, an answer may only
+fill a key the config does not have and never be one only a person may give (turning `a11y` off,
+turning `responsive.reviewEveryWidth` off where the config has it on, turning React analysis on for
+the performance probe, changing `approvals.byStory`, putting a gate on warn): such an answer is
+refused, listed under `refused` with the command for the person ("ask your user to run: pxsig init
+--set approvals.byStory=yes in a terminal"), and its default kept. A bad answer, or a key that is no
+question, exits 2 and writes nothing.
 
 **An existing config.** Init never changes a key the config sets unless a person answers it. It
 asks only the questions the config does not answer, shows the settings it would add, and writes them
