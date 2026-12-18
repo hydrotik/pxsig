@@ -1011,7 +1011,7 @@
         {
           "name": "answers",
           "value": "file",
-          "meaning": "A JSON file of answers: { \"<key>\": answer }; null removes a key. Read before the other flags, which win."
+          "meaning": "A JSON file of answers: { \"<key>\": answer }; null removes a key (react, the probe's follow-up, takes only yes or no). Read before the other flags, which win."
         },
         {
           "name": "set",
