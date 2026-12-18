@@ -820,9 +820,10 @@ ids that `pxsig_entry`, `pxsig_review` and rejection packets refuse (the form is
 ## Renders
 
 Every render uses a fixed viewport at device scale 1, reduced motion, a stylesheet that turns
-animations, transitions and carets off, a fixed `Math.random`, `document.fonts.ready`, and a wait
-until the layout stops moving. Story ids and globals go in the iframe URL. Without a bundled
-Chromium, pxsig tries the installed Chrome, then Edge.
+animations, transitions and carets off, a seeded `Math.random` (a new value on each call; while a
+story renders, usually from a seed made from its id), `document.fonts.ready`, and a wait until the
+layout stops moving. Story ids and globals go in the iframe URL. Without a bundled Chromium, pxsig
+tries the installed Chrome, then Edge.
 
 ### Text rendering
 

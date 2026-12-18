@@ -78,12 +78,15 @@ Node, where those tools live.
 ## Render with Playwright, deterministically
 
 **Decision.** Fixed viewport at device scale 1, reduced motion, a stylesheet that freezes
-animations and hides carets, a fixed `Math.random`, fonts awaited, then a wait until the layout
+animations and hides carets, a seeded `Math.random`, fonts awaited, then a wait until the layout
 stops moving.
 
 **Why.** A pixel gate is only as good as its renders. Animation, carets, random data and late fonts
-are the usual sources of false failures. Waiting for layout stability instead of a fixed delay
-handles components that measure themselves.
+are the usual sources of false failures. `Math.random` is seeded rather than constant so ids made
+from it stay distinct, and each story renders from a seed made from its id so, in the usual case,
+what it draws while rendering does not depend on the stories rendered before it (the exceptions are
+listed in `packages/pxsig/src/lib/capture/seeded-random.mjs`). Waiting for layout stability instead
+of a fixed delay handles components that measure themselves.
 
 ## The doctor never writes signatures or approves
 

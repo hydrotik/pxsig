@@ -11,6 +11,7 @@ import { reactSettings } from '../react/config.mjs';
 import { RESET_RENDERS, reactHook } from './react-hook.mjs';
 import { textSettings } from '../text/config.mjs';
 import { captureEntry } from './entry.mjs';
+import { installSeededRandom, RANDOM_SEED } from './seeded-random.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
 /** @import { RenderResult } from '../../types.js' */
 /** @import { FailedRequest } from '../../dashboard-check/requests.mjs' */
@@ -186,9 +187,7 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
               // `light` or `dark` (schema `$defs/mode`).
               colorScheme: /** @type {'light' | 'dark'} */ (cfg.scheme),
             });
-            await context.addInitScript(() => {
-              Math.random = () => 0.5;
-            });
+            await context.addInitScript(installSeededRandom, RANDOM_SEED);
             if (counting) await context.addInitScript(reactHook);
             page = await context.newPage();
             watchRequests(page, failed);
