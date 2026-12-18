@@ -112,6 +112,12 @@ test('React off: no on the follow-up leaves a perf.probe the config has as it is
   assert.deepEqual(answer(config, { 'perf.probe': 'yes', react: 'no' }).ops, []);
 });
 
+test('React off: the config returned is the operations returned, applied', () => {
+  const config = { react: false, perf: {} };
+  const r = answer(config, { 'perf.probe': 'yes', react: 'no' });
+  assert.deepEqual([r.ops, r.config], [[], config]);
+});
+
 test('React off: an agent may not answer yes, nor turn React on', () => {
   const config = { react: false };
   const say =

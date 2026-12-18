@@ -278,5 +278,6 @@ function walk(input, answers, agent, onlyMissing, seen) {
       ? same(o.value, getPath(c.config, o.key))
       : getPath(c.config, o.key) === undefined);
   const last = ops.filter((o, i) => !ops.slice(i + 1).some((p) => p.key === o.key) && !back(o));
-  return { ops: last, config: c.next, values, asked, refused, actions };
+  // the config those operations make (`c.next` still has the ones taken back)
+  return { ops: last, config: applyOps(c.config, last), values, asked, refused, actions };
 }
