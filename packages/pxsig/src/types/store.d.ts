@@ -247,6 +247,12 @@ export interface ApprovalLine {
   after?: string | null;
   /** An undo line's origin (since 0.7.6; before, the reason said it). */
   undo?: import('./t2.js').UndoMark;
+  /**
+   * A width group's approval (0.8.0): the group (`<story>[__<state>]@<mode>`), one line per width
+   * of the batch, and whether the dashboard reported that width viewed before the approval.
+   */
+  group?: string;
+  viewed?: boolean;
   /** The assistant's marker, when one started the process (lib/agents.mjs). */
   agent?: string;
   /** The pxsig version that wrote the line. */

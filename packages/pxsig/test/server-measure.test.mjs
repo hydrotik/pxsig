@@ -9,7 +9,9 @@
  * Needs the Rust binary and Chromium; skipped without them.
  */
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { readToken } from '../src/lib/guard.mjs';
 import { fixture } from './fixture.mjs';
@@ -55,6 +57,10 @@ test(
   { skip: needs },
   async (t) => {
     const f = fixture();
+    // Render counting off (it is on by default, with the React probe): Measure renders turns it on.
+    const cfgPath = join(f.repo, 'pxsig.config.json');
+    const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
+    writeFileSync(cfgPath, JSON.stringify({ ...cfg, perf: { probe: false } }));
     const sb = await fakeStorybook(f.index.stories);
     const S = await serve(f, { storybook: sb.url });
     t.after(async () => {
@@ -114,7 +120,7 @@ test(
         null,
         id
       );
-    // An ordinary re-check counts nothing (react.renders is off in the fixture).
+    // An ordinary re-check counts nothing (perf.probe is off in the fixture).
     const plain = await page('check', { ids: [f.ids.ok] });
     assert.equal(plain.status, 202);
     await S.idle();

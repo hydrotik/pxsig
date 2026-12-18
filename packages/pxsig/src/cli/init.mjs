@@ -13,15 +13,14 @@
  *   never a person, so agent rules apply to it even at a terminal); otherwise
  *   nothing in it changes, as before. The next steps printed never repeat this run's answers.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { initProject } from '../lib/setup.mjs';
 import { CONFIG_FILE, findWorkspace } from '../lib/workspace.mjs';
 import { readJsonFile } from '../lib/workspace/core.mjs';
+import { readSetup, setupInput } from '../lib/init/setup-plan.mjs';
 import { ask, emit, humanAtTerminal } from '../lib/term.mjs';
 import { insidePath, relPath } from '../lib/paths.mjs';
 import { applyOps, getPath, plan, resolveAnswers } from '../lib/init/questions.mjs';
-import { detectSetup } from '../lib/init/detect.mjs';
 import {
   askPerson,
   candidateLines,
@@ -29,7 +28,6 @@ import {
   isPerson,
   newConfig,
   setPairs,
-  unreadKeys,
 } from '../lib/init/session.mjs';
 
 /** @import { CliError } from '../types/t6.js' */
@@ -37,7 +35,7 @@ import {
 
 /** @param {CliContext} cli */
 export async function initCommand(cli) {
-  const { flags, format, rest, CMD, here } = cli;
+  const { flags, format, rest, CMD } = cli;
   /** @type {CliContext['fail']} */
   const fail = cli.fail;
   const dir = resolve(rest[0] ?? '.');
@@ -54,35 +52,14 @@ export async function initCommand(cli) {
   /** @param {string} p a file init wrote, shown (and in --json) the same way */
   const shown = (p) => insidePath(process.cwd(), p) ?? `${shownDir}/${relPath(dir, p)}`;
 
-  const exists = existsSync(join(dir, CONFIG_FILE));
-  /** @type {Record<string, unknown> | null} an existing config that does not parse is left alone */
-  let config = {};
-  if (exists)
-    try {
-      const c = readJsonFile(join(dir, CONFIG_FILE));
-      config =
-        c && typeof c === 'object' && !Array.isArray(c)
-          ? /** @type {Record<string, unknown>} */ (c)
-          : null;
-    } catch {
-      config = null;
-    }
+  const { exists, config } = readSetup(dir);
   // A person: at a terminal, and not asking for --json. A run with --json is never one, even at a
   // terminal: it is what a program reads, so an agent driving a terminal gets the agent's rules
   // (absent, non-person-only keys only) and no write skips the typed yes.
   const person = isPerson({ human: humanAtTerminal(), format });
-  const schema = /** @type {Record<string, unknown>} */ (
-    JSON.parse(readFileSync(join(dirname(here), 'schema', 'project.json'), 'utf8'))
-  );
   const asking = Boolean(person && !flags.yes && config);
-  const input = {
-    config: config ?? {},
-    dirName: basename(dir),
-    detected: detectSetup({ dir, config: config ?? {} }),
-    skip: unreadKeys(schema),
-    // nobody asked and no --yes: the widths are a person's choice (R12), so Enter leaves them out
-    ...(asking || flags.yes ? {} : { undecided: ['capture.widths'] }),
-  };
+  // nobody asked and no --yes: the widths are a person's choice (R12), so Enter leaves them out
+  const input = setupInput({ dir, config, decided: asking || Boolean(flags.yes) });
 
   /** @type {Record<string, unknown>} */
   let answers = {};

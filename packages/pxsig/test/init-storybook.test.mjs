@@ -9,6 +9,7 @@ import { basename, join } from 'node:path';
 import { test } from 'node:test';
 import { detectStorybook, initProject } from '../src/lib/setup.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
+import { setupPlan } from '../src/lib/init/setup-plan.mjs';
 import { cli, env, tree } from './features-helpers.mjs';
 import { testHome } from './fixture.mjs';
 
@@ -117,6 +118,7 @@ test('init --plan --json lists the questions and writes nothing', () => {
   assert.equal(r.status, 0, r.stderr);
   const { existing, questions } = JSON.parse(r.stdout);
   assert.equal(existing, false);
+  assert.deepEqual(JSON.parse(r.stdout), setupPlan({ dir }), 'the plan pxsig_setup_plan gives');
   /** @type {Record<string, { default: unknown, detected?: unknown, personOnly: boolean, personOnlyWhen?: string }>} */
   const by = Object.fromEntries(questions.map((/** @type {{ key: string }} */ q) => [q.key, q]));
   assert.equal(by.name.default, basename(dir));

@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { axeScript } from './page.mjs';
 import { navErrorCode, retryOnce } from '../retry.mjs';
 import { watchRequests } from '../../dashboard-check/requests.mjs';
-import { reactSettings } from '../react/config.mjs';
+import { countingAsked, reactSettings } from '../react/config.mjs';
 import { RESET_RENDERS, reactHook } from './react-hook.mjs';
+import { reactProbe } from './react-probe.mjs';
 import { textSettings } from '../text/config.mjs';
 import { captureEntry } from './entry.mjs';
 import { contextOf, planGroups, steal } from './plan.mjs';
@@ -118,6 +119,9 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
     /** @type {{ config?: unknown } | null | undefined} */ (project)?.config
   );
   const counting = !react.off && (opts.renders ?? react.renders);
+  const asked =
+    opts.renders === true ||
+    countingAsked(/** @type {{ config?: unknown } | null | undefined} */ (project)?.config);
   const text = textSettings(
     /** @type {{ config?: unknown } | null | undefined} */ (project)?.config
   );
@@ -146,9 +150,11 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
   const active = new Set();
   let next = 0;
   let done = 0;
+  // Pages capturing at this moment, recorded with each performance record.
+  let capturing = 0;
   const axe = a11y && project ? axeScript(project) : '';
   /** @type {import('./entry.mjs').CaptureRun} */
-  const run = { target, settleMs, waitFor, css, tokens, counting, text, project, axe };
+  const run = { target, settleMs, waitFor, css, tokens, counting, asked, text, project, axe };
 
   async function worker() {
     /** @type {BrowserContext | null} */
@@ -193,7 +199,10 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
             await context.addInitScript(() => {
               Math.random = () => 0.5;
             });
-            if (counting) await context.addInitScript(reactHook);
+            if (counting) {
+              await context.addInitScript(reactHook);
+              await context.addInitScript(reactProbe);
+            }
             page = await context.newPage();
             watchRequests(page, failed);
             ctxKey = cfg.key;
@@ -237,12 +246,21 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
             loadedGlobals = g;
             reloads++;
           }
+          capturing++;
           results[i] = await captureEntry(
             page,
             e,
-            { storyId, png, browser: cfg.browser, fresh: !switched, failed, t },
+            {
+              storyId,
+              png,
+              browser: cfg.browser,
+              fresh: !switched,
+              failed,
+              t,
+              concurrency: capturing,
+            },
             run
-          );
+          ).finally(() => capturing--);
           // Leave nothing behind for the next story on this page: pointer, focus, scroll.
           if (fastSwitch) await resetPage(page);
         } catch (err) {

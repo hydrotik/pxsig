@@ -71,17 +71,17 @@ export async function renderSelection(S, sel, prep) {
         String(manifest.trim.tolerance ?? 8),
       ]
     : null;
-  const trimDir = (/** @type {string} */ dir, /** @type {(string | undefined)[]} */ ids) => {
+  const trimDir = async (/** @type {string} */ dir, /** @type {(string | undefined)[]} */ ids) => {
     if (!trimArgs || !ids.length) return null;
     writeFileSync(onlyFile, JSON.stringify(ids));
     // `pxsig trim --json`.
     const r = /** @type {TrimResult} */ (
-      JSON.parse(rust(['trim', dir, '--only', `@${onlyFile}`, '--json', ...trimArgs]).out)
+      JSON.parse((await rust(['trim', dir, '--only', `@${onlyFile}`, '--json', ...trimArgs])).out)
     );
     writeFileSync(onlyFile, JSON.stringify([...selected]));
     return r;
   };
-  const trimmed = trimDir(
+  const trimmed = await trimDir(
     pngDir,
     results.filter((r) => r.png).map((r) => r.id)
   );
@@ -125,14 +125,14 @@ export async function retry(S, sel, prep, run, cmp) {
       dir,
       { ...renderOpts, a11y: false, onEntry: (done, entry) => s.tick({ done, total, entry }) }
     );
-    trimDir(
+    await trimDir(
       dir,
       again.results.filter((r) => r.png).map((r) => r.id)
     );
     writeFileSync(onlyFile, JSON.stringify(failing));
     // `pxsig check --json`, for the failing ids only.
     const res = /** @type {EngineCheckOutput} */ (
-      JSON.parse(rust(checkArgs(dir, join(P.store.diffs, 'retry')), {}).out)
+      JSON.parse((await rust(checkArgs(dir, join(P.store.diffs, 'retry')), {})).out)
     );
     for (const r of res.results)
       if (r.pass === true) {

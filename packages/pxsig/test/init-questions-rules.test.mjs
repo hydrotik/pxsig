@@ -1,8 +1,8 @@
 /**
  * init/questions.mjs against an oracle written here, apart from the code: for every config below,
- * every question that applies, and Enter (with and without detected values), the same answer, each
- * new answer and a removal, for a person and an agent, the operations must be exactly the ones the
- * oracle expects (the empty list included), and an agent's refusals exactly the ones it expects:
+ * every question that applies, Enter (with and without detected values), the same answer, each new
+ * answer and a removal, for a person and an agent, the operations (the empty list included) and an
+ * agent's refusals must be exactly the ones the oracle expects:
  * - Enter: on a key the config has, nothing; on an absent key, the default shown when it is not
  *   the built-in and leaves the config's other keys valid. Never refused. With the widths
  *   `undecided`, Enter writes no widths and no order for them.
@@ -108,6 +108,10 @@ function current(key, C) {
     return v === true || (v == null && C.react === true) ? 'auto' : v;
   }
   if (key === 'perf.gate') return has(C, 'perf.gate') ? gateNow(C) : undefined;
+  if (key === 'perf.probe') {
+    const r = get(C, 'react.renders');
+    return [false, 'off'].includes(C.react) || r === false ? false : (get(C, key) ?? r);
+  }
   if (key === 'enforcement.gates') return C.enforcement == null ? undefined : warned(C);
   if (key === 'defaultMode') {
     const d = C.defaultMode;
@@ -351,8 +355,6 @@ test('every config, question, answer and role: exactly the operations and refusa
       const d = resolveAnswers({ dirName: 'web', config: C, detected, agent });
       assert.deepEqual(byKey(d.ops), enterOps(C), `${at}: Enter, detected`);
       assert.deepEqual(d.refused, [], `${at}: Enter, detected`);
-      // widths left undecided: Enter writes no widths, nor the order they would bring; the rest
-      // as before, and still never refused
       const u = resolveAnswers({
         dirName: 'web',
         config: C,

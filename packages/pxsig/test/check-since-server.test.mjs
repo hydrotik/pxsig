@@ -164,6 +164,7 @@ test(
     assert.deepEqual(b.affected.ids, a.affected.ids);
     assert.equal(b.affected.reason, a.affected.reason);
     assert.deepEqual(lastRun(there).react, lastRun(here).react);
+    // Renders are counted by default (the React probe), but no page here has React: no count.
     assert.deepEqual(lastRun(there).react, { alerts: 2, newBailouts: 1 });
     assert.ok(!JSON.stringify(b).includes(there), 'no absolute path in check.json');
 

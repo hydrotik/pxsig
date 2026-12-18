@@ -133,7 +133,8 @@ export async function prepare(S, sel) {
   // --- the render environment, and --strict-env ---------------------------------------------------
   const envCfg = envConfig(P.config);
   const pool = browserPool(P);
-  const engineVersion = (rust(['--version']).out.match(/(\d+\.\d+\.\d+\S*)/) ?? [])[1] ?? null;
+  const engineVersion =
+    ((await rust(['--version'])).out.match(/(\d+\.\d+\.\d+\S*)/) ?? [])[1] ?? null;
   /** @type {Record<string, EnvRecord>} */
   const current = entries.length
     ? await S.steps.run(

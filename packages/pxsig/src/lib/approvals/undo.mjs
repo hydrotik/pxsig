@@ -8,6 +8,50 @@ import { batchTime, gitShow, paths, readLog, sha256 } from './core.mjs';
 /** @import { ApprovalLine, Project } from '../../types.js' */
 /** @import { EntryPaths, UndoResult } from '../../types/t2.js' */
 
+/**
+ * The entries `pxsig approve undo` may restore: the project manifest's, then those of each suite
+ * manifest in the store (`manifest.<suite>.json`) that it lacks, such as a width group's
+ * (serve/approve-batch.mjs), with the suite each of those came from. An unreadable suite manifest
+ * adds nothing.
+ * @param {{ store: { root: string } }} P
+ * @param {{ stories: readonly EntryPaths[] }} manifest
+ * @returns {{ stories: EntryPaths[], suites: Map<string, string> }}
+ */
+export function undoEntries(P, manifest) {
+  const stories = [...manifest.stories];
+  const seen = new Set(stories.map((e) => e.id));
+  /** @type {Map<string, string>} */
+  const suites = new Map();
+  /** @type {string[]} */
+  let files = [];
+  try {
+    files = readdirSync(P.store.root).sort();
+  } catch {
+    // no store: the project's manifest alone
+  }
+  for (const f of files) {
+    const name = f.match(/^manifest\.(.+)\.json$/)?.[1];
+    if (!name) continue;
+    /** @type {{ stories?: EntryPaths[] }} */
+    let m;
+    try {
+      // A suite manifest pxsig wrote (`pxsig manifest --suite`, docs/spec.md section 6).
+      m = /** @type {{ stories?: EntryPaths[] }} */ (
+        JSON.parse(readFileSync(join(P.store.root, f), 'utf8'))
+      );
+    } catch {
+      continue;
+    }
+    for (const e of m.stories ?? [])
+      if (!seen.has(e.id)) {
+        seen.add(e.id);
+        stories.push(e);
+        suites.set(e.id, name);
+      }
+  }
+  return { stories, suites };
+}
+
 /** @param {Buffer} b */
 const sha256Bytes = (b) => createHash('sha256').update(b).digest('hex');
 

@@ -5,6 +5,7 @@
  * (or wraps one that exists), and on every commit counts the components that rendered. The counts
  * live on the page; render.mjs resets them before a story switch, and entry.mjs reads them before
  * the screenshot (and around an interaction). It sends nothing anywhere and never throws into React.
+ * With the React probe on (react-probe.mjs), the walk hands it every fiber it visits.
  */
 /** @import { Page } from 'playwright' */
 /** @import { DevtoolsHook, HookFiber, HookInternals, RenderCounts, RenderRead } from '../../types/react.js' */
@@ -49,8 +50,11 @@ export function reactHook() {
     );
     return t?.displayName || inner?.displayName || inner?.name || t?.name || 'Anonymous';
   };
-  /** @param {HookFiber} top */
-  const walk = (top) => {
+  /**
+   * @param {HookFiber} top
+   * @param {Window['__pxsigProbe']} probe the React probe (react-probe.mjs), when it is on
+   */
+  const walk = (top, probe) => {
     /** @type {(HookFiber | null)[]} */
     const stack = [top];
     while (stack.length) {
@@ -61,16 +65,20 @@ export function reactHook() {
         return;
       }
       const alt = f.alternate;
+      /** @type {string | null} */
+      let name = null;
       if (COMPONENT.has(f.tag) && (!alt || f.flags & PERFORMED_WORK)) {
         s.rendered++;
         if (!alt) s.mounted++;
-        const name = nameOf(f);
+        name = nameOf(f);
         const n = s.names.get(name) ?? { renders: 0, compiled: false };
         n.renders++;
         // React 19 keeps the compiler's memo cache on the fiber's update queue.
         if (f.updateQueue?.memoCache) n.compiled = true;
         s.names.set(name, n);
       }
+      // The probe sees every fiber visited: a parent's `deletions` are its unmounts.
+      probe?.fiber(f, name);
       stack.push(f.sibling);
       // The same child as the last commit: nothing under it rendered.
       if (f.child && !(alt && alt.child === f.child)) stack.push(f.child);
@@ -89,7 +97,10 @@ export function reactHook() {
         s.timed = true;
         s.ms += d;
       }
-      if (!s.over) walk(root.current);
+      const probe = window.__pxsigProbe;
+      probe?.begin(root.current, nameOf);
+      if (!s.over) walk(root.current, probe);
+      probe?.end();
     } catch {
       s.broken = true;
     }
@@ -143,6 +154,7 @@ export const RESET_RENDERS = () => {
   s.over = s.broken = s.timed = false;
   s.last = -Infinity;
   s.names.clear();
+  window.__pxsigProbe?.reset();
 };
 
 /**
@@ -155,6 +167,8 @@ export const READ_RENDERS = () => {
   const s = window.__pxsigRenders;
   if (!s) return undefined;
   if (!s.injected) return null;
+  // The React probe takes its counts at this same moment (react-probe.mjs).
+  window.__pxsigProbe?.snap();
   const walked = !s.over && !s.broken;
   const phase = {
     commits: s.commits,

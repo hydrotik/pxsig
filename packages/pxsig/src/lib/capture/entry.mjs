@@ -1,7 +1,7 @@
 /**
  * One entry's capture on a page that already shows its story (render.mjs loads or switches to it):
  * waiting for the render to settle, the interaction, the screenshot and the records beside it
- * (masks, text, fonts, renders, a11y).
+ * (masks, text, fonts, renders, the React probe's record, a11y).
  */
 import { writeFileSync, rmSync } from 'node:fs';
 import {
@@ -16,6 +16,7 @@ import {
 } from './page.mjs';
 import { saidFailed } from '../../dashboard-check/requests.mjs';
 import { STAYED_QUIET, readRenders, rowRenders } from './react-hook.mjs';
+import { PROBE_MARK, measuredFields, readProbe, writePerf } from './react-probe.mjs';
 import { boxesFile, writeBoxes } from './boxes.mjs';
 import { writeFonts } from './fonts.mjs';
 import { MASKED, masksFor, writeMasks } from './masks.mjs';
@@ -36,7 +37,9 @@ import { paintMasks, unmarkMasks, unpaintMasks } from './mask-paint.mjs';
  * @property {NonNullable<RenderOptions['waitFor']>} waitFor
  * @property {string} css
  * @property {RenderOptions['tokens']} tokens
- * @property {boolean} counting React render counting is on
+ * @property {boolean} counting React render counting, and the React probe, are on
+ * @property {boolean} [asked] counting was asked for, not only on by default (react/config.mjs
+ *   `countingAsked`, or Measure renders): a page with no React still records `renders: null`
  * @property {ReturnType<typeof import('../text/config.mjs').textSettings>} text
  * @property {RenderOptions['project']} project
  * @property {string} axe the axe-core script, or '' when a11y is off
@@ -106,7 +109,8 @@ async function runAxe(page, axe, sel) {
  * load); `failed` holds the requests that failed for this entry; `t` is when the entry started.
  * @param {Page} page
  * @param {RenderEntry} e
- * @param {{ storyId: string, png: string, browser: string, fresh: boolean, failed: FailedRequest[], t: number }} at
+ * `concurrency` is how many pages were capturing when it started (the performance record's).
+ * @param {{ storyId: string, png: string, browser: string, fresh: boolean, failed: FailedRequest[], t: number, concurrency?: number }} at
  * @param {CaptureRun} run
  * @returns {Promise<RenderResult>}
  */
@@ -151,6 +155,8 @@ export async function captureEntry(page, e, at, run) {
   });
   for (const w of rules) if (w.stableMarkup) await waitMarkupStable(page, w.stableMarkup);
   const mountRead = counting ? await readRenders(page) : undefined;
+  // The probe's commits from here on are the interaction's.
+  if (counting && e.interaction) await page.evaluate(PROBE_MARK, 'interaction').catch(() => {});
   if (e.interaction) await interact(page, e.interaction, target);
   const renders = counting
     ? e.interaction && mountRead
@@ -171,6 +177,8 @@ export async function captureEntry(page, e, at, run) {
     ...(await paintMasks(page, masks.grid)),
   };
   await lateMasks(page, masks);
+  // The capture: the probe's commits after it are `after`.
+  if (counting) await page.evaluate(PROBE_MARK, 'capture').catch(() => {});
   const buf = await (ofElement ? el.screenshot(shot) : page.screenshot(shot)).finally(() =>
     unpaintMasks(page)
   );
@@ -205,12 +213,17 @@ export async function captureEntry(page, e, at, run) {
     png,
     ms: performance.now() - t,
     a11y: a11yRes,
-    ...(renders !== undefined ? { renders } : {}),
     ...(textRes ? { text: textRes } : {}),
     fonts,
   };
   // A commit just before the capture: settled only if React then stayed quiet.
   if (renders && !renders.settled)
     renders.settled = await page.evaluate(STAYED_QUIET).catch(() => false);
-  return result;
+  // The probe's record of this same render, written beside the PNG; nothing when it is off.
+  const perf = writePerf(png, counting ? await readProbe(page) : undefined, {
+    settled: renders?.settled ?? true,
+    interaction: !!e.interaction,
+    concurrency: at.concurrency ?? 1,
+  });
+  return Object.assign(result, measuredFields(renders, perf, run.asked === true));
 }
