@@ -246,7 +246,9 @@ function walk(input, answers, agent, onlyMissing, seen) {
       if (current !== undefined || getPath(c.config, q.key) !== undefined) continue;
       if (same(kept, builtIn())) continue;
     }
-    const value = enter ? kept : raw === null ? REMOVE : q.read(raw, c);
+    // null removes the key, unless the question is only yes or no (`keep`: a follow-up whose
+    // key is not the config's to remove)
+    const value = enter ? kept : raw === null && !q.keep ? REMOVE : q.read(raw, c);
     if (value !== REMOVE && current !== undefined && same(value, current)) continue;
     if (q.action) {
       if (value === true) actions.push(q.action);

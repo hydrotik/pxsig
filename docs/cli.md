@@ -135,16 +135,17 @@ gives a person-only answer.
 **The questions.** A person at a terminal is asked the setup questions one at a time, each with its
 default in brackets; Enter keeps it. They cover the project name, the dashboard title, the stories
 folder, Storybook's URL and folders, the store layout, theme modes and the default mode,
-accessibility checks, text capture, React compiler analysis, breakpoint widths and the width shown
-first, reviewing every changed width, the responsive suite's themes, approving a story's entries
-together, gates on warn while adopting, and whether to set the coding assistant up now (which runs
-`pxsig setup assistant`). A question whose setting this version of pxsig does not read yet is not
-asked. With React off in `pxsig.config.json` (`react: false` or `"off"`; init does not read a
-workspace's `defaults.react` or `PXSIG_REACT=off`), the config already answers the performance
-probe, so init does not ask it. A person's yes given with `pxsig init --set perf.probe=yes` or
-`--answers` at a terminal then asks "perf.probe needs React analysis, which is off. Turn it on?":
-yes writes `react: true` and `perf.probe: true`; no, or Enter, writes neither, since the probe does
-not run with React off. `react` is answered only after that yes; answered alone it does nothing.
+accessibility checks, text capture, React compiler analysis, the performance probe, breakpoint
+widths and the width shown first, reviewing every changed width, the responsive suite's themes,
+approving a story's entries together, gates on warn while adopting, and whether to set the coding
+assistant up now (which runs `pxsig setup assistant`). A question whose setting this version of
+pxsig does not read yet is not asked. With React off in `pxsig.config.json` (`react: false` or
+`"off"`; init does not read a workspace's `defaults.react` or `PXSIG_REACT=off`), the config already
+answers the performance probe, so init does not ask it. A person's yes given with `pxsig init --set
+perf.probe=yes` or `--answers` at a terminal (without `--yes`) then asks "perf.probe needs React
+analysis, which is off. Turn it on?": yes writes `react: true` and `perf.probe: true`; no, or Enter,
+writes neither, since the probe does not run with React off. `react` is answered only after that
+yes, with yes or no; answered alone it does nothing.
 `--yes` asks no setup question and keeps every default; on an existing config a person is still
 asked for a typed `yes`. CI, piped output, an assistant and `--json` are never asked: every
 question takes its default, except the breakpoint widths, which are a person's choice. Init then

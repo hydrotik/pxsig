@@ -55,6 +55,7 @@ import {
  *   detect?: (c: Ctx) => unknown,
  *   when?: (c: Ctx) => boolean,
  *   needed?: (c: Ctx) => boolean,
+ *   keep?: boolean,
  *   follows?: (v: unknown, c: Ctx) => string[],
  *   enterOk?: (v: unknown, c: Ctx) => boolean,
  *   personOnly?: { when: string, now: (c: Ctx) => boolean, refuse: (v: unknown, c: Ctx) => boolean },
@@ -364,6 +365,8 @@ export const QUESTIONS = [
     current: () => undefined,
     fallback: fixed(false),
     needed: () => true,
+    // null is no answer here: removing `react: false` would turn React on without the question
+    keep: true,
     personOnly: {
       when: 'turning React analysis on',
       now: () => true,

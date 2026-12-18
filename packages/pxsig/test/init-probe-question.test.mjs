@@ -128,6 +128,15 @@ test('React off: an agent may not answer yes, nor turn React on', () => {
   }
 });
 
+test('React off: the follow-up takes yes or no, never null (no removing `react` past it)', () => {
+  for (const react of [false, 'off']) {
+    assert.throws(
+      () => answer({ react }, { 'perf.probe': 'yes', react: null }),
+      /react: must be yes or no/
+    );
+  }
+});
+
 test('askPerson: a yes under React off asks the follow-up next; Enter on it writes nothing', async () => {
   const config = { version: 1, name: 'web', srcRoot: 'src', react: false };
   const input = { config, dirName: 'web', skip: ['perf.samples', 'perf.gate'] };
