@@ -173,6 +173,26 @@ test('painted element boxes and unique keys', { skip: needs }, async () => {
   assert.equal(r.elements[0].box[2], 82, 'the border box');
 });
 
+test(
+  'a colour that computes to rgb(r, g, 0) is painted; one whose alpha is 0 is not',
+  { skip: needs },
+  async () => {
+    const r = await record(
+      `<div id="root"><div id="app">
+       <div style="background:#ffd400;width:60px">Go</div>
+       <div style="border:1px solid rgb(10, 20, 0);width:60px">Edge</div>
+       <div style="background:rgba(255, 212, 0, 0);width:60px">Clear</div>
+       <div style="background:oklch(0.5 0.1 0 / 0);width:70px">Clear too</div>
+     </div></div>`
+    );
+    assert.deepEqual(
+      r.elements.map((e) => e.box[2]),
+      [60, 62],
+      'rgb(255, 212, 0) and an rgb(10, 20, 0) border are painted; rgba(…, 0) and oklch(… / 0) are not'
+    );
+  }
+);
+
 test('a late font reads loaded: false', { skip: needs }, async () => {
   const r = await record(
     `<style>@font-face{font-family:Late;src:url(http://late.invalid/late.woff2)}</style><div id="root"><span style="font-family:Late, sans-serif">late</span></div>`,
