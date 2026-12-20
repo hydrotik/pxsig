@@ -1,11 +1,12 @@
 // test-layer: process — the decisions run in the server's own code (serve/review.mjs), whose approval starts the engine
 /**
  * server-stale-decisions.test.mjs — a decision the entry's check row no longer bears out
- * (lib/kept-decisions.mjs `decisionHolds`: a check brought in since, against other bytes) decides
+ * (lib/kept-decisions.mjs `holdsIn`: a check brought in since, against other bytes) decides
  * nothing in the server either: it does not stop an assistant's reject as a person's approval
  * would, and an undo does not restore the baseline from before it over the one on disk now. A new
- * decision records the render it was made on (`render`). Calls the server's functions in process,
- * as the routes do after the guard has set `via`.
+ * decision records the row it was made on: the manifest (`suite`), and the row's render and
+ * baseline hashes (`render`, `baseline`). Calls the server's functions in process, as the routes
+ * do after the guard has set `via`.
  *
  *   node --test packages/pxsig/test/server-stale-decisions.test.mjs
  */
@@ -45,7 +46,7 @@ function setRow(px, id, patch) {
 async function approvedThenBroughtIn(t) {
   const f = fixture({ t });
   const id = f.ids.changed;
-  setRow(f.px, id, { renderSha256: 'c'.repeat(64) });
+  setRow(f.px, id, { renderSha256: 'c'.repeat(64), baselineSha256: 'f'.repeat(64) });
   const app = createPxsigServer({
     ws: findWorkspace({ cwd: f.repo }),
     flags: {},
@@ -78,6 +79,7 @@ test('a new decision records the render it was made on', { skip }, async (t) => 
   const { app, approval } = await approvedThenBroughtIn(t);
   try {
     assert.equal(approval.render, 'c'.repeat(64));
+    assert.equal(approval.baseline, 'f'.repeat(64), 'the baseline its row compared');
     assert.equal(approval.suite, null, "made in the project's manifest");
   } finally {
     await app.stop();

@@ -195,10 +195,11 @@ row's `baselineSha256`: a baseline written since, outside pxsig, keeps the old r
 images, so re-check it first); an entry being checked, with another decision, or that passed only on
 a retry; and bytes already reviewed (by a person's line, or by a re-take that passed against
 reviewed bytes). A check keeps the review, as it keeps an approval, while the baseline holds those
-bytes and the render passes at the first try. Until a check drops it, the inspector's Undo takes it
-back; after that, `pxsig approve undo <batch>` does, from a terminal, and removes the review's
-record from `reports/review.json`. Either logs an undo line that voids the review and restores
-nothing. What wrote the bytes is read past a review and its undo, so an undone review puts the
+bytes and the render passes at the first try. Until a check drops it, or a check report no longer
+bears it out ([server.md](server.md#writing)), the inspector's Undo takes it back; after that,
+`pxsig approve undo <batch>` does, from a terminal, and removes the review's record from
+`reports/review.json`. Either logs an undo line that voids the review and restores nothing. An
+Undo of a review the reports no longer bear out only clears its record and logs nothing. What wrote the bytes is read past a review and its undo, so an undone review puts the
 baseline back where it was in the queue.
 
 **The queue only shrinks.** An unreviewed baseline whose bytes were written before 0.7.7 (its line
