@@ -34,6 +34,7 @@ import { readImage } from './lib/psig.mjs';
 import { readJson, tailLines } from './lib/files.mjs';
 import { manifestSource } from './lib/source.mjs';
 import { byStory } from './lib/approvals/story.mjs';
+import { currentReview } from './lib/kept-decisions.mjs';
 import { PXSIG_VERSION, engineVersion, openProject } from './lib/workspace.mjs';
 import { reactData } from './lib/react/data.mjs';
 import { readRejections, withoutNotes } from './lib/rejections.mjs';
@@ -184,7 +185,11 @@ export function buildData(P, { base = `/p/${encodeURIComponent(P.name)}/`, live 
     detailCalibration: read('calibration-detail'),
     bench: read('bench'),
     history: history(P),
-    review: read('review') ?? {},
+    /** Less the decisions the check report no longer bears out (lib/kept-decisions.mjs). */
+    review: currentReview(
+      /** @type {Record<string, unknown>} */ (read('review') ?? {}),
+      check?.rows
+    ),
     /** Whether the inspector offers Approve story (`approvals.byStory`, off by default). */
     approvals: { byStory: byStory(P.config) },
     a11yReview: read('a11y-review') ?? {},

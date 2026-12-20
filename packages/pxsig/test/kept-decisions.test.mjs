@@ -13,6 +13,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   afterCheckDecisions,
+  currentReview,
+  decisionHolds,
   keepOnDisk,
   keepsAccept,
   keepsApproval,
@@ -170,4 +172,34 @@ test("`pxsig check --only`'s files: an approval and an accept kept, the others a
   });
   assert.deepEqual(read('review.json'), { b: rejected });
   assert.ok(!existsSync(join(reports, 'a11y-review.json')));
+});
+
+test('decisionHolds: on the row it was made on, or on a later check that keeps it', () => {
+  const made = { id: 'x', pass: false, checkedAt: '2026-12-07T00:00:00.000Z', renderSha256: 'r1' };
+  const since = { ...made, checkedAt: '2026-12-09T00:00:00.000Z', renderSha256: 'r2' };
+  assert.equal(decisionHolds(approval, made), true, 'its own row');
+  assert.equal(decisionHolds({ ...approval, render: 'r1' }, made), true, 'its own render');
+  // A row brought in, checked before the decision, but of another render.
+  assert.equal(decisionHolds({ ...approval, render: 'r0' }, made), false, 'another render');
+  // Checked since against other bytes (baselines taken from another branch): it decides nothing.
+  assert.equal(decisionHolds(approval, { ...since, baselineSha256: 'bb' }), false, 'other bytes');
+  // Checked since against the approved bytes: as a check here keeps it.
+  const kept = { ...since, pass: true, baselineSha256: 'aa' };
+  assert.equal(decisionHolds(approval, kept), true, 'passes against them');
+  assert.equal(decisionHolds(approval, { ...kept, pass: false }), false, 'fails against them');
+  assert.equal(decisionHolds(approval, { ...kept, flaky: true }), false, 'passed on a retry');
+  assert.equal(
+    decisionHolds(approval, { ...kept, skipped: true, inherited: true }),
+    true,
+    'carried'
+  );
+  const reviewed = { state: /** @type {const} */ ('reviewed'), at, after: 'aa' };
+  assert.equal(decisionHolds(reviewed, kept), true, 'a review, as an approval');
+  const rejected = { state: /** @type {const} */ ('rejected'), at, render: 'r1' };
+  assert.equal(decisionHolds(rejected, made), true, 'the rejected render');
+  assert.equal(decisionHolds(rejected, { ...kept, renderSha256: 'r1' }), false, 'checked since');
+  // A row that cannot say (no check time), or none: as before.
+  assert.equal(decisionHolds(approval, { id: 'x', pass: false }), true, 'no check time');
+  assert.equal(decisionHolds(approval, undefined), true, 'no row');
+  assert.deepEqual(Object.keys(currentReview({ x: approval, y: approval }, [since])), ['y']);
 });

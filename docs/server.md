@@ -172,7 +172,15 @@ line and the server is used.
 | `POST /__pxsig/repair {apply?, only?, stale?}`                    | The safe repairs: the plan, or with `apply: true` the result. Never prunes. `stale: true` also re-checks stale verdicts. The steps that write baseline files (`restore-baseline-image`, `convert-legacy`) need a person, as a decision does: the dashboard link's cookie or the CLI's token. Without one they are planned with `blocked` saying so, and the other steps run; a request with `apply: true` whose `only` names one of them is refused (403, "repairs that write baseline files need a person: …"; a page of the server's own without the link gets "repairs that write baseline files need the dashboard link: …", `code: "needs-dashboard-link"`). The MCP's token is not a person. A Storybook origin may not post it at all (see Origin below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 A new verdict for an entry drops its review decision, except a person's approval, review or accept whose
-bytes are unchanged and whose render still passes ([Guards](#guards)). A rejection's reason stays:
+bytes are unchanged and whose render still passes ([Guards](#guards)). That holds for a verdict this
+server or `pxsig check` did not make too, such as a check report copied into the store from CI after
+merging main took its baselines: a visual decision in `review.json` counts only while the entry's
+check row is the one it was made on (checked no later than the decision and, for a decision that
+recorded it, of the same render: its `render`, the row's `renderSha256`), or while a check since
+compared the bytes an approval or review wrote (`after`, the row's `baselineSha256`) and passed at
+the first try. Any other decision on file is ignored: the status answer, the dashboard, the
+integrity ledger, `pxsig list` and `pxsig approve plan` read the entry as its new verdict, and the
+server drops the record when it next records a decision on that entry. A rejection's reason stays:
 the entry's **open rejection** (`<store>/reports/rejections.json`, `visual` and `a11y` by entry id:
 when it opened, the reasons, newest first (at most 20, always with a person's newest), `person:
 true` once a person rejected it, and the checks since) lasts until the entry passes a check (or, for

@@ -28,7 +28,7 @@ import { boxesFile } from '../lib/capture/boxes.mjs';
 import { textSettings } from '../lib/text/config.mjs';
 import { NEEDS_PERSON } from '../lib/guard.mjs';
 import { blockedReasons } from '../lib/mask-words.mjs';
-import { LIST_LEFT } from '../lib/kept-decisions.mjs';
+import { decisionHolds, LIST_LEFT } from '../lib/kept-decisions.mjs';
 import { enqueue } from './checks.mjs';
 import { httpError } from './http.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
@@ -346,14 +346,23 @@ export async function decideInLock(srv, S, action, id, meta) {
   if (action === 'reject') refuseChecking(S, id, 'reject');
   // Asked before anything is read, and only for a reject with a note: no spawn otherwise.
   const ignore = action === 'reject' && hasNote(meta) ? await reportsStateAsync(S.P) : null;
-  // review.json is this server's own file.
+  // review.json is this server's own file; check.json too.
   const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
+  const row = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.find(
+    (r) => r.id === id
+  );
+  // A decision made before the row's check and not kept by it (a report brought in, baselines taken
+  // from another branch) decides nothing now: it does not protect, block or undo anything.
+  if (rv[id] && !decisionHolds(rv[id], row)) delete rv[id];
+  // The render the decision is made on: it holds over that render only.
+  const render = row?.renderSha256 ? { render: row.renderSha256 } : {};
   /** @type {Written | null} */
   let written = null;
   if (action === 'approve') {
     rv[id] = {
       state: 'approved',
       at: new Date().toISOString(),
+      ...render,
       ...(await approve(srv, S, id, meta)),
     };
     // The report says so too, so its counts (failed, changed) agree with the review.
@@ -366,7 +375,7 @@ export async function decideInLock(srv, S, action, id, meta) {
     closeAfter(srv, S, 'visual', id, 'approved', { via: meta.via ?? 'dashboard', ref: rv[id].ref });
   } else if (action === 'reject') {
     agentMayClear(meta, rv[id]?.state, 'rejecting');
-    rv[id] = rejectWithNote(srv, S, 'visual', id, meta, ignore);
+    rv[id] = { ...rejectWithNote(srv, S, 'visual', id, meta, ignore), ...render };
   } else if (action === 'mark-reviewed') {
     // Not over another decision: its undo would close a rejection nobody undid.
     if (rv[id] && rv[id].state !== 'reviewed')
@@ -374,6 +383,7 @@ export async function decideInLock(srv, S, action, id, meta) {
     rv[id] = {
       state: 'reviewed',
       at: new Date().toISOString(),
+      ...render,
       ...(await markReviewed(S, id, meta)),
     };
   } else if (action === 'unreview') {
@@ -390,9 +400,6 @@ export async function decideInLock(srv, S, action, id, meta) {
       );
       // A check since the approval (which kept it: lib/kept-decisions.mjs) compared the render
       // with the approved baseline, now gone: check the entry again against the restored one.
-      const row = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.find(
-        (r) => r.id === id
-      );
       if (row && row.approved?.batch !== rv[id].batch)
         void enqueue(srv, S, { ids: [id], via: 'undo' }).catch((/** @type {Error} */ e) =>
           console.error(`[serve] ${S.name}: re-check after undoing ${id}: ${e.message}`)

@@ -62,6 +62,61 @@ export const keepsApproval = (d, row, sha) =>
   !row.flaky;
 
 /**
+ * Whether a visual decision on file still decides its entry, as the entry's check row now stands.
+ * `keepOnDisk` drops the decisions a check does not keep, but only after a check run here: a
+ * report brought in (CI's, copied into the store) or baselines taken from another branch replace
+ * the row without it. So every reader of review.json asks this too (`currentReview`):
+ *
+ * - on the row the decision was made on, it holds: the row was checked no later than the decision
+ *   (its `checkedAt`, `at`) and, when the decision recorded the render it was made on (`render`;
+ *   older records have none), that render is still the row's (`renderSha256`);
+ * - on a row checked since, it holds only as a check here would keep it (`keepsApproval`): an
+ *   approval or a review whose bytes (`after`) are the baseline that check compared
+ *   (`baselineSha256`), and a render that passed against them at the first try. A rejection never.
+ *
+ * A row carried forward (`inherited`) keeps its verdict and its time. A row with no check time
+ * (`checkedAt`), or no row, cannot say: the decision holds, as before.
+ * @param {ReviewEntry} d the entry's review.json record
+ * @param {Partial<CheckRow> | undefined} row the entry's row in the check report on file
+ */
+export function decisionHolds(d, row) {
+  if (!row?.checkedAt) return true;
+  const since = Date.parse(row.checkedAt) > Date.parse(d.at);
+  const sameRender = !d.render || !row.renderSha256 || d.render === row.renderSha256;
+  if (!since && sameRender) return true;
+  // A carried row is the verdict of the check that made it.
+  const verdict = row.inherited ? { ...row, skipped: false } : row;
+  return keepsApproval(d, verdict, row.baselineSha256 ?? null);
+}
+
+/**
+ * The decisions in `review` that still decide their entries (`decisionHolds`), as a new object.
+ * @template {Record<string, unknown>} R review.json as its reader types it
+ * @param {R} review review.json, read
+ * @param {Iterable<Partial<CheckRow>> | null | undefined} rows the check report's rows
+ * @returns {R}
+ */
+export function currentReview(review, rows) {
+  const byId = new Map([...(rows ?? [])].map((r) => [r.id, r]));
+  return /** @type {R} */ (
+    Object.fromEntries(
+      Object.entries(review ?? {}).filter(
+        // review.json is pxsig's own file: entry id → its decision.
+        ([id, d]) => !!d && decisionHolds(/** @type {ReviewEntry} */ (d), byId.get(id))
+      )
+    )
+  );
+}
+
+/**
+ * `<reports>/review.json` (pxsig's own file), less what `rows` no longer bears out (`currentReview`).
+ * @param {string} reports the store's reports/
+ * @param {Iterable<Partial<CheckRow>> | null | undefined} rows the check report's rows
+ */
+export const readCurrentReview = (reports, rows) =>
+  currentReview(/** @type {ReviewFile} */ (readJson(join(reports, 'review.json'), {}) ?? {}), rows);
+
+/**
  * Whether a check keeps a person's accept: a11y.json still holds the list the accept wrote, and
  * every violation of the new render is on it.
  * @param {A11yReviewEntry | undefined} d the entry's a11y-review.json record

@@ -20,6 +20,7 @@
 import { storyOf } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import { filterLedger } from '../lib/integrity.mjs';
+import { currentReview } from '../lib/kept-decisions.mjs';
 import { repairSummary } from '../lib/repair.mjs';
 import { withoutNotes } from '../lib/rejections.mjs';
 import {
@@ -71,6 +72,17 @@ export const dashboardLink = (srv, base, tab = null) =>
   `${base}#${tab ? `tab=${encodeURIComponent(tab)}&` : ''}ticket=${srv.links.mint()}`;
 
 /**
+ * A project's review.json (this server's own file), less the decisions its check report no longer
+ * bears out (lib/kept-decisions.mjs `currentReview`).
+ * @param {{ reviewPath: string, checkPath: string }} S
+ */
+export const reviewNow = (S) =>
+  currentReview(
+    /** @type {ReviewFile} */ (readJson(S.reviewPath, {})),
+    /** @type {CheckReport | null} */ (readJson(S.checkPath, null))?.rows
+  );
+
+/**
  * Per-story status for the addon's sidebar, across every project (story ids are per Storybook): each
  * story its worst entry's state (serve/status.mjs).
  * @param {ServeContext} srv
@@ -80,7 +92,7 @@ export function statuses(srv) {
   const out = {};
   for (const S of srv.states.values()) {
     const check = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] }));
-    const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
+    const rv = currentReview(/** @type {ReviewFile} */ (readJson(S.reviewPath, {})), check.rows);
     for (const r of check.rows) {
       // Every row buildRow writes names its story (lib/rows.mjs).
       // No status until its first entry: every story here has one.
@@ -165,12 +177,7 @@ const table = [
           // Storybook's origins read this answer; /__pxsig/data (same-origin) carries them.
           review: withoutNotes(
             /** @type {ReviewFile} */ (
-              Object.assign(
-                {},
-                ...[...srv.states.values()].map(
-                  (S) => /** @type {ReviewFile} */ (readJson(S.reviewPath, {}))
-                )
-              )
+              Object.assign({}, ...[...srv.states.values()].map(reviewNow))
             )
           ),
           stories: statuses(srv),

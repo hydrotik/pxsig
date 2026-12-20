@@ -8,6 +8,7 @@ import { portabilityProblems } from '../portability.mjs';
 import { readLines } from '../files.mjs';
 import { storyOf } from '../entry-id.mjs';
 import { driftReason, drifts } from '../drift.mjs';
+import { readCurrentReview } from '../kept-decisions.mjs';
 import { SCHEMA_VERSION, issue, byGravity, primaryOf, summarise } from './codes.mjs';
 import {
   readJson,
@@ -34,7 +35,7 @@ import {
   setupProblems,
 } from './problems.mjs';
 /** @import { ApprovalLine, TornLine } from '../../types.js' */
-/** @import { EditedFile, IntegrityCode, IntegrityManifest, IntegrityReport, IntegrityRow, Issue, Ledger, LedgerEntry, ReconcileOptions, ReviewFile, RustAffected, Staleness, Tracer } from '../../types/t3.js' */
+/** @import { EditedFile, IntegrityCode, IntegrityManifest, IntegrityReport, IntegrityRow, Issue, Ledger, LedgerEntry, ReconcileOptions, RustAffected, Staleness, Tracer } from '../../types/t3.js' */
 /** @import { IntegrityContext } from './context.mjs' */
 
 /**
@@ -55,11 +56,9 @@ export async function reconcile(ctx, opts = {}) {
   const index =
     opts.index ?? (await loadStoryIndex(ctx, { offline: opts.offline, fetchImpl: opts.fetchImpl }));
   const reportPath = join(ctx.dirs.reports, 'check.json');
-  // pxsig's own records: check.json (lib/rows.mjs), review.json (the server), a11y.json.
+  // pxsig's own records: check.json (lib/rows.mjs), review.json (its current decisions), a11y.json.
   const report = /** @type {IntegrityReport | null} */ (readJson(reportPath, null));
-  const review = /** @type {ReviewFile} */ (
-    readJson(join(ctx.dirs.reports, 'review.json'), {}) ?? {}
-  );
+  const review = readCurrentReview(ctx.dirs.reports, report?.rows);
   const a11yBase = /** @type {Record<string, unknown> | null} */ (readJson(ctx.files.a11y, null));
   // The approval log is pxsig's own (lib/approvals.mjs): every complete line is an ApprovalLine.
   const { lines: approvals, torn } = /** @type {{ lines: ApprovalLine[], torn: TornLine[] }} */ (

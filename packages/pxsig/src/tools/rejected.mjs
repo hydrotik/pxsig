@@ -15,6 +15,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { relPath } from '../lib/paths.mjs';
 import { readLines } from '../lib/files.mjs';
+import { currentReview } from '../lib/kept-decisions.mjs';
 import { lead, REJECTION_KINDS, readRejections } from '../lib/rejections.mjs';
 import {
   GOAL,
@@ -335,7 +336,8 @@ function rejected({ project, ids, kind = 'all', images = 'none', closed = false,
     .sort((a, b) => (b.r.notes[0]?.at ?? b.r.at).localeCompare(a.r.notes[0]?.at ?? a.r.at));
   const check = /** @type {CheckReport | null} */ (readJson(C.checkPath, null));
   const now = {
-    review: /** @type {ReviewFile} */ (readJson(C.reviewPath, {})),
+    // Less the decisions this report no longer bears out (lib/kept-decisions.mjs).
+    review: currentReview(/** @type {ReviewFile} */ (readJson(C.reviewPath, {})), check?.rows),
     a11yReview: /** @type {ReviewFile} */ (
       readJson(join(C.P.store.reports, 'a11y-review.json'), {})
     ),

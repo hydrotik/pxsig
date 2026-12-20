@@ -9,6 +9,7 @@ import { notKept, reportsIgnoredAsync } from '../lib/decisions.mjs';
 /** @import { IgnoreState } from '../lib/decisions.mjs' */
 import { isEntryId } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
+import { currentReview } from '../lib/kept-decisions.mjs';
 import {
   afterCheck,
   byPerson,
@@ -23,7 +24,7 @@ import { httpError, json } from './http.mjs';
 import { needLock } from './projects.mjs';
 import { knownIds } from './suites.mjs';
 /** @import { CheckRow } from '../types.js' */
-/** @import { DecisionMeta, ReviewFile } from '../types/t5.js' */
+/** @import { CheckReport, DecisionMeta, ReviewFile } from '../types/t5.js' */
 /**
  * @import { AfterCheck, DiffFn, Rejection, RejectionClose, RejectionKind } from '../types/rejections.js'
  */
@@ -256,10 +257,15 @@ export const rejectionRoutes = [
         needLock(srv, S);
         if (!readRejections(S.P)[kind][id])
           return json(res, 404, { error: `no open rejection of ${id}` });
-        // review.json and a11y-review.json are this server's own files.
-        const decisions = /** @type {ReviewFile} */ (
-          readJson(kind === 'visual' ? S.reviewPath : S.a11yReviewPath, {})
-        );
+        // review.json and a11y-review.json are this server's own files; a visual decision counts
+        // only while its check row bears it out (lib/kept-decisions.mjs).
+        const decisions =
+          kind === 'visual'
+            ? currentReview(
+                /** @type {ReviewFile} */ (readJson(S.reviewPath, {})),
+                /** @type {CheckReport | null} */ (readJson(S.checkPath, null))?.rows
+              )
+            : /** @type {ReviewFile} */ (readJson(S.a11yReviewPath, {}));
         if (decisions[id]?.state === 'rejected')
           return json(res, 409, { error: `${id} is rejected now: undo the rejection instead` });
         // A decision (lib/guard.mjs DECISIONS): `authorize` let it through only with its `via` set.

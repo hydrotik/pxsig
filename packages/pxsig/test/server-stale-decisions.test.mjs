@@ -1,0 +1,110 @@
+// test-layer: process — the decisions run in the server's own code (serve/review.mjs), whose approval starts the engine
+/**
+ * server-stale-decisions.test.mjs — a decision the entry's check row no longer bears out
+ * (lib/kept-decisions.mjs `decisionHolds`: a check brought in since, against other bytes) decides
+ * nothing in the server either: it does not stop an assistant's reject as a person's approval
+ * would, and an undo does not restore the baseline from before it over the one on disk now. A new
+ * decision records the render it was made on (`render`). Calls the server's functions in process,
+ * as the routes do after the guard has set `via`.
+ *
+ *   node --test packages/pxsig/test/server-stale-decisions.test.mjs
+ */
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { paths, sha256 } from '../src/lib/approvals.mjs';
+import { findWorkspace } from '../src/lib/workspace.mjs';
+import { createPxsigServer } from '../src/serve/create.mjs';
+import { review } from '../src/serve/review.mjs';
+import { fixture, hasRust } from './fixture.mjs';
+import { skipUnless } from './strict.mjs';
+
+const skip = skipUnless(hasRust, 'Rust binary not built');
+
+/**
+ * Change one row of the fixture's check.json.
+ * @param {string} px the fixture's store
+ * @param {string} id
+ * @param {Record<string, unknown>} patch
+ */
+function setRow(px, id, patch) {
+  const checkPath = join(px, 'reports', 'check.json');
+  const check = JSON.parse(readFileSync(checkPath, 'utf8'));
+  const rows = /** @type {Record<string, unknown>[]} */ (check.rows);
+  const i = rows.findIndex((r) => r.id === id);
+  rows[i] = { ...rows[i], ...patch };
+  writeFileSync(checkPath, JSON.stringify(check));
+}
+
+/**
+ * A started server on a fixture whose changed entry a person approved, after which another
+ * branch's baseline was taken and a check of a new render against it brought in.
+ * @param {import('node:test').TestContext} t
+ */
+async function approvedThenBroughtIn(t) {
+  const f = fixture({ t });
+  const id = f.ids.changed;
+  setRow(f.px, id, { renderSha256: 'c'.repeat(64) });
+  const app = createPxsigServer({
+    ws: findWorkspace({ cwd: f.repo }),
+    flags: {},
+    port: 0,
+    open: false,
+  });
+  await app.start();
+  const { srv } = app;
+  const S = [...srv.states.values()][0];
+  await S.integrityDone;
+  await review(srv, S, 'approve', id, { via: 'dashboard' });
+  const approval = JSON.parse(readFileSync(join(f.px, 'reports', 'review.json'), 'utf8'))[id];
+  const sig = paths(
+    S.P,
+    /** @type {any} */ (S.manifest.stories.find((e) => e.id === id))
+  ).sig;
+  writeFileSync(sig, 'the baseline taken from main');
+  setRow(f.px, id, {
+    pass: false,
+    changed: true,
+    approved: undefined,
+    renderSha256: 'd'.repeat(64),
+    baselineSha256: sha256(sig),
+    checkedAt: new Date(Date.now() + 60_000).toISOString(),
+  });
+  return { app, srv, S, id, sig, approval };
+}
+
+test('a new decision records the render it was made on', { skip }, async (t) => {
+  const { app, approval } = await approvedThenBroughtIn(t);
+  try {
+    assert.equal(approval.render, 'c'.repeat(64));
+  } finally {
+    await app.stop();
+  }
+});
+
+test(
+  "a stale approval does not stop an assistant's reject of the new render",
+  { skip },
+  async (t) => {
+    const { app, srv, S, id } = await approvedThenBroughtIn(t);
+    try {
+      const rejected = await review(srv, S, 'reject', id, { via: 'mcp' });
+      assert.equal(rejected?.state, 'rejected');
+      assert.equal(rejected?.render, 'd'.repeat(64), 'the render it was made on');
+    } finally {
+      await app.stop();
+    }
+  }
+);
+
+test('undoing a stale approval clears it and restores nothing', { skip }, async (t) => {
+  const { app, srv, S, id, sig } = await approvedThenBroughtIn(t);
+  try {
+    const now = sha256(sig);
+    assert.equal(await review(srv, S, 'unreview', id, { via: 'dashboard' }), null);
+    assert.equal(sha256(sig), now, 'the baseline taken stays');
+  } finally {
+    await app.stop();
+  }
+});
