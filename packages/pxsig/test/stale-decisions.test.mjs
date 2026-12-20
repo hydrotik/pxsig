@@ -91,7 +91,7 @@ function broughtIn(t) {
  */
 const statusReview = (S) =>
   'reviewNow' in routes
-    ? /** @type {(s: typeof S) => Record<string, unknown>} */ (routes.reviewNow)(S)
+    ? /** @type {(s: typeof S) => Record<string, { state?: string }>} */ (routes.reviewNow)(S)
     : JSON.parse(readFileSync(S.reviewPath, 'utf8'));
 
 /** @param {{ name: string }} S */
@@ -182,4 +182,71 @@ test("a width suite's entry is judged by its suite's report, not held for want o
   );
   assert.equal(width in statusReview(S), true, 'its own row');
   assert.equal(width in buildData(P).review, true, 'its own row');
+});
+
+test("a decision made in a mode suite is judged on the suite's row, not the project's", (t) => {
+  const { f, S, ids } = broughtIn(t);
+  const reports = join(f.px, 'reports');
+  // A mode suite's entry is the project's too (serve/suites.mjs): the project's row is of render
+  // `a`, checked at 10:00; the suite's of render `b`, at 10:05; the approval, at 10:06, on `b`.
+  const [id] = ids;
+  const row = (/** @type {string} */ at, /** @type {string} */ render) =>
+    changedRow(id, { checkedAt: at, renderSha256: render, baselineSha256: 'o'.repeat(64) });
+  writeFileSync(S.checkPath, JSON.stringify({ rows: [row('2026-12-20T10:00:00.000Z', 'a')] }));
+  writeFileSync(
+    join(reports, 'check-dark.json'),
+    JSON.stringify({ rows: [row('2026-12-20T10:05:00.000Z', 'b')] })
+  );
+  const decision = {
+    ...approval,
+    at: '2026-12-20T10:06:00.000Z',
+    render: 'b',
+    baseline: 'o'.repeat(64),
+    suite: 'dark',
+  };
+  writeFileSync(S.reviewPath, JSON.stringify({ [id]: decision }));
+  assert.equal(statusReview(S)[id]?.state, 'approved', 'the status answer');
+  const P = openProject({ cwd: f.repo, env: { ...f.env, PXSIG_WORKSPACE: '' } });
+  const data = /** @type {Record<string, { state?: string }>} */ (buildData(P).review);
+  assert.equal(data[id]?.state, 'approved', 'the dashboard');
+  assert.equal(routes.statuses(server(S))[id].entries[0].state, 'approved', 'the sidebar');
+});
+
+test("a width entry's undated row in one suite report does not hide another's dated row", (t) => {
+  const { f, S, ids } = broughtIn(t);
+  const reports = join(f.px, 'reports');
+  const width = `${ids[0]}-480`;
+  writeFileSync(S.reviewPath, JSON.stringify({ [width]: approval }));
+  // check/report.mjs writes a never-checked row with no check time; check-b.json's is dated.
+  writeFileSync(
+    join(reports, 'check-a.json'),
+    JSON.stringify({ rows: [{ id: width, skipped: true, pass: true, inherited: false }] })
+  );
+  writeFileSync(join(reports, 'check-b.json'), JSON.stringify({ rows: [changedRow(width)] }));
+  assert.equal(width in statusReview(S), false);
+});
+
+test("a decision on its own row holds when the report's clock runs ahead", (t) => {
+  const { S, ids } = broughtIn(t);
+  const [id, other] = ids;
+  const bytes = 'o'.repeat(64);
+  // CI's clock ahead: its row of the render decided on reads as checked after the decision.
+  writeFileSync(
+    S.checkPath,
+    JSON.stringify({
+      rows: [
+        changedRow(id, { renderSha256: 'r'.repeat(64), baselineSha256: bytes }),
+        // A row from pxsig before 0.7.8, checked since, records no baseline: it passed.
+        changedRow(other, { pass: true, changed: false, baselineSha256: undefined }),
+      ],
+    })
+  );
+  writeFileSync(
+    S.reviewPath,
+    JSON.stringify({
+      [id]: { ...approval, render: 'r'.repeat(64), baseline: bytes, suite: null },
+      [other]: approval,
+    })
+  );
+  assert.deepEqual(Object.keys(statusReview(S)).sort(), [id, other].sort());
 });

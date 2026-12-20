@@ -258,13 +258,10 @@ export const rejectionRoutes = [
         if (!readRejections(S.P)[kind][id])
           return json(res, 404, { error: `no open rejection of ${id}` });
         // review.json and a11y-review.json are this server's own files; a visual decision counts
-        // only while its check row (a suite's entry: its suite's) bears it out (lib/kept-decisions.mjs).
+        // only while a check report bears it out (lib/kept-decisions.mjs).
         const decisions =
           kind === 'visual'
-            ? readCurrentReview(
-                S.P.store.reports,
-                /** @type {CheckReport | null} */ (readJson(S.checkPath, null))?.rows
-              )
+            ? readCurrentReview(S.P.store.reports)
             : /** @type {ReviewFile} */ (readJson(S.a11yReviewPath, {}));
         if (decisions[id]?.state === 'rejected')
           return json(res, 409, { error: `${id} is rejected now: undo the rejection instead` });

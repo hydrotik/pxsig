@@ -18,8 +18,9 @@ import {
   keepOnDisk,
   keepsAccept,
   keepsApproval,
+  holdsIn,
   readCurrentReview,
-  withSuiteRows,
+  readReports,
 } from '../src/lib/kept-decisions.mjs';
 import { tempDir } from './fixture.mjs';
 
@@ -203,42 +204,77 @@ test('decisionHolds: on the row it was made on, or on a later check that keeps i
   // A row that cannot say (no check time), or none: as before.
   assert.equal(decisionHolds(approval, { id: 'x', pass: false }), true, 'no check time');
   assert.equal(decisionHolds(approval, undefined), true, 'no row');
-  assert.deepEqual(Object.keys(currentReview({ x: approval, y: approval }, [since])), ['y']);
+  // A row before pxsig 0.7.8 compared no recorded bytes: taken as the approved ones.
+  const { baselineSha256: _b, ...unknownBytes } = kept;
+  assert.equal(decisionHolds(approval, unknownBytes), true, 'no baselineSha256, passes');
+  assert.equal(decisionHolds(approval, { ...unknownBytes, pass: false }), false, 'and fails');
+  // A decision that recorded its row is on it whatever the clocks say (a CI clock ahead).
+  const ahead = { ...made, checkedAt: '2026-12-09T00:00:00.000Z', baselineSha256: 'o' };
+  assert.equal(decisionHolds({ ...approval, render: 'r1', baseline: 'o' }, ahead), true, 'skew');
+  assert.equal(decisionHolds(approval, ahead), false, 'an older record goes by the clock');
+  // The same render compared with another baseline since (main's taken): not its row.
+  assert.equal(
+    decisionHolds({ ...approval, render: 'r1', baseline: 'p' }, ahead),
+    false,
+    'other baseline'
+  );
 });
 
-test("withSuiteRows: the reader's own rows, then the newest other report's row", () => {
-  const reports = join(tempDir('suite-rows'), 'reports');
+/**
+ * A store's reports/ with these reports.
+ * @param {Record<string, unknown>} files name → its JSON
+ */
+function reportsDir(files) {
+  const reports = join(tempDir('reports'), 'reports');
   mkdirSync(reports);
+  for (const [name, v] of Object.entries(files))
+    writeFileSync(join(reports, name), JSON.stringify(v));
+  return reports;
+}
+
+test('holdsIn: a decision is judged on the report of the manifest it was made in', () => {
   const old = '2026-12-01T00:00:00.000Z';
   const recent = '2026-12-09T00:00:00.000Z';
-  writeFileSync(
-    join(reports, 'check.json'),
-    JSON.stringify({
-      rows: [
-        { id: 'p', checkedAt: old },
-        { id: 'both', checkedAt: old },
-      ],
-    })
+  // A mode suite's entry is the project's too: check.json has a newer row of another render.
+  const reports = reportsDir({
+    'check.json': {
+      rows: [{ id: 'x', checkedAt: recent, renderSha256: 'a', baselineSha256: 'o', pass: false }],
+    },
+    'check-dark.json': {
+      rows: [{ id: 'x', checkedAt: old, renderSha256: 'b', baselineSha256: 'o', pass: false }],
+    },
+    'check-broken.json': { broken: true },
+  });
+  const all = readReports(reports);
+  assert.deepEqual(new Set(all.keys()), new Set([null, 'dark']), 'one without rows adds none');
+  const inSuite = { ...approval, at: recent, render: 'b', baseline: 'o', suite: 'dark' };
+  assert.equal(holdsIn(inSuite, 'x', all), true, "its suite's row");
+  assert.equal(holdsIn({ ...inSuite, suite: null }, 'x', all), false, "the project's row");
+  assert.equal(holdsIn({ ...inSuite, suite: 'gone' }, 'x', all), true, 'no row: it holds');
+  // An older record (no `suite`): any dated row that bears it out.
+  const older = { ...approval, at: '2026-12-05T00:00:00.000Z' };
+  assert.equal(holdsIn(older, 'x', all), true, "check-dark.json's row predates it");
+  // A row the reader parsed is used as it is.
+  const own = readReports(reports, {
+    suite: 'dark',
+    rows: [{ id: 'x', checkedAt: recent, pass: false }],
+  });
+  assert.equal(holdsIn(older, 'x', own), false, 'both rows checked since');
+  assert.deepEqual(readCurrentReview(join(reports, 'none')), {}, 'no reports folder');
+});
+
+test('holdsIn: an undated row does not stand in for a dated one', () => {
+  const recent = '2026-12-09T00:00:00.000Z';
+  // check/report.mjs writes a never-checked row with no check time; check-b.json's is dated.
+  const reports = reportsDir({
+    'check-a.json': { rows: [{ id: 'w', skipped: true, pass: true, inherited: false }] },
+    'check-b.json': { rows: [{ id: 'w', checkedAt: recent, pass: false, baselineSha256: 'o' }] },
+    'review.json': { w: approval },
+  });
+  assert.deepEqual(readCurrentReview(reports), {}, "judged by check-b.json's row");
+  assert.deepEqual(
+    currentReview({ w: approval }, readReports(reports, { suite: 'b', rows: [] })),
+    { w: approval },
+    'no dated row: it holds'
   );
-  writeFileSync(
-    join(reports, 'check-a.json'),
-    JSON.stringify({
-      rows: [
-        { id: 'w', checkedAt: old },
-        { id: 'both', checkedAt: recent },
-      ],
-    })
-  );
-  writeFileSync(
-    join(reports, 'check-b.json'),
-    JSON.stringify({ rows: [{ id: 'w', checkedAt: recent }] })
-  );
-  writeFileSync(join(reports, 'check-c.json'), JSON.stringify({ broken: true }));
-  const own = [{ id: 'p', checkedAt: recent }];
-  const got = Object.fromEntries(withSuiteRows(reports, own).map((r) => [r.id, r.checkedAt]));
-  assert.deepEqual(got, { p: recent, both: recent, w: recent });
-  assert.deepEqual(withSuiteRows(join(reports, 'none'), own), own, 'no reports folder');
-  // A width entry's decision, judged by its suite's newer row (`w` in check-b.json).
-  writeFileSync(join(reports, 'review.json'), JSON.stringify({ w: { ...approval, at: old } }));
-  assert.deepEqual(readCurrentReview(reports, own), {}, 'checked since against other bytes');
 });

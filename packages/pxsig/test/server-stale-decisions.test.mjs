@@ -78,6 +78,7 @@ test('a new decision records the render it was made on', { skip }, async (t) => 
   const { app, approval } = await approvedThenBroughtIn(t);
   try {
     assert.equal(approval.render, 'c'.repeat(64));
+    assert.equal(approval.suite, null, "made in the project's manifest");
   } finally {
     await app.stop();
   }

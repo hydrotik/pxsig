@@ -62,94 +62,115 @@ export const keepsApproval = (d, row, sha) =>
   !row.flaky;
 
 /**
- * Whether a visual decision on file still decides its entry, as the entry's check row now stands.
- * `keepOnDisk` drops the decisions a check does not keep, but only after a check run here: a
- * report brought in (CI's, copied into the store) or baselines taken from another branch replace
- * the row without it. So every reader of review.json asks this too (`currentReview`):
+ * Whether a visual decision on file still decides its entry, as one check row of it now stands.
+ * `keepOnDisk` drops the decisions a check does not keep, but only after the server's check or
+ * `pxsig check` without `--suite`: a report brought in (CI's, copied into the store), baselines
+ * taken from another branch, or `pxsig check --suite` replace the row without it. So every reader
+ * of review.json asks this too (`currentReview`):
  *
- * - on the row the decision was made on, it holds: the row was checked no later than the decision
- *   (its `checkedAt`, `at`) and, when the decision recorded the render it was made on (`render`;
- *   older records have none), that render is still the row's (`renderSha256`);
+ * - on the row the decision was made on, it holds. A decision that recorded its row (`render`, the
+ *   row's `renderSha256`, and `baseline`, its `baselineSha256`) is on it while both are the row's,
+ *   whatever the clocks say. An older record is on a row checked no later than it (`checkedAt`,
+ *   `at`), so a report from a machine whose clock runs ahead can read as checked since;
  * - on a row checked since, it holds only as a check here would keep it (`keepsApproval`): an
  *   approval or a review whose bytes (`after`) are the baseline that check compared
- *   (`baselineSha256`), and a render that passed against them at the first try. A rejection never.
+ *   (`baselineSha256`; a row from before pxsig 0.7.8 has none and is taken to have compared them),
+ *   and a render that passed against them at the first try. A rejection never.
  *
- * A row carried forward (`inherited`) keeps its verdict and its time. A row with no check time
- * (`checkedAt`), or no row, cannot say: the decision holds, as before.
+ * A row carried forward (`inherited`) keeps its verdict and its time. A row that cannot say (no
+ * check time and no render), or no row, leaves the decision holding, as before.
  * @param {ReviewEntry} d the entry's review.json record
- * @param {Partial<CheckRow> | undefined} row the entry's row in the check report on file
+ * @param {Partial<CheckRow> | undefined} row a check row of the entry
  */
 export function decisionHolds(d, row) {
-  if (!row?.checkedAt) return true;
-  const since = Date.parse(row.checkedAt) > Date.parse(d.at);
-  const sameRender = !d.render || !row.renderSha256 || d.render === row.renderSha256;
-  if (!since && sameRender) return true;
+  if (!row || (!row.checkedAt && !row.renderSha256)) return true;
+  if (d.render !== undefined) {
+    if (d.render === row.renderSha256 && (d.baseline ?? null) === (row.baselineSha256 ?? null))
+      return true;
+  } else if (!row.checkedAt || !(Date.parse(row.checkedAt) > Date.parse(d.at))) return true;
   // A carried row is the verdict of the check that made it.
   const verdict = row.inherited ? { ...row, skipped: false } : row;
-  return keepsApproval(d, verdict, row.baselineSha256 ?? null);
+  return keepsApproval(d, verdict, row.baselineSha256 ?? d.after ?? null);
 }
 
 /**
- * The decisions in `review` that still decide their entries (`decisionHolds`), as a new object.
+ * The store's check reports by suite (null: check.json), each entry id → its row.
+ * @typedef {Map<string | null, Map<string | undefined, Partial<CheckRow>>>} Reports
+ */
+
+/**
+ * Read the store's check reports (`check.json`, every `check-<suite>.json`); `own`, one the reader
+ * has parsed already, is used as it is.
+ * @param {string} reports the store's reports/
+ * @param {{ suite?: string | null, rows?: Iterable<Partial<CheckRow>> | null }} [own]
+ * @returns {Reports}
+ */
+export function readReports(reports, own = {}) {
+  /** @type {Reports} */
+  const out = new Map();
+  const names = existsSync(reports)
+    ? readdirSync(reports).filter((n) => n === 'check.json' || /^check-.+\.json$/.test(n))
+    : [];
+  for (const name of names.sort()) {
+    const suite = name === 'check.json' ? null : name.slice('check-'.length, -'.json'.length);
+    if (own.rows && suite === (own.suite ?? null)) continue;
+    // The check reports are pxsig's own files; one without rows adds none.
+    const report = /** @type {{ rows?: unknown } | null} */ (readJson(join(reports, name), null));
+    if (Array.isArray(report?.rows))
+      out.set(
+        suite,
+        new Map(/** @type {Partial<CheckRow>[]} */ (report.rows).map((r) => [r.id, r]))
+      );
+  }
+  if (own.rows) out.set(own.suite ?? null, new Map([...own.rows].map((r) => [r.id, r])));
+  return out;
+}
+
+/**
+ * Whether a decision on file still decides its entry. One review.json serves a project and its
+ * suites, whose reports can each hold a row of the same id (a mode suite's entry can be the
+ * project's too: serve/suites.mjs). A decision that recorded the manifest it was made in (`suite`,
+ * null for the project's) is judged on that report's row alone. An older record is judged on each
+ * report's row that has a check time, and holds while any of them bears it out (none: it holds).
+ * @param {ReviewEntry} d
+ * @param {string} id
+ * @param {Reports} reports
+ */
+export function holdsIn(d, id, reports) {
+  if (d.suite !== undefined) return decisionHolds(d, reports.get(d.suite)?.get(id));
+  const rows = [...reports.values()].map((m) => m.get(id)).filter((r) => !!r?.checkedAt);
+  return !rows.length || rows.some((r) => decisionHolds(d, r));
+}
+
+/**
+ * The decisions in `review` that still decide their entries (`holdsIn`), as a new object.
  * @template {Record<string, unknown>} R review.json as its reader types it
  * @param {R} review review.json, read
- * @param {Iterable<Partial<CheckRow>> | null | undefined} rows the check report's rows
+ * @param {Reports} reports the store's check reports (`readReports`)
  * @returns {R}
  */
-export function currentReview(review, rows) {
-  const byId = new Map([...(rows ?? [])].map((r) => [r.id, r]));
+export function currentReview(review, reports) {
   return /** @type {R} */ (
     Object.fromEntries(
       Object.entries(review ?? {}).filter(
         // review.json is pxsig's own file: entry id → its decision.
-        ([id, d]) => !!d && decisionHolds(/** @type {ReviewEntry} */ (d), byId.get(id))
+        ([id, d]) => !!d && holdsIn(/** @type {ReviewEntry} */ (d), id, reports)
       )
     )
   );
 }
 
 /**
- * The rows a reader judges review.json by: its own report's (check.json, or the suite's it reads),
- * then, for an entry it has no row of, the newest of the store's other reports (check.json and every
- * `check-<suite>.json`). One review.json serves the project and its suites, and a width suite's
- * entries are in its own report only: without its row, a decision on one would hold whatever that
- * suite's check said since.
+ * `<reports>/review.json` (pxsig's own file), less what the store's check reports no longer bear
+ * out (`currentReview`).
  * @param {string} reports the store's reports/
- * @param {Iterable<Partial<CheckRow>> | null | undefined} rows the reader's own report's rows
- * @returns {Partial<CheckRow>[]}
+ * @param {{ suite?: string | null, rows?: Iterable<Partial<CheckRow>> | null }} [own] a report the
+ *   reader has parsed already
  */
-export function withSuiteRows(reports, rows) {
-  /** @type {Map<string | undefined, Partial<CheckRow>>} */
-  const own = new Map([...(rows ?? [])].map((r) => [r.id, r]));
-  /** @type {Map<string | undefined, Partial<CheckRow>>} */
-  const other = new Map();
-  const names = existsSync(reports)
-    ? readdirSync(reports).filter((n) => n === 'check.json' || /^check-.+\.json$/.test(n))
-    : [];
-  for (const name of names.sort()) {
-    // The check reports are pxsig's own files; one without rows adds none.
-    const report = /** @type {{ rows?: unknown } | null} */ (readJson(join(reports, name), null));
-    if (!Array.isArray(report?.rows)) continue;
-    for (const r of /** @type {Partial<CheckRow>[]} */ (report.rows)) {
-      if (own.has(r.id)) continue;
-      const was = other.get(r.id);
-      if (!was || Date.parse(r.checkedAt ?? '') > Date.parse(was.checkedAt ?? ''))
-        other.set(r.id, r);
-    }
-  }
-  return [...own.values(), ...other.values()];
-}
-
-/**
- * `<reports>/review.json` (pxsig's own file), less what the rows no longer bear out
- * (`currentReview`): `rows`, then the store's other reports' (`withSuiteRows`).
- * @param {string} reports the store's reports/
- * @param {Iterable<Partial<CheckRow>> | null | undefined} rows the reader's own report's rows
- */
-export const readCurrentReview = (reports, rows) =>
+export const readCurrentReview = (reports, own) =>
   currentReview(
     /** @type {ReviewFile} */ (readJson(join(reports, 'review.json'), {}) ?? {}),
-    withSuiteRows(reports, rows)
+    readReports(reports, own)
   );
 
 /**

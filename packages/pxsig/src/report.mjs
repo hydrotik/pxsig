@@ -185,9 +185,9 @@ export function buildData(P, { base = `/p/${encodeURIComponent(P.name)}/`, live 
     detailCalibration: read('calibration-detail'),
     bench: read('bench'),
     history: history(P),
-    /** Less the decisions the check reports no longer bear out (lib/kept-decisions.mjs). */
+    /** Less the decisions the store's check reports no longer bear out (lib/kept-decisions.mjs). */
     review: /** @type {Record<string, unknown>} */ (
-      readCurrentReview(P.store.reports, check?.rows)
+      readCurrentReview(P.store.reports, { rows: check?.rows })
     ),
     /** Whether the inspector offers Approve story (`approvals.byStory`, off by default). */
     approvals: { byStory: byStory(P.config) },

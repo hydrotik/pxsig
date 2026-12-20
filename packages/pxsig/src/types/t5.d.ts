@@ -155,6 +155,13 @@ export interface ReviewEntry extends Partial<EngineCapture> {
    * `sha256` is not it: an approval's capture result, the hash of the signature it wrote.
    */
   render?: string;
+  /** With `render`: the sha256 of the baseline that row compared (its `baselineSha256`), if any. */
+  baseline?: string;
+  /**
+   * The manifest the decision was made in: a suite's name, null for the project's. The decision is
+   * judged on that report's row (lib/kept-decisions.mjs `holdsIn`).
+   */
+  suite?: string | null;
   /** A rejection's reason (lib/rejections.mjs): one line, at most 280 characters. */
   note?: string;
   /** A reject's note not kept: reports/ is not git-ignored, or git could not say. */
