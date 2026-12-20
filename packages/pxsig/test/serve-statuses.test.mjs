@@ -16,7 +16,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 /**
  * A server context with one project whose check.json holds `rows` and review.json `review`.
  * @param {Record<string, unknown>[]} rows
- * @param {Record<string, { state: string }>} [review]
+ * @param {Record<string, { state: string, at?: string }>} [review]
  */
 function srv(rows, review = {}) {
   const checkPath = join(dir, 'check.json');
