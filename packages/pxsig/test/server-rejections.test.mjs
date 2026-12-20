@@ -293,9 +293,11 @@ test('a static report carries no reasons and no open rejections', { skip: rust }
   const f = fixture({ t });
   const id = f.ids.changed;
   const P = projectOf(f);
+  // Rejected after the fixture's check (lib/kept-decisions.mjs `holdsIn`).
+  const at = new Date().toISOString();
   writeFileSync(
     join(f.px, 'reports', 'review.json'),
-    JSON.stringify({ [id]: { state: 'rejected', at: 't', via: 'dashboard', note: 'secret why' } })
+    JSON.stringify({ [id]: { state: 'rejected', at, via: 'dashboard', note: 'secret why' } })
   );
   writeFileSync(
     join(f.px, 'reports', 'a11y-review.json'),
@@ -313,7 +315,7 @@ test('a static report carries no reasons and no open rejections', { skip: rust }
   const out = tempDir('site', t);
   const { data } = writeStaticReport(P, out);
   assert.ok(!('rejections' in data));
-  assert.deepEqual(data.review, { [id]: { state: 'rejected', at: 't', via: 'dashboard' } });
+  assert.deepEqual(data.review, { [id]: { state: 'rejected', at, via: 'dashboard' } });
   const html = readFileSync(join(out, 'index.html'), 'utf8');
   assert.ok(!html.includes('secret'), 'no reason in the page');
   assert.ok(readRejections(P).visual[id], 'the live session keeps it');
