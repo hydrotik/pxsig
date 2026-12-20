@@ -12,11 +12,13 @@
  */
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { paths, sha256 } from '../src/lib/approvals.mjs';
 import { findWorkspace } from '../src/lib/workspace.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
+import { readCurrentReview } from '../src/lib/kept-decisions.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture, hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
@@ -75,7 +77,7 @@ async function approvedThenBroughtIn(t) {
   return { app, srv, S, id, sig, approval };
 }
 
-test('a new decision records the render it was made on', { skip }, async (t) => {
+test('a new decision records the row it was made on', { skip }, async (t) => {
   const { app, approval } = await approvedThenBroughtIn(t);
   try {
     assert.equal(approval.render, 'c'.repeat(64));
@@ -107,6 +109,47 @@ test('undoing a stale approval clears it and restores nothing', { skip }, async 
     const now = sha256(sig);
     assert.equal(await review(srv, S, 'unreview', id, { via: 'dashboard' }), null);
     assert.equal(sha256(sig), now, 'the baseline taken stays');
+  } finally {
+    await app.stop();
+  }
+});
+
+test("an assistant's reject over a person's rejection is dated when it is made", async (t) => {
+  const f = fixture({ t });
+  const id = f.ids.changed;
+  const app = createPxsigServer({
+    ws: findWorkspace({ cwd: f.repo }),
+    flags: {},
+    port: 0,
+    open: false,
+  });
+  await app.start();
+  const { srv } = app;
+  const S = [...srv.states.values()][0];
+  await S.integrityDone;
+  try {
+    const reports = join(f.px, 'reports');
+    const before = Date.now();
+    await review(srv, S, 'reject', id, { via: 'dashboard', note: 'the person says no' });
+    await sleep(20);
+    // Another manifest's report checks the entry between the two (pxsig check --suite dark).
+    const rows = [
+      {
+        id,
+        checkedAt: new Date().toISOString(),
+        renderSha256: 'e'.repeat(64),
+        baselineSha256: 'f'.repeat(64),
+        pass: false,
+        changed: true,
+      },
+    ];
+    writeFileSync(join(reports, 'check-dark.json'), JSON.stringify({ rows }));
+    await sleep(20);
+    const again = await review(srv, S, 'reject', id, { via: 'mcp', note: 'still wrong' });
+    assert.ok(Date.parse(String(again?.at)) > Date.parse(rows[0].checkedAt), 'dated now');
+    assert.ok(Date.parse(String(again?.at)) > before);
+    assert.equal(again?.via, 'dashboard', "the person's reason still leads");
+    assert.equal(readCurrentReview(reports)[id]?.state, 'rejected', 'the new reject counts');
   } finally {
     await app.stop();
   }

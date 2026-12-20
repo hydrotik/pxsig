@@ -386,7 +386,10 @@ export async function decideInLock(srv, S, action, id, meta) {
     closeAfter(srv, S, 'visual', id, 'approved', { via: meta.via ?? 'dashboard', ref: rv[id].ref });
   } else if (action === 'reject') {
     agentMayClear(meta, rv[id]?.state, 'rejecting');
-    rv[id] = { ...rejectWithNote(srv, S, 'visual', id, meta, ignore), ...made };
+    // Dated now, not by the leading reason (a person's older note): a check between the two would
+    // otherwise end the decision as it is written. The reasons keep their own times.
+    const at = new Date().toISOString();
+    rv[id] = { ...rejectWithNote(srv, S, 'visual', id, meta, ignore), at, ...made };
   } else if (action === 'mark-reviewed') {
     // Not over another decision: its undo would close a rejection nobody undid.
     if (rv[id] && rv[id].state !== 'reviewed')
