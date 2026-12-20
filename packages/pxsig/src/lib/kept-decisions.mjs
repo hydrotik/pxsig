@@ -63,9 +63,10 @@ export const keepsApproval = (d, row, sha) =>
 
 /**
  * Whether a visual decision on file still decides its entry, as one check row of it now stands.
- * `keepOnDisk` drops the decisions a check does not keep, but only after the server's check or
- * `pxsig check` without `--suite`: a report brought in (CI's, copied into the store), baselines
- * taken from another branch, or `pxsig check --suite` replace the row without it. So every reader
+ * `keepOnDisk` drops the decisions a check does not keep, but only after the server's check or a
+ * `pxsig check` that writes check.json: a report brought in (CI's, copied into the store),
+ * baselines taken from another branch, or `pxsig check --suite <name>` (check-<name>.json)
+ * replace the row without it. So every reader
  * of review.json asks this too (`currentReview`):
  *
  * - on the row the decision was made on, it holds. A decision that recorded its row (`render`, the

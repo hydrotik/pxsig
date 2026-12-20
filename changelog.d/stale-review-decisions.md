@@ -1,11 +1,12 @@
 ### Behaviour changes
 
-- **A visual decision in `reports/review.json` records the render it was made on.** An approval,
-  rejection or Mark reviewed through the server carries `render`, the sha256 of the render its
-  check row was about (the row's `renderSha256`), when the row recorded one; the status answer's
-  `review` and the server's `review` event carry it too. A check report of another render then
-  reads the entry as undecided.
-  To update: nothing to do; a reader of `review.json` that lists its fields sees one more.
+- **A visual decision in `reports/review.json` records the row it was made on.** An approval,
+  rejection or Mark reviewed through the server carries `suite` (the manifest it was made in: a
+  suite's name, null for the project's) and, when its check row recorded them, `render` and
+  `baseline` (the row's `renderSha256` and `baselineSha256`). The status answer's `review` and the
+  server's `review` event carry them too. A check report of another render, or of the same render
+  against another baseline, then reads the entry as undecided.
+  To update: nothing to do; a reader of `review.json` that lists its fields sees up to three more.
 
 ### Fixed
 
@@ -14,12 +15,14 @@
   whenever the baseline or the render changed since a decision, a check report brought into the
   store (CI's, copied in) left the old approval, rejection or review in `reports/review.json`: the
   dashboard and the Storybook sidebar showed the entries as approved with nothing to review, and
-  `pxsig approve plan` blocked them with "state is approved, not changed or new". Only a check run
-  by `pxsig check` or `pxsig serve` dropped such a decision. Now a decision counts only while the
-  entry's check row (for a width suite's entry, its row in that suite's report) is the one it was
-  made on, or while a check since compared the bytes an approval or review wrote and passed at the
-  first try; every reader of `review.json` (the server's
-  status and dashboard data, `pxsig list`, `pxsig approve plan`, the MCP tools, the integrity
-  ledger, approving or rejecting a story or a width group) ignores any other, and the server drops
-  it when it next records a decision on that entry ([server.md](../docs/server.md#writing)).
-  Nothing to do: the entries show up for review again.
+  `pxsig approve plan` blocked them with "state is approved, not changed or new". Only the
+  server's check, or a `pxsig check` that writes `check.json`, dropped such a decision, so
+  `pxsig check --suite` left them too. Now a decision counts only while the report of the manifest
+  it was made in still has the row it was made on, or while a check since compared the bytes an
+  approval or review wrote and passed at the first try. A decision from an earlier pxsig counts
+  while any report's row bears it out. Every reader of `review.json` ignores any other: the
+  Storybook sidebar and the status answer, the dashboard, `pxsig list`, `pxsig approve plan`, the
+  MCP tools and the integrity ledger read the entry as its new verdict; approving a story,
+  approving or rejecting a width group, and Undo take it as undecided; and the server drops it
+  when it next records a decision on that entry ([server.md](../docs/server.md#writing)). Nothing
+  to do: the entries show up for review again.

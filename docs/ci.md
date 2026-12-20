@@ -232,8 +232,9 @@ the merged code, so pxsig has no merge driver that would pick one without a pers
    baselines.
 5. **Approve again** what changed, in the dashboard or with `pxsig approve`. An approval made on the
    branch before the merge no longer counts once a check (here, or CI's copied into the store)
-   compares the entry with main's baseline, so the dashboard lists those entries again. The new log
-   lines go after main's, so `pxsig approve verify --since main` passes.
+   compares the entry with main's baseline, so the dashboard lists again the entries whose render
+   differs from it. The new log lines go after main's, so `pxsig approve verify --since main`
+   passes.
 
 ## Repository size
 
