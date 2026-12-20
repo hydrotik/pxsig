@@ -182,8 +182,9 @@ test('decisionHolds: on the row it was made on, or on a later check that keeps i
   const since = { ...made, checkedAt: '2026-12-09T00:00:00.000Z', renderSha256: 'r2' };
   assert.equal(decisionHolds(approval, made), true, 'its own row');
   assert.equal(decisionHolds({ ...approval, render: 'r1' }, made), true, 'its own render');
-  // A row brought in, checked before the decision, but of another render.
-  assert.equal(decisionHolds({ ...approval, render: 'r0' }, made), false, 'another render');
+  // A row checked before the decision leaves it standing, whatever its render (`holdsIn` asks the
+  // manifest's own row for the render).
+  assert.equal(decisionHolds({ ...approval, render: 'r0' }, made), true, 'checked before');
   // Checked since against other bytes (baselines taken from another branch): it decides nothing.
   assert.equal(decisionHolds(approval, { ...since, baselineSha256: 'bb' }), false, 'other bytes');
   // Checked since against the approved bytes: as a check here keeps it.
@@ -251,15 +252,20 @@ test('holdsIn: a decision is judged on the report of the manifest it was made in
   assert.equal(holdsIn(inSuite, 'x', all), true, "its suite's row");
   assert.equal(holdsIn({ ...inSuite, suite: null }, 'x', all), false, "the project's row");
   assert.equal(holdsIn({ ...inSuite, suite: 'gone' }, 'x', all), true, 'no row: it holds');
-  // An older record (no `suite`): any dated row that bears it out.
+  assert.equal(holdsIn({ ...inSuite, render: 'c' }, 'x', all), false, 'another render, its row');
+  // Another report's row checked since that does not keep it: it goes, whatever its own row says.
+  const later = { ...inSuite, at: old };
+  assert.equal(holdsIn(later, 'x', all), false, "check.json's row checked since fails");
+  // An older record (no `suite`): every dated row must leave it standing.
   const older = { ...approval, at: '2026-12-05T00:00:00.000Z' };
-  assert.equal(holdsIn(older, 'x', all), true, "check-dark.json's row predates it");
+  assert.equal(holdsIn(older, 'x', all), false, "check.json's row checked since fails");
+  assert.equal(holdsIn({ ...older, at: recent }, 'x', all), true, 'every row predates it');
   // A row the reader parsed is used as it is.
   const own = readReports(reports, {
     suite: 'dark',
-    rows: [{ id: 'x', checkedAt: recent, pass: false }],
+    rows: [{ id: 'x', checkedAt: '2026-12-10T00:00:00.000Z', pass: false }],
   });
-  assert.equal(holdsIn(older, 'x', own), false, 'both rows checked since');
+  assert.equal(holdsIn({ ...older, at: recent }, 'x', own), false, 'the parsed row, not the file');
   assert.deepEqual(readCurrentReview(join(reports, 'none')), {}, 'no reports folder');
 });
 

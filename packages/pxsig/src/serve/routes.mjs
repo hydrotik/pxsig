@@ -21,7 +21,8 @@ import { dirname } from 'node:path';
 import { storyOf } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import { filterLedger } from '../lib/integrity.mjs';
-import { currentReview, readCurrentReview, readReports } from '../lib/kept-decisions.mjs';
+import { currentReview, readReports } from '../lib/kept-decisions.mjs';
+/** @import { Reports } from '../lib/kept-decisions.mjs' */
 import { repairSummary } from '../lib/repair.mjs';
 import { withoutNotes } from '../lib/rejections.mjs';
 import {
@@ -73,27 +74,35 @@ export const dashboardLink = (srv, base, tab = null) =>
   `${base}#${tab ? `tab=${encodeURIComponent(tab)}&` : ''}ticket=${srv.links.mint()}`;
 
 /**
- * A project's review.json (this server's own file), less the decisions the store's check reports
- * no longer bear out (lib/kept-decisions.mjs `readCurrentReview`).
+ * A project's check reports (lib/kept-decisions.mjs `readReports`), read once for an answer.
  * @param {{ reviewPath: string }} S
  */
-export const reviewNow = (S) => readCurrentReview(dirname(S.reviewPath));
+const reportsOf = (S) => readReports(dirname(S.reviewPath));
+
+/**
+ * A project's review.json (this server's own file), less the decisions the store's check reports
+ * no longer bear out (lib/kept-decisions.mjs `currentReview`).
+ * @param {{ reviewPath: string }} S
+ * @param {Reports} [reports] its check reports, when read already
+ */
+export const reviewNow = (S, reports = reportsOf(S)) =>
+  currentReview(/** @type {ReviewFile} */ (readJson(S.reviewPath, {})), reports);
 
 /**
  * Per-story status for the addon's sidebar, across every project (story ids are per Storybook): each
  * story its worst entry's state (serve/status.mjs).
  * @param {ServeContext} srv
+ * @param {Map<unknown, Reports>} [read] each project's check reports, when read already
  */
-export function statuses(srv) {
+export function statuses(srv, read = new Map()) {
   /** @type {Record<string, StoryStatus>} */
   const out = {};
   for (const S of srv.states.values()) {
-    const check = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] }));
-    const rv = currentReview(
-      /** @type {ReviewFile} */ (readJson(S.reviewPath, {})),
-      readReports(dirname(S.reviewPath), { rows: check.rows })
-    );
-    for (const r of check.rows) {
+    const reports = read.get(S) ?? reportsOf(S);
+    const rv = reviewNow(S, reports);
+    // check.json (S.checkPath), as `readReports` read it.
+    const rows = /** @type {CheckReport['rows']} */ ([...(reports.get(null)?.values() ?? [])]);
+    for (const r of rows) {
       // Every row buildRow writes names its story (lib/rows.mjs).
       // No status until its first entry: every story here has one.
       const s = (out[/** @type {string} */ (r.story)] ??= {
@@ -159,8 +168,10 @@ const table = [
       methods: 'any',
       stage: 'open',
       project: 'none',
-      run: ({ srv, req, res }) =>
-        json(res, 200, {
+      run: ({ srv, req, res }) => {
+        // Each project's check reports, read once for the answer's `review` and `stories`.
+        const reports = new Map([...srv.states.values()].map((S) => [S, reportsOf(S)]));
+        return json(res, 200, {
           served: true,
           workspaceId: srv.ws.id,
           projects: projectsList(srv),
@@ -177,10 +188,13 @@ const table = [
           // Storybook's origins read this answer; /__pxsig/data (same-origin) carries them.
           review: withoutNotes(
             /** @type {ReviewFile} */ (
-              Object.assign({}, ...[...srv.states.values()].map(reviewNow))
+              Object.assign(
+                {},
+                ...[...srv.states.values()].map((S) => reviewNow(S, reports.get(S)))
+              )
             )
           ),
-          stories: statuses(srv),
+          stories: statuses(srv, reports),
           integrity: storyIntegrity(srv),
           integritySummary: Object.fromEntries(
             [...srv.states.values()]
@@ -199,7 +213,8 @@ const table = [
             /** @type {string} */ (srv.url),
             srv.ws.root
           ),
-        }),
+        });
+      },
     },
   ],
   // GET /__pxsig/suites?project=: the project's suites, each with its manifest and report in brief

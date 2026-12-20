@@ -250,3 +250,48 @@ test("a decision on its own row holds when the report's clock runs ahead", (t) =
   );
   assert.deepEqual(Object.keys(statusReview(S)).sort(), [id, other].sort());
 });
+
+test("a suite's decision goes when another report's row checked since does not keep it", (t) => {
+  const { f, S, ids } = broughtIn(t);
+  const reports = join(f.px, 'reports');
+  const [id] = ids;
+  const bytes = 'o'.repeat(64);
+  // Approved in the mode suite `dark` on its row; then CI's check.json, copied in, has the same id
+  // checked since, failing against other bytes (main's baseline).
+  writeFileSync(
+    join(reports, 'check-dark.json'),
+    JSON.stringify({
+      rows: [
+        changedRow(id, {
+          checkedAt: checkedBefore,
+          renderSha256: 'b'.repeat(64),
+          baselineSha256: bytes,
+        }),
+      ],
+    })
+  );
+  writeFileSync(S.checkPath, JSON.stringify({ rows: [changedRow(id)] }));
+  writeFileSync(
+    S.reviewPath,
+    JSON.stringify({
+      [id]: { ...approval, render: 'b'.repeat(64), baseline: bytes, suite: 'dark' },
+    })
+  );
+  assert.equal(id in statusReview(S), false, 'the status answer');
+  assert.equal(routes.statuses(server(S))[id].entries[0].state, 'changed', 'the sidebar');
+});
+
+test('an earlier record goes when any report has a row checked since that does not keep it', (t) => {
+  const { f, S, ids } = broughtIn(t);
+  const reports = join(f.px, 'reports');
+  const [id] = ids;
+  // check-dark.json's row predates the record; CI's check.json row is checked since and fails.
+  writeFileSync(
+    join(reports, 'check-dark.json'),
+    JSON.stringify({ rows: [changedRow(id, { checkedAt: '2026-12-01T00:00:00.000Z' })] })
+  );
+  writeFileSync(S.checkPath, JSON.stringify({ rows: [changedRow(id)] }));
+  writeFileSync(S.reviewPath, JSON.stringify({ [id]: approval }));
+  assert.equal(id in statusReview(S), false, 'the status answer');
+  assert.equal(routes.statuses(server(S))[id].entries[0].state, 'changed', 'the sidebar');
+});

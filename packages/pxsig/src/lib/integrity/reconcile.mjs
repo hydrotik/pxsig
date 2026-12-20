@@ -56,9 +56,9 @@ export async function reconcile(ctx, opts = {}) {
   const index =
     opts.index ?? (await loadStoryIndex(ctx, { offline: opts.offline, fetchImpl: opts.fetchImpl }));
   const reportPath = join(ctx.dirs.reports, 'check.json');
-  // pxsig's own records: check.json (lib/rows.mjs), review.json (its current decisions), a11y.json.
+  // pxsig's own records: check.json (lib/rows.mjs), review.json, a11y.json.
   const report = /** @type {IntegrityReport | null} */ (readJson(reportPath, null));
-  const review = readCurrentReview(ctx.dirs.reports);
+  const review = readCurrentReview(ctx.dirs.reports, { rows: report?.rows });
   const a11yBase = /** @type {Record<string, unknown> | null} */ (readJson(ctx.files.a11y, null));
   // The approval log is pxsig's own (lib/approvals.mjs): every complete line is an ApprovalLine.
   const { lines: approvals, torn } = /** @type {{ lines: ApprovalLine[], torn: TornLine[] }} */ (

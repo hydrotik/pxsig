@@ -62,36 +62,48 @@ export const keepsApproval = (d, row, sha) =>
   !row.flaky;
 
 /**
- * Whether a visual decision on file still decides its entry, as one check row of it now stands.
- * `keepOnDisk` drops the decisions a check does not keep, but only after the server's check or a
- * `pxsig check` that writes check.json: a report brought in (CI's, copied into the store),
- * baselines taken from another branch, or `pxsig check --suite <name>` (check-<name>.json)
- * replace the row without it. So every reader
- * of review.json asks this too (`currentReview`):
- *
- * - on the row the decision was made on, it holds. A decision that recorded its row (`render`, the
- *   row's `renderSha256`, and `baseline`, its `baselineSha256`) is on it while both are the row's,
- *   whatever the clocks say. An older record is on a row checked no later than it (`checkedAt`,
- *   `at`), so a report from a machine whose clock runs ahead can read as checked since;
- * - on a row checked since, it holds only as a check here would keep it (`keepsApproval`): an
- *   approval or a review whose bytes (`after`) are the baseline that check compared
- *   (`baselineSha256`; a row from before pxsig 0.7.8 has none and is taken to have compared them),
- *   and a render that passed against them at the first try. A rejection never.
- *
- * A row carried forward (`inherited`) keeps its verdict and its time. A row that cannot say (no
- * check time and no render), or no row, leaves the decision holding, as before.
+ * The row a decision recorded (`render`, the row's `renderSha256`, and `baseline`, its
+ * `baselineSha256`) is this one.
+ * @param {ReviewEntry} d
+ * @param {Partial<CheckRow>} row
+ */
+const madeOn = (d, row) =>
+  d.render !== undefined &&
+  d.render === row.renderSha256 &&
+  (d.baseline ?? null) === (row.baselineSha256 ?? null);
+
+/**
+ * A check since the decision keeps it as `keepOnDisk` would (`keepsApproval`): an approval or a
+ * review whose bytes (`after`) are the baseline that check compared (`baselineSha256`; a row from
+ * before pxsig 0.7.8 has none and is taken to have compared them), and a render that passed against
+ * them at the first try. A rejection never. A carried row (`inherited`) is the verdict of the check
+ * that made it.
+ * @param {ReviewEntry} d
+ * @param {Partial<CheckRow>} row
+ */
+const keptBy = (d, row) =>
+  keepsApproval(
+    d,
+    row.inherited ? { ...row, skipped: false } : row,
+    row.baselineSha256 ?? d.after ?? null
+  );
+
+/**
+ * Whether one check row of the entry leaves a visual decision standing. `keepOnDisk` drops the
+ * decisions a check does not keep, but only after the server's check or a `pxsig check` that writes
+ * check.json: a report brought in (CI's, copied into the store), baselines taken from another
+ * branch, or `pxsig check --suite <name>` writing check-<name>.json replace the row without it. So
+ * every reader of review.json asks this too (`holdsIn`). A row leaves it standing when it is the
+ * row the decision recorded (`madeOn`, whatever the clocks say), was checked no later than the
+ * decision (`checkedAt`, `at`), or keeps it (`keptBy`). A row that cannot say (no check time and no
+ * render), or no row, leaves it standing.
  * @param {ReviewEntry} d the entry's review.json record
  * @param {Partial<CheckRow> | undefined} row a check row of the entry
  */
 export function decisionHolds(d, row) {
   if (!row || (!row.checkedAt && !row.renderSha256)) return true;
-  if (d.render !== undefined) {
-    if (d.render === row.renderSha256 && (d.baseline ?? null) === (row.baselineSha256 ?? null))
-      return true;
-  } else if (!row.checkedAt || !(Date.parse(row.checkedAt) > Date.parse(d.at))) return true;
-  // A carried row is the verdict of the check that made it.
-  const verdict = row.inherited ? { ...row, skipped: false } : row;
-  return keepsApproval(d, verdict, row.baselineSha256 ?? d.after ?? null);
+  const since = !!row.checkedAt && Date.parse(row.checkedAt) > Date.parse(d.at);
+  return madeOn(d, row) || !since || keptBy(d, row);
 }
 
 /**
@@ -128,19 +140,22 @@ export function readReports(reports, own = {}) {
 }
 
 /**
- * Whether a decision on file still decides its entry. One review.json serves a project and its
- * suites, whose reports can each hold a row of the same id (a mode suite's entry can be the
- * project's too: serve/suites.mjs). A decision that recorded the manifest it was made in (`suite`,
- * null for the project's) is judged on that report's row alone. An older record is judged on each
- * report's row that has a check time, and holds while any of them bears it out (none: it holds).
+ * Whether a decision on file still decides its entry: every report's row of it leaves it standing
+ * (`decisionHolds`; one review.json serves a project and its suites, whose reports can each hold a
+ * row of the same id, as a mode suite's entry can be the project's too: serve/suites.mjs). A
+ * decision that recorded its row (`suite`, the manifest it was made in, null for the project's;
+ * `render`, `baseline`) also needs that manifest's row to be the one it was made on, or one that
+ * keeps it: a row of another render there, even one checked before the decision, is not the one
+ * it decided.
  * @param {ReviewEntry} d
  * @param {string} id
  * @param {Reports} reports
  */
 export function holdsIn(d, id, reports) {
-  if (d.suite !== undefined) return decisionHolds(d, reports.get(d.suite)?.get(id));
-  const rows = [...reports.values()].map((m) => m.get(id)).filter((r) => !!r?.checkedAt);
-  return !rows.length || rows.some((r) => decisionHolds(d, r));
+  const own = d.suite !== undefined ? reports.get(d.suite)?.get(id) : undefined;
+  if (own && d.render !== undefined && (own.checkedAt || own.renderSha256))
+    if (!madeOn(d, own) && !keptBy(d, own)) return false;
+  return [...reports.values()].every((m) => decisionHolds(d, m.get(id)));
 }
 
 /**
