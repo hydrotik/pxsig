@@ -172,18 +172,22 @@ line and the server is used.
 | `POST /__pxsig/repair {apply?, only?, stale?}`                    | The safe repairs: the plan, or with `apply: true` the result. Never prunes. `stale: true` also re-checks stale verdicts. The steps that write baseline files (`restore-baseline-image`, `convert-legacy`) need a person, as a decision does: the dashboard link's cookie or the CLI's token. Without one they are planned with `blocked` saying so, and the other steps run; a request with `apply: true` whose `only` names one of them is refused (403, "repairs that write baseline files need a person: …"; a page of the server's own without the link gets "repairs that write baseline files need the dashboard link: …", `code: "needs-dashboard-link"`). The MCP's token is not a person. A Storybook origin may not post it at all (see Origin below).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 A new verdict for an entry drops its review decision, except a person's approval, review or accept whose
-bytes are unchanged and whose render still passes ([Guards](#guards)). That holds for a verdict
-that dropped nothing too: a check report copied into the store (CI's, say, after merging main took
-its baselines) or `pxsig check --suite <name>` writing `check-<name>.json`. A visual decision
+bytes are unchanged and whose render still passes ([Guards](#guards)). Some new verdicts drop
+nothing: a check report copied into the store (CI's, say, after merging main took its baselines)
+and `pxsig check --suite <name>` writing `check-<name>.json`. So every reader judges a decision
+against the reports itself, by the rule that follows. A visual decision
 records the row it was made on: `suite` (the manifest: a suite's name, null for the project's),
 `render` and `baseline` (the row's `renderSha256` and `baselineSha256`). It counts while every
-check report's row of the entry (`check.json` and each `check-<suite>.json`) is the row it
+check report's row of the entry (`check.json` and every `check-*.json` in `reports/`, one that
+`pxsig check --out check-<name>` wrote too; another `--out` name is not read) is the row it
 recorded, was checked no later than the decision, or comes from a check since that compared the
 bytes an approval or review wrote (`after`, the row's `baselineSha256`; a row from before 0.7.8
 records none and is taken to have) and passed at the first try; and, for a decision that recorded
-its row, while its manifest's row is that row or one such check. A rejection does not outlive a
-check since. A decision from an earlier pxsig records no row and is judged on the first part
-alone; a row with no check time, or no row, leaves a decision counting. Any other decision on file
+its row, while its manifest's row is that row or one such check, whatever its check time. A
+rejection does not outlive a check since of another render or baseline. A decision from an earlier
+pxsig records no row and is judged on the first part alone. A row with no check time and no
+render, or no row, leaves a decision counting; when the decision's time or the row's check time
+does not parse, the row counts as checked since. Any other decision on file
 is ignored: the Storybook sidebar and the status answer, the dashboard, the
 integrity ledger, `pxsig list`, `pxsig approve plan` and the MCP tools read the entry as its new
 verdict, approving a story or a width group and rejecting a width group take it as undecided, and
@@ -218,9 +222,9 @@ A new verdict for an entry drops its review decision, except a person's approval
 bytes are unchanged and whose render still passes ([Guards](#guards)); a report copied into the
 store or `pxsig check --suite` drops none, but a decision it no longer bears out stops counting
 ([Writing](#writing)). An approval marks the entry's
-row in `check.json` (`approved: { at, batch }`) until then, so `summary.failed` leaves it out; an
-undo clears the mark. `summary.changed` counts only real changes waiting for a decision. Ids must
-match the entry id pattern in [spec.md](spec.md#entry-id); others get 400.
+row in `check.json` (`approved: { at, batch }`) until a new verdict replaces that row, so
+`summary.failed` leaves it out; an undo clears the mark. `summary.changed` counts only real
+changes waiting for a decision. Ids must match the entry id pattern in [spec.md](spec.md#entry-id); others get 400.
 
 ### Suites
 
