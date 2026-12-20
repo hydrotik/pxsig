@@ -205,6 +205,13 @@ test('decisionHolds: on the row it was made on, or on a later check that keeps i
   // A row that cannot say (no check time), or none: as before.
   assert.equal(decisionHolds(approval, { id: 'x', pass: false }), true, 'no check time');
   assert.equal(decisionHolds(approval, undefined), true, 'no row');
+  // A time that does not parse counts as since: the decision is judged as one checked after it.
+  const { at: _at, ...undated } = approval;
+  assert.equal(
+    decisionHolds(/** @type {any} */ (undated), { ...since, baselineSha256: 'bb' }),
+    false
+  );
+  assert.equal(decisionHolds({ ...approval, at: 'garbled' }, kept), true, 'a check that keeps it');
   // A row before pxsig 0.7.8 compared no recorded bytes: taken as the approved ones.
   const { baselineSha256: _b, ...unknownBytes } = kept;
   assert.equal(decisionHolds(approval, unknownBytes), true, 'no baselineSha256, passes');
@@ -233,7 +240,7 @@ function reportsDir(files) {
   return reports;
 }
 
-test('holdsIn: a decision is judged on the report of the manifest it was made in', () => {
+test("holdsIn: a decision is judged on its own manifest's row, and on every report's", () => {
   const old = '2026-12-01T00:00:00.000Z';
   const recent = '2026-12-09T00:00:00.000Z';
   // A mode suite's entry is the project's too: check.json has a newer row of another render.
@@ -253,6 +260,12 @@ test('holdsIn: a decision is judged on the report of the manifest it was made in
   assert.equal(holdsIn({ ...inSuite, suite: null }, 'x', all), false, "the project's row");
   assert.equal(holdsIn({ ...inSuite, suite: 'gone' }, 'x', all), true, 'no row: it holds');
   assert.equal(holdsIn({ ...inSuite, render: 'c' }, 'x', all), false, 'another render, its row');
+  // Its own row of another render ends it even with no check time; another report's would not.
+  const undatedOwn = readReports(reports, {
+    suite: 'dark',
+    rows: [{ id: 'x', renderSha256: 'c' }],
+  });
+  assert.equal(holdsIn({ ...inSuite, at: '2026-12-10T00:00:00.000Z' }, 'x', undatedOwn), false);
   // Another report's row checked since that does not keep it: it goes, whatever its own row says.
   const later = { ...inSuite, at: old };
   assert.equal(holdsIn(later, 'x', all), false, "check.json's row checked since fails");

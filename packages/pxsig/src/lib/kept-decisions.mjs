@@ -91,18 +91,20 @@ const keptBy = (d, row) =>
 /**
  * Whether one check row of the entry leaves a visual decision standing. `keepOnDisk` drops the
  * decisions a check does not keep, but only after the server's check or a `pxsig check` that writes
- * check.json: a report brought in (CI's, copied into the store), baselines taken from another
- * branch, or `pxsig check --suite <name>` writing check-<name>.json replace the row without it. So
- * every reader of review.json asks this too (`holdsIn`). A row leaves it standing when it is the
- * row the decision recorded (`madeOn`, whatever the clocks say), was checked no later than the
- * decision (`checkedAt`, `at`), or keeps it (`keptBy`). A row that cannot say (no check time and no
- * render), or no row, leaves it standing.
+ * check.json: a report brought in (CI's, copied into the store; after baselines were taken from
+ * another branch, say) or `pxsig check --suite <name>` writing check-<name>.json replace the row
+ * without it. So every reader of review.json asks this too (`holdsIn`). A row leaves it standing
+ * when it is the row the decision recorded (`madeOn`, whatever the clocks say), was checked no
+ * later than the decision (`checkedAt`, `at`; a time that does not parse counts as since), or
+ * keeps it (`keptBy`). A row with no check time and no render, or no row, leaves it standing; a
+ * decision that recorded its row is judged on its own manifest's row by render, whatever its time
+ * (`holdsIn`).
  * @param {ReviewEntry} d the entry's review.json record
  * @param {Partial<CheckRow> | undefined} row a check row of the entry
  */
 export function decisionHolds(d, row) {
   if (!row || (!row.checkedAt && !row.renderSha256)) return true;
-  const since = !!row.checkedAt && Date.parse(row.checkedAt) > Date.parse(d.at);
+  const since = !!row.checkedAt && !(Date.parse(row.checkedAt) <= Date.parse(d.at));
   return madeOn(d, row) || !since || keptBy(d, row);
 }
 

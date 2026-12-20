@@ -151,7 +151,8 @@ export interface ReviewEntry extends Partial<EngineCapture> {
   ref?: string;
   /**
    * The sha256 of the render the decision was made on (its row's `renderSha256`), when the row
-   * recorded one: the decision holds over that render only (lib/kept-decisions.mjs `decisionHolds`).
+   * recorded one. Its own manifest's row of another render ends it unless that check keeps it
+   * (passed at the first try against `after`): lib/kept-decisions.mjs `holdsIn`.
    * `sha256` is not it: an approval's capture result, the hash of the signature it wrote.
    */
   render?: string;
@@ -159,7 +160,8 @@ export interface ReviewEntry extends Partial<EngineCapture> {
   baseline?: string;
   /**
    * The manifest the decision was made in: a suite's name, null for the project's. The decision is
-   * judged on that report's row (lib/kept-decisions.mjs `holdsIn`).
+   * judged on every report's row, and on this one's in particular (lib/kept-decisions.mjs
+   * `holdsIn`).
    */
   suite?: string | null;
   /** A rejection's reason (lib/rejections.mjs): one line, at most 280 characters. */

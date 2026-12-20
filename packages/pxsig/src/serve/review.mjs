@@ -350,9 +350,9 @@ export async function decideInLock(srv, S, action, id, meta) {
   const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
   const rows = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows;
   const row = rows.find((r) => r.id === id);
-  // A decision no check report bears out any more (lib/kept-decisions.mjs: a report brought in,
-  // baselines taken from another branch) decides nothing now: it does not protect, block or undo
-  // anything. Judged as every reader judges it.
+  // A decision no check report bears out any more (lib/kept-decisions.mjs: a check report brought
+  // in after baselines were taken from another branch, say) decides nothing now: it does not
+  // protect, block or undo anything. Judged as every reader judges it.
   const suite = S.suite ?? null;
   if (rv[id] && !holdsIn(rv[id], id, readReports(S.P.store.reports, { suite, rows })))
     delete rv[id];

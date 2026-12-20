@@ -1,6 +1,7 @@
 /**
- * stale-decisions.test.mjs — a review decision counts only for what it decided: the row (and
- * render) it was made on, or a later check that kept it (lib/kept-decisions.mjs `decisionHolds`).
+ * stale-decisions.test.mjs — a review decision counts only for what it decided: on every report,
+ * the row (and render) it was made on, a row checked no later than the decision, or a later check
+ * that kept it (lib/kept-decisions.mjs `holdsIn`).
  * A check report brought in from elsewhere (CI's, copied into the store) after baselines were taken
  * from another branch replaces the row without the check that drops such a decision here. Every
  * reader of review.json then reads the entry as its new verdict: the addon's statuses and the
