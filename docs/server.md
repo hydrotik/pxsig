@@ -175,12 +175,13 @@ A new verdict for an entry drops its review decision, except a person's approval
 bytes are unchanged and whose render still passes ([Guards](#guards)). That holds for a verdict this
 server or `pxsig check` did not make too, such as a check report copied into the store from CI after
 merging main took its baselines: a visual decision in `review.json` counts only while the entry's
-check row is the one it was made on (checked no later than the decision and, for a decision that
-recorded it, of the same render: its `render`, the row's `renderSha256`), or while a check since
-compared the bytes an approval or review wrote (`after`, the row's `baselineSha256`) and passed at
-the first try. Any other decision on file is ignored: the status answer, the dashboard, the
-integrity ledger, `pxsig list` and `pxsig approve plan` read the entry as its new verdict, and the
-server drops the record when it next records a decision on that entry. A rejection's reason stays:
+check row (for an entry only a suite has, its row in that suite's `check-<suite>.json`) is the one
+it was made on (checked no later than the decision and, for a decision that recorded it, of the
+same render: its `render`, the row's `renderSha256`), or while a check since compared the bytes an
+approval or review wrote (`after`, the row's `baselineSha256`) and passed at the first try. Any
+other decision on file is ignored: the status answer, the dashboard, the integrity ledger,
+`pxsig list` and `pxsig approve plan` read the entry as its new verdict, and the server drops the
+record when it next records a decision on that entry. A rejection's reason stays:
 the entry's **open rejection** (`<store>/reports/rejections.json`, `visual` and `a11y` by entry id:
 when it opened, the reasons, newest first (at most 20, always with a person's newest), `person:
 true` once a person rejected it, and the checks since) lasts until the entry passes a check (or, for

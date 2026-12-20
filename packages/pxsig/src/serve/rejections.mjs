@@ -9,7 +9,7 @@ import { notKept, reportsIgnoredAsync } from '../lib/decisions.mjs';
 /** @import { IgnoreState } from '../lib/decisions.mjs' */
 import { isEntryId } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
-import { currentReview } from '../lib/kept-decisions.mjs';
+import { readCurrentReview } from '../lib/kept-decisions.mjs';
 import {
   afterCheck,
   byPerson,
@@ -258,11 +258,11 @@ export const rejectionRoutes = [
         if (!readRejections(S.P)[kind][id])
           return json(res, 404, { error: `no open rejection of ${id}` });
         // review.json and a11y-review.json are this server's own files; a visual decision counts
-        // only while its check row bears it out (lib/kept-decisions.mjs).
+        // only while its check row (a suite's entry: its suite's) bears it out (lib/kept-decisions.mjs).
         const decisions =
           kind === 'visual'
-            ? currentReview(
-                /** @type {ReviewFile} */ (readJson(S.reviewPath, {})),
+            ? readCurrentReview(
+                S.P.store.reports,
                 /** @type {CheckReport | null} */ (readJson(S.checkPath, null))?.rows
               )
             : /** @type {ReviewFile} */ (readJson(S.a11yReviewPath, {}));

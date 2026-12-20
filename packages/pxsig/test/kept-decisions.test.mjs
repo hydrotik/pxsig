@@ -18,6 +18,8 @@ import {
   keepOnDisk,
   keepsAccept,
   keepsApproval,
+  readCurrentReview,
+  withSuiteRows,
 } from '../src/lib/kept-decisions.mjs';
 import { tempDir } from './fixture.mjs';
 
@@ -202,4 +204,41 @@ test('decisionHolds: on the row it was made on, or on a later check that keeps i
   assert.equal(decisionHolds(approval, { id: 'x', pass: false }), true, 'no check time');
   assert.equal(decisionHolds(approval, undefined), true, 'no row');
   assert.deepEqual(Object.keys(currentReview({ x: approval, y: approval }, [since])), ['y']);
+});
+
+test("withSuiteRows: the reader's own rows, then the newest other report's row", () => {
+  const reports = join(tempDir('suite-rows'), 'reports');
+  mkdirSync(reports);
+  const old = '2026-12-01T00:00:00.000Z';
+  const recent = '2026-12-09T00:00:00.000Z';
+  writeFileSync(
+    join(reports, 'check.json'),
+    JSON.stringify({
+      rows: [
+        { id: 'p', checkedAt: old },
+        { id: 'both', checkedAt: old },
+      ],
+    })
+  );
+  writeFileSync(
+    join(reports, 'check-a.json'),
+    JSON.stringify({
+      rows: [
+        { id: 'w', checkedAt: old },
+        { id: 'both', checkedAt: recent },
+      ],
+    })
+  );
+  writeFileSync(
+    join(reports, 'check-b.json'),
+    JSON.stringify({ rows: [{ id: 'w', checkedAt: recent }] })
+  );
+  writeFileSync(join(reports, 'check-c.json'), JSON.stringify({ broken: true }));
+  const own = [{ id: 'p', checkedAt: recent }];
+  const got = Object.fromEntries(withSuiteRows(reports, own).map((r) => [r.id, r.checkedAt]));
+  assert.deepEqual(got, { p: recent, both: recent, w: recent });
+  assert.deepEqual(withSuiteRows(join(reports, 'none'), own), own, 'no reports folder');
+  // A width entry's decision, judged by its suite's newer row (`w` in check-b.json).
+  writeFileSync(join(reports, 'review.json'), JSON.stringify({ w: { ...approval, at: old } }));
+  assert.deepEqual(readCurrentReview(reports, own), {}, 'checked since against other bytes');
 });

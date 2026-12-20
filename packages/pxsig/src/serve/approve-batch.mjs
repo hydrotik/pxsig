@@ -8,7 +8,7 @@ import { newBatch } from '../lib/approvals.mjs';
 import { BY_STORY_OFF, byStory, storySkip } from '../lib/approvals/story.mjs';
 import { isEntryId } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
-import { currentReview } from '../lib/kept-decisions.mjs';
+import { readCurrentReview } from '../lib/kept-decisions.mjs';
 import { suiteWidths } from '../lib/responsive.mjs';
 import { httpError } from './http.mjs';
 import { needLock } from './projects.mjs';
@@ -49,7 +49,7 @@ async function approveEach(srv, S, story, meta) {
     /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.map((r) => [r.id, r])
   );
   // Its current decisions (lib/kept-decisions.mjs): one its row no longer bears out skips nothing.
-  const rv = currentReview(/** @type {ReviewFile} */ (readJson(S.reviewPath, {})), rows.values());
+  const rv = readCurrentReview(S.P.store.reports, rows.values());
   const batch = meta.batch ?? newBatch(meta.via ?? 'dashboard');
   /** @type {string[]} */
   const approved = [];
@@ -200,7 +200,7 @@ async function approveMembers(srv, S, { group, viewed, generatedAt }, meta) {
       );
   }
   // Its current decisions (lib/kept-decisions.mjs): one its row no longer bears out skips nothing.
-  const rv = currentReview(/** @type {ReviewFile} */ (readJson(S.reviewPath, {})), rows.values());
+  const rv = readCurrentReview(S.P.store.reports, rows.values());
   const batch = newBatch(meta.via ?? 'dashboard');
   /** @type {string[]} */
   const approved = [];
@@ -257,7 +257,7 @@ export const rejectGroup = (srv, S, group, meta = {}) =>
       /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.map((r) => [r.id, r])
     );
     // Its current decisions (lib/kept-decisions.mjs): one its row no longer bears out skips nothing.
-    const rv = currentReview(/** @type {ReviewFile} */ (readJson(S.reviewPath, {})), rows.values());
+    const rv = readCurrentReview(S.P.store.reports, rows.values());
     /** @type {string[]} */
     const rejected = [];
     /** @type {{ id: string, width: number, why: string }[]} */

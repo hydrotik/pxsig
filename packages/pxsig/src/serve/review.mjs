@@ -28,7 +28,7 @@ import { boxesFile } from '../lib/capture/boxes.mjs';
 import { textSettings } from '../lib/text/config.mjs';
 import { NEEDS_PERSON } from '../lib/guard.mjs';
 import { blockedReasons } from '../lib/mask-words.mjs';
-import { decisionHolds, LIST_LEFT } from '../lib/kept-decisions.mjs';
+import { decisionHolds, LIST_LEFT, withSuiteRows } from '../lib/kept-decisions.mjs';
 import { enqueue } from './checks.mjs';
 import { httpError } from './http.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
@@ -244,9 +244,11 @@ async function markReviewed(S, id, meta) {
   if (meta.sha256 !== hash)
     throw httpError(409, `${id}: its baseline changed since it was shown; look at it again`);
   // check.json is pxsig's own file.
-  const row = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.find(
-    (r) => r.id === id
-  );
+  // The row of the report the decision is judged in (a suite's entry not in it: its suite's).
+  const row = withSuiteRows(
+    S.P.store.reports,
+    /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows
+  ).find((r) => r.id === id);
   if (!row?.pass || row.error || row.skipped || row.new || row.changed)
     throw httpError(
       409,

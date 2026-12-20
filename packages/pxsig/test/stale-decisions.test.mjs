@@ -160,3 +160,26 @@ test('a decision on the row it was made on still reads as decided', (t) => {
   assert.equal(out[reviewed].entries[0].state, 'pass', 'a review reads as its check');
   assert.deepEqual(Object.keys(statusReview(S)).sort(), [...ids].sort());
 });
+
+test("a width suite's entry is judged by its suite's report, not held for want of a row", (t) => {
+  const { f, S, ids } = broughtIn(t);
+  const reports = join(f.px, 'reports');
+  // A width entry is in its suite's report only; a project entry's decision is judged as before.
+  const width = `${ids[0]}-480`;
+  const review = JSON.parse(readFileSync(S.reviewPath, 'utf8'));
+  writeFileSync(S.reviewPath, JSON.stringify({ ...review, [width]: approval }));
+  writeFileSync(
+    join(reports, 'check-responsive.json'),
+    JSON.stringify({ generatedAt: checkedSince, rows: [changedRow(width)] })
+  );
+  assert.equal(width in statusReview(S), false, 'the status answer names no decision');
+  const P = openProject({ cwd: f.repo, env: { ...f.env, PXSIG_WORKSPACE: '' } });
+  assert.equal(width in buildData(P).review, false, 'the dashboard lists it to review');
+  // The suite's row made before the decision: it still holds.
+  writeFileSync(
+    join(reports, 'check-responsive.json'),
+    JSON.stringify({ rows: [changedRow(width, { checkedAt: checkedBefore })] })
+  );
+  assert.equal(width in statusReview(S), true, 'its own row');
+  assert.equal(width in buildData(P).review, true, 'its own row');
+});

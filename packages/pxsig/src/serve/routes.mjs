@@ -17,10 +17,11 @@
  * approve-story that names a `suite`, or an entry id only a suite's manifest has, acts on that
  * suite's state, past the same guards; `suites` and `suite` read them, and a check takes `suite`.
  */
+import { dirname } from 'node:path';
 import { storyOf } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import { filterLedger } from '../lib/integrity.mjs';
-import { currentReview } from '../lib/kept-decisions.mjs';
+import { currentReview, readCurrentReview } from '../lib/kept-decisions.mjs';
 import { repairSummary } from '../lib/repair.mjs';
 import { withoutNotes } from '../lib/rejections.mjs';
 import {
@@ -72,13 +73,13 @@ export const dashboardLink = (srv, base, tab = null) =>
   `${base}#${tab ? `tab=${encodeURIComponent(tab)}&` : ''}ticket=${srv.links.mint()}`;
 
 /**
- * A project's review.json (this server's own file), less the decisions its check report no longer
- * bears out (lib/kept-decisions.mjs `currentReview`).
+ * A project's review.json (this server's own file), less the decisions its check report, or for a
+ * suite's entry the suite's, no longer bears out (lib/kept-decisions.mjs `readCurrentReview`).
  * @param {{ reviewPath: string, checkPath: string }} S
  */
 export const reviewNow = (S) =>
-  currentReview(
-    /** @type {ReviewFile} */ (readJson(S.reviewPath, {})),
+  readCurrentReview(
+    dirname(S.reviewPath),
     /** @type {CheckReport | null} */ (readJson(S.checkPath, null))?.rows
   );
 

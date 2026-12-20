@@ -16,8 +16,9 @@
   dashboard and the Storybook sidebar showed the entries as approved with nothing to review, and
   `pxsig approve plan` blocked them with "state is approved, not changed or new". Only a check run
   by `pxsig check` or `pxsig serve` dropped such a decision. Now a decision counts only while the
-  entry's check row is the one it was made on, or while a check since compared the bytes an
-  approval or review wrote and passed at the first try; every reader of `review.json` (the server's
+  entry's check row (for a width suite's entry, its row in that suite's report) is the one it was
+  made on, or while a check since compared the bytes an approval or review wrote and passed at the
+  first try; every reader of `review.json` (the server's
   status and dashboard data, `pxsig list`, `pxsig approve plan`, the MCP tools, the integrity
   ledger, approving or rejecting a story or a width group) ignores any other, and the server drops
   it when it next records a decision on that entry ([server.md](../docs/server.md#writing)).

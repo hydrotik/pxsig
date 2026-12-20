@@ -21,7 +21,7 @@
  * clearing a person's approval there would let an assistant's reject take its place
  * (serve/review.mjs `agentMayClear` reads the record) and drop the approval's one-click undo.
  */
-import { rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { sha256 } from './approvals.mjs';
 import { readJson, writeJson } from './files.mjs';
@@ -109,12 +109,48 @@ export function currentReview(review, rows) {
 }
 
 /**
- * `<reports>/review.json` (pxsig's own file), less what `rows` no longer bears out (`currentReview`).
+ * The rows a reader judges review.json by: its own report's (check.json, or the suite's it reads),
+ * then, for an entry it has no row of, the newest of the store's other reports (check.json and every
+ * `check-<suite>.json`). One review.json serves the project and its suites, and a width suite's
+ * entries are in its own report only: without its row, a decision on one would hold whatever that
+ * suite's check said since.
  * @param {string} reports the store's reports/
- * @param {Iterable<Partial<CheckRow>> | null | undefined} rows the check report's rows
+ * @param {Iterable<Partial<CheckRow>> | null | undefined} rows the reader's own report's rows
+ * @returns {Partial<CheckRow>[]}
+ */
+export function withSuiteRows(reports, rows) {
+  /** @type {Map<string | undefined, Partial<CheckRow>>} */
+  const own = new Map([...(rows ?? [])].map((r) => [r.id, r]));
+  /** @type {Map<string | undefined, Partial<CheckRow>>} */
+  const other = new Map();
+  const names = existsSync(reports)
+    ? readdirSync(reports).filter((n) => n === 'check.json' || /^check-.+\.json$/.test(n))
+    : [];
+  for (const name of names.sort()) {
+    // The check reports are pxsig's own files; one without rows adds none.
+    const report = /** @type {{ rows?: unknown } | null} */ (readJson(join(reports, name), null));
+    if (!Array.isArray(report?.rows)) continue;
+    for (const r of /** @type {Partial<CheckRow>[]} */ (report.rows)) {
+      if (own.has(r.id)) continue;
+      const was = other.get(r.id);
+      if (!was || Date.parse(r.checkedAt ?? '') > Date.parse(was.checkedAt ?? ''))
+        other.set(r.id, r);
+    }
+  }
+  return [...own.values(), ...other.values()];
+}
+
+/**
+ * `<reports>/review.json` (pxsig's own file), less what the rows no longer bear out
+ * (`currentReview`): `rows`, then the store's other reports' (`withSuiteRows`).
+ * @param {string} reports the store's reports/
+ * @param {Iterable<Partial<CheckRow>> | null | undefined} rows the reader's own report's rows
  */
 export const readCurrentReview = (reports, rows) =>
-  currentReview(/** @type {ReviewFile} */ (readJson(join(reports, 'review.json'), {}) ?? {}), rows);
+  currentReview(
+    /** @type {ReviewFile} */ (readJson(join(reports, 'review.json'), {}) ?? {}),
+    withSuiteRows(reports, rows)
+  );
 
 /**
  * Whether a check keeps a person's accept: a11y.json still holds the list the accept wrote, and

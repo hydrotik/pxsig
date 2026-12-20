@@ -10,7 +10,7 @@ import { foreignServer, openProject } from '../lib/workspace.mjs';
 import { relPath } from '../lib/paths.mjs';
 import { ENTRY_ID } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
-import { currentReview } from '../lib/kept-decisions.mjs';
+import { currentReview, withSuiteRows } from '../lib/kept-decisions.mjs';
 import { drifts } from '../lib/drift.mjs';
 import { textBrief } from '../lib/text/say.mjs';
 import { readRejections } from '../lib/rejections.mjs';
@@ -93,8 +93,12 @@ function noReport(C) {
 function load(C) {
   const check = /** @type {CheckReport | null} */ (readJson(C.checkPath, null));
   if (!check) throw noReport(C);
-  // Less the decisions this report no longer bears out (lib/kept-decisions.mjs).
-  const review = currentReview(/** @type {ReviewFile} */ (readJson(C.reviewPath, {})), check.rows);
+  // Less the decisions this report (a suite's entry: its suite's) no longer bears out
+  // (lib/kept-decisions.mjs).
+  const review = currentReview(
+    /** @type {ReviewFile} */ (readJson(C.reviewPath, {})),
+    withSuiteRows(dirname(C.reviewPath), check.rows)
+  );
   const a11yReview = /** @type {ReviewFile} */ (
     readJson(join(dirname(C.reviewPath), 'a11y-review.json'), {})
   );
