@@ -53,8 +53,9 @@ export const hasNote = (meta) => sanitizeNote(meta.note) != null;
  * A reject: its reason (sanitized) opens the rejection, or is added to the open one; while git does
  * not say the store's reports/ is ignored the rejection opens with no note and the decision says so
  * (`noteKept: false`, and one line in the server's log). Answers the decision the review file
- * keeps: the leading reason's, so an assistant's note on a person's rejection leaves the person's
- * decision in place.
+ * keeps: the leading reason's via, ref and note, so an assistant's note on a person's rejection
+ * leaves the person's decision in place (its `at` too, but serve/review.mjs dates a visual reject
+ * when it is made).
  * @param {ServeContext} srv
  * @param {ProjectState} S
  * @param {RejectionKind} kind

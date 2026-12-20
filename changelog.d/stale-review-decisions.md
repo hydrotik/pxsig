@@ -5,9 +5,9 @@
   suite's name, null for the project's) and, when its check row recorded them, `render` and
   `baseline` (the row's `renderSha256` and `baselineSha256`). The status answer's `review` and the
   server's `review` event carry them too. Its own manifest's report of another render (or the same
-  render against another baseline), or any report's row checked since, then reads the entry as
-  undecided, unless that check compared the bytes an approval or review wrote and passed at the
-  first try.
+  render against another baseline), or any report's row checked since that is not the row it was
+  made on, then reads the entry as undecided, unless that check compared the bytes an approval or
+  review wrote and passed at the first try.
   To update: nothing to do; a reader of `review.json` that lists its fields sees up to three more.
 
 ### Fixed
@@ -23,7 +23,8 @@
   only while every check report's row of the entry is the row it was made on, was checked no later
   than the decision, or comes from a check since that compared the bytes an approval or review
   wrote and passed at the first try; a decision that recorded its row also needs its own
-  manifest's row to be that row or such a check. Every reader of `review.json` ignores any other:
+  manifest's row to be that row or such a check. Every view of `review.json`, and every decision
+  the server makes, ignores any other:
   the Storybook sidebar and the status answer, the dashboard, `pxsig list`, `pxsig approve plan`,
   the MCP tools and the integrity ledger read the entry as its new verdict; approving a story,
   approving or rejecting a width group, and Undo take it as undecided; and the server drops it when

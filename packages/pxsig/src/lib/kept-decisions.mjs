@@ -97,8 +97,8 @@ const keptBy = (d, row) =>
  * when it is the row the decision recorded (`madeOn`, whatever the clocks say), was checked no
  * later than the decision (`checkedAt`, `at`; a time that does not parse counts as since), or
  * keeps it (`keptBy`). A row with no check time and no render, or no row, leaves it standing; a
- * decision that recorded its row is judged on its own manifest's row by render, whatever its time
- * (`holdsIn`).
+ * decision that recorded its row is judged on its own manifest's row by render and baseline,
+ * whatever its time (`holdsIn`).
  * @param {ReviewEntry} d the entry's review.json record
  * @param {Partial<CheckRow> | undefined} row a check row of the entry
  */
@@ -147,8 +147,8 @@ export function readReports(reports, own = {}) {
  * row of the same id, as a mode suite's entry can be the project's too: serve/suites.mjs). A
  * decision that recorded its row (`suite`, the manifest it was made in, null for the project's;
  * `render`, `baseline`) also needs that manifest's row to be the one it was made on, or one that
- * keeps it: a row of another render there, even one checked before the decision, is not the one
- * it decided.
+ * keeps it: a row of another render or baseline there, even one checked before the decision, is
+ * not the one it decided.
  * @param {ReviewEntry} d
  * @param {string} id
  * @param {Reports} reports
