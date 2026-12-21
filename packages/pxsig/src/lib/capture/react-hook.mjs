@@ -88,6 +88,8 @@ export function reactHook() {
   const onCommit = (_id, root) => {
     if (s.broken) return;
     try {
+      // A root left empty is a story torn down (before a switch or a remount): not this story's.
+      if (!root.current?.child) return;
       s.commits++;
       s.last = performance.now();
       const d = root.current.actualDuration;
