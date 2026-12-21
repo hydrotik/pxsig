@@ -504,7 +504,7 @@ export const Select = ({
   inlineSize,
 }: C.SelectProps) => (
   // The root passes `id` on to its trigger (untyped), so a toolbar field's label names it.
-  <DS.Select {...((id ? { id } : {}) as object)} value={value} onValueChange={onValueChange}>
+  <DS.Select {...(id ? { id } : {})} value={value} onValueChange={onValueChange}>
     <DS.SelectTrigger
       {...(size ? { size } : {})}
       {...(label ? { 'aria-label': label } : {})}
