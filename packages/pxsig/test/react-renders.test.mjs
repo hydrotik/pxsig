@@ -6,11 +6,8 @@
  *   node --test packages/pxsig/test/react-renders.test.mjs
  */
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
 import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import {
   READ_RENDERS,
   RESET_RENDERS,
@@ -21,21 +18,23 @@ import {
 import { reactSettings } from '../src/lib/react/config.mjs';
 import { buildRow, summarize } from '../src/lib/rows.mjs';
 import { flagLayer } from '../src/lib/workspace/layers.mjs';
+import { reactBundle as react } from './react-page.mjs';
 import { skipUnless } from './strict.mjs';
 /** @import { Browser, Page } from 'playwright' */
 /** @import { RenderRead } from '../src/types/react.js' */
 
 const require = createRequire(import.meta.url);
-const here = dirname(fileURLToPath(import.meta.url));
 
-test('react settings: off by default, the off switches, bad values warn once and turn it off', () => {
+test('react settings: on by default, the off switches, bad values warn once and turn it off', () => {
   /** @type {string[]} */
   const lines = [];
   const warn = (/** @type {string} */ l) => lines.push(l);
   const env = {};
   const s = (/** @type {unknown} */ react, e = env) => reactSettings({ react }, { env: e, warn });
-  assert.deepEqual(s(undefined), { off: null, renders: false });
-  assert.deepEqual(s({}), { off: null, renders: false });
+  // On by default, with the React probe (perf.probe); an explicit false turns it off.
+  assert.deepEqual(s(undefined), { off: null, renders: true });
+  assert.deepEqual(s({}), { off: null, renders: true });
+  assert.deepEqual(s({ renders: false }), { off: null, renders: false });
   assert.deepEqual(s({ renders: true }), { off: null, renders: true });
   assert.deepEqual(s(false), { off: 'react: false', renders: false });
   assert.deepEqual(s('off'), { off: 'react: false', renders: false });
@@ -95,40 +94,6 @@ test('a row carries renders only when they were counted; the summary counts the 
   assert.equal(none.renders, null);
   assert.equal(summarize([plain, counted, none]).renderAlerts, 1);
 });
-
-// React 19's CommonJS builds, from the dashboard's own dependencies, loaded into a page with a
-// small module table (no bundler, no network).
-const react = (() => {
-  try {
-    const dash = createRequire(join(here, '..', '..', 'dashboard', 'package.json'));
-    const dir = (/** @type {NodeJS.Require} */ r, /** @type {string} */ p) =>
-      dirname(r.resolve(`${p}/package.json`));
-    const reactDir = dir(dash, 'react');
-    const domDir = dir(dash, 'react-dom');
-    const schedDir = dir(createRequire(join(domDir, 'package.json')), 'scheduler');
-    /** @param {'development' | 'production'} build */
-    const files = (build) => ({
-      react: join(reactDir, 'cjs', `react.${build}.js`),
-      'react/compiler-runtime': join(reactDir, 'cjs', `react-compiler-runtime.${build}.js`),
-      scheduler: join(schedDir, 'cjs', `scheduler.${build}.js`),
-      'react-dom': join(domDir, 'cjs', `react-dom.${build}.js`),
-      'react-dom/client': join(domDir, 'cjs', `react-dom-client.${build}.js`),
-    });
-    /** @param {'development' | 'production'} build */
-    return (build) =>
-      `(() => { const process = { env: { NODE_ENV: ${JSON.stringify(build)} } }; const defs = {}; const cache = {};
-const require = (n) => { if (cache[n]) return cache[n].exports; const m = { exports: {} }; cache[n] = m; defs[n](m, m.exports); return m.exports; };
-${Object.entries(files(build))
-  .map(
-    ([n, f]) =>
-      `defs[${JSON.stringify(n)}] = function (module, exports) {\n${readFileSync(f, 'utf8')}\n};`
-  )
-  .join('\n')}
-window.__require = require; })();`;
-  } catch {
-    return null;
-  }
-})();
 
 // The stories: plain functions and createElement, as a story's bundle would render them.
 const STORIES = `(() => {

@@ -88,7 +88,7 @@
   - button "Newly skipped 0"
   - button "Findings 0 new · of 0"
   - button "Compiled 0 of 0 analysed"
-  - text: Still rendering — Not measured
+  - button "Still rendering 0 of 12 entries"
   - heading "Changed Entries per Run" [level=3]
   - paragraph: 4 runs.
   - application "Changed Entries per Run": 1 2 3 4 0 6 12
