@@ -26,18 +26,26 @@ import { fakeStorybook, needs, serve, src } from './server-helpers.mjs';
 import { skipUnless } from './strict.mjs';
 
 /** @typedef {ReturnType<typeof fixture>} Fixture */
-/** @typedef {{ state: string, at: string, via?: string, ref?: string }} Decision */
+/**
+ * @typedef {{ state: string, at: string, via?: string, ref?: string, suite?: string | null,
+ *   render?: string, baseline?: string }} Decision
+ */
 
 const REF = /^d_[A-Za-z0-9_-]{16}$/;
+const SHA = /^[0-9a-f]{64}$/;
 
 /**
- * A decision's keys as today, `ref` aside (the one key a decision may gain).
+ * A decision's keys as today, aside from the keys a decision may gain: `ref`, and the row a
+ * visual decision was made on (`suite`, the manifest; `render` and `baseline`, the row's hashes:
+ * lib/kept-decisions.mjs `holdsIn`), none of which names a person, host or path.
  * @param {Decision | undefined} d
  */
 const today = (d) => {
   assert.ok(d, 'a decision');
-  const { ref, ...rest } = d;
+  const { ref, suite, render, baseline, ...rest } = d;
   assert.ok(ref === undefined || REF.test(ref), `an opaque reference: ${ref}`);
+  assert.ok(suite === undefined || suite === null || typeof suite === 'string', `suite: ${suite}`);
+  for (const h of [render, baseline]) assert.ok(h === undefined || SHA.test(h), `a sha256: ${h}`);
   return Object.keys(rest).sort();
 };
 

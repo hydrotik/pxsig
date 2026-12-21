@@ -116,7 +116,7 @@ flowchart TD
 3. **Guard.** Fetch Storybook's `index.json`. Unreachable or broken: stop with exit 2, render and
    record nothing.
 4. **Render.** Playwright renders each entry in its mode's browser, viewport and color scheme, with
-   the mode's globals in the iframe URL. Animations frozen, `Math.random` fixed, fonts awaited,
+   the mode's globals in the iframe URL. Animations frozen, `Math.random` seeded, fonts awaited,
    layout stability awaited. Masks, interaction states and the axe pass run here. Renders that hit
    Storybook's error page are flagged; when at least half of them do, and at least 3, the run
    stops as a setup error and records nothing.

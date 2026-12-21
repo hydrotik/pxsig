@@ -8,6 +8,7 @@ import { newBatch } from '../lib/approvals.mjs';
 import { BY_STORY_OFF, byStory, storySkip } from '../lib/approvals/story.mjs';
 import { isEntryId } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
+import { readCurrentReview } from '../lib/kept-decisions.mjs';
 import { suiteWidths } from '../lib/responsive.mjs';
 import { httpError } from './http.mjs';
 import { needLock } from './projects.mjs';
@@ -47,7 +48,8 @@ async function approveEach(srv, S, story, meta) {
   const rows = new Map(
     /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.map((r) => [r.id, r])
   );
-  const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
+  // Its current decisions (lib/kept-decisions.mjs): one its row no longer bears out skips nothing.
+  const rv = readCurrentReview(S.P.store.reports, { suite: S.suite ?? null, rows: rows.values() });
   const batch = meta.batch ?? newBatch(meta.via ?? 'dashboard');
   /** @type {string[]} */
   const approved = [];
@@ -197,7 +199,8 @@ async function approveMembers(srv, S, { group, viewed, generatedAt }, meta) {
         `${g}: view every changed width before approving the group (not viewed: ${missing.join(', ')})`
       );
   }
-  const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
+  // Its current decisions (lib/kept-decisions.mjs): one its row no longer bears out skips nothing.
+  const rv = readCurrentReview(S.P.store.reports, { suite: S.suite ?? null, rows: rows.values() });
   const batch = newBatch(meta.via ?? 'dashboard');
   /** @type {string[]} */
   const approved = [];
@@ -253,7 +256,11 @@ export const rejectGroup = (srv, S, group, meta = {}) =>
     const rows = new Map(
       /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.map((r) => [r.id, r])
     );
-    const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
+    // Its current decisions (lib/kept-decisions.mjs): one its row no longer bears out skips nothing.
+    const rv = readCurrentReview(S.P.store.reports, {
+      suite: S.suite ?? null,
+      rows: rows.values(),
+    });
     /** @type {string[]} */
     const rejected = [];
     /** @type {{ id: string, width: number, why: string }[]} */
