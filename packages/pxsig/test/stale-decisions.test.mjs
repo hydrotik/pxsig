@@ -1,3 +1,4 @@
+// test-layer: process — the integrity ledger (reconcile) runs git, and it and the dashboard's data (buildData) ask the engine binary for its --version when one is found
 /**
  * stale-decisions.test.mjs — a review decision counts only for what it decided: on every report,
  * the row (and render) it was made on, a row checked no later than the decision, or a later check
