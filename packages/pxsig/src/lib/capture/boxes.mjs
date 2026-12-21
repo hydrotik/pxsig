@@ -190,7 +190,11 @@ export function collectBoxes({ root, ignore, max }) {
     const hit = document.elementFromPoint(x, y);
     return !!hit && over.some((d) => within(d, hit));
   };
-  const transparent = (/** @type {string} */ c) => c === 'transparent' || /,\s*0\)$/.test(c);
+  // alpha 0: `rgba(r, g, b, 0)` or `… / 0)`; an opaque `rgb(255, 212, 0)` also ends in ", 0)"
+  const transparent = (/** @type {string} */ c) =>
+    c === 'transparent' ||
+    /^rgba\([^,]*,[^,]*,[^,]*,\s*0(?:\.0*)?\)$/.test(c) ||
+    /\/\s*0(?:\.0*)?\)$/.test(c);
   const painted = (/** @type {Element} */ el, /** @type {string} */ tag) => {
     if (['svg', 'img', 'canvas', 'video'].includes(tag)) return true;
     const s = cs(el);
