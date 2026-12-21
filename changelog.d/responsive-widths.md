@@ -19,5 +19,7 @@
 
 ### Fixed
 
-- **React render counts after a story switch.** With `react.renders` on, the commit in which
-  Storybook unmounts the previous story is no longer counted in the next story's `mount.commits`.
+- **React render counts after an unmount.** With `react.renders` on, a commit in which Storybook
+  unmounts a story and leaves nothing rendered is no longer counted in `mount.commits`: the previous
+  story's unmount after a story switch, and the unmount before a story is rendered once more after a
+  page load.
