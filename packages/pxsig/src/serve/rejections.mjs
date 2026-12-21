@@ -9,6 +9,7 @@ import { notKept, reportsIgnoredAsync } from '../lib/decisions.mjs';
 /** @import { IgnoreState } from '../lib/decisions.mjs' */
 import { isEntryId } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
+import { readCurrentReview } from '../lib/kept-decisions.mjs';
 import {
   afterCheck,
   byPerson,
@@ -23,7 +24,7 @@ import { httpError, json } from './http.mjs';
 import { needLock } from './projects.mjs';
 import { knownIds } from './suites.mjs';
 /** @import { CheckRow } from '../types.js' */
-/** @import { DecisionMeta, ReviewFile } from '../types/t5.js' */
+/** @import { CheckReport, DecisionMeta, ReviewFile } from '../types/t5.js' */
 /**
  * @import { AfterCheck, DiffFn, Rejection, RejectionClose, RejectionKind } from '../types/rejections.js'
  */
@@ -52,8 +53,9 @@ export const hasNote = (meta) => sanitizeNote(meta.note) != null;
  * A reject: its reason (sanitized) opens the rejection, or is added to the open one; while git does
  * not say the store's reports/ is ignored the rejection opens with no note and the decision says so
  * (`noteKept: false`, and one line in the server's log). Answers the decision the review file
- * keeps: the leading reason's, so an assistant's note on a person's rejection leaves the person's
- * decision in place.
+ * keeps: the leading reason's via, ref and note, so an assistant's note on a person's rejection
+ * leaves the person's decision in place (its `at` too, but serve/review.mjs dates a visual reject
+ * when it is made).
  * @param {ServeContext} srv
  * @param {ProjectState} S
  * @param {RejectionKind} kind
@@ -256,10 +258,12 @@ export const rejectionRoutes = [
         needLock(srv, S);
         if (!readRejections(S.P)[kind][id])
           return json(res, 404, { error: `no open rejection of ${id}` });
-        // review.json and a11y-review.json are this server's own files.
-        const decisions = /** @type {ReviewFile} */ (
-          readJson(kind === 'visual' ? S.reviewPath : S.a11yReviewPath, {})
-        );
+        // review.json and a11y-review.json are this server's own files; a visual decision counts
+        // only while a check report bears it out (lib/kept-decisions.mjs).
+        const decisions =
+          kind === 'visual'
+            ? readCurrentReview(S.P.store.reports)
+            : /** @type {ReviewFile} */ (readJson(S.a11yReviewPath, {}));
         if (decisions[id]?.state === 'rejected')
           return json(res, 409, { error: `${id} is rejected now: undo the rejection instead` });
         // A decision (lib/guard.mjs DECISIONS): `authorize` let it through only with its `via` set.

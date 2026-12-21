@@ -230,8 +230,12 @@ the merged code, so pxsig has no merge driver that would pick one without a pers
 3. **`a11y.json` and manifests** are JSON: keep both sides' keys and entries.
 4. Finish the rebase, then run `pxsig check --since main`: the merged code renders against main's
    baselines.
-5. **Approve again** what changed, in the dashboard or with `pxsig approve`. The new log lines go
-   after main's, so `pxsig approve verify --since main` passes.
+5. **Approve again** what changed, in the dashboard or with `pxsig approve`. An approval made on the
+   branch before the merge no longer counts once a check (here, or CI's copied into the store)
+   compares the entry with main's baseline, unless main's baseline holds the bytes it approved and
+   the render passes against them, so the dashboard lists again the entries whose render differs
+   from main's baseline. The new log lines go after main's, so `pxsig approve verify --since main`
+   passes.
 
 ## Repository size
 

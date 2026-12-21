@@ -16,7 +16,7 @@ after(() => rmSync(dir, { recursive: true, force: true }));
 /**
  * A server context with one project whose check.json holds `rows` and review.json `review`.
  * @param {Record<string, unknown>[]} rows
- * @param {Record<string, { state: string }>} [review]
+ * @param {Record<string, { state: string, at?: string }>} [review]
  */
 function srv(rows, review = {}) {
   const checkPath = join(dir, 'check.json');
@@ -28,6 +28,8 @@ function srv(rows, review = {}) {
 }
 /** @type {(story: string, mode: string, extra: Record<string, unknown>) => Record<string, unknown>} */
 const row = (story, mode, extra) => ({ id: `${story}@${mode}`, story, mode, ...extra });
+/** When the decisions below were made: after their rows were checked. */
+const at = '2026-12-02T00:00:00.000Z';
 
 test('NEW rows are new, failing rows changed; masks that block approval mark the row blocked', () => {
   const out = statuses(
@@ -154,7 +156,8 @@ test('a carried row with a review decision reads the decision', () => {
         row('no', 'light', { ...left, pass: false, metrics: { ssim: 0.9 } }),
         row('no', 'dark', { ...left, pass: true, metrics: { ssim: 1 } }),
       ],
-      { 'ok@light': { state: 'approved' }, 'no@light': { state: 'rejected' } }
+      // Decided after the check that left the rows (lib/kept-decisions.mjs `holdsIn`).
+      { 'ok@light': { state: 'approved', at }, 'no@light': { state: 'rejected', at } }
     )
   );
   assert.deepEqual(Object.fromEntries(Object.entries(out).map(([id, s]) => [id, s.status])), {
@@ -171,7 +174,7 @@ test('an entry marked reviewed reads as its check, pass when carried', () => {
         row('now', 'light', { pass: true, metrics: { ssim: 1 } }),
         row('kept', 'light', { ...left, pass: true, metrics: { ssim: 1 } }),
       ],
-      { 'now@light': { state: 'reviewed' }, 'kept@light': { state: 'reviewed' } }
+      { 'now@light': { state: 'reviewed', at }, 'kept@light': { state: 'reviewed', at } }
     )
   );
   assert.deepEqual(Object.fromEntries(Object.entries(out).map(([id, s]) => [id, s.status])), {

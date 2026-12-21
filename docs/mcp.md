@@ -207,7 +207,8 @@ cannot approve at all.
   reason for (403, "clearing a person's rejection needs a person: use the dashboard"): the reason
   would go with it. A reject on an entry a person rejected keeps the person's decision and reason,
   however many times it is repeated: the person's newest reason is always kept. A `reject` or
-  `a11y-reject` of an entry a person approved, reviewed or accepted is refused (403, "rejecting an
+  `a11y-reject` of an entry a person approved, reviewed or accepted is refused (an approval or
+  review only while it still counts: [server.md](server.md#writing); 403, "rejecting an
   approval needs a person: use the dashboard", "rejecting a review needs a person: use the
   dashboard", "rejecting an accept needs a person: use the dashboard"): its rejection would replace
   the person's record in `review.json` (or `a11y-review.json`), and an unreview of it would then
