@@ -173,13 +173,13 @@ each question with its default, what was detected, and whether only a person may
 (`personOnly`, and `personOnlyWhen` for when). The MCP's `pxsig_setup_plan` returns the same plan
 ([mcp.md](mcp.md#setting-a-package-up)). `--answers <file.json>` (`{ "<key>": answer }`, null
 removes a key), `--set key=value` (repeatable, as typed at the prompt) and the flags below answer
-questions; the rest keep their defaults (the widths are left unset, as above). Without a person, an answer may only fill a key the config
-does not have and never be one only a person may give (turning `a11y` off, turning
-`responsive.reviewEveryWidth` off where the config has it on, changing `approvals.byStory`,
-putting a gate on warn): such an
-answer is refused, listed under `refused` with the command for the person ("ask your user to run:
-pxsig init --set approvals.byStory=yes in a terminal"), and its default kept. A bad answer, or a key
-that is no question, exits 2 and writes nothing.
+questions; the rest keep their defaults (the widths are left unset, as above). Without a person, an
+answer may only fill a key the config does not have and never be one only a person may give (turning
+`a11y` or text capture off, turning `responsive.reviewEveryWidth` off where the config has it on,
+changing `approvals.byStory`, putting a gate on warn): such an answer is refused, listed under
+`refused` with the command for the person ("ask your user to run: pxsig init --set
+approvals.byStory=yes in a terminal"), and its default kept. A bad answer, or a key that is no
+question, exits 2 and writes nothing.
 
 **An existing config.** Init never changes a key the config sets unless a person answers it. It
 asks only the questions the config does not answer, shows the settings it would add, and writes them
