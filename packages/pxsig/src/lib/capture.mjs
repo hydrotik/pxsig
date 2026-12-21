@@ -1,7 +1,7 @@
 /**
  * capture.mjs — deterministic Storybook rendering with a pool of pages.
  *
- * Determinism: fixed viewport, DPR 1, reduced motion, a freeze stylesheet, pinned
+ * Determinism: fixed viewport, DPR 1, reduced motion, a freeze stylesheet, a seeded
  * Math.random, fonts.ready + settle, an element shot with a full-viewport fallback.
  * `concurrency` browser contexts work the story queue in parallel, and a scenario
  * can inject CSS / token overrides / Storybook globals to simulate a change without
