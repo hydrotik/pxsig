@@ -32,6 +32,7 @@ test('the questions are in the design order, each key once', () => {
     'suites.responsive.modes',
     'responsive.sweep.hints',
     'perf.probe',
+    'react',
     'perf.samples',
     'perf.gate',
     'approvals.byStory',
@@ -67,6 +68,7 @@ test('plan: person-only questions say so, and when', () => {
     'a11y',
     'text',
     'perf.probe',
+    'react',
     'perf.gate',
     'approvals.byStory',
     'enforcement.gates',
@@ -78,13 +80,14 @@ test('plan: person-only questions say so, and when', () => {
   assert.equal(on.questions.find((x) => x.key === 'responsive.reviewEveryWidth')?.personOnly, true);
 });
 
-test('plan: width questions do not apply with no widths', () => {
+test("plan: width questions do not apply with no widths, nor the probe's follow-up", () => {
   const { questions } = plan({ dirName: 'web' });
   const off = questions.filter((x) => x.applies === false).map((x) => x.key);
   assert.deepEqual(off, [
     'responsive.defaultWidth',
     'responsive.reviewEveryWidth',
     'suites.responsive.modes',
+    'react',
   ]);
 });
 

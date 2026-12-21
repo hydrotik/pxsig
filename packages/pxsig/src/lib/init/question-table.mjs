@@ -55,6 +55,7 @@ import {
  *   detect?: (c: Ctx) => unknown,
  *   when?: (c: Ctx) => boolean,
  *   needed?: (c: Ctx) => boolean,
+ *   keep?: boolean,
  *   follows?: (v: unknown, c: Ctx) => string[],
  *   enterOk?: (v: unknown, c: Ctx) => boolean,
  *   personOnly?: { when: string, now: (c: Ctx) => boolean, refuse: (v: unknown, c: Ctx) => boolean },
@@ -102,8 +103,10 @@ const modeChoices = (c) => {
   const d = c.config.defaultMode;
   return [...new Set([...Object.keys(modesOf(c)), ...(typeof d === 'string' ? [d] : [])])];
 };
+/** Whether a config turns every React feature off. @param {Config} cfg */
+const offIn = (cfg) => cfg.react === false || cfg.react === 'off';
 /** Whether the config turns every React feature off. @param {Ctx} c */
-const reactOff = (c) => c.config.react === false || c.config.react === 'off';
+const reactOff = (c) => offIn(c.config);
 /** perf.gate as the config sets it, over the defaults. @param {Ctx} c */
 function gateOf(c) {
   const g = getPath(c.config, 'perf.gate');
@@ -354,7 +357,35 @@ export const QUESTIONS = [
         ? [remove('react.renders')]
         : []),
     ],
+    // with React off this run, yes asks the next question, which turns React on
+    follows: (v, c) => (v === true && offIn(c.next) ? ['react'] : []),
   }),
+  {
+    key: 'react',
+    ask: 'perf.probe needs React analysis, which is off. Turn it on?',
+    // a yes to the probe, written this run, under React off
+    when: (c) =>
+      c.changed.has('perf.probe') && getPath(c.next, 'perf.probe') === true && offIn(c.next),
+    // no answer is the config's: Enter writes the default, no
+    current: () => undefined,
+    fallback: fixed(false),
+    needed: () => true,
+    // null is no answer here: removing `react: false` would turn React on without the question
+    keep: true,
+    personOnly: {
+      when: 'turning React analysis on',
+      now: () => true,
+      refuse: (v) => v === true,
+    },
+    read: yesNo('react'),
+    // `react: true` is every React feature on; no takes back the probe's yes (under React off
+    // there is no react.renders for that yes to have removed)
+    ops: (v, c) => {
+      const was = getPath(c.config, 'perf.probe');
+      if (v === true) return [set('react', true)];
+      return [was === undefined ? remove('perf.probe') : set('perf.probe', was)];
+    },
+  },
   plain('perf.samples', {
     ask: 'Extra perf samples per capture',
     fallback: fixed(0),

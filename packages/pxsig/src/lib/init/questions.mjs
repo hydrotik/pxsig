@@ -14,7 +14,8 @@
  * - An agent's answer: the same operations, only when every key they touch is absent from the
  *   config; otherwise refused with the reason. An answer only a person may give (a question's
  *   `personOnly`) is refused too. A refusal names what a person does instead.
- * - A removal (the JSON answer null) takes the question's keys out of the config.
+ * - A removal (the JSON answer null) takes the question's keys out of the config, except on a
+ *   question with `keep` (the React follow-up), where null is a bad answer.
  *
  * Pure: nothing is read, written or asked here. The caller passes the config, the folder's name,
  * what was detected and the answers.
@@ -113,7 +114,8 @@ const ctxOf = ({ config = {}, dirName, detected = {} }) => ({
 });
 
 /**
- * The operations an answer makes; a removal only of keys the config has.
+ * The operations an answer makes; a removal only of keys the config has, or this run wrote (a
+ * follow-up taking back an earlier answer).
  * @param {Question} q
  * @param {unknown} v
  * @param {Ctx} c
@@ -127,7 +129,7 @@ function opsOf(q, v, c) {
       : q.ops
         ? q.ops(v, c)
         : [{ op: 'set', key: q.key, value: v }];
-  return ops.filter((o) => o.op === 'set' || getPath(c.config, o.key) !== undefined);
+  return ops.filter((o) => o.op === 'set' || getPath(c.next, o.key) !== undefined);
 }
 
 /** @param {Ctx} c @param {Op[]} ops */
@@ -186,11 +188,12 @@ function refusal(q, value, ops, c, enter) {
 }
 
 /**
- * The operations for a set of answers (key → typed text, a JSON value, or null to remove; a key
- * left out is Enter), by the rules above. `onlyMissing` skips the questions the config already
- * answers, as init does for a person on an existing config. Returns the operations, the config
- * they make, each question's resulting answer, the keys asked, the refusals and the actions. A
- * bad answer, or an answer to a key that is not a question, is a SetupError.
+ * The operations for a set of answers (key → typed text, a JSON value, or null to remove, where the
+ * question allows it; a key left out is Enter), by the rules above. `onlyMissing` skips the
+ * questions the config already answers, as init does for a person on an existing config. Returns
+ * the operations, the config they make, each question's resulting answer, the keys asked, the
+ * refusals and the actions. A bad answer, or an answer to a key that is not a question, is a
+ * SetupError.
  * @param {Input & { answers?: Record<string, unknown>, agent?: boolean, onlyMissing?: boolean }} input
  */
 export function resolveAnswers({ answers = {}, agent = false, onlyMissing = false, ...input }) {
@@ -245,7 +248,9 @@ function walk(input, answers, agent, onlyMissing, seen) {
       if (current !== undefined || getPath(c.config, q.key) !== undefined) continue;
       if (same(kept, builtIn())) continue;
     }
-    const value = enter ? kept : raw === null ? REMOVE : q.read(raw, c);
+    // null removes the key, unless the question sets `keep` (the React follow-up, whose key is
+    // not the config's to remove)
+    const value = enter ? kept : raw === null && !q.keep ? REMOVE : q.read(raw, c);
     if (value !== REMOVE && current !== undefined && same(value, current)) continue;
     if (q.action) {
       if (value === true) actions.push(q.action);
@@ -269,7 +274,14 @@ function walk(input, answers, agent, onlyMissing, seen) {
     ops.push(...mine);
     advance(c, mine);
   }
-  // one operation per key: the last (new widths are written, then written in order)
-  const last = ops.filter((o, i) => !ops.slice(i + 1).some((p) => p.key === o.key));
-  return { ops: last, config: c.next, values, asked, refused, actions };
+  // one operation per key: the last (new widths are written, then written in order); none when a
+  // later one took an earlier one back, leaving the key as the config has it
+  const back = (/** @type {Op} */ o) =>
+    ops.filter((p) => p.key === o.key).length > 1 &&
+    (o.op === 'set'
+      ? same(o.value, getPath(c.config, o.key))
+      : getPath(c.config, o.key) === undefined);
+  const last = ops.filter((o, i) => !ops.slice(i + 1).some((p) => p.key === o.key) && !back(o));
+  // the config those operations make (`c.next` still has the ones taken back)
+  return { ops: last, config: applyOps(c.config, last), values, asked, refused, actions };
 }
