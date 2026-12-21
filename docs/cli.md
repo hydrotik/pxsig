@@ -182,12 +182,13 @@ the same plan ([mcp.md](mcp.md#setting-a-package-up)). `--answers <file.json>` (
 }`, null removes a key, except `react`, the probe's follow-up, which takes only yes or no), `--set
 key=value` (repeatable, as typed at the prompt) and the flags below answer questions; the rest keep
 their defaults (the widths are left unset, as above). Without a person, an answer may only fill a
-key the config does not have and never be one only a person may give (turning `a11y` or text capture off, turning
-`responsive.reviewEveryWidth` off where the config has it on, turning the performance probe off,
-turning React analysis on for the performance probe, changing `approvals.byStory`, putting a gate
-on warn): such an answer is refused, listed under `refused` with the command for the person ("ask
-your user to run: pxsig init --set approvals.byStory=yes in a terminal"), and its default kept. A
-bad answer, or a key that is no question, exits 2 and writes nothing.
+key the config does not have and never be one only a person may give (turning `a11y` or text capture
+off, turning `responsive.reviewEveryWidth` off where the config has it on, turning the performance
+probe off, turning React analysis on for the performance probe, changing `approvals.byStory`,
+putting a gate on warn, setting an environment's `perf.gate` lower than its current level): such an
+answer is refused, listed under `refused` with the command for the person ("ask your user to run:
+pxsig init --set approvals.byStory=yes in a terminal"), and its default kept. A bad answer, or a key
+that is no question, exits 2 and writes nothing.
 
 **An existing config.** Init never changes a key the config sets unless a person answers it. It
 asks only the questions the config does not answer, shows the settings it would add, and writes them
