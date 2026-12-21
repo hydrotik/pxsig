@@ -13,6 +13,7 @@ import { reactProbe } from './react-probe.mjs';
 import { textSettings } from '../text/config.mjs';
 import { captureEntry } from './entry.mjs';
 import { contextOf, planGroups, steal } from './plan.mjs';
+import { installSeededRandom, RANDOM_SEED } from './seeded-random.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
 /** @import { RenderResult } from '../../types.js' */
 /** @import { FailedRequest } from '../../dashboard-check/requests.mjs' */
@@ -196,9 +197,7 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
               // `light` or `dark` (schema `$defs/mode`).
               colorScheme: /** @type {'light' | 'dark'} */ (cfg.scheme),
             });
-            await context.addInitScript(() => {
-              Math.random = () => 0.5;
-            });
+            await context.addInitScript(installSeededRandom, RANDOM_SEED);
             if (counting) {
               await context.addInitScript(reactHook);
               await context.addInitScript(reactProbe);

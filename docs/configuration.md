@@ -587,13 +587,15 @@ the record is committed inside the `.psig`, beside that image.
 
 Text capture is on by default; `"text": false` (or `"off"`) in `pxsig.config.json` or
 `defaults` of `pxsig.workspace.json`, `--no-text` for one run, or `PXSIG_TEXT=off` turns it off. A
-story turns it off for its own entries with `parameters.pxsig.text: false`. A `text` that is not a
-boolean or an object, or a `text.ignore` that is not an array of selectors, is one warning line and
-text capture off for the run, never a failed check; a `movePx`, `edgePx` or `noisePx` that is not a
-number of 0 or more (`noisePx` a whole number) is a warning and its default; a key this version does
-not know is a warning and ignored. `pxsig doctor` says whether it is on, and how many baselines have a text record. A
-baseline approved before text capture, or with it off, has none until it is approved again: nothing
-rewrites a baseline on its own.
+story turns it off for its own entries with `parameters.pxsig.text: false`. In `pxsig init`, turning
+it off is an answer only a person gives ([cli.md](cli.md#pxsig-init-dir)): with it off, no render
+writes a text record, so `pxsig check` has no text labels. A `text` that is not a boolean or an
+object, or a `text.ignore` that is not an array of selectors, is one warning line and text capture
+off for the run, never a failed check; a `movePx`, `edgePx` or `noisePx` that is not a number of 0
+or more (`noisePx` a whole number) is a warning and its default; a key this version does not know is
+a warning and ignored. `pxsig doctor` says whether it is on, and how many baselines have a text
+record. A baseline approved before text capture, or with it off, has none until it is approved
+again: nothing rewrites a baseline on its own.
 
 ### Masks
 
@@ -848,9 +850,10 @@ ids that `pxsig_entry`, `pxsig_review` and rejection packets refuse (the form is
 ## Renders
 
 Every render uses a fixed viewport at device scale 1, reduced motion, a stylesheet that turns
-animations, transitions and carets off, a fixed `Math.random`, `document.fonts.ready`, and a wait
-until the layout stops moving. Story ids and globals go in the iframe URL. Without a bundled
-Chromium, pxsig tries the installed Chrome, then Edge.
+animations, transitions and carets off, a seeded `Math.random` (a new value on each call; while a
+story renders, usually from a seed made from its id), `document.fonts.ready`, and a wait until the
+layout stops moving. Story ids and globals go in the iframe URL. Without a bundled Chromium, pxsig
+tries the installed Chrome, then Edge.
 
 ### Text rendering
 

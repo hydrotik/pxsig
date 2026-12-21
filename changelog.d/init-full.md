@@ -23,5 +23,6 @@
 - **`pxsig init` for agents: `--plan`, `--answers`, `--set`, `--write`.** `pxsig init --plan
   --json` prints the questions, defaults, detected values and which answers only a person may
   give, and writes nothing. `--answers <file.json>` and `--set key=value` answer them. An agent's
-  answer may only fill a key the config does not have and is never a person-only one: such an
-  answer is refused, with the command the person runs instead.
+  answer may only fill a key the config does not have and is never a person-only one, such as
+  turning `a11y` or text capture off: such an answer is refused, with the command the person runs
+  instead.
