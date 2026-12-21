@@ -37,7 +37,7 @@
     - text: No baseline to compare against yet.
     - heading "React" [level=3]
     - term: Renders
-    - definition: "2 commits · 6 rendered (production build: counts only)"
+    - definition: "1 commits · 6 rendered (production build: counts only)"
     - term: Settled
     - definition: "Yes"
     - text: "Anonymous 1 Not compiled O7 1 Not compiled e 1 Not compiled t 1 Not compiled ug 1 Not compiled Since the check at 12:00:00 PM: 0"
