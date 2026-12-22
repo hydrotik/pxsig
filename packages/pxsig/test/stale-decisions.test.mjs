@@ -297,3 +297,52 @@ test('an earlier record goes when any report has a row checked since that does n
   assert.equal(id in statusReview(S), false, 'the status answer');
   assert.equal(routes.statuses(server(S))[id].entries[0].state, 'changed', 'the sidebar');
 });
+
+test('an accessibility decision older than a check brought in hides nothing: data, a11y tool', async (t) => {
+  const f = fixture({ withSigs: false, t });
+  const [accepted, rejected] = [f.ids.ok, f.ids.changed];
+  const reports = join(f.px, 'reports');
+  // CI's report: a violation off the accepted list on one entry, the same render on neither.
+  const violations = (/** @type {string[]} */ ids) => ({
+    a11y: {
+      violations: ids.map((id) => ({ id, impact: 'serious', help: '', nodes: 1, targets: [] })),
+      new: 1,
+    },
+  });
+  writeFileSync(
+    join(reports, 'check.json'),
+    JSON.stringify({
+      generatedAt: checkedSince,
+      rows: [
+        changedRow(accepted, violations(['label', 'region'])),
+        changedRow(rejected, violations(['region'])),
+      ],
+    })
+  );
+  const P = openProject({ cwd: f.repo, env: { ...f.env, PXSIG_WORKSPACE: '' } });
+  writeFileSync(P.store.a11y, JSON.stringify({ [accepted]: ['label'] }));
+  writeFileSync(
+    join(reports, 'a11y-review.json'),
+    JSON.stringify({
+      [accepted]: { state: 'accepted', at: decidedAt, before: null, after: ['label'] },
+      [rejected]: { state: 'rejected', at: decidedAt, via: 'dashboard', ref: 'd_z' },
+    })
+  );
+
+  assert.deepEqual(buildData(P).a11yReview, {}, 'the dashboard lists them to review');
+
+  const before = process.env.PXSIG_WORKSPACE;
+  process.env.PXSIG_WORKSPACE = f.repo;
+  try {
+    const a11y =
+      /** @type {{ run: (a: object) => Promise<{ list: { id: string, decision: string | null }[] }> }} */ (
+        tools.find((x) => x.name === 'pxsig_a11y')
+      );
+    const { list } = await a11y.run({ limit: 1000 });
+    for (const e of list) assert.equal(e.decision, null, `${e.id}: no decision`);
+    assert.equal(list.length, 2);
+  } finally {
+    if (before === undefined) delete process.env.PXSIG_WORKSPACE;
+    else process.env.PXSIG_WORKSPACE = before;
+  }
+});

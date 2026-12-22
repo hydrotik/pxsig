@@ -190,6 +190,16 @@ export interface A11yReviewEntry {
   before?: string[] | null;
   /** An accept: the list it wrote (a check keeps the accept while a11y.json holds it). */
   after?: string[];
+  /**
+   * The sha256 of the render the decision was made on (its row's `renderSha256`), when the row
+   * recorded one. Its own manifest's row of another render, or of other violations, that checked
+   * accessibility ends it unless that check keeps it: lib/kept-a11y.mjs `a11yHoldsIn`.
+   */
+  render?: string;
+  /** With `render`: the rule ids of that row's axe violations, sorted, when it had axe results. */
+  found?: string[];
+  /** The manifest the decision was made in: a suite's name, null for the project's. */
+  suite?: string | null;
   via?: string;
   ref?: string;
   /** A rejection's reason. */

@@ -20,6 +20,7 @@ import { findWorkspace } from '../src/lib/workspace.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { readCurrentReview } from '../src/lib/kept-decisions.mjs';
 import { review } from '../src/serve/review.mjs';
+import { a11yReview } from '../src/serve/a11y.mjs';
 import { fixture, hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
 
@@ -158,3 +159,70 @@ test(
     }
   }
 );
+
+/**
+ * A started server on a fixture whose changed entry a person accepted the violations of, after
+ * which a check brought in found a violation off the accepted list.
+ * @param {import('node:test').TestContext} t
+ */
+async function acceptedThenBroughtIn(t) {
+  const f = fixture({ t });
+  const id = f.ids.changed;
+  const found = (/** @type {string[]} */ ids) => ({
+    violations: ids.map((v) => ({ id: v, impact: 'serious', help: '', nodes: 1, targets: [] })),
+  });
+  setRow(f.px, id, { renderSha256: 'c'.repeat(64), a11y: found(['label']) });
+  const app = createPxsigServer({
+    ws: findWorkspace({ cwd: f.repo }),
+    flags: {},
+    port: 0,
+    open: false,
+  });
+  await app.start();
+  const { srv } = app;
+  const S = [...srv.states.values()][0];
+  await S.integrityDone;
+  const accept = await a11yReview(srv, S, 'a11y-accept', id, { via: 'dashboard' });
+  setRow(f.px, id, {
+    renderSha256: 'd'.repeat(64),
+    a11y: { ...found(['label', 'region']), new: 1 },
+    checkedAt: new Date(Date.now() + 60_000).toISOString(),
+  });
+  return { app, srv, S, id, accept };
+}
+
+test('a new accessibility decision records the row it was made on', { skip }, async (t) => {
+  const { app, accept } = await acceptedThenBroughtIn(t);
+  try {
+    assert.equal(accept?.render, 'c'.repeat(64));
+    assert.deepEqual(accept?.found, ['label'], 'the violations it was made on');
+    assert.equal(accept?.suite, null, "made in the project's manifest");
+  } finally {
+    await app.stop();
+  }
+});
+
+test(
+  "a stale accept does not stop an assistant's reject of the new render",
+  { skip },
+  async (t) => {
+    const { app, srv, S, id } = await acceptedThenBroughtIn(t);
+    try {
+      const rejected = await a11yReview(srv, S, 'a11y-reject', id, { via: 'mcp' });
+      assert.equal(rejected?.state, 'rejected');
+      assert.equal(rejected?.render, 'd'.repeat(64), 'the render it was made on');
+    } finally {
+      await app.stop();
+    }
+  }
+);
+
+test('undoing a stale accept clears it and leaves the accepted list', { skip }, async (t) => {
+  const { app, srv, S, id } = await acceptedThenBroughtIn(t);
+  try {
+    assert.equal(await a11yReview(srv, S, 'a11y-unreview', id, { via: 'dashboard' }), null);
+    assert.deepEqual(JSON.parse(readFileSync(S.P.store.a11y, 'utf8'))[id], ['label']);
+  } finally {
+    await app.stop();
+  }
+});

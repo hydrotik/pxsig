@@ -35,6 +35,7 @@ import { readJson, tailLines } from './lib/files.mjs';
 import { manifestSource } from './lib/source.mjs';
 import { byStory } from './lib/approvals/story.mjs';
 import { readCurrentReview } from './lib/kept-decisions.mjs';
+import { readCurrentA11yReview } from './lib/kept-a11y.mjs';
 import { PXSIG_VERSION, engineVersion, openProject } from './lib/workspace.mjs';
 import { reactData } from './lib/react/data.mjs';
 import { readRejections, withoutNotes } from './lib/rejections.mjs';
@@ -191,7 +192,10 @@ export function buildData(P, { base = `/p/${encodeURIComponent(P.name)}/`, live 
     ),
     /** Whether the inspector offers Approve story (`approvals.byStory`, off by default). */
     approvals: { byStory: byStory(P.config) },
-    a11yReview: read('a11y-review') ?? {},
+    /** As `review` (lib/kept-a11y.mjs). */
+    a11yReview: /** @type {Record<string, unknown>} */ (
+      readCurrentA11yReview(P.store.reports, P.store.a11y, { rows: check?.rows })
+    ),
     /** What the dashboard asks on Reject: the reason, unless `rejections.note.ask` is false. */
     settings: { rejections: { note: { ask: rejectionOptions(P.config).noteAsk } } },
     /**
