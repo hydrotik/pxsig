@@ -234,8 +234,9 @@ the merged code, so pxsig has no merge driver that would pick one without a pers
    branch before the merge no longer counts once a check (here, or CI's copied into the store)
    compares the entry with main's baseline, unless main's baseline holds the bytes it approved and
    the render passes against them, so the dashboard lists again the entries whose render differs
-   from main's baseline. The new log lines go after main's, so `pxsig approve verify --since main`
-   passes.
+   from main's baseline. An accept of accessibility violations goes the same way once such a check
+   finds a violation off the list it wrote, or `a11y.json` no longer holds that list. The new log
+   lines go after main's, so `pxsig approve verify --since main` passes.
 
 ## Repository size
 

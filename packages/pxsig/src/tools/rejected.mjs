@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { relPath } from '../lib/paths.mjs';
 import { readLines } from '../lib/files.mjs';
 import { currentReview, readReports } from '../lib/kept-decisions.mjs';
+import { readCurrentA11yReview } from '../lib/kept-a11y.mjs';
 import { lead, REJECTION_KINDS, readRejections } from '../lib/rejections.mjs';
 import {
   GOAL,
@@ -343,7 +344,9 @@ function rejected({ project, ids, kind = 'all', images = 'none', closed = false,
       readReports(C.P.store.reports, { rows: check?.rows })
     ),
     a11yReview: /** @type {ReviewFile} */ (
-      readJson(join(C.P.store.reports, 'a11y-review.json'), {})
+      /** @type {unknown} */ (
+        readCurrentA11yReview(C.P.store.reports, C.P.store.a11y, { rows: check?.rows })
+      )
     ),
   };
   const entries = list

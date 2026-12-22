@@ -201,14 +201,14 @@ cannot approve at all.
   This binds the MCP server. An assistant that also has a shell running as the person could read the
   CLI's token file: the guard prevents approvals nobody meant, and it is not authentication
   ([server.md](server.md#guards)). An `unreview` or `a11y-unreview` of a person's approval, review
-  or accept is refused (403, "clearing an approval needs a person: …", "clearing a review needs a
+  or accept that still counts ([server.md](server.md#writing)) is refused (403, "clearing an approval needs a person: …", "clearing a review needs a
   person: …"): clearing one would restore the old baseline or accepted list, or leave the reviewed
   baseline unreviewed, overriding the person. So is one of a rejection a person made, or gave a
   reason for (403, "clearing a person's rejection needs a person: use the dashboard"): the reason
   would go with it. A reject on an entry a person rejected keeps the person's decision and reason,
   however many times it is repeated: the person's newest reason is always kept. A `reject` or
-  `a11y-reject` of an entry a person approved, reviewed or accepted is refused (an approval or
-  review only while it still counts: [server.md](server.md#writing); 403, "rejecting an
+  `a11y-reject` of an entry a person approved, reviewed or accepted is refused (an approval,
+  review or accept only while it still counts: [server.md](server.md#writing); 403, "rejecting an
   approval needs a person: use the dashboard", "rejecting a review needs a person: use the
   dashboard", "rejecting an accept needs a person: use the dashboard"): its rejection would replace
   the person's record in `review.json` (or `a11y-review.json`), and an unreview of it would then

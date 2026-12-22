@@ -11,6 +11,7 @@ import { relPath } from '../lib/paths.mjs';
 import { ENTRY_ID } from '../lib/entry-id.mjs';
 import { readJson } from '../lib/files.mjs';
 import { currentReview, readReports } from '../lib/kept-decisions.mjs';
+import { readCurrentA11yReview } from '../lib/kept-a11y.mjs';
 import { drifts } from '../lib/drift.mjs';
 import { textBrief } from '../lib/text/say.mjs';
 import { readRejections } from '../lib/rejections.mjs';
@@ -100,7 +101,9 @@ function load(C) {
     readReports(dirname(C.reviewPath), { rows: check.rows })
   );
   const a11yReview = /** @type {ReviewFile} */ (
-    readJson(join(dirname(C.reviewPath), 'a11y-review.json'), {})
+    /** @type {unknown} */ (
+      readCurrentA11yReview(dirname(C.reviewPath), C.P.store.a11y, { rows: check.rows })
+    )
   );
   const updated = statSync(C.checkPath).mtime;
   // The open rejections (reports/rejections.json): a rejection outlives the decision.

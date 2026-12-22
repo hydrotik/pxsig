@@ -15,7 +15,8 @@ import { agentMayClear, refuseBlocked, refuseChecking } from './review.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
 import { serialise } from './serialise.mjs';
 import { refuseOtherRender, suiteTag } from './suites.mjs';
-import { LIST_LEFT } from '../lib/kept-decisions.mjs';
+import { LIST_LEFT, readReports } from '../lib/kept-decisions.mjs';
+import { a11yHoldsIn, foundIn } from '../lib/kept-a11y.mjs';
 /** @import { Project } from '../types.js' */
 /**
  * @import { A11yBaseline, A11yReviewFile, CheckReport, DecisionMeta, RequestBody } from '../types/t5.js'
@@ -27,7 +28,9 @@ import { LIST_LEFT } from '../lib/kept-decisions.mjs';
 // Separate from the visual verdict: accepting puts an entry's current axe violations on its
 // accepted list (<store>/a11y.json); rejecting marks them for a fix, with an optional reason that
 // stays open past the check (serve/rejections.mjs). A check of the entry drops a rejection, and an
-// accept once a11y.json or the render's violations moved off it (lib/kept-decisions.mjs). Every
+// accept once a11y.json or the render's violations moved off it (lib/kept-decisions.mjs); a report
+// brought in, or one `pxsig check --suite` writes, ends them for every reader too
+// (lib/kept-a11y.mjs). Every
 // accept and undo is logged beside a11y.json, with the decision's opaque reference; an accept's
 // reason stays in the git-ignored reports/ (lib/decisions.mjs), never on the line.
 
@@ -104,12 +107,23 @@ async function a11yDecide(srv, S, action, id, meta) {
   const at = new Date().toISOString();
   const via = meta.via ?? 'dashboard';
   const ref = decisionRef();
+  // This manifest's check report (check.json, a suite's check-<name>.json) is this server's own file.
+  const rows = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows;
+  const row = rows.find((r) => r.id === id);
+  // A decision no check report bears out any more (lib/kept-a11y.mjs: a report brought in) decides
+  // nothing now: it does not protect, block or undo anything. Judged as every reader judges it.
+  const suite = S.suite ?? null;
+  if (av[id] && !a11yHoldsIn(av[id], id, readReports(P.store.reports, { suite, rows }), base))
+    delete av[id];
+  // The row a new decision is made on, in this manifest's report.
+  const found = foundIn(row);
+  const made = {
+    suite,
+    ...(row?.renderSha256 ? { render: row.renderSha256, ...(found ? { found } : {}) } : {}),
+  };
   /** @type {Written | null} */
   let written = null;
   if (action === 'a11y-accept') {
-    const row = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.find(
-      (r) => r.id === id
-    );
     if (!row?.a11y?.violations)
       throw httpError(409, `no accessibility results for ${id}; run a check`);
     const before = base[id] ?? null;
@@ -119,11 +133,12 @@ async function a11yDecide(srv, S, action, id, meta) {
     a11yLog(P, { at, via, ref, action: 'accept', id, before, after });
     if (meta.reason) keepReason(P, { ref, log: 'a11y', id, via, reason: meta.reason }, ignored);
     // `after`: a check keeps the accept while a11y.json still holds it (lib/kept-decisions.mjs).
-    av[id] = { state: 'accepted', at, ref, before, after };
+    av[id] = { state: 'accepted', at, ref, before, after, ...made };
     closeAfter(srv, S, 'a11y', id, 'accepted', { via, ref });
   } else if (action === 'a11y-reject') {
     agentMayClear(meta, av[id]?.state, 'rejecting');
-    av[id] = rejectWithNote(srv, S, 'a11y', id, meta, ignore);
+    // Dated now, not by the leading reason (a person's older note), as a visual reject.
+    av[id] = { ...rejectWithNote(srv, S, 'a11y', id, meta, ignore), at, ...made };
   } else if (action === 'a11y-unaccept') {
     // Take a rule (or every rule) off the accepted list: the report shows it as new at once.
     const current = base[id] ?? [];
