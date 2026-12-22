@@ -61,6 +61,10 @@ report/
 
 # Local (.local/: private notes and reference material, never committed; check-clean enforces it)
 .local/
+# The maintainer's own Claude Code agents (*.local.md) and Claude Code skills at the repository
+# root; check-clean refuses them too
+.claude/agents/*.local.md
+.claude/skills/
 .DS_Store
 .idea/
 .vscode/

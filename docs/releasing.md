@@ -60,10 +60,9 @@ A tag with a prerelease suffix (`v0.2.0-dev.0`, `v0.2.0-rc.1`) publishes under t
 
 ## Assessment, before every tag
 
-Before a tag is pushed, the `release-assessor` agent (`.claude/agents/release-assessor.md`) grades
-the release commit against [the release rubric](quality/RUBRIC.md) and writes a scored report with
-its blockers. The report is private and never committed. The tag waits on the owner's go after
-reading it; it is not a CI gate.
+Before a tag is pushed, the owner reviews and scores the release commit. The criteria and the
+reports are private and not part of this repository. The tag waits on the owner's go; it is
+not a CI gate.
 
 ## Gate noise, before a release that changes the gate
 

@@ -1,7 +1,7 @@
 // docs/spec.md section 8, "Versioning": each format's version, the exit codes in the spec's table
 // (a project's `advisoryExit` and the signal codes are outside it) and the closed list of verdict states, pinned to the code
 // and to the spec's own sections. A change to any of them
-// changes this file in the same commit, where a reviewer sees it (docs/quality/RUBRIC.md, §1).
+// changes this file in the same commit, where a reviewer sees it.
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

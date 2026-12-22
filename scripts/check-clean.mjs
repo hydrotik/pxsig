@@ -13,6 +13,8 @@
  *     screenshots in `docs/product-shots/` (png, jpg, webp, avif or gif, up to 1.5 MB each, because
  *     the README loads them; the folder holds those, its own Markdown and shots.json, nothing else)
  *   - anything under `.local/`: the maintainer's private notes and reference material (git-ignored)
+ *   - the maintainer's own Claude Code agents (`.claude/agents/*.local.md`) and skills at the
+ *     repository root (`.claude/skills/`), both git-ignored
  *   - absolute home-directory paths
  *   - paths from a consuming repository's package layout (configured below: `forbiddenPaths`)
  *   - merge conflict markers: a line starting with seven `<`, `=` or `>` and then a space or its end
@@ -45,6 +47,8 @@ const FORBIDDEN_FILES = [
 ];
 /** Private notes and reference maps (docs/ui-headless.md): never tracked, whatever their type. */
 const PRIVATE = /(^|\/)\.local\//;
+/** The maintainer's own Claude Code agents and skills (.gitignore): never tracked either. */
+const PRIVATE_AGENTS = /^\.claude\/(agents\/[^/]+\.local\.md$|skills\/)/;
 /** The one folder images may be committed to: product screenshots for the README and docs. */
 export const SHOTS = 'docs/product-shots/';
 const SHOT_IMAGE = /\.(png|jpe?g|webp|avif|gif)$/i;
@@ -67,6 +71,8 @@ const SCREENS_KEPT =
  */
 export function fileProblem(f, size = 0) {
   if (PRIVATE.test(f)) return '.local/ holds private notes and stays out of the repository';
+  if (PRIVATE_AGENTS.test(f))
+    return 'maintainer-only Claude Code agents and skills stay out of the repository';
   const store = SCREENS_STORES.find((s) => f.startsWith(s));
   if (store)
     return SCREENS_KEPT.test(f.slice(store.length))

@@ -55,6 +55,10 @@ test('nothing else goes into docs/product-shots/', () => {
 test('the other rules still hold', () => {
   assert.ok(fileProblem('.local/notes.md'));
   assert.ok(fileProblem('docs/product-shots/.local/a.png'));
+  assert.ok(fileProblem('.claude/agents/release-assessor.local.md'));
+  assert.ok(fileProblem('.claude/skills/finalize/SKILL.md'));
+  assert.equal(fileProblem('.claude/agents/peer-reader.md'), null);
+  assert.equal(fileProblem('.claude/commands/scrub.md'), null);
   assert.ok(fileProblem('examples/x/.pxsig/baselines/a.psig'));
   assert.equal(fileProblem('docs/cli.md'), null);
 });
