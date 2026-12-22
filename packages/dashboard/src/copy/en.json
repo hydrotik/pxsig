@@ -1062,7 +1062,10 @@
           "one": "Measure renders: {count} entry queued behind the running check",
           "other": "Measure renders: {count} entries queued behind the running check"
         },
-        "stillAlert": "{id}: React was still committing when pxsig captured it ({commits} commits). A component keeps re-rendering (an effect that sets state, a timer, a subscription).",
+        "stillAlert": {
+          "one": "{id}: React was still committing when pxsig captured it ({commits} commit). A component keeps re-rendering (an effect that sets state, a timer, a subscription).",
+          "other": "{id}: React was still committing when pxsig captured it ({commits} commits). A component keeps re-rendering (an effect that sets state, a timer, a subscription)."
+        },
         "side": {
           "label": "Entry render details",
           "measuredAt": "Measured {time}",
@@ -1733,10 +1736,19 @@
     "react": {
       "stillBadge": "Still rendering",
       "rendersLabel": "Renders",
-      "renders": "{commits} commits · {rendered} rendered · {ms} ({build} build)",
-      "rendersProduction": "{commits} commits · {rendered} rendered (production build: counts only)",
+      "renders": {
+        "one": "{commits} commit · {rendered} rendered · {ms} ({build} build)",
+        "other": "{commits} commits · {rendered} rendered · {ms} ({build} build)"
+      },
+      "rendersProduction": {
+        "one": "{commits} commit · {rendered} rendered (production build: counts only)",
+        "other": "{commits} commits · {rendered} rendered (production build: counts only)"
+      },
       "interaction": "Interaction",
-      "interactionValue": "{commits} commits · {rendered} rendered",
+      "interactionValue": {
+        "one": "{commits} commit · {rendered} rendered",
+        "other": "{commits} commits · {rendered} rendered"
+      },
       "settled": "Settled",
       "settledYes": "Yes",
       "settledNo": "No: still committing at capture",

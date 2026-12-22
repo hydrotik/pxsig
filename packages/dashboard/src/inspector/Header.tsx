@@ -53,6 +53,7 @@ export function Header({
               tone="warning"
               title={t('diagnostics.react.renders.stillAlert', {
                 id: row.id,
+                count: row.renders.mount.commits,
                 commits: row.renders.mount.commits,
               })}
             >
