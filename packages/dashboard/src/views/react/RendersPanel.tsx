@@ -48,7 +48,11 @@ export function RendersPanel({
         <section className={s.sideSection}>
           <h4 className={s.sectionTitle}>{t('diagnostics.react.side.alert')}</h4>
           <span className={s.small}>
-            {t('diagnostics.react.renders.stillAlert', { id: row.id, commits: c.mount.commits })}
+            {t('diagnostics.react.renders.stillAlert', {
+              id: row.id,
+              count: c.mount.commits,
+              commits: c.mount.commits,
+            })}
           </span>
         </section>
       ) : null}

@@ -41,10 +41,12 @@ export function ReactSection({
             <KeyValueItem label={t('inspector.react.rendersLabel')}>
               {c.build === 'production'
                 ? t('inspector.react.rendersProduction', {
+                    count: c.mount.commits,
                     commits: num(c.mount.commits),
                     rendered: num(c.mount.rendered),
                   })
                 : t('inspector.react.renders', {
+                    count: c.mount.commits,
                     commits: num(c.mount.commits),
                     rendered: num(c.mount.rendered),
                     ms:
@@ -57,6 +59,7 @@ export function ReactSection({
             {c.interaction ? (
               <KeyValueItem label={t('inspector.react.interaction')}>
                 {t('inspector.react.interactionValue', {
+                  count: c.interaction.commits,
                   commits: num(c.interaction.commits),
                   rendered: num(c.interaction.rendered),
                 })}
@@ -72,6 +75,7 @@ export function ReactSection({
               <span className={s.small}>
                 {t('diagnostics.react.renders.stillAlert', {
                   id: row.id,
+                  count: c.mount.commits,
                   commits: c.mount.commits,
                 })}
               </span>
