@@ -124,6 +124,8 @@ jobs:
             node_arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    # Pushes and attests: the `release` environment admits only main and v* refs (infra/github).
+    environment: release
     permissions:
       contents: read
       packages: write
@@ -221,6 +223,7 @@ jobs:
       matrix:
         playwright: ${{ fromJSON(needs.plan.outputs.playwright) }}
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: read
       packages: write
