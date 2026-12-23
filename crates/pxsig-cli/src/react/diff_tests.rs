@@ -31,12 +31,12 @@ fn run(base: Option<Vec<Value>>, head: Vec<Value>, compare: bool) -> (Value, std
     let plan = json!({
         "v": 1, "base": { "since": "main", "commit": "4883bcd" }, "skipped": [], "notes": [],
         "files": [{ "path": "src/Button/Button.tsx", "entries": ["a", "b", "c"], "all": false, "compare": compare,
-                    "head": { "sha": "aa11", "hit": false },
-                    "base": if has_base { json!({ "sha": "bb22", "hit": false }) } else { Value::Null } }],
+                    "head": { "sha": "aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11", "hit": false },
+                    "base": if has_base { json!({ "sha": "bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22", "hit": false }) } else { Value::Null } }],
     });
     let results = json!({
         "backend": { "name": "babel", "compiler": "1.0.0", "babel": "7.29.7" }, "project": "ui", "ms": 12,
-        "results": { "aa11": { "functions": head }, "bb22": { "functions": base.unwrap_or_default() } },
+        "results": { "aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11": { "functions": head }, "bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22": { "functions": base.unwrap_or_default() } },
     });
     (diff(&plan, &results, &d, true).unwrap(), d)
 }
@@ -251,12 +251,20 @@ fn a_category_without_a_rule_names_the_category() {
 fn compile_results_are_cached_and_errors_are_not() {
     let (_, d) = run(Some(vec![compiled("A", 1)]), vec![compiled("A", 1)], true);
     assert_eq!(
-        cache::read(&d, "aa11").unwrap()["functions"][0]["name"],
+        cache::read(
+            &d,
+            "aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11"
+        )
+        .unwrap()["functions"][0]["name"],
         "A"
     );
-    assert!(cache::read(&d, "bb22").is_some());
+    assert!(cache::read(
+        &d,
+        "bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22bb22"
+    )
+    .is_some());
     // A cached side is read back from the cache and counted.
-    let plan = json!({ "base": null, "files": [{ "path": "x.tsx", "entries": [], "all": true, "compare": false, "head": { "sha": "aa11", "hit": true }, "base": null }] });
+    let plan = json!({ "base": null, "files": [{ "path": "x.tsx", "entries": [], "all": true, "compare": false, "head": { "sha": "aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11", "hit": true }, "base": null }] });
     let r = diff(&plan, &json!({ "results": {} }), &d, true).unwrap();
     assert_eq!(r["summary"]["cached"], 1);
     assert_eq!(r["files"][0]["head"], "cached");
@@ -264,17 +272,21 @@ fn compile_results_are_cached_and_errors_are_not() {
     assert_eq!(r["files"][0]["ids"], Value::Null);
     assert_eq!(r["functions"][0]["change"], Value::Null);
     // A timed-out file: no functions, not cached.
-    let plan = json!({ "base": null, "files": [{ "path": "y.tsx", "entries": [], "all": false, "compare": false, "head": { "sha": "cc33", "hit": false }, "base": null }] });
+    let plan = json!({ "base": null, "files": [{ "path": "y.tsx", "entries": [], "all": false, "compare": false, "head": { "sha": "cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33", "hit": false }, "base": null }] });
     let r = diff(
         &plan,
-        &json!({ "results": { "cc33": { "error": "analysis-timeout" } } }),
+        &json!({ "results": { "cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33": { "error": "analysis-timeout" } } }),
         &d,
         true,
     )
     .unwrap();
     assert_eq!(r["files"][0]["head"], "analysis-timeout");
     assert_eq!(r["functions"], json!([]));
-    assert!(cache::read(&d, "cc33").is_none());
+    assert!(cache::read(
+        &d,
+        "cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33cc33"
+    )
+    .is_none());
     // A missing result is reported as missing.
     let r = diff(&plan, &json!({ "results": {} }), &d, true).unwrap();
     assert_eq!(r["files"][0]["head"], "missing");
@@ -284,8 +296,8 @@ fn compile_results_are_cached_and_errors_are_not() {
 fn a_base_that_failed_compares_nothing_in_that_file() {
     let d = tmp("diff-base-error");
     let plan = json!({ "base": { "since": "main" }, "files": [{ "path": "z.tsx", "entries": ["a"], "all": false, "compare": true,
-        "head": { "sha": "dd44", "hit": false }, "base": { "sha": "ee55", "hit": false } }] });
-    let results = json!({ "results": { "dd44": { "functions": [bailout("Z", 1, "refs", "x", 2)] }, "ee55": { "error": "analysis-timeout" } } });
+        "head": { "sha": "dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44", "hit": false }, "base": { "sha": "ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55", "hit": false } }] });
+    let results = json!({ "results": { "dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44dd44": { "functions": [bailout("Z", 1, "refs", "x", 2)] }, "ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55ee55": { "error": "analysis-timeout" } } });
     let r = diff(&plan, &results, &d, true).unwrap();
     assert_eq!(r["files"][0]["base"], "analysis-timeout");
     assert_eq!(change(&r, "Z"), "null");
@@ -296,10 +308,42 @@ fn a_base_that_failed_compares_nothing_in_that_file() {
 fn read_only_compares_without_writing_the_cache() {
     let d = tmp("diff-read-only");
     let plan = json!({ "base": null, "files": [{ "path": "r.tsx", "entries": [], "all": false, "compare": false,
-        "head": { "sha": "ff66", "hit": false }, "base": null }] });
-    let results = json!({ "results": { "ff66": { "functions": [compiled("R", 1)] } } });
+        "head": { "sha": "ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66", "hit": false }, "base": null }] });
+    let results = json!({ "results": { "ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66": { "functions": [compiled("R", 1)] } } });
     let r = diff(&plan, &results, &d, false).unwrap();
     assert_eq!(r["summary"]["compiled"], 1);
-    assert!(cache::read(&d, "ff66").is_none());
+    assert!(cache::read(
+        &d,
+        "ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66ff66"
+    )
+    .is_none());
     assert!(!d.join("ff").exists());
+}
+
+#[test]
+fn a_key_that_is_not_a_digest_is_a_miss_and_writes_nothing() {
+    let d = tmp("diff-bad-key").join("cache");
+    for sha in [
+        "../../escaped",
+        "",
+        "a",
+        &"AA11".repeat(16),
+        &"aa11".repeat(17),
+    ] {
+        let plan = json!({ "base": null, "files": [{ "path": "k.tsx", "entries": [], "all": false, "compare": false,
+            "head": { "sha": sha, "hit": true }, "base": null }] });
+        let results = json!({ "results": { sha: { "functions": [compiled("K", 1)] } } });
+        let r = diff(&plan, &results, &d, true).unwrap();
+        assert_eq!(r["summary"]["cached"], 0, "{sha:?}");
+        assert_eq!(r["summary"]["compiled"], 1, "{sha:?}");
+        assert!(cache::read(&d, sha).is_none(), "{sha:?}");
+    }
+    assert!(!d.exists(), "nothing written in the cache");
+    assert!(!d
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("escaped.json")
+        .exists());
 }

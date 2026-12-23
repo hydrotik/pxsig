@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use rayon::prelude::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -302,11 +302,15 @@ pub struct TrimOpts {
 pub fn trim(o: &TrimOpts) -> Result<Value> {
     let t0 = Instant::now();
     let files: Vec<PathBuf> = match &o.only {
-        Some(ids) => ids
-            .iter()
-            .map(|id| o.dir.join(format!("{id}.png")))
-            .filter(|p| p.is_file())
-            .collect(),
+        Some(ids) => {
+            if let Some(id) = ids.iter().find(|id| !super::is_file_name_id(id)) {
+                bail!("--only {id:?} is not a single file name");
+            }
+            ids.iter()
+                .map(|id| o.dir.join(format!("{id}.png")))
+                .filter(|p| p.is_file())
+                .collect()
+        }
         None => fs::read_dir(&o.dir)?
             .flatten()
             .map(|e| e.path())

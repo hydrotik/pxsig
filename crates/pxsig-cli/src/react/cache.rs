@@ -41,19 +41,26 @@ pub fn key(compile_key: &Value, parser: &[&str], bytes: &[u8]) -> String {
     pxsig_core::hash::hex(&h.finalize())
 }
 
-fn path(dir: &Path, k: &str) -> PathBuf {
-    dir.join(&k[..2]).join(format!("{k}.json"))
+/// A key's file, or `None` when the key is not what `key` makes (64 lower-case hex digits): the
+/// plan and results files hand keys back, and only a digest is safe to join into a path.
+fn path(dir: &Path, k: &str) -> Option<PathBuf> {
+    let digest = k.len() == 64 && k.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    digest.then(|| dir.join(&k[..2]).join(format!("{k}.json")))
 }
 
-/// A cached result (`{ functions: […] }`), or `None`: absent, or corrupt (a miss either way).
+/// A cached result (`{ functions: […] }`), or `None`: absent, corrupt, or a key that is not a
+/// digest (a miss either way).
 pub fn read(dir: &Path, k: &str) -> Option<Value> {
-    let v: Value = serde_json::from_str(&fs::read_to_string(path(dir, k)).ok()?).ok()?;
+    let v: Value = serde_json::from_str(&fs::read_to_string(path(dir, k)?).ok()?).ok()?;
     (v["v"] == 1 && v["result"]["functions"].is_array()).then(|| v["result"].clone())
 }
 
 /// Store a result; written to a temporary name and renamed, so a reader never sees half of one.
+/// A key that is not a digest stores nothing: it can only ever miss.
 pub fn write(dir: &Path, k: &str, result: &Value) -> Result<()> {
-    let out = path(dir, k);
+    let Some(out) = path(dir, k) else {
+        return Ok(());
+    };
     if let Some(d) = out.parent() {
         fs::create_dir_all(d).with_context(|| format!("creating {}", d.display()))?;
     }

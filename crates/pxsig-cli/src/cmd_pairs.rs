@@ -127,7 +127,9 @@ fn psig_entries(m: &Manifest, root: &Path, only: Option<&str>) -> Result<Vec<Pai
 fn read_manifest(path: &Path) -> Result<Manifest> {
     let raw = std::fs::read_to_string(path)
         .with_context(|| format!("manifest not found: {}", path.display()))?;
-    serde_json::from_str(&raw).context("manifest is not valid JSON")
+    let m: Manifest = serde_json::from_str(&raw).context("manifest is not valid JSON")?;
+    batch::check_ids(&m)?;
+    Ok(m)
 }
 
 /// What `pairs` reads: a manifest's baselines, or a plan's `[{ id, sig, image? }]`.

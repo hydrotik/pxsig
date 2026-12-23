@@ -202,6 +202,14 @@ fn a_manifest_that_does_not_load_writes_nothing() {
     assert!(err(&opts(&d)).starts_with("manifest is not valid JSON"));
     manifest(&d, json!({ "stories": [] }));
     assert_eq!(err(&opts(&d)), "manifest has no stories");
+    manifest(
+        &d,
+        json!({ "stories": [{ "id": "../a", "sig": "s/a.psig" }] }),
+    );
+    assert_eq!(
+        err(&opts(&d)),
+        "manifest entry \"../a\" has an id that is not a single file name"
+    );
     assert_eq!(names(&d), ["m.json", "png"]);
     let _ = fs::remove_dir_all(&d);
 }
@@ -344,4 +352,41 @@ fn trim_replaces_a_render_instead_of_rewriting_it() {
     assert_eq!(io::png_size(&png).unwrap(), (15, 15));
     assert_eq!(fs::read(d.join("kept")).unwrap(), before);
     assert_eq!(names(&d.join("png")), ["a.png"]);
+}
+
+#[test]
+fn an_id_is_a_file_name_only_when_it_has_no_separator_dot_dot_or_control() {
+    for id in ["a--b", "a--b__Open Menu@dark", "a..b"] {
+        assert!(is_file_name_id(id), "{id}");
+    }
+    for id in [
+        "", ".", "..", "../a", "a/b", "a\\b", "/a", "a\nb", "a\0b", "a\u{85}b", "a\u{9f}b",
+    ] {
+        assert!(!is_file_name_id(id), "{id:?}");
+    }
+}
+
+#[test]
+fn trim_only_refuses_an_id_that_leaves_its_folder() {
+    let d = scratch("trim-only");
+    let outside = d.join("outside/victim.png");
+    fs::create_dir_all(d.join("outside")).unwrap();
+    write_png_sized(&outside, 40, 40);
+    let before = fs::read(&outside).unwrap();
+    let o = TrimOpts {
+        dir: d.join("png"),
+        only: Some(["../outside/victim".to_string()].into_iter().collect()),
+        pad: 1,
+        tolerance: 0,
+    };
+    assert_eq!(
+        format!("{:#}", trim(&o).err().unwrap()),
+        "--only \"../outside/victim\" is not a single file name"
+    );
+    assert_eq!(
+        fs::read(&outside).unwrap(),
+        before,
+        "the file outside is untouched"
+    );
+    let _ = fs::remove_dir_all(&d);
 }
