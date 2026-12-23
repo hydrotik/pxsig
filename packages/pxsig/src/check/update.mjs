@@ -9,10 +9,9 @@
  * `--allow-masks` (alone: every entry; with ids: those), and each one is named
  * either way. Always exits.
  */
-import { existsSync, readFileSync } from 'node:fs';
 import { notKept } from '../lib/decisions.mjs';
 import { ask } from '../lib/term.mjs';
-import { writeJson } from '../lib/files.mjs';
+import { readStoreJson, writeJson } from '../lib/files.mjs';
 import { maskChange } from '../lib/mask-words.mjs';
 import { annotateRow, byId } from '../lib/env.mjs';
 import { buildRow } from '../lib/rows.mjs';
@@ -43,6 +42,17 @@ export async function update(S, sel, prep, run, cmp) {
   /** @type {Die} */
   const die = S.die;
   const passed = kind === 'environment';
+  // a11y.json, as pxsig writes it: read before anything is asked or written, so one that cannot be
+  // read stops the update with every baseline as it was.
+  /** @type {A11yBaseline | null} */
+  let a11yBase = null;
+  if (!passed)
+    try {
+      a11yBase = /** @type {A11yBaseline} */ (readStoreJson(a11yBaselinePath, {}));
+    } catch (e) {
+      await pool.close();
+      die(/** @type {Error} */ (e).message);
+    }
   /** @type {{ id: string, why: string }[]} */
   let refused = [];
   // renderStories gives every result its entry's id.
@@ -96,34 +106,36 @@ export async function update(S, sel, prep, run, cmp) {
   const step = S.steps.step('Writing baselines');
   // The write itself, shared with the pxsig repository's own screens (check/write-baselines.mjs).
   const reason = str('reason');
-  const { res, ignored, state } = await writeBaselines({
-    P,
-    engine: async (a) => (await rust(a, { partial: true })).out,
-    runPath,
-    pngDir,
-    onlyFile,
-    entries,
-    ids: ok,
-    current,
-    via: 'check-update',
-    kind,
-    passed,
-    // `--reason` stays local (lib/decisions.mjs); `via: "check-update"` says the rest.
-    reason,
-    allowMasks: allowMasks(flags['allow-masks']),
-  });
-  if (kind !== 'environment') {
-    // a11y.json, as pxsig writes it.
-    const a11yBase = existsSync(a11yBaselinePath)
-      ? /** @type {A11yBaseline} */ (JSON.parse(readFileSync(a11yBaselinePath, 'utf8')))
-      : {};
-    for (const r of results)
-      if (r.a11y?.violations)
-        // renderStories gives every result its entry's id.
-        a11yBase[/** @type {string} */ (r.id)] = r.a11y.violations.map((v) => v.id).sort();
-    writeJson(a11yBaselinePath, a11yBase, { pretty: true });
+  /** @type {Awaited<ReturnType<typeof writeBaselines>>} */
+  let written;
+  try {
+    written = await writeBaselines({
+      P,
+      engine: async (a) => (await rust(a, { partial: true })).out,
+      runPath,
+      pngDir,
+      onlyFile,
+      entries,
+      ids: ok,
+      current,
+      via: 'check-update',
+      kind,
+      passed,
+      // `--reason` stays local (lib/decisions.mjs); `via: "check-update"` says the rest.
+      reason,
+      allowMasks: allowMasks(flags['allow-masks']),
+    });
+    if (a11yBase) {
+      for (const r of results)
+        if (r.a11y?.violations)
+          // renderStories gives every result its entry's id.
+          a11yBase[/** @type {string} */ (r.id)] = r.a11y.violations.map((v) => v.id).sort();
+      writeJson(a11yBaselinePath, a11yBase, { pretty: true });
+    }
+  } finally {
+    await pool.close();
   }
-  await pool.close();
+  const { res, ignored, state } = written;
   step.done(...wrote(res.summary));
   console.log(
     `[check] baselines: ${res.summary.stories - res.summary.failed} written in ${res.summary.elapsedMs.toFixed(0)} ms (Rust) · ${res.summary.failed} failed · render errors ${renderErrors}`

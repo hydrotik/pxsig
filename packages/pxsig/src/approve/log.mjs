@@ -2,7 +2,6 @@
  * approve/log.mjs — `pxsig approve log` and `pxsig approve undo` (approve.mjs hands each its
  * context): the approvals by batch, and a batch's previous baselines put back.
  */
-import { join } from 'node:path';
 import {
   paths,
   readLog,
@@ -19,6 +18,8 @@ import { ask, emit } from '../lib/term.mjs';
 /** @import { LockHandle, ManifestEntry } from '../types.js' */
 /** @import { UndoResult } from '../types/t2.js' */
 /** @import { ReviewFile } from '../types/t5.js' */
+/** @import { CheckReport } from '../types/t4.js' */
+/** @import { CheckToolResult } from '../types/t6.js' */
 /** @import { ApproveContext } from '../approve.mjs' */
 
 /**
@@ -108,6 +109,38 @@ export function logCommand(cx) {
 const recheck = (suite, ids) => `pxsig check --suite ${suite} --only ${ids.join(',')}`;
 
 /**
+ * Re-check the entries an undo restored in the main manifest, and the note that says how it went.
+ * Each id needs a row written since the re-check started in `reportPath` (the main check.json):
+ * a check that threw, timed out, queued nothing, or ended without writing a report (killed, a
+ * crash) leaves an old row, and the note names the error and the command that re-checks them.
+ * @param {ApproveContext['run']} run
+ * @param {string[]} ids
+ * @param {string} reportPath
+ * @returns {Promise<string>}
+ */
+export async function recheckRestored(run, ids, reportPath) {
+  const t0 = Date.now();
+  const again = `; run \`pxsig check ${ids.join(' ')}\``;
+  /** @type {CheckToolResult} */
+  let res;
+  try {
+    res = /** @type {CheckToolResult} */ (await run('check', { ids }));
+  } catch (e) {
+    return `Not re-checked: ${e instanceof Error ? e.message : String(e)}${again}`;
+  }
+  if (res?.timedOut) return `Not re-checked: the check is still running${again}`;
+  // check.json, as pxsig writes it: a row's `checkedAt` is when its verdict was made.
+  const rows = /** @type {CheckReport | null} */ (readJson(reportPath, null))?.rows ?? [];
+  const fresh = new Set(
+    rows.filter((r) => r.checkedAt && Date.parse(r.checkedAt) >= t0).map((r) => r.id)
+  );
+  const missed = ids.filter((id) => !fresh.has(id));
+  if (!missed.length) return 'Re-checked against the restored baselines.';
+  const why = res?.note ? ` (${res.note})` : '';
+  return `Not re-checked: no new result for ${missed.join(', ')}${why}${again}`;
+}
+
+/**
  * `pxsig approve undo <batch>`: restore the baselines a batch replaced (a person, typed confirm).
  * @param {ApproveContext} cx
  */
@@ -119,13 +152,14 @@ export async function undoCommand(cx) {
     `Restore the baselines batch ${batch} replaced? Type "UNDO" to continue: `
   );
   if (typed !== 'UNDO') fail('not confirmed: nothing was restored', 1);
+  /** @type {LockHandle} */
   let lock;
   try {
     lock = await takeLock(P, { holder: 'approve undo' });
     lock.check();
   } catch (e) {
     // takeLock throws Errors: a LockError (with `exit` when it needs a person), or the fs error.
-    fail(
+    cx.fail(
       `${/** @type {Error} */ (e).message}. Undo writes baselines, so it needs the store to itself.`,
       /** @type {{ exit?: number }} */ (e).exit ?? 2
     );
@@ -134,33 +168,28 @@ export async function undoCommand(cx) {
   const every = undoEntries(P, manifest);
   const byId = new Map(every.stories.map((e) => [e.id, /** @type {ManifestEntry} */ (e)]));
   const before = new Map(every.stories.map((e) => [e.id, sha256(paths(P, e).sig)]));
+  /** @type {UndoResult} */
   let res;
   try {
     res = undoBatch(P, every, batch);
   } catch (e) {
-    /** @type {LockHandle} */ (lock).release();
+    lock.release();
     // undo throws Errors (no snapshot, no log line, an fs error).
-    fail(/** @type {Error} */ (e).message, 2);
+    cx.fail(/** @type {Error} */ (e).message, 2);
   }
-  // `fail` exits (it never returns), which TypeScript cannot see through a destructured
-  // parameter: past the two `try`s, `lock` and `res` are set, and the casts say so.
-  for (const id of [
-    .../** @type {UndoResult} */ (res).restored,
-    .../** @type {UndoResult} */ (res).removed,
-  ])
+  for (const id of [...res.restored, ...res.removed])
     // Ids undo restored or removed come from the manifest (`undo` refuses any other).
     record(P, /** @type {ManifestEntry} */ (byId.get(id)), {
       batch: `${batch}-undo`,
       via: 'undo',
       undo: {
         in: 'terminal',
-        from: /** @type {UndoResult} */ (res).source === 'git' ? 'git' : 'snapshot',
+        from: res.source === 'git' ? 'git' : 'snapshot',
       },
       before: before.get(id) ?? null,
     });
-  const r = /** @type {UndoResult} */ (res);
   // A review wrote no baseline: its undo line voids it, restores nothing and needs no re-check.
-  for (const id of r.unmarked)
+  for (const id of res.unmarked)
     record(P, /** @type {ManifestEntry} */ (byId.get(id)), {
       batch: `${batch}-undo`,
       via: 'undo',
@@ -170,65 +199,63 @@ export async function undoCommand(cx) {
     });
   // The dashboard's record of each review goes too: a review wrote no bytes, so a check would keep
   // it (lib/kept-decisions.mjs) and the inspector would read "Reviewed" over a voided review.
-  if (r.unmarked.length) {
-    const reviewPath = join(P.store.reports, 'review.json');
+  if (res.unmarked.length) {
+    const reviewPath = P.store.review;
     // review.json is pxsig's own file: entry id → its decision.
     const rv = /** @type {ReviewFile | null} */ (readJson(reviewPath, null));
-    const voided = r.unmarked.filter(
+    const voided = res.unmarked.filter(
       (id) => rv?.[id]?.state === 'reviewed' && rv[id].batch === batch
     );
     for (const id of voided) delete (/** @type {ReviewFile} */ (rv)[id]);
     if (voided.length) writeJson(reviewPath, rv, { pretty: true });
   }
-  /** @type {LockHandle} */ (lock).release();
+  lock.release();
   // A suite's entries, restored or moved to trash/, are re-checked in their suite (`pxsig check
   // --suite`), not here: the output, and `suiteRecheck` in --json, name the command.
-  const own = r.restored.filter((id) => !every.suites.has(id));
+  const own = res.restored.filter((id) => !every.suites.has(id));
   /** @type {Map<string, string[]>} */
   const bySuite = new Map();
-  for (const id of [...r.restored, ...r.removed].filter((x) => every.suites.has(x))) {
+  for (const id of [...res.restored, ...res.removed].filter((x) => every.suites.has(x))) {
     const s = /** @type {string} */ (every.suites.get(id));
     bySuite.set(s, [...(bySuite.get(s) ?? []), id]);
   }
-  if (own.length) await run('check', { ids: own }).catch(() => null);
+  const checked = own.length ? await recheckRestored(run, own, P.store.check()) : null;
   emit(
     format,
     [
       // A batch of reviews only restores nothing: no "Restored 0" line.
-      r.restored.length || r.removed.length || !r.unmarked.length
+      res.restored.length || res.removed.length || !res.unmarked.length
         ? {
             h: 'Restored',
-            sub: `${/** @type {UndoResult} */ (res).restored.length} baselines from ${batch} (${/** @type {UndoResult} */ (res).source === 'git' ? 'git history' : 'local snapshot'})${/** @type {UndoResult} */ (res).removed.length ? ` · ${/** @type {UndoResult} */ (res).removed.length} first baselines moved to trash/` : ''}`,
+            sub: `${res.restored.length} baselines from ${batch} (${res.source === 'git' ? 'git history' : 'local snapshot'})${res.removed.length ? ` · ${res.removed.length} first baselines moved to trash/` : ''}`,
           }
         : {},
-      /** @type {UndoResult} */ (res).unmarked.length
+      res.unmarked.length
         ? {
             h: 'Reviews taken back',
-            sub: `${/** @type {UndoResult} */ (res).unmarked.length} from ${batch} · no baseline written`,
+            sub: `${res.unmarked.length} from ${batch} · no baseline written`,
           }
         : {},
-      /** @type {UndoResult} */ (res).unchanged.length
+      res.unchanged.length
         ? {
-            note: `Unchanged, nothing written or logged (already the approved bytes): ${/** @type {UndoResult} */ (res).unchanged.join(', ')}`,
+            note: `Unchanged, nothing written or logged (already the approved bytes): ${res.unchanged.join(', ')}`,
           }
         : {},
-      /** @type {UndoResult} */ (res).refused.length
+      res.refused.length
         ? { h: 'Refused' }
-        : own.length
-          ? { note: 'Re-checked against the restored baselines.' }
+        : checked
+          ? { note: checked }
           : bySuite.size
             ? {}
             : { note: 'Nothing to re-check.' },
       ...[...bySuite].map(([s, ids]) => ({
         note: `Undone in suite ${s}: re-check with \`${recheck(s, ids)}\``,
       })),
-      /** @type {UndoResult} */ (res).refused.length
-        ? { list: /** @type {UndoResult} */ (res).refused.map((x) => `${x.id} — ${x.why}`) }
-        : {},
+      res.refused.length ? { list: res.refused.map((x) => `${x.id} — ${x.why}`) } : {},
     ],
     bySuite.size
       ? {
-          ...r,
+          ...res,
           suiteRecheck: [...bySuite].map(([suite, ids]) => ({
             suite,
             ids,
@@ -237,6 +264,6 @@ export async function undoCommand(cx) {
         }
       : res
   );
-  if (/** @type {UndoResult} */ (res).refused.length) process.exit(1);
+  if (res.refused.length) process.exit(1);
   return;
 }

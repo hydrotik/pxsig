@@ -34,8 +34,8 @@ function ctxOf(project) {
   return {
     P,
     root: P.workspaceRoot,
-    checkPath: join(reports, 'check.json'),
-    reviewPath: join(reports, 'review.json'),
+    checkPath: P.store.check(),
+    reviewPath: P.store.review,
     historyPath: join(reports, 'history.ndjson'),
     rustBin: P.rustBin,
     serverUrl: P.serverUrl(),

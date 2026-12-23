@@ -2,13 +2,17 @@
  * env-retake.test.mjs — what `pxsig check --update --kind environment` writes (check/update.mjs,
  * `environmentOnly`): of the run's verdicts, each with its render's environment against its
  * baseline's, the passing entries from a different environment; it keeps the ones from the same or
- * a minor-only different one, and refuses the rest with why.
+ * a minor-only different one, and refuses the rest with why. And an `--update` stops on an
+ * a11y.json it cannot read before it asks or writes anything.
  *
  *   node --test packages/pxsig/test/env-retake.test.mjs
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { environmentOnly } from '../src/check/update.mjs';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { environmentOnly, update } from '../src/check/update.mjs';
+import { tempDir } from './fixture.mjs';
 
 const env = (/** @type {string} */ id, /** @type {Record<string, unknown>} */ o = {}) => ({
   id,
@@ -65,4 +69,28 @@ test('a re-take writes passing entries from a different environment only', () =>
     { id: 'new', why: 'new: no baseline to re-take' },
     { id: 'broken', why: 'did not render or could not be compared' },
   ]);
+});
+
+test('an --update stops on an a11y.json it cannot read, before it asks or writes', async (t) => {
+  const a11yBaselinePath = join(tempDir('update-a11y', t), 'a11y.json');
+  writeFileSync(a11yBaselinePath, '{\n<<<<<<< HEAD\n}\n');
+  let closed = false;
+  const S = /** @type {never} */ ({
+    kind: null,
+    a11yBaselinePath,
+    die: (/** @type {string} */ m) => {
+      throw new Error(`died: ${m}`);
+    },
+  });
+  const prep = /** @type {never} */ ({
+    pool: { close: async () => void (closed = true) },
+    // Reached only past the a11y.json read: the write is fenced first.
+    fence: () => assert.fail('nothing is written'),
+  });
+  const run = /** @type {never} */ ({ results: [], renderErrors: 0 });
+  await assert.rejects(
+    update(S, /** @type {never} */ ({ entries: [] }), prep, run),
+    /^Error: died: cannot read .*a11y\.json: /
+  );
+  assert.ok(closed, 'the browser pool is closed');
 });

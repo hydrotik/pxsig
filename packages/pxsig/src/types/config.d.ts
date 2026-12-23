@@ -215,6 +215,14 @@ export interface Store {
   trash: string;
   approvals: string;
   a11y: string;
+  /** The check report: `reports/check.json`, or `reports/check-<suite>.json` for a suite. */
+  check: (suite?: string | null) => string;
+  /** The server's visual decisions: `reports/review.json`. */
+  review: string;
+  /** The React render report: `reports/react.json`. */
+  react: string;
+  /** The integrity ledger: `reports/integrity.json`. */
+  ledger: string;
 }
 
 /** A project, resolved: what `loadProject` / `openProject` return. */

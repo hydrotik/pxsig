@@ -15,6 +15,7 @@
  *   node --test packages/pxsig/test/server-decision-guards.test.mjs
  */
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
@@ -190,6 +191,49 @@ test('an undo refuses a baseline changed since its approval: 409, the file kept'
     });
     assert.deepEqual(readFileSync(f.sig(id)), changed, 'the changed baseline is left in place');
     assert.equal(read('reports/review.json')[id].state, 'approved');
+  } finally {
+    await app.stop();
+  }
+});
+
+test('an a11y.json that does not parse refuses a decision that writes it: 409, nothing written', async (t) => {
+  const f = fixture({ t });
+  const a = f.ids.a11y;
+  const id = f.ids.changed;
+  const checkPath = join(f.px, 'reports', 'check.json');
+  const check = JSON.parse(readFileSync(checkPath, 'utf8'));
+  const violations = [{ id: 'region', impact: 'moderate', help: 'x', nodes: 1, targets: [] }];
+  for (const r of check.rows)
+    if (r.id === a || r.id === id) r.a11y = { violations, new: 1, baseline: [] };
+  writeFileSync(checkPath, JSON.stringify(check));
+  // What a merge leaves behind: both sides' entries, between conflict markers.
+  const a11yPath = join(f.px, 'a11y.json');
+  const conflicted =
+    '{\n<<<<<<< HEAD\n  "x--one": ["region"]\n=======\n  "x--two": []\n>>>>>>> b\n}\n';
+  writeFileSync(a11yPath, conflicted);
+  const sig = readFileSync(f.sig(id));
+  const { app, srv, S, post, cli } = await start(f);
+  /** @param {Promise<unknown>} p */
+  const unreadable = (p) =>
+    assert.rejects(p, (e) => {
+      assert.equal(/** @type {{ status?: number }} */ (e).status, 409);
+      assert.match(/** @type {Error} */ (e).message, /^cannot read .*a11y\.json: .*; fix the file/);
+      return true;
+    });
+  try {
+    await unreadable(a11yReview(srv, S, 'a11y-accept', a, { via: 'dashboard' }));
+    await unreadable(review(srv, S, 'approve', id, { via: 'dashboard' }));
+    // `pxsig a11y --prune` through the server: a plan pinned to these bytes still reads them.
+    const plan = {
+      a11ySha: createHash('sha256').update(conflicted).digest('hex'),
+      prune: [{ id: a, rules: ['region'] }],
+    };
+    const pruned = await post('a11y-prune', { project: S.name, plan }, cli);
+    assert.equal(pruned.status, 409);
+    assert.match(pruned.json().error, /^cannot read .*a11y\.json: /);
+    assert.equal(readFileSync(a11yPath, 'utf8'), conflicted, 'a11y.json is left as it was');
+    assert.deepEqual(readFileSync(f.sig(id)), sig, 'the baseline is not written');
+    assert.ok(!existsSync(join(f.px, 'reports', 'a11y-review.json')), 'no accept recorded');
   } finally {
     await app.stop();
   }

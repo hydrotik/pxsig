@@ -3,7 +3,8 @@
  * a temp dir: the note on reject and a11y-reject, the open rejection that outlives a re-check until
  * the entry passes, the closes a decision makes (approve, accept, undo, dismiss), an assistant's
  * note and the rejections it may not clear, `/__pxsig/data` with the reasons, `/__pxsig/status`
- * and the static report without them, and a full check.
+ * and the static report without them, and a full check. A rejections.json that cannot be read
+ * refuses every decision with 409, writing nothing.
  *
  *   node --test packages/pxsig/test/server-rejections.test.mjs
  *
@@ -227,6 +228,33 @@ test(
         ]
       );
       for (const e of closes) assert.match(e.ref, REF);
+    } finally {
+      await S.stop();
+    }
+  }
+);
+
+test(
+  'a rejections.json that cannot be read refuses a decision or a dismiss with 409, writing nothing',
+  { skip: rust },
+  async (t) => {
+    const f = fixture({ t });
+    const file = join(f.px, 'reports', 'rejections.json');
+    const damaged = '{ "visual": {\n<<<<<<< HEAD\n';
+    writeFileSync(file, damaged);
+    const id = f.ids.changed;
+    const sig = readFileSync(f.sig(id));
+    const S = await serve(f);
+    try {
+      for (const action of ['reject', 'approve', 'rejection-dismiss']) {
+        const body = action === 'rejection-dismiss' ? { id, kind: 'visual' } : { id, note: 'no' };
+        const r = await S.post(action, body);
+        assert.equal(r.status, 409, action);
+        assert.match(String(r.body.error), /^cannot read .*rejections\.json: /);
+      }
+      assert.equal(readFileSync(file, 'utf8'), damaged);
+      assert.deepEqual(readFileSync(f.sig(id)), sig, 'the baseline is not written');
+      assert.ok(!existsSync(join(f.px, 'reports', 'review.json')), 'no decision recorded');
     } finally {
       await S.stop();
     }

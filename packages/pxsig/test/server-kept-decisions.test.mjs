@@ -5,7 +5,8 @@
  * after the decisions already under way, and writes the review files after them, so an approval
  * awaiting its capture neither races the render nor writes back a record the check dropped. An
  * accept's undo recounts its row; an approval's or an accept's undo leaves an accepted list
- * changed since, and says so. A check without axe results keeps an accept. Calls the
+ * changed since, and says so. A check without axe results keeps an accept. A review file that does
+ * not parse is left untouched by a check. Calls the
  * server's functions in process, as the routes do after the guard has set `via`.
  *
  *   node --test packages/pxsig/test/server-kept-decisions.test.mjs
@@ -278,6 +279,36 @@ test("a check without axe results keeps a person's accept; the MCP's a11y-reject
       { manifest: true }
     );
     assert.ok(!existsSync(join(f.px, 'reports', 'a11y-review.json')), 'nothing left in it');
+  } finally {
+    await app.stop();
+  }
+});
+
+test('a review file that does not parse is left as it is after a check, which says so', async (t) => {
+  const f = fixture({ t });
+  const { app, S } = await start(f);
+  try {
+    const a = f.ids.ok;
+    const reviewPath = join(f.px, 'reports', 'review.json');
+    const damaged = '{\n<<<<<<< HEAD\n  "x--one": { "state": "rejected" }\n=======\n}\n';
+    writeFileSync(reviewPath, damaged);
+    const { P } = S;
+    // `pxsig check` (check/report.mjs): with the whole manifest, a file left empty was removed.
+    const said = keepOnDisk(
+      { reports: P.store.reports, a11y: P.store.a11y, root: P.workspaceRoot },
+      S.manifest.stories,
+      [[a, { id: a, pass: true }]],
+      { manifest: true }
+    );
+    assert.match(
+      String(said),
+      /^the decisions were not updated after this check: cannot read .*review\.json: /
+    );
+    assert.equal(readFileSync(reviewPath, 'utf8'), damaged, "the CLI's check left it");
+    // The server's check, in its decisions' chain.
+    await keepDecisions(S, S.manifest.stories, [[a, { id: a, pass: true }]]);
+    assert.equal(readFileSync(reviewPath, 'utf8'), damaged, "the server's check left it");
+    assert.ok(!existsSync(join(f.px, 'reports', 'a11y-review.json')), 'neither file is written');
   } finally {
     await app.stop();
   }

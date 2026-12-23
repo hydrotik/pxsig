@@ -138,6 +138,39 @@ export const readJson = (path, fallback = null) => {
 };
 
 /**
+ * A file pxsig reads and writes back whole (a11y.json, review.json): its value, or `fallback` when
+ * it is missing. Unlike `readJson`, a file that does not parse, is UTF-16 or holds something other
+ * than a JSON object throws an error that names it: a caller that set one key on a fallback and
+ * wrote it back would drop every other entry.
+ * The error carries `status: 409`, so the server answers a conflict the person resolves.
+ * @param {string} path
+ * @param {unknown} fallback
+ * @returns {unknown}
+ */
+export function readStoreJson(path, fallback) {
+  if (!existsSync(path)) return fallback;
+  /** @type {unknown} */
+  let value;
+  /** @type {string} */
+  let why;
+  try {
+    value = readJsonFile(path);
+    why = value && typeof value === 'object' && !Array.isArray(value) ? '' : 'not a JSON object';
+  } catch (err) {
+    const message = /** @type {Error} */ (err).message;
+    // readJsonFile's UTF-16 message starts with the path.
+    why = message.startsWith(`${path} `) ? `it ${message.slice(path.length + 1)}` : message;
+  }
+  if (!why) return value;
+  throw Object.assign(
+    new Error(
+      `cannot read ${path}: ${why}; fix the file (a merge can leave conflict markers in it), then try again`
+    ),
+    { status: 409 }
+  );
+}
+
+/**
  * Does the file end mid-line (a write cut short)?
  * @param {number} fd
  */

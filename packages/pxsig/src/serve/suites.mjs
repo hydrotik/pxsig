@@ -118,9 +118,7 @@ const manifestOf = (S, name) =>
  * @returns {CheckReport | null}
  */
 const reportOf = (S, name) =>
-  /** @type {CheckReport | null} */ (
-    readJson(join(baseOf(S).P.store.reports, `check-${name}.json`), null)
-  );
+  /** @type {CheckReport | null} */ (readJson(baseOf(S).P.store.check(name), null));
 
 /**
  * The state of the project's suite `name`, or null when the project has no such suite. Opened
@@ -141,7 +139,7 @@ export function suiteOf(S, name) {
       base,
       manifest: { stories: [] },
       runPath: null,
-      checkPath: join(base.P.store.reports, `check-${name}.json`),
+      checkPath: base.P.store.check(name),
       error: undefined,
       queued: new Set(),
       batches: new Map(),

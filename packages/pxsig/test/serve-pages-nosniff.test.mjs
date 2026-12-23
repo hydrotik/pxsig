@@ -3,6 +3,7 @@
 // never runs a served file as another type than the one it is sent as. In process: the two
 // handlers behind a plain HTTP server, on a fake project with a `.psig` written here.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -25,7 +26,13 @@ let base = '';
  * @param {Buffer} image
  */
 function psig(image) {
-  const head = Buffer.from(JSON.stringify({ sections: [{ name: 'image', length: image.length }] }));
+  const sha256 = createHash('sha256').update(image).digest('hex');
+  const head = Buffer.from(
+    JSON.stringify({
+      encryption: 'none',
+      sections: [{ name: 'image', length: image.length, sha256 }],
+    })
+  );
   const pre = Buffer.alloc(10);
   pre.write('PSIG', 0, 'latin1');
   pre.writeUInt16LE(1, 4);

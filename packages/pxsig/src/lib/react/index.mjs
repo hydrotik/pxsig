@@ -260,7 +260,7 @@ export async function analyse(
         results,
       })
     );
-    const out = heldBy ? join(runDir, 'react.json') : join(P.store.reports, 'react.json');
+    const out = heldBy ? join(runDir, 'react.json') : P.store.react;
     await engine(
       P.rustBin,
       [

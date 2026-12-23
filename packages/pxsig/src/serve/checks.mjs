@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { browserPool, renderStories, STORYBOOK_ERROR } from '../lib/capture.mjs';
 import { fontsOf } from '../lib/fonts-used.mjs';
 import { annotateRow, byId, envConfig } from '../lib/env.mjs';
-import { readJson } from '../lib/files.mjs';
+import { readJson, readStoreJson } from '../lib/files.mjs';
 import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { envPlan } from '../lib/text/env-plan.mjs';
 import { fetchStoryIndex, loadStoryIndex } from '../lib/integrity.mjs';
@@ -85,6 +85,9 @@ export async function runChecks(srv, S) {
         );
       const manifest = S.manifest;
       const entries = manifest.stories.filter((e) => ids.includes(e.id));
+      // An a11y.json that cannot be read fails the check before anything renders (read again after
+      // the renders, for the decisions made meanwhile).
+      readStoreJson(P.store.a11y, null);
       // Guard: a broken Storybook index makes every render its error page. Refuse, record nothing.
       const idx = await fetchStoryIndex(manifest.baseUrl);
       if (!idx.healthy)
@@ -190,7 +193,7 @@ export async function runChecks(srv, S) {
       );
       const at = new Date().toISOString();
       const byRender = new Map(results.map((r) => [r.id, r]));
-      const a11yBase = /** @type {A11yBaseline | null} */ (readJson(P.store.a11y, null));
+      const a11yBase = /** @type {A11yBaseline | null} */ (readStoreJson(P.store.a11y, null));
       const envs = { ...res.baselineEnvs, ...byId(current) };
       const fresh = new Map(
         entries
@@ -291,13 +294,14 @@ export async function runChecks(srv, S) {
  */
 export const keepDecisions = (S, entries, rows) =>
   serialise(S.reviewPath, () =>
-    Promise.resolve().then(() =>
-      keepOnDisk(
+    Promise.resolve().then(() => {
+      const notKept = keepOnDisk(
         { reports: S.P.store.reports, a11y: S.P.store.a11y, root: S.P.workspaceRoot },
         entries,
         rows
-      )
-    )
+      );
+      if (notKept) console.error(`[serve] ${S.name}: ${notKept}`);
+    })
   );
 
 /**

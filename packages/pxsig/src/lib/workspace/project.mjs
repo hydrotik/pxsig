@@ -307,6 +307,11 @@ export function loadProject(ws, ref, { flags = {}, env = process.env } = {}) {
       trash: join(store, 'trash'),
       approvals: join(store, 'approvals.ndjson'),
       a11y: join(store, 'a11y.json'),
+      check: (/** @type {string | null} */ suite = null) =>
+        join(store, 'reports', suite ? `check-${suite}.json` : 'check.json'),
+      review: join(store, 'reports', 'review.json'),
+      react: join(store, 'reports', 'react.json'),
+      ledger: join(store, 'reports', 'integrity.json'),
     },
     /** The committed manifest: `manifest.json`, or `manifest.<suite>.json` for a suite. */
     manifestPath: (/** @type {string | null} */ suite = null) =>

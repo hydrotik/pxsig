@@ -17,6 +17,7 @@ import {
   lead,
   openRejection,
   readRejections,
+  readRejectionsToWrite,
   sanitizeNote,
 } from '../lib/rejections.mjs';
 import { packetFor, refreshPackets } from '../lib/rejections/packet.mjs';
@@ -30,6 +31,13 @@ import { knownIds } from './suites.mjs';
  */
 /** @import { Route, ServeContext } from '../types/serve.js' */
 /** @import { ProjectState } from './projects.mjs' */
+
+/**
+ * Refuse (409) a decision while rejections.json cannot be read: a later open or close would then
+ * fail (409) after the decision's other writes.
+ * @param {ProjectState} S
+ */
+export const refuseUnreadableRejections = (S) => void readRejectionsToWrite(S.P);
 
 /**
  * @param {ServeContext} srv
@@ -74,7 +82,11 @@ export function rejectWithNote(srv, S, kind, id, meta, ignore) {
     srv,
     S,
     async (diff, yes) => [
-      { kind, id, ...(await packetFor(S.P, kind, id, { diff, ignored: yes })) },
+      {
+        kind,
+        id,
+        ...(await packetFor(S.P, kind, id, { diff, ignored: yes, suite: S.suite ?? null })),
+      },
     ],
     note ? ignored : null
   );
@@ -140,6 +152,7 @@ export function rejectionsAfterCheck(srv, S, rows) {
   /** @type {AfterCheck} */
   // Known: every entry of the project, in its manifest or a suite's (serve/suites.mjs).
   const r = afterCheck(S.P, list, { known: knownIds(S) });
+  if (r.notUpdated) console.error(`[serve] ${S.name}: ${r.notUpdated}`);
   for (const c of r.closed) tell(srv, S, c.kind, c.id, null);
   for (const c of r.checked) tell(srv, S, c.kind, c.id, c.record);
   if (r.checked.length)
@@ -256,7 +269,8 @@ export const rejectionRoutes = [
         if (kind !== 'visual' && kind !== 'a11y')
           return json(res, 400, { error: 'kind is visual or a11y' });
         needLock(srv, S);
-        if (!readRejections(S.P)[kind][id])
+        // A file that cannot be read refuses (409) rather than reading as no open rejection.
+        if (!readRejectionsToWrite(S.P)[kind][id])
           return json(res, 404, { error: `no open rejection of ${id}` });
         // review.json and a11y-review.json are this server's own files; a decision counts only
         // while a check report bears it out (lib/kept-decisions.mjs, lib/kept-a11y.mjs).

@@ -9,7 +9,7 @@
  */
 import { closeSync, fstatSync, openSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-/** @import { PsigHeader } from '../../types.js' */
+import { headerOf } from '../psig-header.mjs';
 
 /**
  * @typedef {object} SigFacts
@@ -19,29 +19,6 @@ import { createHash } from 'node:crypto';
  * @property {boolean} boxes a text record (a `boxes` section)
  * @property {boolean} masks masks recorded in the header
  */
-
-/** "PSIG", the u16 container version and the u32 header length (lib/psig.mjs, docs/spec.md). */
-const PREFIX = 10;
-
-/**
- * The header of a `.psig` read whole, as psig.mjs `readHeader` reads it; null when it isn't one.
- * @param {Buffer} buf
- * @returns {PsigHeader | null}
- */
-function headerOf(buf) {
-  if (buf.length < PREFIX || buf.toString('latin1', 0, 4) !== 'PSIG') return null;
-  const len = buf.readUInt32LE(6);
-  // Past the end of the file: `readHeader` reads zeros there, which never parse.
-  if (PREFIX + len > buf.length) return null;
-  try {
-    // The header pxsig's engine wrote (docs/spec.md section 5); every key a reader uses is optional.
-    return /** @type {PsigHeader} */ (
-      JSON.parse(buf.subarray(PREFIX, PREFIX + len).toString('utf8'))
-    );
-  } catch {
-    return null;
-  }
-}
 
 /** @type {Map<string, SigFacts & { key: string }>} */
 const cache = new Map();

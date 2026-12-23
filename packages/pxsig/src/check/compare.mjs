@@ -4,8 +4,9 @@
  * the React counts when there are any), and each render's environment (`--env`), so text labels
  * compare like for like.
  */
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readStoreJson } from '../lib/files.mjs';
 import { historyExtra } from './react.mjs';
 import { compared } from './steps.mjs';
 import { envPlan } from '../lib/text/env-plan.mjs';
@@ -62,9 +63,7 @@ export async function compare(S, sel, run, react = null, current = {}) {
   const historyEnf = [];
   if (enf?.configured.length) {
     // a11y.json, as pxsig writes it.
-    const base = existsSync(a11yBaselinePath)
-      ? /** @type {A11yBaseline} */ (JSON.parse(readFileSync(a11yBaselinePath, 'utf8')))
-      : {};
+    const base = /** @type {A11yBaseline} */ (readStoreJson(a11yBaselinePath, {}));
     const a11yNew = results.filter((r) =>
       // renderStories gives every result its entry's id.
       r.a11y?.violations?.some((v) => !(base[/** @type {string} */ (r.id)] ?? []).includes(v.id))

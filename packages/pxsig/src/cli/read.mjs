@@ -119,9 +119,7 @@ export function readCommands(cli) {
                     try {
                       // the ledger pxsig doctor wrote (docs/integrity.md)
                       return /** @type {{ summary: { headline: string, status: string } }} */ (
-                        JSON.parse(
-                          readFileSync(join(ctx().P.store.reports, 'integrity.json'), 'utf8')
-                        )
+                        JSON.parse(readFileSync(ctx().P.store.ledger, 'utf8'))
                       );
                     } catch {
                       return null;

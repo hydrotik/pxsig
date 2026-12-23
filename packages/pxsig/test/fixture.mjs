@@ -231,6 +231,9 @@ export const BROKEN = png(128, 128, (x, y) =>
 export const STORY = (title, exports) =>
   `import type { Meta, StoryObj } from '@storybook/react';\nconst meta = { title: '${title}', component: () => null } satisfies Meta;\nexport default meta;\ntype Story = StoryObj<typeof meta>;\n${exports.map((e) => `export const ${e}: Story = {};`).join('\n')}\n// export const Commented: Story = {};\n`;
 
+/** The sha256 of no bytes: an empty section's. */
+export const EMPTY_SHA256 = createHash('sha256').digest('hex');
+
 /**
  * A `.psig` with a header only, for tests that don't run the Rust engine (`hasImage` reads headers).
  * @param {string} id
@@ -245,8 +248,8 @@ function fakePsig(id, { image }) {
       record: {},
       encryption: 'none',
       sections: [
-        { name: 'sig', length: 0, sha256: '' },
-        ...(image ? [{ name: 'image', type: 'image/png', length: 0, sha256: '' }] : []),
+        { name: 'sig', length: 0, sha256: EMPTY_SHA256 },
+        ...(image ? [{ name: 'image', type: 'image/png', length: 0, sha256: EMPTY_SHA256 }] : []),
       ],
     })
   );

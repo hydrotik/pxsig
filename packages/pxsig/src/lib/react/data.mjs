@@ -5,7 +5,6 @@
  * The server adds what only it knows (`live`); a static report has no `react` unless there are
  * results to show.
  */
-import { join } from 'node:path';
 import { readJson } from '../files.mjs';
 import { missingFor } from './backend.mjs';
 import { configWarning, reactConfig } from './config.mjs';
@@ -52,9 +51,7 @@ export const missingPeers = (P, cfg = reactConfig(P)) => missingFor(P, cfg);
  */
 export function reactData(P, { check = null, live = null } = {}) {
   // A run the server could not save (another process holds the store) is shown from memory.
-  const report =
-    live?.report ??
-    /** @type {ReactReport | null} */ (readJson(join(P.store.reports, 'react.json'), null));
+  const report = live?.report ?? /** @type {ReactReport | null} */ (readJson(P.store.react, null));
   if (!live && !report && !check?.rows?.some((r) => r.renders !== undefined)) return null;
   const cfg = reactConfig(P);
   const warning = configWarning(cfg);

@@ -115,7 +115,7 @@ export const reactTools = /** @type {const} */ ([
           ...(r.heldBy ? { heldBy: r.heldBy } : {}),
         };
       }
-      const path = join(C.P.store.reports, 'react.json');
+      const path = C.P.store.react;
       const report = /** @type {ReactReport | null} */ (readJson(path, null));
       if (!report)
         return {

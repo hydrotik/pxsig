@@ -32,7 +32,7 @@ import { withoutMode } from '../entry-id.mjs';
 import { relPath } from '../paths.mjs';
 import { execFile } from '../spawn.mjs';
 import { textLines } from '../text/say.mjs';
-import { lead, packetDir, readRejections, removePacket, setPacket } from '../rejections.mjs';
+import { lead, packetDir, readRejectionsToWrite, removePacket, setPacket } from '../rejections.mjs';
 import { makeCrops, readPng } from './crops.mjs';
 import { rejectionMarkdown } from './markdown.mjs';
 import { GOAL, packetFolder, recheck, rejectionPrompt } from './prompt.mjs';
@@ -46,7 +46,8 @@ import { GOAL, packetFolder, recheck, rejectionPrompt } from './prompt.mjs';
  * What the packet reads of a project (a lib/workspace.mjs Project has it all).
  * @typedef {{ name: string, root: string, workspaceRoot: string, rustBin: string,
  *   config: { rejections?: unknown }, manifestPath: (suite?: string | null) => string,
- *   store: { root: string, reports: string, latest: string } }} PacketProject
+ *   store: { root: string, reports: string, latest: string,
+ *     check: (suite?: string | null) => string } }} PacketProject
  */
 /** @typedef {{ id: string, story?: string | null, mode?: string | null, state?: string | null, sig?: string }} PacketEntry */
 
@@ -261,16 +262,19 @@ function factsOf(P, kind, id, { record, row, entry, opts, changed, hasRender, ba
 
 /**
  * The packet of one open rejection, written or refreshed, and the record that says where it is
- * (or why it is not). Never throws: a rejection stands without its packet. `ignored` is the
- * caller's `reportsIgnored(P)`.
+ * (or why it is not). Throws (status 409) when rejections.json cannot be read; a failed packet
+ * write otherwise leaves the rejection standing without its packet. `ignored` is the caller's
+ * `reportsIgnored(P)`. Without `row` and `entry`, they are read from the check report and the
+ * manifest of `suite` (null: the main ones).
  * @param {PacketProject} P
  * @param {RejectionKind} kind
  * @param {string} id
- * @param {{ diff: DiffFn, ignored: boolean, row?: CheckRow | null, entry?: PacketEntry | null }} o
+ * @param {{ diff: DiffFn, ignored: boolean, row?: CheckRow | null, entry?: PacketEntry | null,
+ *   suite?: string | null }} o
  * @returns {Promise<{ record: Rejection | null, error: unknown }>}
  */
-export async function packetFor(P, kind, id, { diff, ignored, row, entry }) {
-  const record = readRejections(P)[kind][id];
+export async function packetFor(P, kind, id, { diff, ignored, row, entry, suite = null }) {
+  const record = readRejectionsToWrite(P)[kind][id];
   if (!record) return { record: null, error: null };
   const opts = rejectionOptions(P.config);
   if (!opts.packet || !ignored) {
@@ -284,8 +288,8 @@ export async function packetFor(P, kind, id, { diff, ignored, row, entry }) {
   try {
     await writePacket(P, kind, id, {
       record,
-      row: row === undefined ? rowOf(P, id) : row,
-      entry: entry === undefined ? entryOf(P, id) : entry,
+      row: row === undefined ? rowOf(P, id, suite) : row,
+      entry: entry === undefined ? entryOf(P, id, suite) : entry,
       diff,
       opts,
     });
@@ -303,25 +307,27 @@ export async function packetFor(P, kind, id, { diff, ignored, row, entry }) {
 }
 
 /**
- * The latest check row of `id` (reports/check.json, pxsig's own file).
+ * The latest check row of `id` (the suite's check report, pxsig's own file).
  * @param {PacketProject} P
  * @param {string} id
+ * @param {string | null} suite
  */
-const rowOf = (P, id) =>
-  /** @type {CheckReport | null} */ (readJson(join(P.store.reports, 'check.json')))?.rows?.find(
+const rowOf = (P, id, suite) =>
+  /** @type {CheckReport | null} */ (readJson(P.store.check(suite)))?.rows?.find(
     (r) => r.id === id
   ) ?? null;
 
 /**
- * The manifest entry of `id` (the run manifest pxsig wrote).
+ * The manifest entry of `id` (the suite's manifest pxsig wrote).
  * @param {PacketProject} P
  * @param {string} id
+ * @param {string | null} suite
  * @returns {PacketEntry | null}
  */
-const entryOf = (P, id) =>
-  /** @type {{ stories?: PacketEntry[] } | null} */ (readJson(P.manifestPath()))?.stories?.find(
-    (e) => e.id === id
-  ) ?? null;
+const entryOf = (P, id, suite) =>
+  /** @type {{ stories?: PacketEntry[] } | null} */ (
+    readJson(P.manifestPath(suite))
+  )?.stories?.find((e) => e.id === id) ?? null;
 
 /**
  * After a check (lib/rejections.mjs `afterCheck`): the packets of the rejections that stay open
