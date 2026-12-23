@@ -9,7 +9,8 @@
 //! the batch runs in a child process (`react-compile --worker`), which prints each file's result
 //! as it finishes. If the child dies, the files it did not answer are compiled again one at a time,
 //! each in a child of its own; a file whose child dies too is `compiler-error`. The child's stderr
-//! is dropped: a panic message names local paths.
+//! is dropped: a panic message names local paths. A child that cannot be started at all ends the
+//! command with exit 2.
 //!
 //! Built without the `react-oxc` feature, the command exits 2 and says so.
 
@@ -55,11 +56,11 @@ mod imp {
         let options = pxsig_react::options::from_json(&req.options).map_err(anyhow::Error::msg)?;
         let exe = std::env::current_exe().context("finding this engine")?;
         let all: Vec<usize> = (0..req.files.len()).collect();
-        let mut results = batch(&exe, &req, &all);
+        let mut results = batch(&exe, &req, &all)?;
         if results.iter().any(Option::is_none) {
             for i in all {
                 if results[i].is_none() {
-                    results[i] = batch(&exe, &req, &[i]).pop().flatten();
+                    results[i] = batch(&exe, &req, &[i])?.pop().flatten();
                 }
             }
         }
@@ -76,21 +77,24 @@ mod imp {
     }
 
     /// Compile `which` of the request's files in a child; `None` for each one it did not answer.
-    fn batch(exe: &std::path::Path, req: &Request<Value>, which: &[usize]) -> Vec<Option<Value>> {
+    /// A child that cannot be started is an error, not a compiler crash on every file.
+    fn batch(
+        exe: &std::path::Path,
+        req: &Request<Value>,
+        which: &[usize],
+    ) -> Result<Vec<Option<Value>>> {
         let mut results = vec![None; which.len()];
         let body = json!({
             "options": req.options,
             "files": which.iter().map(|&i| &req.files[i]).collect::<Vec<_>>(),
         });
-        let spawned = Command::new(exe)
+        let mut child = Command::new(exe)
             .args(["react-compile", "--worker"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .spawn();
-        let Ok(mut child) = spawned else {
-            return results;
-        };
+            .spawn()
+            .context("could not start the compiler worker")?;
         // The request goes in from its own thread, so a child answering as it reads never blocks.
         let input = child.stdin.take();
         let writer = std::thread::spawn(move || {
@@ -114,7 +118,7 @@ mod imp {
         // A child that died answered some files first: those results stand (each line is whole),
         // and the caller compiles the rest again.
         let _ = child.wait();
-        results
+        Ok(results)
     }
 
     /// The child: compile each file and print `{ "i", "result" }` per line as it finishes.
@@ -130,5 +134,17 @@ mod imp {
             let _ = out.flush();
         });
         Ok(0)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn a_worker_that_cannot_start_is_an_error() {
+            let req: Request<Value> = serde_json::from_value(json!({ "files": [{}, {}] })).unwrap();
+            let err = batch(std::path::Path::new("/nonexistent/pxsig"), &req, &[0, 1]).unwrap_err();
+            assert_eq!(err.to_string(), "could not start the compiler worker");
+        }
     }
 }

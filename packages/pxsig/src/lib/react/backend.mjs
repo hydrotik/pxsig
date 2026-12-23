@@ -22,7 +22,7 @@ export const OXC = 'oxc_react_compiler';
 /** Each file side may take this long in the engine, as a Babel worker's task may (pool.mjs). */
 const PER_FILE_MS = 10_000;
 const NO_FEATURE = 'this engine is built without the built-in React Compiler';
-/** @param {string | Buffer} stderr the engine's: read for this one reason, never passed on (it may name paths) */
+/** @param {string | Buffer} stderr the engine's: read for this one reason (versionFrom passes on only a last line that names no path) */
 const noFeature = (stderr) => /built without the React Compiler/.test(stderr.toString());
 
 /**
@@ -55,11 +55,12 @@ export function compilerName(b) {
 }
 
 /**
- * The engine's answer, or why it gave none (a message with no path).
+ * The engine's answer, or why it gave none (a message with no path): its exit code, and its last
+ * `[pxsig] ` error line when that line names no path.
  * @param {{ status: number | null, stdout: string, stderr: string, error?: Error }} r
  * @returns {{ version: string } | { why: string }}
  */
-function versionFrom(r) {
+export function versionFrom(r) {
   if (r.status === 0)
     try {
       const out = /** @type {{ compiler?: { version?: unknown } }} */ (JSON.parse(r.stdout));
@@ -68,9 +69,10 @@ function versionFrom(r) {
       // not JSON: an engine too old to have react-compile
     }
   if (noFeature(r.stderr)) return { why: NO_FEATURE };
-  return {
-    why: `the engine's react-compile exited with ${r.error ? 'an error' : String(r.status)}`,
-  };
+  const exited = `the engine's react-compile exited with ${r.error ? 'an error' : String(r.status)}`;
+  const last = r.stderr.trimEnd().split('\n').at(-1) ?? '';
+  const said = last.startsWith('[pxsig] ') ? last.slice('[pxsig] '.length) : '';
+  return { why: said && !/[/\\]/.test(said) ? `${exited}: ${said}` : exited };
 }
 
 /**
