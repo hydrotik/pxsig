@@ -189,7 +189,8 @@ pub(super) fn drop_undrawn(chs: &mut Vec<Ch>, a: &Record, b: &Record, px: Pixels
         Pixels::Unchanged => false,
         Pixels::Mask { w, h, m, .. } => {
             let clamp = |v: f64, max: usize| (v.max(0.0) as usize).min(max);
-            let (x0, x1) = (clamp(bx[0].floor(), w), clamp((bx[0] + bx[2]).ceil(), w));
+            let x0 = clamp(bx[0].floor(), w);
+            let x1 = clamp((bx[0] + bx[2]).ceil(), w).max(x0);
             (clamp(bx[1].floor(), h)..clamp((bx[1] + bx[3]).ceil(), h))
                 .any(|y| m[y * w + x0..y * w + x1].iter().any(|&v| v != 0))
         }

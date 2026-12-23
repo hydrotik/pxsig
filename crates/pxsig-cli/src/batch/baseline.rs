@@ -283,7 +283,7 @@ pub struct TrimOpts {
     pub tolerance: u8,
 }
 
-/// Crop every `<dir>/*.png` (or the `only` ids) to its content, in place, in parallel.
+/// Crop every `<dir>/*.png` (or the `only` ids) to its content, replacing each file, in parallel.
 pub fn trim(o: &TrimOpts) -> Result<Value> {
     let t0 = Instant::now();
     let files: Vec<PathBuf> = match &o.only {

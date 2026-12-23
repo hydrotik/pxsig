@@ -263,6 +263,14 @@ fn a_sub_pixel_move_inside_move_px_is_no_change() {
 }
 
 #[test]
+fn a_box_with_a_negative_width_holds_no_pixel() {
+    let a = rec(&[("hello", 0, &[[10.0, 0.0, -5.0, 10.0]])]);
+    let b = rec(&[("world", 0, &[[10.0, 0.0, 10.0, 10.0]])]);
+    let c = run(&a, &b, &mask(&[(10, 0, 10, 10)]));
+    assert_eq!(c.kind, Some(Kind::Copy));
+}
+
+#[test]
 fn a_change_with_no_changed_pixel_gets_no_label() {
     let a = rec(&[("Behind a dialog", 0, &[[4.0, 4.0, 60.0, 12.0]])]);
     let b = rec(&[("Behind the dialog", 0, &[[4.0, 4.0, 64.0, 12.0]])]);

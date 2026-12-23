@@ -289,6 +289,10 @@ impl Detail {
     }
 }
 
+/// The largest tile a record may name. The engine writes 16 px tiles; this bound keeps a
+/// tile's block count, `(tile / block)^2`, small.
+const MAX_TILE: usize = 256;
+
 impl DetailRecord {
     pub fn decode(&self) -> Result<Detail, String> {
         let energy = STANDARD
@@ -300,13 +304,19 @@ impl DetailRecord {
         let blocks = STANDARD
             .decode(&self.blocks)
             .map_err(|e| format!("bad detail.blocks: {e}"))?;
+        if !(1..=MAX_TILE).contains(&self.tile) {
+            return Err(format!(
+                "detail tile {} is not between 1 and {MAX_TILE}",
+                self.tile
+            ));
+        }
         if self.block == 0 || !self.tile.is_multiple_of(self.block) {
             return Err(format!(
                 "detail tile {} is not a multiple of block {}",
                 self.tile, self.block
             ));
         }
-        if energy.len() != self.cols * self.rows || sel_raw.len() % 4 != 0 {
+        if self.cols.checked_mul(self.rows) != Some(energy.len()) || sel_raw.len() % 4 != 0 {
             return Err("detail lengths do not match cols × rows".into());
         }
         let sel: Vec<u32> = sel_raw
@@ -382,5 +392,36 @@ mod tests {
         let img = canvas(70, 40, |x, y| ((x * 7 + y * 3) % 255) as u8);
         let d = detail_of(&img, 70, 40, DetailParams::default());
         assert_eq!(d.to_record().decode().unwrap(), d);
+    }
+
+    #[test]
+    fn malformed_records_are_refused() {
+        let img = canvas(70, 40, |x, y| ((x * 7 + y * 3) % 255) as u8);
+        let good = detail_of(&img, 70, 40, DetailParams::default()).to_record();
+        let zero_tile = DetailRecord {
+            tile: 0,
+            block: 1,
+            ..good.clone()
+        };
+        assert!(zero_tile
+            .decode()
+            .unwrap_err()
+            .contains("not between 1 and 256"));
+        let huge_tile = DetailRecord {
+            tile: 1 << 40,
+            block: 1,
+            ..good.clone()
+        };
+        assert!(huge_tile.decode().is_err());
+        // 2^32 × 2^32 wraps to 0 in a usize, which would match an empty `energy`.
+        let wrapping = DetailRecord {
+            cols: 1 << 32,
+            rows: 1 << 32,
+            energy: String::new(),
+            sel: String::new(),
+            blocks: String::new(),
+            ..good
+        };
+        assert!(wrapping.decode().unwrap_err().contains("cols × rows"));
     }
 }

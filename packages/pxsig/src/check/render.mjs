@@ -62,7 +62,8 @@ export async function renderSelection(S, sel, prep) {
   const render = new Map(results.map((r) => [r.id, r]));
   const onlyFile = join(reports, '.selected.json');
   writeFileSync(onlyFile, JSON.stringify([...selected]));
-  // Crop renders to their content (Rust, in place, parallel): the grid lands on the component.
+  // Crop renders to their content (Rust, in parallel, each file replaced): the grid lands on the
+  // component.
   const trimArgs = manifest.trim
     ? [
         '--pad',

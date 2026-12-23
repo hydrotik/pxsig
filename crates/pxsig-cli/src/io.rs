@@ -81,7 +81,11 @@ pub fn png_size(path: &Path) -> Result<((), usize, usize)> {
 
 fn encode_png(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Result<()> {
     let file = File::create(path).with_context(|| format!("writing {}", path.display()))?;
-    let mut enc = png::Encoder::new(BufWriter::new(file), w as u32, h as u32);
+    png_to(BufWriter::new(file), w, h, rgba)
+}
+
+fn png_to(out: impl Write, w: usize, h: usize, rgba: &[u8]) -> Result<()> {
+    let mut enc = png::Encoder::new(out, w as u32, h as u32);
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
     enc.write_header()?.write_image_data(rgba)?;
@@ -372,9 +376,12 @@ pub fn write_mask(path: &Path, d: &PixelDiff) -> Result<()> {
     encode_png(path, d.width, d.height, &px)
 }
 
-/// Write RGBA as PNG (used by `trim`, which rewrites renders in place).
+/// Write RGBA as PNG through [`write_replacing`] (used by `trim`, which replaces each render it
+/// crops, so a stopped run leaves each render whole: the old image or the new one).
 pub fn encode_png_pub(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Result<()> {
-    encode_png(path, w, h, rgba)
+    let mut bytes = Vec::new();
+    png_to(&mut bytes, w, h, rgba)?;
+    write_replacing(path, &bytes)
 }
 
 /// Append `line` and its newline to the log at `path` in one write call, so on a local filesystem

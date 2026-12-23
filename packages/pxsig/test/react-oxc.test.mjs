@@ -13,7 +13,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { compilerName, oxcVersion } from '../src/lib/react/backend.mjs';
+import { compilerName, oxcVersion, versionFrom } from '../src/lib/react/backend.mjs';
 import { reactData } from '../src/lib/react/data.mjs';
 import { reactFindings } from '../src/lib/react/doctor.mjs';
 import { analyse } from '../src/lib/react/index.mjs';
@@ -192,3 +192,25 @@ process.exit(2);
     );
   }
 );
+
+test("a react-compile that fails says the engine's reason, unless it names a path", () => {
+  const failed = (/** @type {string} */ stderr) => versionFrom({ status: 2, stdout: '', stderr });
+  assert.deepEqual(
+    failed('[pxsig] could not start the compiler worker: Too many open files (os error 24)\n'),
+    {
+      why: "the engine's react-compile exited with 2: could not start the compiler worker: Too many open files (os error 24)",
+    }
+  );
+  assert.deepEqual(failed('[pxsig] finding this engine: build/pxsig is gone\n'), {
+    why: "the engine's react-compile exited with 2",
+  });
+  assert.deepEqual(failed('thread panicked\n'), {
+    why: "the engine's react-compile exited with 2",
+  });
+  assert.deepEqual(
+    failed('[pxsig] this engine is built without the React Compiler (cargo feature react-oxc)\n'),
+    {
+      why: 'this engine is built without the built-in React Compiler',
+    }
+  );
+});

@@ -187,7 +187,7 @@ enum Cmd {
         #[arg(long)]
         out: Option<PathBuf>,
     },
-    /// Crop renders to their content (right/bottom only, origin kept), in place.
+    /// Crop renders to their content (right/bottom only, origin kept), replacing each file.
     Trim {
         dir: PathBuf,
         #[arg(long)]

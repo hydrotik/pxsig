@@ -30,7 +30,7 @@ A signature is a `grid x grid` RGB thumbnail of a render, plus hashes. Its recor
 | ----------------------- | ------- | ----------------------------------------------------------------------------------- |
 | `tool`                  | string  | Always `"pxsig"`. A record with another value is rejected.                          |
 | `version`               | integer | Spec version. Always `1`. A record with another value is rejected.                  |
-| `config.grid`           | integer | Cells per side. At least 8; the engine clamps to 8..256.                            |
+| `config.grid`           | integer | Cells per side, between 8 and 256: the engine clamps to it, and rejects others.     |
 | `config.channels`       | integer | Always `3` (RGB).                                                                   |
 | `config.encoding`       | string  | Always `"base64-rgb-row-major"`.                                                    |
 | `config.alphaFlatten`   | string  | Always `"white"`.                                                                   |
@@ -81,7 +81,9 @@ a sparse, full-resolution addition to the record.
 - Tiles whose energy is at least 10 also keep their luminance averaged into 4 px blocks.
 
 `detail` in the record holds `tile`, `block`, `cols`, `rows`, and base64 strings `energy` (one byte
-per tile), `sel` (little-endian u32 indices of the kept tiles) and `blocks` (block luminances).
+per tile), `sel` (little-endian u32 indices of the kept tiles) and `blocks` (block luminances). A
+record whose `tile` is not between 1 and 256 or not a multiple of `block`, or whose lengths do not
+match `cols`, `rows` and the kept tiles, is rejected.
 
 When both the baseline and the gate have a detail channel, a comparison counts:
 
