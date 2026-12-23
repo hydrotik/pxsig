@@ -5,13 +5,18 @@
 # Built and published by .github/workflows/image.yml from the pxsig release on npm; nothing here
 # is copied from the checkout.
 #
-#   docker build -f docker/Dockerfile --build-arg PXSIG_VERSION=0.5.0 --build-arg PLAYWRIGHT_VERSION=1.58.2 .
+#   docker build -f docker/Dockerfile --build-arg PXSIG_VERSION=0.5.0 --build-arg PLAYWRIGHT_VERSION=1.58.2 \
+#     --build-arg BASE_DIGEST="$(node -p 'require("./docker/base-images.json")["mcr.microsoft.com/playwright"]["1.58.2"]')" docker
 #
 # The image's own Playwright (PXSIG_PLAYWRIGHT) drives the browsers installed beside it, whatever
 # the mounted project pins; PXSIG_NO_DELEGATE makes the image's pxsig run, not the project's.
 
 ARG PLAYWRIGHT_VERSION
-FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble
+# The base's digest for PLAYWRIGHT_VERSION, from docker/base-images.json: the tag names the
+# version, the digest fixes the image. The image workflow refuses a version with no digest there
+# before it builds; a local build must pass one.
+ARG BASE_DIGEST
+FROM mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION}-noble@${BASE_DIGEST}
 
 ARG PXSIG_VERSION
 ARG PLAYWRIGHT_VERSION
