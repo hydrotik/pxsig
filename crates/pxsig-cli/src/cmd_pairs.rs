@@ -78,7 +78,9 @@ fn pair_of(src: &PairSource, png_dir: Option<&Path>) -> Result<Value> {
         }
         None => own,
     };
-    let grid = record.config.grid;
+    let grid = record
+        .validate()
+        .map_err(|x| anyhow!("{}: {x}", path.display()))?;
     let (image, pixels) = match &img {
         Some(img) => {
             let (data, w, h) = io::decode_png_bytes(img, path)?;

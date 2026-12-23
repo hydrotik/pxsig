@@ -172,3 +172,25 @@ fn rerecord_refuses_changed_bytes_a_matching_pair_and_no_image() {
     let e = rerecord_one(&m, &entry("n"), &d, &file_sha(&n)).unwrap_err();
     assert!(format!("{e:#}").contains("no baseline image"));
 }
+
+#[test]
+fn a_record_with_a_grid_out_of_range_is_an_error() {
+    let d = scratch("bad-grid");
+    png(&d.join("a.png"), 10, false);
+    let sig = d.join("a.pxsig.json");
+    batch::capture_png(&d.join("a.png"), &sig, 16, false, None, None).unwrap();
+    let mut r: Value = serde_json::from_slice(&fs::read(&sig).unwrap()).unwrap();
+    r["config"]["grid"] = json!(1u64 << 32);
+    r["sig"] = json!("");
+    fs::write(&sig, r.to_string()).unwrap();
+    let src = PairSource {
+        id: "a".into(),
+        sig,
+        image: Some(d.join("a.png")),
+    };
+    let err = pair_of(&src, None).unwrap_err().to_string();
+    assert!(
+        err.ends_with("invalid grid 4294967296 (not between 8 and 256)"),
+        "{err}"
+    );
+}
