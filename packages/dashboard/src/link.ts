@@ -111,12 +111,34 @@ type Result = Awaited<ReturnType<typeof post>>;
 
 /**
  * A message between the panel and the small window. Both handlers check the origin (this one) and
- * the source window (the one they opened, or their opener) first, so it is one pxsig posted.
+ * the source window (the one they opened, or their opener) first (`fromPeer`), so it is one pxsig
+ * posted.
  */
-type DecideMessage =
+export type DecideMessage =
   | { type?: string; id?: string; path?: string; body?: string; result?: Result }
   | null
   | undefined;
+
+/**
+ * Whether a message came from `peer` (the small window this page opened, or the window that opened
+ * this one) on this page's own origin. Any other window, or a page on another origin, could
+ * otherwise drive a decision with the dashboard link's cookie.
+ */
+export const fromPeer = (
+  e: Pick<MessageEvent, 'origin' | 'source'>,
+  peer: MessageEventSource | null,
+  origin: string
+): boolean => !!peer && e.source === peer && e.origin === origin;
+
+type Peered = Pick<MessageEvent<DecideMessage>, 'origin' | 'source' | 'data'>;
+
+/** The small window's one message: a decision from its opener, on this origin. */
+export const isDecision = (
+  e: Peered,
+  opener: MessageEventSource | null,
+  origin: string
+): e is Peered & { data: NonNullable<DecideMessage> } =>
+  fromPeer(e, opener, origin) && e.data?.type === 'pxsig-decide';
 
 /** A decision through this server's own small window; resolves with what the server answered. */
 function throughWindow(path: string, body: string): Promise<Result> {
@@ -139,7 +161,7 @@ function throughWindow(path: string, body: string): Promise<Result> {
       fn();
     };
     const onMessage = (e: MessageEvent<DecideMessage>) => {
-      if (e.origin !== location.origin || e.source !== w) return;
+      if (!fromPeer(e, w, location.origin)) return;
       if (e.data?.type === 'pxsig-decide-ready')
         w.postMessage({ type: 'pxsig-decide', id, path, body }, location.origin);
       else if (e.data?.type === 'pxsig-decide-result' && e.data.id === id)
@@ -184,8 +206,7 @@ export function runDecideWindow(
     return () => {};
   }
   const onMessage = async (e: MessageEvent<DecideMessage>) => {
-    if (e.origin !== location.origin || e.source !== opener || e.data?.type !== 'pxsig-decide')
-      return;
+    if (!isDecision(e, opener, location.origin)) return;
     window.removeEventListener('message', onMessage);
     onState('working');
     let result: Result;
