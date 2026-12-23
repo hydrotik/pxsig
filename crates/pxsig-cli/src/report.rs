@@ -19,8 +19,43 @@ fn esc_xml(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
-fn esc_md(s: &str) -> String {
-    s.replace('|', "\\|").replace('\n', " ")
+/// `s` as Markdown text in a table cell or a line: HTML, inline code, links, images, emphasis and
+/// strikethrough in it stay text.
+pub(crate) fn esc_md(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '\n' => out.push(' '),
+            '\\' | '`' | '|' | '[' | ']' | '*' | '_' | '~' => {
+                out.push('\\');
+                out.push(c);
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// `s` as one inline code span in a line: its fence is longer than any run of backticks in it, so
+/// nothing in it ends the span.
+pub(crate) fn code_md(s: &str) -> String {
+    let s = s.replace('\n', " ");
+    let run = s.split(|c| c != '`').map(str::len).max().unwrap_or(0);
+    let fence = "`".repeat(run + 1);
+    let pad = if s.starts_with('`') || s.ends_with('`') {
+        " "
+    } else {
+        ""
+    };
+    format!("{fence}{pad}{s}{pad}{fence}")
+}
+
+/// [`code_md`] in a table cell, where a `|` must be escaped even inside code.
+fn code_cell(s: &str) -> String {
+    code_md(s).replace('|', "\\|")
 }
 
 fn status(r: &Value) -> &'static str {
@@ -92,7 +127,11 @@ pub fn markdown(v: &Value, link_base: Option<&str>) -> String {
     // why every entry was checked and which `affects.ignore` entry would narrow it.
     if let Some(sa) = v["summary"].get("selectAll").filter(|x| x.is_object()) {
         let what = match sa["path"].as_str() {
-            Some(p) => format!("`{}` (`{}`)", esc_md(p), sa["class"].as_str().unwrap_or("")),
+            Some(p) => format!(
+                "{} ({})",
+                code_md(p),
+                code_md(sa["class"].as_str().unwrap_or(""))
+            ),
             None => esc_md(sa["why"].as_str().unwrap_or("")),
         };
         let more = sa["more"].as_u64().unwrap_or(0);
@@ -129,7 +168,7 @@ pub fn markdown(v: &Value, link_base: Option<&str>) -> String {
     }
     // Masks no approval passes, masks changed, masks over a quarter of a capture
     // (docs/spec.md#masks): a line each, only when any is.
-    out.push_str(&crate::report_masks::lead(&rs, esc_md));
+    out.push_str(&crate::report_masks::lead(&rs));
     // Passing entries whose render differs from the baseline (docs/integrity.md#drift).
     out.push_str(&crate::report_drift::lead(v));
     // Baselines the pull request changed, by how each was approved
@@ -182,8 +221,12 @@ pub fn markdown(v: &Value, link_base: Option<&str>) -> String {
             let id = r["story"].as_str().or(r["id"].as_str()).unwrap_or("");
             let key = r["id"].as_str().unwrap_or("");
             let name = match link_base {
-                Some(b) => format!("[`{id}`]({b}#inspect={key})"),
-                None => format!("`{id}`"),
+                Some(b) => format!(
+                    "[{}]({b}#inspect={})",
+                    code_cell(id),
+                    crate::io::url_segment(key)
+                ),
+                None => code_cell(id),
             };
             let tiles = r["detail"]["changedTiles"].as_u64().unwrap_or(0)
                 + r["detail"]["newEdgeTiles"].as_u64().unwrap_or(0);
@@ -199,7 +242,7 @@ pub fn markdown(v: &Value, link_base: Option<&str>) -> String {
                 .unwrap_or_default();
             out.push_str(&format!(
                 "| {name} | {} | {} | {} | {tiles} | {} |\n",
-                r["mode"].as_str().unwrap_or("default"),
+                esc_md(r["mode"].as_str().unwrap_or("default")),
                 r["metrics"]["ssim"],
                 r["metrics"]["changedCells"],
                 esc_md(&why) + &crate::report_text::suffix(r)
@@ -222,10 +265,10 @@ pub fn markdown(v: &Value, link_base: Option<&str>) -> String {
                 .map(|a| a.iter().filter_map(|x| x["id"].as_str()).collect())
                 .unwrap_or_default();
             out.push_str(&format!(
-                "- `{}`: {} ({})\n",
-                r["id"].as_str().unwrap_or(""),
+                "- {}: {} ({})\n",
+                code_md(r["id"].as_str().unwrap_or("")),
                 a11y_count(r),
-                rules.join(", ")
+                esc_md(&rules.join(", "))
             ));
         }
         out.push_str("\n</details>\n");
@@ -352,6 +395,25 @@ pub fn junit(v: &Value) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn story_text_stays_text_in_the_summary() {
+        let reason = r#"mask on a container: div[data-volatile="<img src=x onerror=alert(1)>"] & `x` \`y` ![a](https://x/i.png) *b* _c_ ~~f~~ d|e"#;
+        let v = json!({ "rows": [{
+            "id": "a--b__`s`|t@dark", "story": "a--b__`s`|t", "mode": "<b>dark</b>", "pass": false,
+            "metrics": { "ssim": 0.5, "changedCells": 3 }, "reasons": [reason],
+        }] });
+        let md = markdown(&v, Some("https://x/"));
+        assert!(!md.contains("<img") && !md.contains("<b>"), "{md}");
+        let line = md.lines().find(|l| l.contains("a--b__")).unwrap();
+        assert_eq!(
+            line,
+            r#"| [``a--b__`s`\|t``](https://x/#inspect=a--b__%60s%60%7Ct%40dark) | &lt;b&gt;dark&lt;/b&gt; | 0.5 | 3 | 0 | mask on a container: div\[data-volatile="&lt;img src=x onerror=alert(1)&gt;"\] &amp; \`x\` \\\`y\` !\[a\](https://x/i.png) \*b\* \_c\_ \~\~f\~\~ d\|e |"#
+        );
+        // Outside a table a `|` in code stays as it is.
+        assert_eq!(code_md("a|b"), "`a|b`");
+        assert_eq!(code_md("``"), "``` `` ```");
+    }
 
     #[test]
     fn the_environment_line_only_when_entries_mismatch() {

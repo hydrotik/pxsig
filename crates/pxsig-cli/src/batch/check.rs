@@ -340,16 +340,11 @@ pub fn check(o: &CheckOpts) -> Result<Value> {
     let failed = rows.iter().filter(|r| r["pass"] != json!(true)).count();
     let cached = rows.iter().filter(|r| r["cached"] == json!(true)).count();
     if o.artifacts != Artifacts::None {
-        let gallery: Vec<io::GalleryRow> = rows
+        let stem = |s: &&Entry| io::stem_of(&o.root.join(&s.sig));
+        let gallery: Vec<_> = rows
             .iter()
-            .map(|r| io::GalleryRow {
-                id: r["id"].as_str().unwrap_or_default().to_string(),
-                ok: r["pass"] == json!(true),
-                ssim: r["metrics"]["ssim"].as_f64(),
-                changed_pct: r["metrics"]["changedCellsPct"].as_f64(),
-                edge_pct: r["metrics"]["edgeDiffPct"].as_f64(),
-                note: r["note"].as_str().unwrap_or_default().to_string(),
-            })
+            .zip(&entries)
+            .map(|(r, s)| (r, stem(s)))
             .collect();
         io::write_gallery(&out_dir, &gallery)?;
     }

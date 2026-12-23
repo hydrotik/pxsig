@@ -240,6 +240,67 @@ fn only_checks_the_selected_entries() {
 }
 
 #[test]
+fn the_gallery_links_each_page_by_its_stem_and_the_pages_escape_it() {
+    let d = scratch("check-gallery");
+    store(&d, &["a--b__hover@dark", "a&b'c"], &["missing"]);
+    let out = d.join("out");
+    let o = CheckOpts {
+        out_dir: Some(out.clone()),
+        artifacts: Artifacts::All,
+        ..opts(&d)
+    };
+    check(&o).unwrap();
+    let index = fs::read_to_string(out.join("index.html")).unwrap();
+    let hrefs: Vec<&str> = index
+        .split("href=\"")
+        .skip(1)
+        .map(|h| &h[..h.find('"').unwrap()])
+        .collect();
+    // An entry with no page (no baseline here) gets no link.
+    assert_eq!(
+        hrefs,
+        ["a--b__hover%40dark.diff.html", "a%26b%27c.diff.html"],
+        "{index}"
+    );
+    assert!(out.join("a--b__hover@dark.diff.html").is_file());
+    assert!(index.contains("<td>a&amp;b&#39;c</td>"), "{index}");
+    let page = fs::read_to_string(out.join("a&b'c.diff.html")).unwrap();
+    assert!(
+        page.contains("<title>a&amp;b&#39;c pixel diff</title>"),
+        "{page}"
+    );
+    assert!(page.contains("<h1>a&amp;b&#39;c — "), "{page}");
+    for kind in ["baseline", "current", "diff"] {
+        let img = format!(r#"<img src="a%26b%27c.{kind}.png">"#);
+        assert!(page.contains(&img), "{page}");
+    }
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn the_gallery_writes_ids_and_notes_as_text() {
+    let d = scratch("check-gallery-text");
+    let hostile = r#"x"><script>alert("&")</script>"#;
+    let row =
+        json!({ "id": hostile, "pass": false, "note": format!("mask on a container: {hostile}") });
+    io::write_gallery(&d, &[(&row, "no-page".to_string())]).unwrap();
+    let html = fs::read_to_string(d.join("index.html")).unwrap();
+    assert!(!html.contains("<script>"), "{html}");
+    let text = "x&quot;&gt;&lt;script&gt;alert(&quot;&amp;&quot;)&lt;/script&gt;";
+    assert!(html.contains(&format!("<td>{text}</td>")), "{html}");
+    assert!(
+        html.contains(&format!("<td>mask on a container: {text}</td>")),
+        "{html}"
+    );
+    assert_eq!(io::url_segment("a-b_c.d~e"), "a-b_c.d~e");
+    assert_eq!(
+        io::url_segment("a@b c/\"#%é"),
+        "a%40b%20c%2F%22%23%25%C3%A9"
+    );
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
 fn artifacts_parse_and_reject_an_unknown_value() {
     assert_eq!(Artifacts::parse("all").unwrap(), Artifacts::All);
     assert_eq!(Artifacts::parse("failed").unwrap(), Artifacts::Failed);
