@@ -1,5 +1,6 @@
-# Dependency updates: GitHub Actions, the pnpm workspace, the examples and the Rust workspace,
-# weekly on Monday. Each pull request goes through the same required checks as any other (ci.yml).
+# Dependency updates: GitHub Actions, the pnpm workspace, the examples, the release tools and the
+# Rust workspace, weekly on Monday. Each pull request goes through the same required checks as any
+# other (ci.yml).
 # Commit subjects are `chore(deps): …` (commitlint.config.cjs). Security updates and alerts are
 # switched on in the repository settings (Code security), not here.
 version: 2
@@ -87,6 +88,21 @@ updates:
         update-types: ['version-update:semver-major']
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
+
+  # The tools the release workflow runs beside the packed release files (publint, cyclonedx-npm),
+  # installed with npm ci from this lockfile.
+  - package-ecosystem: npm
+    directory: /.github/release-tools
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      release-tools:
+        update-types: [minor, patch]
 
   - package-ecosystem: cargo
     directory: /

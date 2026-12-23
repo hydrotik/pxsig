@@ -371,6 +371,10 @@ jobs:
           node-version: 22
       - name: npm
         run: npm install -g npm@11.21.0
+      # publint and cyclonedx-npm run beside the release files, so they and every package they pull
+      # in come from a committed lockfile (.github/release-tools), each checked by its integrity hash.
+      - name: Release tools
+        run: npm ci --ignore-scripts --no-audit --no-fund --prefix .github/release-tools
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: pxsig-*
@@ -410,7 +414,7 @@ jobs:
           test -f "$out/pxsig-${VERSION}.tgz"
           node scripts/pack-manifest.mjs --check "$out"/*.tgz
           # Each packed tarball as npm will serve it: exports, files and types resolve.
-          for f in "$out/pxsig-${VERSION}.tgz" "$out"/pxsig-storybook-addon-*.tgz; do npx --yes publint@0.3.25 run "$f" --level warning --strict; done
+          for f in "$out/pxsig-${VERSION}.tgz" "$out"/pxsig-storybook-addon-*.tgz; do .github/release-tools/node_modules/.bin/publint run "$f" --level warning --strict; done
           (cd packages/pxsig/dist && COPYFILE_DISABLE=1 tar czf "$out/pxsig-dashboard.tar.gz" dashboard)
       # The npm SBOM describes what installing the published pxsig package brings in: the tarball
       # is installed into an empty project and cyclonedx-npm reads that tree.
@@ -422,7 +426,7 @@ jobs:
           mkdir -p "$tmp" && cd "$tmp"
           npm init -y >/dev/null && npm pkg set name="pxsig-${VERSION}-install"
           npm install --ignore-scripts --omit=optional --no-audit --no-fund "$GITHUB_WORKSPACE/release-files/pxsig-${VERSION}.tgz"
-          npx --yes @cyclonedx/cyclonedx-npm@6.0.1 --omit dev --output-format JSON --output-file "$GITHUB_WORKSPACE/release-files/pxsig-npm.cdx.json"
+          "$GITHUB_WORKSPACE/.github/release-tools/node_modules/.bin/cyclonedx-npm" --omit dev --output-format JSON --output-file "$GITHUB_WORKSPACE/release-files/pxsig-npm.cdx.json"
       # The dashboard bundle inlines packages npm never installs: add them to the npm SBOM.
       - name: SBOM (dashboard bundle)
         run: node scripts/bundle-sbom.mjs --dashboard packages/pxsig/dist/dashboard --sbom release-files/pxsig-npm.cdx.json
