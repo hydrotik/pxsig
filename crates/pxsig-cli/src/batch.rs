@@ -202,6 +202,7 @@ mod color;
 mod fonts;
 mod masks;
 mod text;
+mod verdict;
 
 pub use baseline::{
     baseline, capture_png, capture_png_policy, grid_for, parse_enforcement, parse_env_plan, trim,
