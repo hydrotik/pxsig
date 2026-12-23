@@ -58,8 +58,9 @@ jobs:
       # Every script's own tests (scripts/*.test.mjs), found by name so a new one cannot be left
       # out: the clean check's rules, the published package.json files, changelog fragments, the
       # release files and platform packages, the Windows runtime check, versions, links, the
-      # required checks, file sizes, types, the pre-commit config and the research tools. With the
+      # required checks, file sizes, the pre-commit config and the research tools. With the
       # test-layer recorder: no test file may run above its layer (CONTRIBUTING.md, "Test layers").
+      # The tests in scripts' subfolders run in the Node job, on every OS.
       - run: node --test scripts/*.test.mjs
         env:
           TEST_LAYERS_DIR: ${{ runner.temp }}/test-layers
@@ -195,16 +196,21 @@ jobs:
         env:
           TEST_LAYERS_DIR: ${{ runner.os == 'Linux' && format('{0}/test-layers', runner.temp) || '' }}
           NODE_OPTIONS: ${{ runner.os == 'Linux' && format('--import={0}/scripts/lib/test-layers-record.mjs', github.workspace) || '' }}
-      # No pxsig or addon test file runs above its layer; the census goes to the job summary.
+      # The tests one folder below scripts/ (scripts/*/*.test.mjs), found by name so a new one there
+      # cannot be left out, on every OS: the scale benchmark's generator, verdicts and packing, and the
+      # release's read of it (the benchmark itself runs nightly: bench.yml).
+      - run: node --test "scripts/*/*.test.mjs"
+        env:
+          TEST_LAYERS_DIR: ${{ runner.os == 'Linux' && format('{0}/test-layers', runner.temp) || '' }}
+          NODE_OPTIONS: ${{ runner.os == 'Linux' && format('--import={0}/scripts/lib/test-layers-record.mjs', github.workspace) || '' }}
+      # No pxsig, addon or scripts/*/ test file runs above its layer; the census goes to the job
+      # summary.
       - if: runner.os == 'Linux'
         name: Test layers
         shell: bash
         run: |
           node scripts/check-test-layers.mjs "$RUNNER_TEMP/test-layers" --report >> "$GITHUB_STEP_SUMMARY"
           node scripts/check-test-layers.mjs "$RUNNER_TEMP/test-layers"
-      # The scale benchmark's generator, verdicts and packing, and the release's read of it (the
-      # benchmark itself runs nightly: bench.yml).
-      - run: node --test scripts/bench/run.test.mjs scripts/bench/pack.test.mjs scripts/bench/release-gate.test.mjs
       # The folder copy the release's pack job uses, on every OS (Windows paths among them).
       - run: node --test scripts/copy-tree.test.mjs
       # tsc --noEmit (scripts/typecheck.mjs): the dashboard, its test harness and both adapters (the

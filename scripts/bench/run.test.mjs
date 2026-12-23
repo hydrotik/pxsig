@@ -1,3 +1,4 @@
+// test-layer: process — generateStore writes the synthetic store by running the pxsig engine and git
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

@@ -52,10 +52,11 @@ To try a change against a real project, link the package into that project
 ## Tests
 
 ```bash
-pnpm test                                  # all of the below, in this order
-cargo test --workspace --locked            # the engine and the binary
-pnpm -r test                               # every package (node --test)
-node --test scripts/*.test.mjs             # the repository's own scripts (release, changelog, clean)
+pnpm test                                             # all of the below, in this order
+cargo test --workspace --all-features --locked        # the engine and the binary, with every feature
+cargo test -p pxsig-cli --locked --test react_compile # react-compile in an engine built without it
+pnpm -r test                                          # every package (node --test)
+node --test scripts/*.test.mjs scripts/*/*.test.mjs   # the repository's own scripts (release, changelog, clean, bench)
 ```
 
 One suite at a time:
