@@ -168,7 +168,7 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
                 uint(p, "tolerance", batch::TOLERANCE)?,
             );
             if let Some(mask) = p["mask"].as_str() {
-                io::write_mask(&PathBuf::from(mask), &d)?;
+                crate::write_mask(&PathBuf::from(mask), &d)?;
             }
             Ok(crate::diff_json(&d))
         }

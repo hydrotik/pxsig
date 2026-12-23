@@ -159,6 +159,24 @@ test('full: the whole capture, unscaled; nothing changed falls back to the full 
   assert.match(s.text, /None: the images are the same pixel for pixel\./);
 });
 
+test('two sizes too far apart for a mask: refused with an image, counted without one', async (t) => {
+  const { P } = reportProject(t);
+  /** @type {import('../src/types/rejections.js').DiffFn} */
+  const sizeOnly = async () => ({
+    width: 200,
+    height: 200,
+    changed: 39999,
+    maxDelta: 255,
+    regions: [],
+    sizeOnly: true,
+  });
+  await assert.rejects(gateReport(P, ID, { diff: sizeOnly, user: null }), /too far from/);
+  const r = await gateReport(P, ID, { diff: sizeOnly, noImage: true, user: null });
+  assert.equal(r.image, null);
+  assert.equal(r.facts.pixels.changed, 39999);
+  assert.deepEqual(r.facts.regions, []);
+});
+
 test('image-free: no image at all, each region with its average colors', async (t) => {
   const { P, root } = reportProject(t);
   const r = await gateReport(P, ID, { diff: jsDiff, noImage: true, user: null });

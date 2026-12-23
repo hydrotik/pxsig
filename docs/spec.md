@@ -499,6 +499,18 @@ are reached (`warn`). summary.md adds a line when `count` or `otherEnv` is above
 `check --sarif` one `pxsig/drift` note for the run ([integrity.md](integrity.md#drift)). Neither
 changes a verdict or an exit code.
 
+### Pixel diff
+
+A failing row whose baseline image is at hand (in the `.psig`, or `--base-png-dir`) carries
+`pixels`, the full-resolution diff of the two: `{ width, height, changed, maxDelta, tolerance,
+regions, regionCount }`, the same diff as `pxsig diff`. It covers the larger width by the larger
+height, and a pixel only one image has counts as changed. `regions` (the first 20; `pxsig diff`
+lists all) are boxes of 8 px tiles holding a changed pixel, joined 8-way, largest first. When that
+area is more than 4 times the larger image's own (an n×1 render against a 1×n one), the diff makes
+no mask: `changed` and `maxDelta` are counted, `regions` is empty and `sizeOnly` is `true`. The
+verdict does not change. `pxsig diff --mask` and the server's `diff` then write no mask file, and a
+row whose text labels differ gets a `textDiff` `error` saying the sizes are too far apart.
+
 ### Text labels
 
 A rendered row whose render has a text record carries `textDiff`: labels only, beside the verdict.

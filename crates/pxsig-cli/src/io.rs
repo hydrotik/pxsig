@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{bail, Context, Result};
 use serde_json::Value;
 
-use pxsig_core::{CompareResult, PixelDiff, PxsigRecord};
+use pxsig_core::{CompareResult, PxsigRecord};
 
 /// A path as pxsig prints it in JSON: `/`-separated on every OS (Windows gives `\`).
 pub fn to_slash(p: &Path) -> String {
@@ -393,20 +393,6 @@ pub fn write_gallery(out_dir: &Path, rows: &[(&Value, String)]) -> Result<()> {
     );
     fs::write(out_dir.join("index.html"), html)?;
     Ok(())
-}
-
-/// The changed-pixel mask as a PNG: magenta where changed, transparent elsewhere.
-pub fn write_mask(path: &Path, d: &PixelDiff) -> Result<()> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let mut px = vec![0u8; d.width * d.height * 4];
-    for (i, m) in d.mask.iter().enumerate() {
-        if *m != 0 {
-            px[i * 4..i * 4 + 4].copy_from_slice(&[255, 0, 153, 255]);
-        }
-    }
-    encode_png(path, d.width, d.height, &px)
 }
 
 /// Write RGBA as PNG through [`write_replacing`] (used by `trim`, which replaces each render it
