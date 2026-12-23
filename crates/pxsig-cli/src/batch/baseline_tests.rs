@@ -318,3 +318,30 @@ fn a_text_record_beside_the_render_becomes_the_boxes_section() {
     );
     let _ = fs::remove_dir_all(&d);
 }
+
+#[test]
+fn trim_replaces_a_render_instead_of_rewriting_it() {
+    // A hard link to the render shares its file: a rewrite in place would change it too.
+    let d = scratch("trim-replace");
+    let (w, h) = (40, 30);
+    let mut px = vec![255u8; w * h * 4];
+    for y in 10..14 {
+        for x in 10..14 {
+            px[(y * w + x) * 4..][..3].copy_from_slice(&[0, 0, 0]);
+        }
+    }
+    let png = d.join("png/a.png");
+    io::encode_png_pub(&png, w, h, &px).unwrap();
+    let before = fs::read(&png).unwrap();
+    fs::hard_link(&png, d.join("kept")).unwrap();
+    let o = TrimOpts {
+        dir: d.join("png"),
+        only: None,
+        pad: 1,
+        tolerance: 8,
+    };
+    assert_eq!(trim(&o).unwrap()["trimmed"], json!(1));
+    assert_eq!(io::png_size(&png).unwrap(), ((), 15, 15));
+    assert_eq!(fs::read(d.join("kept")).unwrap(), before);
+    assert_eq!(names(&d.join("png")), ["a.png"]);
+}
