@@ -27,7 +27,7 @@ import {
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pageDir } from './lib/dashboard-dir.mjs';
+import { inlineData, pageDir } from './lib/dashboard-dir.mjs';
 import { herePath } from './lib/machine.mjs';
 import { shortPath } from './lib/paths.mjs';
 import { readImage } from './lib/psig.mjs';
@@ -256,12 +256,10 @@ function withPrompts(P, open) {
  * @param {Omit<ReturnType<typeof buildData>, 'rejections'>} data
  */
 export function pageWithData(data) {
-  const html = readFileSync(join(dashboardPageDir(), 'index.html'), 'utf8');
-  const json = JSON.stringify({ ...data, static: true }).replace(/</g, '\\u003c');
-  return html.replace(
-    /<script id="pxsig-data">[\s\S]*?<\/script>|<!--pxsig:data-->/,
-    `<script id="pxsig-data">window.PXSIG=${json}</script>`
-  );
+  return inlineData(readFileSync(join(dashboardPageDir(), 'index.html'), 'utf8'), {
+    ...data,
+    static: true,
+  });
 }
 
 /**

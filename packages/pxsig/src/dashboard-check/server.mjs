@@ -6,7 +6,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, relative, resolve } from 'node:path';
 import { PNG } from 'pngjs';
-import { pageDir } from '../lib/dashboard-dir.mjs';
+import { inlineData, pageDir } from '../lib/dashboard-dir.mjs';
 import { encodeBody, encodeFile, sendAsIs } from '../lib/encode.mjs';
 import { sampleGateReport } from './gate-report.mjs';
 /** @import { ServerResponse } from 'node:http' */
@@ -230,17 +230,10 @@ export function scenarioServer({ dir, scenario, fixtures, images, posts }) {
       return send(404, 'text/plain', '');
     if (rel === 'index.html' && scenario === 'static') {
       // As `pxsig report` writes it: the data inlined, marked static.
-      const json = JSON.stringify({ ...fixtures.scenarioData('clean'), static: true }).replace(
-        /</g,
-        '\\u003c'
-      );
       return send(
         200,
         TYPES['.html'],
-        readFileSync(file, 'utf8').replace(
-          /<script id="pxsig-data">[\s\S]*?<\/script>|<!--pxsig:data-->/,
-          `<script id="pxsig-data">window.PXSIG=${json}</script>`
-        )
+        inlineData(readFileSync(file, 'utf8'), { ...fixtures.scenarioData('clean'), static: true })
       );
     }
     // The build's files: gzipped bytes kept per path and mtime, as `pxsig serve` keeps them.
