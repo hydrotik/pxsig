@@ -18,6 +18,7 @@ import { test } from 'node:test';
 import { setupFlows, skip, open } from './flows-helpers.mjs';
 import { EVENTS, HOOK, measure, measureMount } from './renders-harness.mjs';
 import { demo } from './renders-demo.mjs';
+import { inComponent } from '../fixtures/scenarios.mjs';
 
 setupFlows();
 
@@ -25,9 +26,9 @@ setupFlows();
 const WIDTH = 1920;
 
 /**
- * Components rendered per step, at most (plain adapter). Measured: mount 83, review 572, open 212,
- * next 182, fit 2, close 1, with the React Compiler, as the build ships (before it: review 593,
- * open and next 274, fit 6, close 2). Review and the inspector render through their lazy part,
+ * Components rendered per step, at most (plain adapter). Measured: mount 83, review 572, open 216
+ * to 221, next 186, fit 2, close 1, with the React Compiler, as the build ships (before it: review
+ * 593, open and next 274, fit 6, close 2). Review and the inspector render through their lazy part,
  * src/lazy.ts. Opening and the next entry wait on image loads, and a slower machine can split
  * their commits differently, so those two hold one inspector render (about 50) of room.
  */
@@ -86,6 +87,118 @@ test('renders per step stay under their ceilings', async (t) => {
           `${name}: ${s.rendered} components rendered, above the ceiling of ${CEILINGS[name]}`
       );
     assert.deepEqual(over, []);
+  } finally {
+    await page.close();
+  }
+});
+
+/** An EventSource the test drives (`window.__es`), so the page is live and takes events. */
+function fakeEvents() {
+  class Fake extends EventTarget {
+    constructor() {
+      super();
+      window.__es = this;
+      setTimeout(() => this.dispatchEvent(new MessageEvent('hello', { data: '{}' })));
+    }
+    close() {}
+  }
+  window.EventSource = Fake;
+}
+
+/**
+ * Live events on Review: StoryCard renders per step, at most. A check run that starts renders the
+ * card of the entry it checks, its progress no card, and a decision the one card it decides (not
+ * the placeholder card of an entry not rendered yet either). Measured: 1, 0 and 1, with 49 cards
+ * listed.
+ */
+const LIVE_CARDS = { running: 1, progress: 0, decision: 1 };
+
+test('live events re-render only the cards they change', async (t) => {
+  if (skip) return t.skip(skip);
+  const d = demo();
+  // A NEW entry not rendered yet: its card is a placeholder row the page makes from the ledger.
+  d.integrity.entries.push(
+    inComponent('Button', 'ui-button--unrendered', [
+      { code: 'unbaselined', severity: 'warn', reason: 'no signature' },
+    ])
+  );
+  const { page, errors } = await open(d, {
+    approving,
+    hash: '#tab=stories',
+    images: true,
+    init: `(${String(HOOK)})();(${String(fakeEvents)})();`,
+    width: WIDTH,
+  });
+  const send = (/** @type {string} */ name, /** @type {object} */ body) =>
+    page.evaluate(
+      ([n, b]) => window.__es.dispatchEvent(new MessageEvent(n, { data: JSON.stringify(b) })),
+      [name, body]
+    );
+  const id = d.check.rows.find((r) => r.metrics && !r.pass)?.id ?? d.check.rows[1].id;
+  try {
+    await page.locator('button[data-status="changed"]').first().waitFor();
+    const steps = {};
+    steps.running = await measure(page, () =>
+      send('check', { project: 'demo', state: 'running', ids: [id] })
+    );
+    steps.progress = await measure(page, async () => {
+      for (let done = 0; done < 4; done++)
+        await send('check', { project: 'demo', state: 'progress', done, total: 1 });
+    });
+    steps.decision = await measure(page, () =>
+      send('review', { project: 'demo', id, entry: { state: 'rejected', at: 'x' } })
+    );
+    const cards = (/** @type {{ by: Record<string, number> }} */ s) => s.by.StoryCard ?? 0;
+    for (const [name, s] of Object.entries(steps))
+      t.diagnostic(
+        `${name}: ${s.commits} commits, ${s.rendered} rendered, ${cards(s)} StoryCard` +
+          (process.env.PXSIG_RENDERS_REPORT === '1'
+            ? `; ${s.top.map(([n, c]) => `${n} ${c}`).join(', ')}`
+            : '')
+      );
+    assert.deepEqual(errors, []);
+    assert.ok(steps.decision.commits > 0, 'the decision reached the page');
+    const over = Object.entries(steps)
+      .filter(([name, s]) => cards(s) > LIVE_CARDS[name])
+      .map(([name, s]) => `${name}: ${cards(s)} StoryCard renders, above ${LIVE_CARDS[name]}`);
+    assert.deepEqual(over, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('a decision keeps the cards Show more listed', async (t) => {
+  if (skip) return t.skip(skip);
+  const d = demo(200);
+  const { page, errors } = await open(d, {
+    approving,
+    hash: '#tab=stories',
+    init: fakeEvents,
+    width: WIDTH,
+  });
+  try {
+    const cards = page.locator('button[data-status]');
+    await cards.first().waitFor();
+    const first = await cards.count();
+    await page.getByRole('button', { name: /^Show more/ }).click();
+    await page.waitForFunction(
+      (n) => document.querySelectorAll('button[data-status]').length > n,
+      first
+    );
+    const more = await cards.count();
+    const id = d.check.rows.find((r) => r.metrics && !r.pass)?.id;
+    await page.evaluate(
+      (i) =>
+        window.__es.dispatchEvent(
+          new MessageEvent('review', {
+            data: JSON.stringify({ project: 'demo', id: i, entry: { state: 'rejected', at: 'x' } }),
+          })
+        ),
+      id
+    );
+    await page.locator('button[data-status="rejected"]').first().waitFor();
+    assert.equal(await cards.count(), more, `still ${more} cards, not ${first}`);
+    assert.deepEqual(errors, []);
   } finally {
     await page.close();
   }

@@ -30,50 +30,86 @@ export function readPixels(img: HTMLImageElement): ImageData | null {
   }
 }
 
+/** RGBA pixels: an ImageData, or the same fields from a decoded PNG. */
+export interface Pixels {
+  data: Uint8ClampedArray | Uint8Array;
+  width: number;
+  height: number;
+}
+
+/**
+ * Compares two images pixel by pixel on a W x H grid (the larger of each side). A pixel's
+ * difference is its largest channel difference; a pixel outside either image counts as a
+ * difference of 255; a pixel is changed when its difference is above `tol`. Writes the dimmed
+ * pixel diff into `diff` and the overlay into `highlight` (both W x H RGBA, zeroed), and returns
+ * the changed-pixel mask, the count and the largest channel difference.
+ */
+export function diffPixels(
+  a: Pixels,
+  b: Pixels,
+  tol: number,
+  diff: Uint8ClampedArray,
+  highlight: Uint8ClampedArray
+) {
+  const W = Math.max(a.width, b.width);
+  const H = Math.max(a.height, b.height);
+  const A = a.data;
+  const B = b.data;
+  const aw = a.width;
+  const bw = b.width;
+  const mask = new Uint8Array(W * H);
+  let changed = 0;
+  let maxD = 0;
+  for (let y = 0; y < H; y++) {
+    const rowA = y < a.height;
+    const rowB = y < b.height;
+    for (let x = 0, p = y * W, i = y * aw * 4, j = y * bw * 4; x < W; x++, p++, i += 4, j += 4) {
+      const inA = rowA && x < aw;
+      const inB = rowB && x < bw;
+      let d = 255;
+      if (inA && inB) {
+        let v = A[i] - B[j];
+        d = v < 0 ? -v : v;
+        v = A[i + 1] - B[j + 1];
+        if (v < 0) v = -v;
+        if (v > d) d = v;
+        v = A[i + 2] - B[j + 2];
+        if (v < 0) v = -v;
+        if (v > d) d = v;
+        v = A[i + 3] - B[j + 3];
+        if (v < 0) v = -v;
+        if (v > d) d = v;
+      }
+      if (d > maxD) maxD = d;
+      const o = p * 4;
+      if (d > tol) {
+        mask[p] = 1;
+        changed++;
+        diff[o] = 255;
+        diff[o + 2] = 153;
+        diff[o + 3] = 255;
+        highlight[o] = 255;
+        highlight[o + 2] = 153;
+        highlight[o + 3] = 150;
+      } else {
+        const S = inB ? B : A;
+        const k = inB ? j : i;
+        diff[o] = diff[o + 1] = diff[o + 2] = 0.2126 * S[k] + 0.7152 * S[k + 1] + 0.0722 * S[k + 2];
+        diff[o + 3] = 64;
+      }
+    }
+  }
+  return { W, H, mask, changed, maxD };
+}
+
 export function analyse(pa: ImageData, pb: ImageData, tol: number): Analysis {
   const W = Math.max(pa.width, pb.width);
   const H = Math.max(pa.height, pb.height);
-  const mask = new Uint8Array(W * H);
   const diff = canvasOf(W, H);
   const highlight = canvasOf(W, H);
   const dImg = diff.getContext('2d')!.createImageData(W, H);
   const hImg = highlight.getContext('2d')!.createImageData(W, H);
-  let changed = 0;
-  let maxD = 0;
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const inA = x < pa.width && y < pa.height;
-      const inB = x < pb.width && y < pb.height;
-      const i = (y * pa.width + x) * 4;
-      const j = (y * pb.width + x) * 4;
-      const o = (y * W + x) * 4;
-      let d = 255;
-      if (inA && inB)
-        d = Math.max(
-          Math.abs(pa.data[i] - pb.data[j]),
-          Math.abs(pa.data[i + 1] - pb.data[j + 1]),
-          Math.abs(pa.data[i + 2] - pb.data[j + 2]),
-          Math.abs(pa.data[i + 3] - pb.data[j + 3])
-        );
-      if (d > maxD) maxD = d;
-      if (d > tol) {
-        mask[y * W + x] = 1;
-        changed++;
-        dImg.data[o] = 255;
-        dImg.data[o + 2] = 153;
-        dImg.data[o + 3] = 255;
-        hImg.data[o] = 255;
-        hImg.data[o + 2] = 153;
-        hImg.data[o + 3] = 150;
-      } else {
-        const src = inB ? pb : pa;
-        const k = inB ? j : i;
-        const lum = 0.2126 * src.data[k] + 0.7152 * src.data[k + 1] + 0.0722 * src.data[k + 2];
-        dImg.data[o] = dImg.data[o + 1] = dImg.data[o + 2] = lum;
-        dImg.data[o + 3] = 64;
-      }
-    }
-  }
+  const { mask, changed, maxD } = diffPixels(pa, pb, tol, dImg.data, hImg.data);
   diff.getContext('2d')!.putImageData(dImg, 0, 0);
   highlight.getContext('2d')!.putImageData(hImg, 0, 0);
   return { W, H, changed, maxD, diff, highlight, regions: regionsOf(mask, W, H, 8).slice(0, 200) };

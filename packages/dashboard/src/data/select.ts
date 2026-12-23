@@ -12,6 +12,28 @@ export function integrityOf(d: Data, id: string): IntegrityEntry | null {
   return m.get(id) ?? null;
 }
 
+/** The placeholder row of each ledger entry: the same object while the ledger is the same. */
+const pendingCache = new WeakMap<IntegrityEntry, Row>();
+function pendingRow(x: IntegrityEntry): Row {
+  let r = pendingCache.get(x);
+  if (!r)
+    pendingCache.set(
+      x,
+      (r = {
+        id: x.id,
+        story: x.story,
+        mode: x.mode ?? '',
+        state: x.state,
+        pass: false,
+        new: true,
+        pending: true,
+        metrics: null,
+        reasons: [t('review.pendingReason')],
+      })
+    );
+  return r;
+}
+
 /**
  * Report rows plus a placeholder for every NEW manifest entry (no signature) the report has not
  * seen, so a registered story shows up in the approval list before its first render.
@@ -22,17 +44,7 @@ export function rowsWithPending(d: Data): Row[] {
   const have = new Set(rows.map((r) => r.id));
   const pending = d.integrity.entries
     .filter((x) => x.files && !have.has(x.id) && x.issues.some((i) => i.code === 'unbaselined'))
-    .map((x): Row => ({
-      id: x.id,
-      story: x.story,
-      mode: x.mode ?? '',
-      state: x.state,
-      pass: false,
-      new: true,
-      pending: true,
-      metrics: null,
-      reasons: [t('review.pendingReason')],
-    }));
+    .map(pendingRow);
   return pending.length ? [...rows, ...pending] : rows;
 }
 
