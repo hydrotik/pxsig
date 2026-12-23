@@ -335,6 +335,17 @@ mod tests {
     }
 
     #[test]
+    fn header_keys_keep_the_written_order() {
+        let bytes = encode(&record(), None, None, None, &[]).unwrap();
+        let p = decode(&bytes).unwrap();
+        let keys: Vec<_> = p.header.as_object().unwrap().keys().collect();
+        assert_eq!(
+            keys,
+            ["format", "container", "record", "encryption", "sections"]
+        );
+    }
+
+    #[test]
     fn signature_only_and_tamper_detection() {
         let r = record();
         let mut bytes = encode(&r, None, None, None, &[]).unwrap();
