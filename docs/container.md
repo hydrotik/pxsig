@@ -33,20 +33,46 @@ gh attestation verify oci://ghcr.io/hydrotik/pxsig:0.6.0-pw1.58.2 -R hydrotik/px
 After each pxsig release, an image is built for each Playwright version listed in
 `packages/pxsig/src/lib/playwright-versions.json`; the list ships in the npm
 package. A Playwright version can also be built for a published pxsig by hand (the workflow's
-dispatch). Images for older pairs stay published, unmaintained. The first image is pxsig 0.5.1's:
+dispatch), after adding its base digest to `docker/base-images.json` ([base image](#base-image)). Images for older pairs stay published, unmaintained. The first image is pxsig 0.5.1's:
 there is none for 0.5.0 or earlier.
 
 ## What is in it
 
 | Part        |                                                                                                                                                                  |
 | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Base        | `mcr.microsoft.com/playwright:v<playwright>-noble`: the browsers and their system libraries                                                                      |
+| Base        | `mcr.microsoft.com/playwright:v<playwright>-noble`, pinned by digest ([base image](#base-image)): the browsers and their system libraries                        |
 | pxsig       | `pxsig@<version>` from npm under `/opt/pxsig`, with its Linux engine (`PXSIG_BIN=/opt/pxsig/engine/pxsig`)                                                       |
 | Playwright  | the image's own `playwright@<version>` under `/opt/pxsig`; `PXSIG_PLAYWRIGHT` makes pxsig use it before the project's, so the driver always matches the browsers |
 | Fonts       | the base image's set, drawn in grayscale and unhinted (`/etc/fonts/local.conf`); `io.pxsig.fonts` is the digest a render reports as `fonts.system`               |
 | Environment | `PXSIG_NO_DELEGATE=1` (the image's pxsig runs, not the mounted project's), `PXSIG_IMAGE`, `PXSIG_IMAGE_REVISION`, `TZ=UTC`, `LANG=C.UTF-8`                       |
 | Labels      | `org.opencontainers.image.*`, `io.pxsig.version`, `io.pxsig.playwright`, `io.pxsig.fonts`                                                                        |
 | User        | `pwuser`, from the base image                                                                                                                                    |
+
+## Base image
+
+The image builds on `mcr.microsoft.com/playwright:v<playwright>-noble` by digest, not by tag alone:
+`docker/base-images.json` records the digest of each Playwright version's multi-arch manifest list,
+and the image workflow passes it to `docker/Dockerfile` as `BASE_DIGEST`. A Playwright version with
+no digest there is refused. A tag upstream can move; the digest does not, so the base changes only
+when `docker/base-images.json` changes on the branch the workflow runs from (main, for a release
+build).
+
+To move a digest (a new Playwright version, or a base-image security fix):
+
+1. Read the current digest of the tag from the registry. It is the `docker-content-digest` header:
+
+   ```bash
+   curl -sSI -A "registry-client" -H "Accept: application/vnd.oci.image.index.v1+json" \
+     -H "Accept: application/vnd.docker.distribution.manifest.list.v2+json" \
+     https://mcr.microsoft.com/v2/playwright/manifests/v1.58.2-noble | grep -i docker-content-digest
+   ```
+
+2. Put it in `docker/base-images.json` in a pull request. The image workflow builds and
+   smoke-tests the image for the first version in `playwright-versions.json` on that pull request.
+3. After the merge, a release builds with it. To rebuild a published pair on the new base,
+   dispatch the image workflow with `rebuild: r2` (or the next).
+   A pxsig release before 0.7.9 builds from its own `docker/Dockerfile`, which names the base by
+   tag alone.
 
 ## Mode (i): the whole check in the container
 

@@ -60,6 +60,7 @@ jobs:
       sha: ${{ steps.p.outputs.sha }}
       suffix: ${{ steps.p.outputs.suffix }}
       playwright: ${{ steps.p.outputs.playwright }}
+      base: ${{ steps.p.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,11 +100,25 @@ jobs:
             list="$(git show "$sha:packages/pxsig/src/lib/playwright-versions.json" 2>/dev/null || git show "$sha:docker/playwright-versions.json")"
             pw="$(printf '%s' "$list" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.stringify(JSON.parse(s).versions)))')"
           fi
+          # The base image's digest for each version, from this checkout (the branch the run is on), not
+          # the tag's: moving a digest (docs/container.md#base-image) needs no new release.
+          base="$(node -e '
+            const pins = require("./docker/base-images.json")["mcr.microsoft.com/playwright"];
+            const out = {};
+            for (const v of JSON.parse(process.argv[1])) {
+              if (!/^sha256:[0-9a-f]{64}$/.test(pins[v] ?? "")) {
+                console.error(`::error::no base image digest for Playwright ${v} in docker/base-images.json`);
+                process.exit(1);
+              }
+              out[v] = pins[v];
+            }
+            console.log(JSON.stringify(out));' "$pw")"
           {
             echo "pxsig=$pxsig"
             echo "sha=$sha"
             echo "suffix=${rebuild:+-$rebuild}"
             echo "playwright=$pw"
+            echo "base=$base"
           } >> "$GITHUB_OUTPUT"
           echo "pxsig $pxsig · Playwright $pw · ${rebuild:-first build}" >> "$GITHUB_STEP_SUMMARY"
 
@@ -132,6 +147,7 @@ jobs:
     env:
       PXSIG: ${{ needs.plan.outputs.pxsig }}
       PW: ${{ matrix.playwright }}
+      BASE_DIGEST: ${{ fromJSON(needs.plan.outputs.base)[matrix.playwright] }}
       TAG: ${{ needs.plan.outputs.pxsig }}-pw${{ matrix.playwright }}${{ needs.plan.outputs.suffix }}
     outputs:
       digest: ${{ steps.push.outputs.digest }}
@@ -173,7 +189,7 @@ jobs:
         run: |
           set -euo pipefail
           # The release tag's commit (on workflow_run, GITHUB_SHA is main's head, not the release's).
-          args=(-f docker/Dockerfile --build-arg "PXSIG_VERSION=$PXSIG" --build-arg "PLAYWRIGHT_VERSION=$PW" --build-arg "IMAGE_TAG=$REPO:$TAG" --build-arg "REVISION=$(git rev-parse HEAD)")
+          args=(-f docker/Dockerfile --build-arg "PXSIG_VERSION=$PXSIG" --build-arg "PLAYWRIGHT_VERSION=$PW" --build-arg "BASE_DIGEST=$BASE_DIGEST" --build-arg "IMAGE_TAG=$REPO:$TAG" --build-arg "REVISION=$(git rev-parse HEAD)")
           docker build "${args[@]}" -t pxsig-local docker
           fonts="$(docker run --rm -v "$PWD/docker:/smoke:ro" pxsig-local node /smoke/smoke.mjs fonts)"
           echo "fonts.system: ${fonts:-none}"
@@ -291,7 +307,9 @@ jobs:
           set -euo pipefail
           pxsig="$(npm view pxsig version)"
           pw="$(node -p 'require("./packages/pxsig/src/lib/playwright-versions.json").versions[0]')"
-          args=(-f docker/Dockerfile --build-arg "PXSIG_VERSION=$pxsig" --build-arg "PLAYWRIGHT_VERSION=$pw" --build-arg "IMAGE_TAG=$REPO:$pxsig-pw$pw" --build-arg "REVISION=$GITHUB_SHA")
+          base="$(node -p 'require("./docker/base-images.json")["mcr.microsoft.com/playwright"][process.argv[1]] ?? ""' "$pw")"
+          [[ "$base" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no base image digest for Playwright $pw in docker/base-images.json"; exit 1; }
+          args=(-f docker/Dockerfile --build-arg "PXSIG_VERSION=$pxsig" --build-arg "PLAYWRIGHT_VERSION=$pw" --build-arg "BASE_DIGEST=$base" --build-arg "IMAGE_TAG=$REPO:$pxsig-pw$pw" --build-arg "REVISION=$GITHUB_SHA")
           docker build "${args[@]}" -t pxsig-local docker
           fonts="$(docker run --rm -v "$PWD/docker:/smoke:ro" pxsig-local node /smoke/smoke.mjs fonts)"
           docker build "${args[@]}" --build-arg "FONTS_SHA=$fonts" -t pxsig-local docker
@@ -320,7 +338,7 @@ jobs:
           if node -e 'process.exit(require("./packages/pxsig/src/lib/playwright-versions.json").versions.includes(process.argv[1]) ? 0 : 1)' "$latest"; then
             echo "Playwright $latest has an image entry (pxsig $pxsig)." >> "$GITHUB_STEP_SUMMARY"
           else
-            msg="Playwright $latest is on npm with no image for pxsig $pxsig: add it to packages/pxsig/src/lib/playwright-versions.json, or dispatch this workflow with pxsig=$pxsig playwright=$latest."
+            msg="Playwright $latest is on npm with no image for pxsig $pxsig: add its base image digest to docker/base-images.json (docs/container.md#base-image), then add it to packages/pxsig/src/lib/playwright-versions.json or dispatch this workflow with pxsig=$pxsig playwright=$latest."
             echo "::notice::$msg"
             echo "$msg" >> "$GITHUB_STEP_SUMMARY"
           fi
