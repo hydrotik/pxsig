@@ -519,6 +519,10 @@ exchanged for a short-lived token, so no npm token is stored. Every package gets
   Actions with repository `hydrotik/pxsig`, workflow `release.yml` and environment `npm`.
 - **`npm` environment.** The publish job runs in it. Add required reviewers to hold each release
   for approval before anything is published.
+- **`release` environment.** The jobs that attach files to the GitHub release (release.yml's
+  attest) or push the container image (image.yml's build and manifest) run in it. Like `npm`, it
+  admits only `main` and `v*` tags; unlike `npm`, it has no reviewer. Both environments are in
+  `infra/github/environments.tf`.
 - **The first publish of a new package.** A trusted publisher can only be set on a package that
   exists. For a release that creates packages (the first one, or a new platform), put a granular
   `NPM_TOKEN` secret (publish rights to `pxsig` and `@pxsig`) in the `npm` environment; the job uses

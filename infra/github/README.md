@@ -4,12 +4,12 @@ The main settings of [hydrotik/pxsig](https://github.com/hydrotik/pxsig), as Ope
 to them is a pull request here, then `tofu apply` by a repository admin; the settings pages are
 for looking, not for changing.
 
-| File                   | Settings                                                                                                                                                  |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `repository.tf`        | Features (issues, projects, wiki, discussions), merge buttons and commit messages, secret scanning and push protection, Dependabot alerts                 |
-| `rulesets.tf`          | **Main** (no deletion or force push on the default branch; the required checks) and **Release tags** (only an admin creates, moves or deletes a `v*` tag) |
-| `required-checks.json` | The checks Main requires                                                                                                                                  |
-| `environments.tf`      | **npm**: release.yml's publish job waits for the owner's approval, and runs only from `main` or a `v*` tag                                                |
+| File                   | Settings                                                                                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `repository.tf`        | Features (issues, projects, wiki, discussions), merge buttons and commit messages, secret scanning and push protection, Dependabot alerts                                                                                             |
+| `rulesets.tf`          | **Main** (no deletion or force push on the default branch; the required checks) and **Release tags** (only an admin creates, moves or deletes a `v*` tag)                                                                             |
+| `required-checks.json` | The checks Main requires                                                                                                                                                                                                              |
+| `environments.tf`      | **npm**: release.yml's publish job waits for the owner's approval, and runs only from `main` or a `v*` tag. **release**: image.yml's build and manifest and release.yml's attest run only from `main` or a `v*` tag, with no reviewer |
 
 Not here: secrets (no file holds a secret's value), Actions variables and permissions. Branch protection rules are not used (the
 rulesets replace them).
