@@ -2,6 +2,7 @@
 //! then one bullet per alert below the table. Alerts only: no lead block, no change to the head
 //! line, no ADVISORY wording (that belongs to warn-mode gates).
 
+use crate::report::{code_md, esc_md};
 use serde_json::Value;
 
 /// Compiler alerts (`react.alerts` in check.json) and entries React was still committing in at
@@ -14,8 +15,8 @@ pub fn section(v: &Value) -> String {
             .as_str()
             .and_then(|n| text.strip_prefix(n).map(|rest| (n, rest)))
         {
-            Some((name, rest)) => format!("- `{name}`{rest}"),
-            None => format!("- {text}"),
+            Some((name, rest)) => format!("- {}{}", code_md(name), esc_md(rest)),
+            None => format!("- {}", esc_md(&text)),
         };
         lines.push(line);
     }
@@ -24,8 +25,8 @@ pub fn section(v: &Value) -> String {
         let renders = &r["renders"];
         if renders["settled"] == false {
             lines.push(format!(
-                "- `{}`: React was still committing when pxsig captured it ({} commits).",
-                r["id"].as_str().unwrap_or(""),
+                "- {}: React was still committing when pxsig captured it ({} commits).",
+                code_md(r["id"].as_str().unwrap_or("")),
                 renders["mount"]["commits"].as_u64().unwrap_or(0)
             ));
         }

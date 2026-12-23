@@ -96,12 +96,12 @@ mod tests {
     fn a_changed_entry_names_its_text_kind_after_its_reasons() {
         let md = markdown(&report(true), None);
         assert!(
-            md.contains("| detail 19 tiles changed >= 3 · text: copy, reflow |"),
+            md.contains("| detail 19 tiles changed &gt;= 3 · text: copy, reflow |"),
             "{md}"
         );
         let plain = markdown(&report(false), None);
         assert!(
-            plain.contains("| detail 19 tiles changed >= 3 |"),
+            plain.contains("| detail 19 tiles changed &gt;= 3 |"),
             "{plain}"
         );
     }

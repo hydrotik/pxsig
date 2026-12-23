@@ -226,6 +226,35 @@ fn js_display(v: &Value) -> String {
     }
 }
 
+/// `s` as HTML text or a quoted attribute value.
+pub fn esc_html(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// `s` as one URL path segment: every byte but `A-Z a-z 0-9 - . _ ~` percent-encoded, so the
+/// result is also safe in an HTML attribute.
+pub fn url_segment(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            b => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
 /// Write `<stem>.{baseline,current,diff}.png` + `<stem>.diff.html`; returns
 /// the html and heatmap paths.
 pub fn write_diff_artifacts(
@@ -283,18 +312,24 @@ pub fn write_diff_artifacts(
         .as_object()
         .map(|o| {
             o.iter()
-                .map(|(k, v)| format!("<tr><td class=v>{k}</td><td>{}</td></tr>", js_display(v)))
+                .map(|(k, v)| {
+                    format!(
+                        "<tr><td class=v>{}</td><td>{}</td></tr>",
+                        esc_html(k),
+                        esc_html(&js_display(v))
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("\n")
         })
         .unwrap_or_default();
     let html = format!(
-        r#"<!doctype html><meta charset=utf-8><title>{stem} pixel diff</title>
+        r#"<!doctype html><meta charset=utf-8><title>{title} pixel diff</title>
 <style>body{{font-family:system-ui;margin:16px}}figure{{display:inline-block;margin:0 12px 0 0;text-align:center}}
 img{{image-rendering:pixelated;width:{side}px;border:1px solid #ccc}}figcaption{{font-size:12px}}
 table{{border-collapse:collapse;margin-top:12px}}td,th{{border:1px solid #ccc;padding:4px 8px;font:13px ui-monospace,monospace;text-align:right}}
 th{{background:#f4f5f6;text-align:left}}.v{{text-align:left}}</style>
-<h1>{stem} — pixel fingerprint diff</h1>
+<h1>{title} — pixel fingerprint diff</h1>
 <figure><img src="{b}"><figcaption>baseline (committed sig)</figcaption></figure>
 <figure><img src="{c}"><figcaption>current render</figcaption></figure>
 <figure><img src="{d}"><figcaption>diff heatmap (red = changed)</figcaption></figure>
@@ -302,44 +337,41 @@ th{{background:#f4f5f6;text-align:left}}.v{{text-align:left}}</style>
 {rows}
 </table>
 "#,
-        b = file_name(&baseline_png),
-        c = file_name(&current_png),
-        d = file_name(&diff_png),
+        title = esc_html(stem),
+        b = url_segment(&file_name(&baseline_png)),
+        c = url_segment(&file_name(&current_png)),
+        d = url_segment(&file_name(&diff_png)),
     );
     fs::write(&diff_html, html)?;
     Ok((to_slash(&diff_html), to_slash(&diff_png)))
 }
 
-pub struct GalleryRow {
-    pub id: String,
-    pub ok: bool,
-    pub ssim: Option<f64>,
-    pub changed_pct: Option<f64>,
-    pub edge_pct: Option<f64>,
-    pub note: String,
-}
-
-/// The batch `index.html`: one row per entry, failures first.
-pub fn write_gallery(out_dir: &Path, rows: &[GalleryRow]) -> Result<()> {
-    let opt = |v: Option<f64>| {
-        v.map(|x| js_display(&serde_json::json!(x)))
-            .unwrap_or_default()
-    };
-    let failed = rows.iter().filter(|r| !r.ok).count();
+/// The batch `index.html`: one row per check row (with the stem its artifacts are written under,
+/// `write_diff_artifacts`), each linking to its `<stem>.diff.html` when that page is in `out_dir`.
+pub fn write_gallery(out_dir: &Path, rows: &[(&Value, String)]) -> Result<()> {
+    let num = |v: &Value| v.as_f64().map(|_| js_display(v)).unwrap_or_default();
+    let text = |v: &Value| esc_html(v.as_str().unwrap_or_default());
+    let ok = |r: &Value| r["pass"] == Value::Bool(true);
+    let failed = rows.iter().filter(|(r, _)| !ok(r)).count();
     let body: String = rows
         .iter()
-        .map(|r| {
-            let link: String =
-                r.id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '-' }).collect();
+        .map(|(r, stem)| {
+            let page = format!("{stem}.diff.html");
+            let link = if out_dir.join(&page).is_file() {
+                format!("<a href=\"{}\">diff</a>", url_segment(&page))
+            } else {
+                String::new()
+            };
+            let m = &r["metrics"];
             format!(
-                "<tr class=\"{cls}\"><td>{id}</td><td>{res}</td><td>{s}</td><td>{c}</td><td>{e}</td><td><a href=\"{link}.diff.html\">diff</a></td><td>{note}</td></tr>",
-                cls = if r.ok { "pass" } else { "fail" },
-                id = r.id,
-                res = if r.ok { "PASS" } else { "FAIL" },
-                s = opt(r.ssim),
-                c = opt(r.changed_pct),
-                e = opt(r.edge_pct),
-                note = r.note,
+                "<tr class=\"{cls}\"><td>{id}</td><td>{res}</td><td>{s}</td><td>{c}</td><td>{e}</td><td>{link}</td><td>{note}</td></tr>",
+                cls = if ok(r) { "pass" } else { "fail" },
+                id = text(&r["id"]),
+                res = if ok(r) { "PASS" } else { "FAIL" },
+                s = num(&m["ssim"]),
+                c = num(&m["changedCellsPct"]),
+                e = num(&m["edgeDiffPct"]),
+                note = text(&r["note"]),
             )
         })
         .collect::<Vec<_>>()

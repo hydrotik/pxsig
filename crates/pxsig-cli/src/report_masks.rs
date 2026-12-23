@@ -5,6 +5,7 @@
 //! changes under them pass. Lines only: they change no verdict, the summary's head and counts, or a
 //! JUnit outcome; each failing entry also shows its reasons in the table of changed entries.
 
+use crate::report::code_md;
 use serde_json::Value;
 
 /// Entries named in a line; the rest are counted.
@@ -13,7 +14,6 @@ const NAMED: usize = 5;
 /// One line over `rows` that `pick` names (with what it says of each), or nothing when none does.
 fn line(
     rows: &[&Value],
-    esc: fn(&str) -> String,
     pick: impl Fn(&Value) -> Option<String>,
     head: (&str, &str),
     tail: &str,
@@ -24,8 +24,8 @@ fn line(
         .filter_map(|r| {
             let what = pick(r)?;
             Some(format!(
-                "`{}` ({what})",
-                esc(r["id"].as_str().unwrap_or(""))
+                "{} ({what})",
+                code_md(r["id"].as_str().unwrap_or(""))
             ))
         })
         .collect();
@@ -51,21 +51,19 @@ fn pct(v: &Value) -> String {
 }
 
 /// The masks lines (each with its blank line after), or nothing when no row has any of them.
-pub fn lead(rows: &[&Value], esc: fn(&str) -> String) -> String {
+pub fn lead(rows: &[&Value]) -> String {
     let blocked = line(
         rows,
-        esc,
         |r| {
             r["masksBlocked"].as_object()?;
             let why = crate::batch::masks_blocked_reasons(&r["masksBlocked"]);
-            Some(why.iter().map(|w| esc(w)).collect::<Vec<_>>().join("; "))
+            Some(why.iter().map(|w| crate::report::esc_md(w)).collect::<Vec<_>>().join("; "))
         },
         ("entry fails", "entries fail"),
         "on masks no approval passes until they are smaller (over 50% of the capture, on the story root, or not applied as asked)",
     );
     let changed = line(
         rows,
-        esc,
         |r| {
             let ch = r["masksChanged"].as_object()?;
             let kinds: Vec<String> = ["added", "removed", "grew", "moved", "count"]
@@ -83,7 +81,6 @@ pub fn lead(rows: &[&Value], esc: fn(&str) -> String) -> String {
     );
     let large = line(
         rows,
-        esc,
         |r| {
             let c = r["masksCoverage"].as_f64().filter(|c| *c > 0.25)?;
             r["masksBlocked"].is_null().then(|| pct(&c.into()))
@@ -115,7 +112,7 @@ mod tests {
         ] });
         let md = markdown(&rows, None);
         assert!(
-            md.contains("Masks: 1 entry fails on masks no approval passes until they are smaller (over 50% of the capture, on the story root, or not applied as asked): `page--all` (masks cover 88% of the capture, over 50%; a mask covers the story root: #storybook-root > *)."),
+            md.contains("Masks: 1 entry fails on masks no approval passes until they are smaller (over 50% of the capture, on the story root, or not applied as asked): `page--all` (masks cover 88% of the capture, over 50%; a mask covers the story root: #storybook-root &gt; \\*)."),
             "{md}"
         );
         assert!(
