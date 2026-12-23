@@ -3,12 +3,21 @@
  * Notepad writes) is skipped, a UTF-16 file is refused with its encoding named, and the workspace
  * reader turns each failure into a SetupError. `readStoreJson`, for a file read and written back
  * whole, refuses with status 409 what does not parse, is UTF-16 or is not a JSON object.
+ * `readJsonKept` gives the value it kept until the file is written again, and keeps nothing from a
+ * file changed too recently for its stat to show the next write (`keptKey`).
  */
 import assert from 'node:assert/strict';
-import { writeFileSync } from 'node:fs';
+import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readJson, readJsonFile, readStoreJson } from '../src/lib/files.mjs';
+import {
+  keptKey,
+  readJson,
+  readJsonFile,
+  readJsonKept,
+  readStoreJson,
+  writeJson,
+} from '../src/lib/files.mjs';
 import { readJsonFile as readSetupJson, SetupError } from '../src/lib/workspace/core.mjs';
 import { tempDir } from './fixture.mjs';
 
@@ -92,4 +101,39 @@ test('a store file read back whole: the fallback only when missing, else an obje
   for (const body of ['[]', 'null', '3']) refused(body, 'not a JSON object');
   refused(Buffer.from(TEXT, 'utf16le'), 'it is UTF-16 LE; save it as UTF-8');
   refused('', 'Unexpected end of JSON input');
+});
+
+test('readJsonKept keeps a value until the file is written again', (t) => {
+  const p = join(tempDir('json-read', t), 'check.json');
+  assert.equal(readJsonKept(p), null, 'missing: the fallback');
+  writeJson(p, { rows: [1] });
+  const fresh = readJsonKept(p);
+  assert.deepEqual(fresh, { rows: [1] });
+  assert.notEqual(readJsonKept(p), fresh, 'just written: parsed again');
+  // The clock 3 s on: the file has settled.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3000 });
+  const first = readJsonKept(p);
+  assert.equal(readJsonKept(p), first, 'unchanged: the same value, not parsed again');
+  t.mock.timers.reset();
+  writeJson(p, { rows: [2] });
+  assert.deepEqual(readJsonKept(p), { rows: [2] }, 'written again: read again');
+  writeFileSync(p, '{"rows": [');
+  assert.deepEqual(readJsonKept(p, { rows: [] }), { rows: [] }, 'broken: the fallback');
+  rmSync(p);
+  assert.equal(readJsonKept(p), null, 'removed: the fallback');
+});
+
+test('keptKey: no key for a file changed within 2 s, as the next write in its tick can leave the same stat', () => {
+  const s = 1_000_000_000n;
+  // Two writes of the same size in place within one tick of a coarse clock (Windows's is about 16 ms):
+  // size, mtime, ctime and inode alike.
+  const st = /** @type {import('node:fs').BigIntStats} */ (
+    /** @type {unknown} */ ({ size: 120n, mtimeNs: 100n * s, ctimeNs: 100n * s, ino: 7n })
+  );
+  assert.equal(keptKey(st, 100n * s), null, 'read in the same tick');
+  assert.equal(keptKey(st, 101n * s), null, '1 s on');
+  assert.equal(keptKey(st, 102n * s), '120:100000000000:100000000000:7', 'settled: a key');
+  const touched = { ...st, ctimeNs: 101n * s };
+  assert.equal(keptKey(touched, 102n * s), null, 'a newer ctime counts (an mtime set back)');
+  assert.equal(keptKey(st, 99n * s), null, 'times ahead of the clock: no key');
 });

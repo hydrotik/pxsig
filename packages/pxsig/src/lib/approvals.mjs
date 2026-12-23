@@ -21,7 +21,7 @@
  * `verify` calls it `interrupted` (not `mismatch`) when the batch's snapshot still holds the logged
  * bytes, and `approve undo <batch>` puts it back.
  */
-import { spawnSync } from './spawn.mjs';
+import { execText, spawnSync } from './spawn.mjs';
 import { existsSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { readLines } from './files.mjs';
@@ -154,14 +154,28 @@ export function verify(P, manifest) {
  * (`git ls-files -u`): a merge or rebase left them half-done. Workspace-relative.
  * @param {ApprovalProject} P
  */
-export function conflictedStoreFiles(P) {
+export const conflictedStoreFiles = (P) =>
+  conflictsIn(spawnSync('git', conflictArgs(P), { encoding: 'utf8' }));
+
+/**
+ * `conflictedStoreFiles` without blocking the event loop.
+ * @param {ApprovalProject} P
+ */
+export const conflictedStoreFilesAsync = async (P) =>
+  conflictsIn(await execText('git', conflictArgs(P)));
+
+/** @param {ApprovalProject} P */
+function conflictArgs(P) {
   // Run from the workspace root without --full-name: git prints paths relative to it.
   const store = relative(P.workspaceRoot, P.store.root).split('\\').join('/') || '.';
-  const r = spawnSync(
-    'git',
-    ['-C', P.workspaceRoot, 'ls-files', '-u', '-z', '--', store, '*.psig'],
-    { encoding: 'utf8' }
-  );
+  return ['-C', P.workspaceRoot, 'ls-files', '-u', '-z', '--', store, '*.psig'];
+}
+
+/**
+ * The paths in `git ls-files -u -z` output, once each, sorted; none when git failed.
+ * @param {{ status: number | null, stdout: string }} r
+ */
+function conflictsIn(r) {
   if (r.status !== 0) return [];
   /** @type {Set<string>} */
   const files = new Set();

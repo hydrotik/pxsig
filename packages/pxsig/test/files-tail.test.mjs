@@ -2,15 +2,18 @@
  * files-tail.test.mjs — `tailLines` (src/lib/files.mjs) gives a log's last lines exactly as reading
  * the whole file would (`trim`, split on newlines, the last n), whatever the chunk size: blank and
  * whitespace tails, CRLF, a byte order mark, multi-byte characters across a chunk's edge, a file
- * shorter than n, an empty file. The dashboard's run history (`/__pxsig/data`) reads it.
+ * shorter than n, an empty file. The dashboard's run history (`/__pxsig/data`, report.mjs
+ * `history`) reads it, and keeps what it read for the next answer: that is the same as reading the
+ * tail again, after lines are appended and after the file is rewritten.
  *
  *   node --test packages/pxsig/test/files-tail.test.mjs
  */
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { tailLines } from '../src/lib/files.mjs';
+import { history } from '../src/report.mjs';
 import { tempDir } from './fixture.mjs';
 
 /** What the dashboard's history read before: the whole file. */
@@ -60,4 +63,47 @@ test('a long log: its last 100 lines, read from its end', () => {
   assert.deepEqual(tail, whole(p, 100));
   assert.equal(JSON.parse(/** @type {string} */ (tail.at(-1))).at, 't1999');
   assert.ok(elapsed < 1000, `${elapsed} ms`);
+});
+
+test("the dashboard's history, kept between answers, is what reading its tail again gives", () => {
+  const dir = tempDir();
+  const p = join(dir, 'history.ndjson');
+  const P = /** @type {import('../src/types.js').Project} */ (
+    /** @type {unknown} */ ({ store: { reports: dir } })
+  );
+  /** What the history reads with nothing kept: the tail, each line parsed. */
+  const fresh = (/** @type {number} */ n) =>
+    tailLines(p, n).flatMap((l) => {
+      try {
+        const r = JSON.parse(l);
+        return [
+          {
+            at: r.at,
+            summary: r.summary,
+            failedIds: Object.keys(r.rows).filter((k) => r.rows[k][0] === 0),
+          },
+        ];
+      } catch {
+        return [];
+      }
+    });
+  assert.deepEqual(history(P, 3), [], 'no log yet');
+  writeFileSync(p, `${line(0)}\n${line(1)}\n`);
+  assert.deepEqual(history(P, 3), fresh(3));
+  appendFileSync(p, `${line(2)}\n{"torn\n${line(3)}\n`);
+  assert.deepEqual(history(P, 3), fresh(3), 'appended, a torn line among them');
+  assert.equal(history(P, 3).length, 2, 'the torn line takes its place in the last 3');
+  appendFileSync(p, `${line(4)}`);
+  assert.deepEqual(history(P, 3), fresh(3), 'appended with no final newline');
+  appendFileSync(p, `5\n${line(6)}\n`);
+  assert.deepEqual(history(P, 3), fresh(3), 'the line it ended in, finished');
+  // Replaced by rename with a longer file whose byte at the old end is a newline too.
+  const next = join(dir, 'next.ndjson');
+  writeFileSync(next, `${readFileSync(p, 'utf8')}`.replace(/"at":"t/g, '"at":"u') + `${line(8)}\n`);
+  renameSync(next, p);
+  assert.deepEqual(history(P, 3), fresh(3), 'replaced by a longer file');
+  writeFileSync(p, `${line(7)}\n`);
+  utimesSync(p, new Date(2020, 0, 1), new Date(2020, 0, 1));
+  assert.deepEqual(history(P, 3), fresh(3), 'rewritten shorter');
+  assert.deepEqual(history(P, 1), fresh(1), 'another limit');
 });

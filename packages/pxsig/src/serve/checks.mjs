@@ -84,7 +84,8 @@ export async function runChecks(srv, S) {
           )
         );
       const manifest = S.manifest;
-      const entries = manifest.stories.filter((e) => ids.includes(e.id));
+      const asked = new Set(ids);
+      const entries = manifest.stories.filter((e) => asked.has(e.id));
       // An a11y.json that cannot be read fails the check before anything renders (read again after
       // the renders, for the decisions made meanwhile).
       readStoreJson(P.store.a11y, null);
@@ -329,10 +330,9 @@ export async function enqueue(srv, S, body, compare = null) {
     ...asked(body.stories),
     ...(typeof body.story === 'string' ? [body.story] : []),
   ]);
-  /** @param {string} name */
-  const known = (name) =>
-    S.manifest.stories.some((e) => e.id === name || (e.story ?? e.id) === name);
-  const unknown = [...new Set([...ids, ...stories])].filter((n) => !known(n));
+  // Entry ids and story ids of the manifest, by name.
+  const names = new Set(S.manifest.stories.flatMap((e) => [e.id, e.story ?? e.id]));
+  const unknown = [...new Set([...ids, ...stories])].filter((n) => !names.has(n));
   /** @type {Awaited<ReturnType<typeof registerNamed>>} */
   let registered = { added: [], stories: [], skipped: [] };
   // A suite's entries come from its manifest (`pxsig manifest --suite`): nothing is registered.
@@ -362,7 +362,9 @@ export async function enqueue(srv, S, body, compare = null) {
     for (const story of registered.stories) stories.add(story);
   }
   for (const e of S.manifest.stories) if (body.all || stories.has(e.story ?? e.id)) ids.add(e.id);
-  const queued = [...ids].filter((id) => S.manifest.stories.some((e) => e.id === id));
+  // After any registration above: S.manifest may have been reloaded.
+  const inManifest = new Set(S.manifest.stories.map((e) => e.id));
+  const queued = [...ids].filter((id) => inManifest.has(id));
   // In the batch of what they compare with: the run that takes it compares with that alone.
   queueBatch(S, queued, compare);
   // Measure renders: the run that takes these counts React renders.

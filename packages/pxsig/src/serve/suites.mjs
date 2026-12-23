@@ -17,7 +17,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readJson } from '../lib/files.mjs';
+import { readJsonKept } from '../lib/files.mjs';
 import { suiteWidths } from '../lib/responsive.mjs';
 import { SetupError, writeRunManifest } from '../lib/workspace.mjs';
 import { httpError } from './http.mjs';
@@ -103,22 +103,24 @@ export function suiteNames(S) {
 }
 
 /**
- * A suite's committed manifest, or null when it has none (configured, never built).
+ * A suite's committed manifest, or null when it has none (configured, never built). Kept between
+ * reads (`readJsonKept`): a decision, an image request and a `/data` answer each look an id up in
+ * every suite's manifest. Read only.
  * @param {ProjectState} S
  * @param {string} name one of `suiteNames`
  * @returns {Manifest | null}
  */
 const manifestOf = (S, name) =>
-  /** @type {Manifest | null} */ (readJson(baseOf(S).P.manifestPath(name), null));
+  /** @type {Manifest | null} */ (readJsonKept(baseOf(S).P.manifestPath(name), null));
 
 /**
- * A suite's report, or null before its first check.
+ * A suite's report, or null before its first check. Kept between reads, as `manifestOf` is.
  * @param {ProjectState} S
  * @param {string} name one of `suiteNames`
  * @returns {CheckReport | null}
  */
 const reportOf = (S, name) =>
-  /** @type {CheckReport | null} */ (readJson(baseOf(S).P.store.check(name), null));
+  /** @type {CheckReport | null} */ (readJsonKept(baseOf(S).P.store.check(name), null));
 
 /**
  * The state of the project's suite `name`, or null when the project has no such suite. Opened
@@ -263,7 +265,7 @@ export function refuseOtherRender(S, id) {
  * @returns {'ok' | 'no-row' | 'no-render' | 'other'}
  */
 export function renderVsRow(S, id) {
-  const rep = /** @type {CheckReport | null} */ (readJson(S.checkPath, null));
+  const rep = /** @type {CheckReport | null} */ (readJsonKept(S.checkPath, null));
   const row = rep?.rows?.find((r) => r.id === id);
   if (!row) return 'no-row';
   if (row.error) return 'ok';

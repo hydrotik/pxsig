@@ -22,7 +22,7 @@ import {
 } from '../lib/approvals.mjs';
 import { reportsIgnoredAsync, reportsStateAsync } from '../lib/decisions.mjs';
 import { reviewState } from '../lib/integrity/unreviewed.mjs';
-import { readJson, readStoreJson, writeJson } from '../lib/files.mjs';
+import { readJsonKept, readStoreJson, writeJson } from '../lib/files.mjs';
 import { blockedSay } from '../lib/mask-words.mjs';
 import { boxesFile } from '../lib/capture/boxes.mjs';
 import { textSettings } from '../lib/text/config.mjs';
@@ -102,7 +102,7 @@ export async function approve(srv, S, id, meta = {}) {
   // A render that failed (an error page, a timeout) left the previous image behind, not this story.
   // check.json is pxsig's own file (the fallback has its `rows`), read once: the entry's row cannot
   // change while it is approved (not queued, not checking, checked above).
-  const report = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] }));
+  const report = /** @type {CheckReport} */ (readJsonKept(S.checkPath, { rows: [] }));
   const current = report.rows.find((r) => r.id === id);
   if (current?.error)
     throw httpError(
@@ -254,7 +254,7 @@ async function markReviewed(S, id, meta) {
   if (meta.sha256 !== hash)
     throw httpError(409, `${id}: its baseline changed since it was shown; look at it again`);
   // check.json is pxsig's own file.
-  const row = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.find(
+  const row = /** @type {CheckReport} */ (readJsonKept(S.checkPath, { rows: [] })).rows.find(
     (r) => r.id === id
   );
   if (!row?.pass || row.error || row.skipped || row.new || row.changed)
@@ -330,7 +330,7 @@ export const review = (srv, S, action, id, meta = {}) =>
  */
 export function refuseBlocked(S, id) {
   // check.json is pxsig's own file.
-  const row = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.find(
+  const row = /** @type {CheckReport} */ (readJsonKept(S.checkPath, { rows: [] })).rows.find(
     (r) => r.id === id
   );
   if (row?.masksBlocked && !row.pass) throw httpError(409, `${id}: ${blockedSay(row)}`);
@@ -359,7 +359,7 @@ export async function decideInLock(srv, S, action, id, meta) {
   // review.json is this server's own file; check.json too.
   const rv = /** @type {ReviewFile} */ (readStoreJson(S.reviewPath, {}));
   refuseUnreadableRejections(S);
-  const rows = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows;
+  const rows = /** @type {CheckReport} */ (readJsonKept(S.checkPath, { rows: [] })).rows;
   const row = rows.find((r) => r.id === id);
   // A decision no check report bears out any more (lib/kept-decisions.mjs: a check report brought
   // in after baselines were taken from another branch, say) decides nothing now: it does not

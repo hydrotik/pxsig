@@ -3,7 +3,7 @@
  * `.psig` files git would convert, and baseline paths Windows cannot hold. Setup-level, `warn`: they
  * never change an exit code (doctor exits 2 only on setup errors).
  */
-import { spawnSync } from './spawn.mjs';
+import { execText, spawnSync } from './spawn.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { relative } from 'node:path';
 import { toPosix } from './paths.mjs';
@@ -63,28 +63,38 @@ export function crlfFiles(files) {
   });
 }
 
+/** @param {string} repoRoot @param {string} rel */
+const binaryArgs = (repoRoot, rel) => ['-C', repoRoot, 'check-attr', 'binary', '--', rel];
+/** @param {{ status: number | null, stdout: string }} r */
+const binaryIn = (r) =>
+  r.status !== 0 || !r.stdout ? null : /: binary: set\s*$/.test(r.stdout.trim());
+
 /**
  * Whether git treats `rel` (repository-relative) as binary: true, false, or null when git cannot say.
  * @param {string} repoRoot
  * @param {string} rel
  * @returns {boolean | null}
  */
-function gitBinary(repoRoot, rel) {
-  const r = spawnSync('git', ['-C', repoRoot, 'check-attr', 'binary', '--', rel], {
-    encoding: 'utf8',
-    timeout: 5000,
-  });
-  if (r.status !== 0 || !r.stdout) return null;
-  return /: binary: set\s*$/.test(r.stdout.trim());
-}
+const gitBinary = (repoRoot, rel) =>
+  binaryIn(spawnSync('git', binaryArgs(repoRoot, rel), { encoding: 'utf8', timeout: 5000 }));
+
+/**
+ * `gitBinary` without blocking the event loop.
+ * @param {string} repoRoot
+ * @param {string} rel
+ * @returns {Promise<boolean | null>}
+ */
+export const gitBinaryAsync = async (repoRoot, rel) =>
+  binaryIn(await execText('git', binaryArgs(repoRoot, rel), { timeout: 5000 }));
 
 /**
  * `line-endings` and `path-portability` setup problems for a project. `sigPaths` are the absolute
- * baseline paths the manifests name; `records` the text records to check for CRLF.
- * @param {{ repoRoot: string, sigPaths: Iterable<string>, records: string[] }} opts
+ * baseline paths the manifests name; `records` the text records to check for CRLF; `binary`, when
+ * given, git's answer for the first of `sigPaths` (`gitBinaryAsync`), else it is asked here.
+ * @param {{ repoRoot: string, sigPaths: Iterable<string>, records: string[], binary?: boolean | null }} opts
  * @returns {SetupProblem[]}
  */
-export function portabilityProblems({ repoRoot, sigPaths, records }) {
+export function portabilityProblems({ repoRoot, sigPaths, records, binary }) {
   /** @type {SetupProblem[]} */
   const out = [];
   /** @param {string} p */
@@ -97,7 +107,7 @@ export function portabilityProblems({ repoRoot, sigPaths, records }) {
       reason: `${crlf.join(', ')} checked out with CRLF line endings: add \`*.json text eol=lf\` and \`*.ndjson text eol=lf\` to the store's .gitattributes, then \`git add --renormalize .\``,
     });
   const sigs = [...sigPaths].map(rel);
-  if (sigs.length && gitBinary(repoRoot, sigs[0]) === false)
+  if (sigs.length && (binary === undefined ? gitBinary(repoRoot, sigs[0]) : binary) === false)
     out.push({
       code: 'line-endings',
       severity: 'warn',

@@ -20,6 +20,7 @@ import {
   sigComponent,
   siblingManifests,
   noManifest,
+  firstBaseline,
 } from './context.mjs';
 import { traceStaleness } from './staleness.mjs';
 import { componentOf, loadStoryIndex } from './stories.mjs';
@@ -28,6 +29,7 @@ import {
   unloggedProblems,
   reportProblems,
   warnModeProblems,
+  askGit,
   conflictProblems,
   configProblems,
   tornProblems,
@@ -52,6 +54,8 @@ export async function reconcile(ctx, opts = {}) {
   // The manifest `pxsig manifest` wrote (docs/spec.md section 6); checked on the next line.
   const manifest = /** @type {IntegrityManifest | null} */ (readJson(ctx.manifestPath, null));
   if (!manifest?.stories) throw noManifest(ctx);
+  // Run beside the work below, so the server's thread does not wait on these git calls.
+  const git = askGit(ctx, firstBaseline(ctx, manifest));
   const index =
     opts.index ?? (await loadStoryIndex(ctx, { offline: opts.offline, fetchImpl: opts.fetchImpl }));
   const reportPath = join(ctx.dirs.reports, 'check.json');
@@ -433,6 +437,7 @@ export async function reconcile(ctx, opts = {}) {
   });
 
   const summary = summarise(entries, components);
+  const [conflicts, checkout, , binary] = await git;
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: iso(opts.now ?? Date.now()),
@@ -484,16 +489,17 @@ export async function reconcile(ctx, opts = {}) {
       staleness,
     },
     setup: [
-      ...setupProblems(index, ctx, entries.length),
+      ...setupProblems(index, ctx, entries.length, { checkout }),
       ...(ctx.project ? workspaceProblems(ctx.project) : []),
       ...portabilityProblems({
         repoRoot: ctx.repoRoot,
         sigPaths,
         records: [ctx.manifestPath, ...siblings, ctx.files.approvals, ctx.files.a11y],
+        binary,
       }),
       ...tornProblems(rel(ctx.files.approvals), torn),
       ...unloggedProblems(unlogged, ctx),
-      ...conflictProblems(ctx),
+      ...conflictProblems(ctx, conflicts),
       ...configProblems(ctx),
       ...reportProblems(report, ctx),
       ...warnModeProblems(ctx),

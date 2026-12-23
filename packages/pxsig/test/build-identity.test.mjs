@@ -12,6 +12,7 @@ import { test } from 'node:test';
 import {
   buildIdentity,
   pxsigSource,
+  pxsigSourceAsync,
   sourceFields,
   sourceMismatch,
 } from '../src/lib/build-identity.mjs';
@@ -102,6 +103,26 @@ test('pxsigSource: sameFeeds, whether the paths that feed the build are the same
   const src = /** @type {NonNullable<ReturnType<typeof pxsigSource>>} */ (pxsigSource(c.pkg));
   assert.equal(src.sameFeeds?.(c.head), false, 'a source commit since');
   assert.equal(src.sameFeeds?.(B), false, 'an unknown commit');
+});
+
+test('pxsigSourceAsync: what pxsigSource says, without blocking', async () => {
+  const c = checkout();
+  /** Both readings, without their `sameFeeds` functions. */
+  const both = async () => {
+    const [a, b] = [pxsigSource(c.pkg), await pxsigSourceAsync(c.pkg)];
+    assert.equal(typeof b?.sameFeeds, 'function');
+    return [a && { ...a, sameFeeds: null }, b && { ...b, sameFeeds: null }];
+  };
+  const [clean, cleanAsync] = await both();
+  assert.deepEqual(cleanAsync, clean);
+  put(c.root, 'packages/dashboard/src/a.ts', 'one');
+  put(c.root, 'packages/dashboard/src/new.ts', 'a');
+  const [dirty, dirtyAsync] = await both();
+  assert.equal(dirty?.dirty, true);
+  assert.deepEqual(dirtyAsync, dirty);
+  const installed = join(c.root, 'node_modules', 'pxsig');
+  mkdirSync(installed, { recursive: true });
+  assert.equal(await pxsigSourceAsync(installed), null, 'under node_modules: the release');
 });
 
 test('pxsigSource: null outside a git checkout, for an installed package, or in a checkout that is not pxsig', () => {

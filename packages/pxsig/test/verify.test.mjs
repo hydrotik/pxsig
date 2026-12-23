@@ -12,6 +12,7 @@ import {
   appendedSince,
   changedByRoute,
   conflictedStoreFiles,
+  conflictedStoreFilesAsync,
   mergeBase,
   record,
 } from '../src/lib/approvals.mjs';
@@ -306,7 +307,7 @@ test(
 test(
   'a store file a merge left conflicted stops check and is a doctor setup error',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
-  () => {
+  async () => {
     const f = repoFixture();
     // The fixture's manifest lists ids.ok.
     const e = /** @type {ManifestEntry} */ (f.manifest.stories.find((x) => x.id === f.ids.ok));
@@ -319,6 +320,7 @@ test(
     must(f.repo, 'commit', '-q', '-am', 'main baseline');
     assert.equal(git(f.repo, 'merge', '-q', 'other').ok, false, 'the merge conflicts');
     assert.deepEqual(conflictedStoreFiles(f.P), [e.sig]);
+    assert.deepEqual(await conflictedStoreFilesAsync(f.P), [e.sig], 'the same without blocking');
     const r = spawnSync(process.execPath, [join(src, 'check.mjs'), '--full'], {
       cwd: f.repo,
       encoding: 'utf8',

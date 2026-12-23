@@ -1,11 +1,14 @@
 /** Setup and environment problems the ledger reports (integrity.mjs). */
-import { conflictedStoreFiles } from '../approvals.mjs';
+import { conflictedStoreFiles, conflictedStoreFilesAsync } from '../approvals.mjs';
+import { pxsigSourceAsync } from '../build-identity.mjs';
 import { enforcementProblems, readinessTally, resolveEnforcement } from '../enforcement.mjs';
-import { reportsState } from '../decisions.mjs';
+import { reportsState, reportsStateAsync } from '../decisions.mjs';
 import { shortPath } from '../paths.mjs';
 import { readJson, readLines } from '../files.mjs';
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
+import { gitBinaryAsync } from '../portability.mjs';
+import { toPosix } from '../paths.mjs';
 import { iso } from './context.mjs';
 import { driftProblems } from '../drift.mjs';
 import { dashboardProblems } from './dashboard.mjs';
@@ -339,13 +342,32 @@ function legacyPersonal(file) {
 }
 
 /**
- * Store files a merge or rebase left conflicted (docs/ci.md#rebasing-with-baselines).
+ * git's answers for the setup problems, asked side by side without blocking: conflicted store
+ * files, pxsig's checkout, whether reports/ is ignored (fills `reportsState`'s cache) and whether
+ * `sig`, the first baseline, is binary. `sameFeeds` (build-identity.mjs) still runs git in sync.
  * @param {IntegrityContext} ctx
+ * @param {string} [sig] repository-relative, as the manifest names it
+ */
+export const askGit = (ctx, sig) =>
+  Promise.all([
+    ctx.project ? conflictedStoreFilesAsync(ctx.project) : [],
+    pxsigSourceAsync(),
+    ctx.project ? reportsStateAsync(ctx.project) : null,
+    sig
+      ? gitBinaryAsync(ctx.repoRoot, toPosix(relative(ctx.repoRoot, resolve(ctx.repoRoot, sig))))
+      : undefined,
+  ]);
+
+/**
+ * Store files a merge or rebase left conflicted (docs/ci.md#rebasing-with-baselines): `files`,
+ * git's list (`conflictedStoreFilesAsync`), else asked here.
+ * @param {IntegrityContext} ctx
+ * @param {string[]} [files]
  * @returns {LedgerSetup[]}
  */
-export function conflictProblems(ctx) {
+export function conflictProblems(ctx, files) {
   if (!ctx.project) return [];
-  const files = conflictedStoreFiles(ctx.project);
+  files ??= conflictedStoreFiles(ctx.project);
   if (!files.length) return [];
   return [
     {
@@ -383,9 +405,11 @@ export function tornProblems(file, torn) {
  * @param {StoryIndex} index
  * @param {IntegrityContext} [ctx]
  * @param {number} [entries] the ledger's entry count
+ * @param {{ checkout?: import('../build-identity.mjs').SourceState | null }} [o] pxsig's checkout
+ *   (`pxsigSourceAsync`), else read in dashboardProblems
  * @returns {LedgerSetup[]}
  */
-export function setupProblems(index, ctx, entries = 1) {
+export function setupProblems(index, ctx, entries = 1, o = {}) {
   /** @type {LedgerSetup[]} */
   const out = [];
   if (index.storybook?.reachable && !index.storybook.healthy)
@@ -408,6 +432,6 @@ export function setupProblems(index, ctx, entries = 1) {
       reason: `project "${ctx.project?.name ?? ctx.config.name}" has no stories: none in its story index under ${ctx.srcRoot || '.'}, none in its manifest. A package registered as a project that is not one (a dashboard adapter, a package without stories) has none: an adapter belongs to a project's dashboard.ui, not to pxsig.workspace.json's projects (docs/ui/build-adapter.md). For a project whose stories are elsewhere, srcRoot names their folder`,
     });
   // A dashboard build serve would pass over (another pxsig version): its own module, dashboard.mjs.
-  if (ctx) out.push(...dashboardProblems(ctx));
+  if (ctx) out.push(...dashboardProblems(ctx, o));
   return out;
 }

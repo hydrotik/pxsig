@@ -135,7 +135,8 @@ function pngSize(p) {
 function verdictTimes(C, check) {
   /** @type {Map<string, Date>} */
   const fromHistory = new Map();
-  if (existsSync(C.historyPath))
+  // The whole log is read only for a row with no `checkedAt` of its own.
+  if (check.rows.some((r) => !r.checkedAt) && existsSync(C.historyPath))
     for (const line of readFileSync(C.historyPath, 'utf8').split('\n')) {
       if (!line.trim()) continue;
       try {
