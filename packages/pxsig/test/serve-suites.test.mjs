@@ -17,6 +17,7 @@ import { test } from 'node:test';
 import {
   baseOf,
   entryIn,
+  manifestOf,
   forRequest,
   knownIds,
   manifestsWith,
@@ -70,6 +71,8 @@ function project(t, name = 'web') {
       name,
       P: {
         config: { suites: { matrix: { modes: ['mobile'] }, later: {} } },
+        // Its entries' sig paths are checked against the workspace (lib/manifest-read.mjs).
+        workspaceRoot: root,
         store: {
           root,
           reports,
@@ -323,4 +326,20 @@ test('a config suite name that is no file name is not a suite', (t) => {
   const S = project(t);
   /** @type {any} */ (S.P.config).suites = { '../x': {}, 'a/b': {}, ok: {} };
   assert.deepEqual(suiteNames(S), ['ok', 'matrix', 'responsive']);
+});
+
+test('a suite manifest with an unsafe sig gives the dashboard none of its entries', (t) => {
+  const S = project(t);
+  // The clock 3 s on: the file has settled, so its checked read is kept (files.mjs `keptKey`).
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3000 });
+  const first = manifestOf(S, 'matrix');
+  assert.equal(first?.stories[0].id, 'button--primary@mobile');
+  assert.equal(manifestOf(S, 'matrix'), first, 'an unchanged file is not read again');
+  t.mock.timers.reset();
+  writeFileSync(
+    S.P.manifestPath('matrix'),
+    JSON.stringify({ version: 2, stories: [{ id: 'button--primary@mobile', sig: '/etc/x.psig' }] })
+  );
+  // pages.mjs serves a baseline at the sig of the entry entryIn finds.
+  assert.equal(entryIn(S, 'button--primary@mobile'), undefined);
 });

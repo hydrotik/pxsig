@@ -30,8 +30,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PERSON_VIA } from '../approvals/core.mjs';
 import { hashOf } from './sig-read.mjs';
-import { readJson, readLines } from '../files.mjs';
+import { readLines } from '../files.mjs';
 import { componentOf } from './stories.mjs';
+import { manifestOf } from './context.mjs';
 /** @import { ApprovalLine } from '../../types.js' */
 /** @import { Ledger, LedgerEntry, LedgerSetup } from '../../types/t3.js' */
 /** @import { IntegrityContext } from './context.mjs' */
@@ -289,7 +290,7 @@ export function withReview(ledger, ctx) {
 export function unreviewedSummary(ctx) {
   const manifest =
     /** @type {{ stories?: { id: string, story?: string, sig: string, importPath?: string }[] } | null} */ (
-      readJson(ctx.manifestPath, null)
+      manifestOf(ctx)
     );
   const nonVisual = new Set(ctx.config.nonVisual ?? []);
   const entries = /** @type {LedgerEntry[]} */ (

@@ -8,6 +8,7 @@ import { createInterface } from 'node:readline';
 import { shortPath, toPosix } from '../paths.mjs';
 import { readJson, writeJson } from '../files.mjs';
 import { manifestSource } from '../source.mjs';
+import { readManifest } from '../manifest-read.mjs';
 /** @import { Project } from '../../types.js' */
 /** @import { EditedFile, IntegritySettings, Ledger, RustAffected, ServeAnswer } from '../../types/t3.js' */
 
@@ -106,6 +107,28 @@ export function resolveContext(P, { manifestPath } = {}) {
     rustBin: P.rustBin,
   };
 }
+
+/**
+ * The context's manifest, its ids and `sig` paths checked (lib/manifest-read.mjs), or null when it
+ * is missing or does not parse.
+ * @param {IntegrityContext} ctx
+ */
+export const manifestOf = (ctx) => readManifest(ctx.project, ctx.manifestPath);
+
+/**
+ * The entries of the sibling manifests at `paths` (`siblingManifests`), each manifest checked like
+ * the main one (lib/manifest-read.mjs). A missing or unparsable one has none.
+ * @param {IntegrityContext} ctx
+ * @param {string[]} [paths]
+ * @returns {{ id: string, sig?: string }[]}
+ */
+export const siblingEntries = (ctx, paths = siblingManifests(ctx)) =>
+  paths.flatMap(
+    (p) =>
+      /** @type {{ stories?: { id: string, sig?: string }[] }} */ (
+        readManifest(ctx.project, p, { stories: [] })
+      ).stories ?? []
+  );
 
 /**
  * What reconcile throws before a manifest exists. It names the manifest relative to the workspace
@@ -325,8 +348,10 @@ export function siblingManifests(ctx) {
 export function firstBaseline(ctx, manifest) {
   if (manifest.stories.length) return manifest.stories[0].sig;
   for (const p of siblingManifests(ctx)) {
-    // A suite manifest `pxsig manifest` wrote, like the main one.
-    const m = /** @type {{ stories?: { sig?: string }[] }} */ (readJson(p, { stories: [] }));
+    // A suite manifest `pxsig manifest` wrote, checked like the main one (lib/manifest-read.mjs).
+    const m = /** @type {{ stories?: { sig?: string }[] }} */ (
+      readManifest(ctx.project, p, { stories: [] })
+    );
     const sig = (m?.stories ?? []).find((e) => e.sig)?.sig;
     if (sig) return sig;
   }

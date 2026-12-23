@@ -14,10 +14,11 @@
  * `suiteNames`.
  */
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { readJsonKept } from '../lib/files.mjs';
+import { dirname, join } from 'node:path';
+import { keptKey, readJsonKept } from '../lib/files.mjs';
+import { readManifest } from '../lib/manifest-read.mjs';
 import { suiteWidths } from '../lib/responsive.mjs';
 import { SetupError, writeRunManifest } from '../lib/workspace.mjs';
 import { httpError } from './http.mjs';
@@ -99,19 +100,50 @@ export function suiteNames(S) {
   } catch {
     // no store yet
   }
+  // A suite gone from the config and the store drops its cached manifest (`manifestOf`).
+  const kept = new Set([...names].map((n) => P.manifestPath(n)));
+  for (const path of manifests.keys())
+    if (dirname(path) === P.store.root && !kept.has(path)) manifests.delete(path);
   return [...names];
 }
 
+/** Each suite manifest read, by path, with the file's stat when it was read. */
+/** @type {Map<string, { key: string, manifest: Manifest | null }>} */
+const manifests = new Map();
+
 /**
- * A suite's committed manifest, or null when it has none (configured, never built). Kept between
- * reads (`readJsonKept`): a decision, an image request and a `/data` answer each look an id up in
- * every suite's manifest. Read only.
+ * A suite's committed manifest, or null when it has none (configured, never built) or when an
+ * entry fails the path check (lib/manifest-read.mjs): the suite's own state says why (`loadRun`).
+ * The checked value is kept between reads, as `readJsonKept` keeps a file's: a decision, an image
+ * request and a `/data` answer each look an id up in every suite's manifest. It is read and checked
+ * again once the file's size, mtime, ctime or inode (`keptKey`, which keeps nothing read within 2 s
+ * of a change), or the project's roots, change (not when a symbolic link elsewhere does). Read only.
  * @param {ProjectState} S
  * @param {string} name one of `suiteNames`
  * @returns {Manifest | null}
  */
-const manifestOf = (S, name) =>
-  /** @type {Manifest | null} */ (readJsonKept(baseOf(S).P.manifestPath(name), null));
+export const manifestOf = (S, name) => {
+  const { P } = baseOf(S);
+  const path = P.manifestPath(name);
+  // bigint: an inode (an NTFS file id) can exceed 2^53, and times keep their nanoseconds.
+  const st = statSync(path, { bigint: true, throwIfNoEntry: false });
+  if (!st) return (manifests.delete(path), null);
+  const stat = keptKey(st);
+  const key = stat && `${stat}:${P.workspaceRoot}:${P.store.root}:${P.srcRoot}`;
+  const hit = manifests.get(path);
+  if (key && hit?.key === key) return hit.manifest;
+  /** @type {Manifest | null} */
+  let manifest;
+  try {
+    manifest = /** @type {Manifest | null} */ (readManifest(P, path));
+  } catch (e) {
+    if (!(e instanceof SetupError)) throw e;
+    manifest = null;
+  }
+  if (key) manifests.set(path, { key, manifest });
+  else manifests.delete(path);
+  return manifest;
+};
 
 /**
  * A suite's report, or null before its first check. Kept between reads, as `manifestOf` is.

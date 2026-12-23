@@ -15,7 +15,6 @@
  * Nothing else starts a repair: the safe repairs (serve/repair.mjs) never do.
  */
 import { isEntryId } from '../lib/entry-id.mjs';
-import { readJson } from '../lib/files.mjs';
 import {
   applyRecordRepair,
   planRecordRepair,
@@ -24,6 +23,7 @@ import {
 import { httpError, json } from './http.mjs';
 import { runIntegrity } from './integrity.mjs';
 import { needLock } from './projects.mjs';
+import { readManifest } from '../lib/manifest-read.mjs';
 /** @import { Manifest } from '../types.js' */
 /** @import { Route } from '../types/serve.js' */
 /** @import { ProjectState } from './projects.mjs' */
@@ -39,7 +39,7 @@ const MAX_ITEMS = 5000;
  */
 function manifestOf(S) {
   // pxsig's own file (`pxsig index` writes it).
-  const m = /** @type {Manifest | null} */ (readJson(S.P.manifestPath(), null));
+  const m = /** @type {Manifest | null} */ (readManifest(S.P));
   if (!m?.stories) throw httpError(409, 'no readable manifest');
   return m;
 }

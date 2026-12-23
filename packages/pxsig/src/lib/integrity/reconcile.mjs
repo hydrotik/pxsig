@@ -20,8 +20,10 @@ import {
   sigFilesOnDisk,
   sigComponent,
   siblingManifests,
+  siblingEntries,
   noManifest,
   firstBaseline,
+  manifestOf,
 } from './context.mjs';
 import { traceStaleness } from './staleness.mjs';
 import { componentOf, loadStoryIndex } from './stories.mjs';
@@ -53,7 +55,7 @@ import {
 export async function reconcile(ctx, opts = {}) {
   const t0 = performance.now();
   // The manifest `pxsig manifest` wrote (docs/spec.md section 6); checked on the next line.
-  const manifest = /** @type {IntegrityManifest | null} */ (readJson(ctx.manifestPath, null));
+  const manifest = /** @type {IntegrityManifest | null} */ (manifestOf(ctx));
   if (!manifest?.stories) throw noManifest(ctx);
   // Run beside the work below, so the server's thread does not wait on these git calls.
   const git = askGit(ctx, firstBaseline(ctx, manifest));
@@ -337,12 +339,10 @@ export async function reconcile(ctx, opts = {}) {
   // Sibling manifests (a suite: manifest.<suite>.json beside the main one) own their signatures too.
   const known = new Set(manifest.stories.map((e) => e.id));
   const siblings = siblingManifests(ctx);
-  for (const p of siblings)
-    // A suite manifest `pxsig manifest` wrote, like the main one.
-    for (const e of /** @type {IntegrityManifest} */ (readJson(p, { stories: [] })).stories ?? []) {
-      known.add(e.id);
-      if (e.sig) sigPaths.add(resolve(ctx.repoRoot, e.sig));
-    }
+  for (const e of siblingEntries(ctx, siblings)) {
+    known.add(e.id);
+    if (e.sig) sigPaths.add(resolve(ctx.repoRoot, e.sig));
+  }
   /** @type {Map<string, { id: string, component: string, files: string[] }>} */
   const orphans = new Map();
   /**

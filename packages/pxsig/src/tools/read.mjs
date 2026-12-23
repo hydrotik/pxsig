@@ -27,6 +27,7 @@ import { envSentence, NEW_TEXT_FALLBACK } from '../lib/fonts-used.mjs';
 import { rejectedEntry, rejectionImages } from './rejected.mjs';
 import { maskDetail } from './masks.mjs';
 import { NO_MASK_FIX } from '../lib/assistants.mjs';
+import { readManifest } from '../lib/manifest-read.mjs';
 
 /** @import { EntryArgs, ListArgs, McpContent, ProjectArg } from '../types/t6.js' */
 
@@ -46,7 +47,7 @@ export const readTools = /** @type {const} */ ([
           try {
             const C = ctxOf(ref.name);
             const m = /** @type {{ stories?: unknown[] }} */ (
-              readJson(C.P.manifestPath(), { stories: [] })
+              readManifest(C.P, C.P.manifestPath(), { stories: [] })
             );
             // the ledger pxsig doctor wrote (docs/integrity.md)
             const led = /** @type {{ summary?: { headline?: string } } | null} */ (

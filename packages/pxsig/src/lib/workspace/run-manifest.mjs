@@ -8,6 +8,7 @@ import { writeAtomic } from '../files.mjs';
 import { readLock } from '../lock.mjs';
 import { SetupError } from './core.mjs';
 import { textTolerances } from '../text/config.mjs';
+import { checkManifest } from '../manifest-read.mjs';
 
 /**
  * The component folder (relative to srcRoot) for a workspace-relative story file path.
@@ -135,6 +136,7 @@ export function writeRunManifest(P, manifestPath = P.manifestPath(), { dir: runD
       `no readable manifest at ${shortPath(P.workspaceRoot, manifestPath)} (${/** @type {NodeJS.ErrnoException} */ (e).code ?? /** @type {Error} */ (e).message}): run \`pxsig manifest\` first`
     );
   }
+  checkManifest(P, m, manifestPath);
   const run = runManifest(P, m, {
     suite: basename(manifestPath).match(/^manifest\.(.+)\.json$/)?.[1] ?? null,
   });
@@ -163,13 +165,16 @@ export function suiteManifestEntries(P) {
   }
   for (const f of files) {
     if (!/^manifest\..+\.json$/.test(f)) continue;
+    /** @type {Manifest} */
+    let m;
     try {
       // A suite manifest `pxsig manifest --suite` wrote (docs/spec.md section 6).
-      const m = /** @type {Manifest} */ (JSON.parse(readFileSync(join(P.store.root, f), 'utf8')));
-      out.push(...(m.stories ?? []));
+      m = /** @type {Manifest} */ (JSON.parse(readFileSync(join(P.store.root, f), 'utf8')));
     } catch {
-      // unreadable: its entries are not known
+      continue; // unreadable: its entries are not known
     }
+    // Readable but with an unsafe id or sig: refused, not skipped (its decisions would be lost).
+    out.push(...(checkManifest(P, m, join(P.store.root, f)).stories ?? []));
   }
   return out;
 }

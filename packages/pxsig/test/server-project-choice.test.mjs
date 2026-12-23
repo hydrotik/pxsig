@@ -52,12 +52,13 @@ test("an id or story only a suite's manifest has names its project", (t) => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(
     join(root, 'manifest.responsive.json'),
-    JSON.stringify({ stories: [{ id: 'b--one@dark-390', story: 'b--wide' }] })
+    JSON.stringify({ stories: [{ id: 'b--one@dark-390', story: 'b--wide', sig: 'b.psig' }] })
   );
   const docs = {
     ...state('docs', ['b--one']),
     P: {
       config: {},
+      workspaceRoot: root,
       store: { root },
       manifestPath: (/** @type {string | null} */ s) => join(root, `manifest.${s}.json`),
     },

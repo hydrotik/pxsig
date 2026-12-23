@@ -13,7 +13,7 @@ import {
 } from '../lib/guard.mjs';
 import { WRITES_BASELINES } from '../lib/repair.mjs';
 import { acquireLock, describeLock, handoffEnv, readLock } from '../lib/lock.mjs';
-import { ctxOf, here, http, ID_RE, load, PROJECT, readJson, server } from './context.mjs';
+import { ctxOf, here, http, ID_RE, load, PROJECT, server } from './context.mjs';
 import { affected } from './staleness.mjs';
 import { doctor, summarizeIds } from './doctor.mjs';
 import { checkReact } from './react.mjs';
@@ -21,6 +21,7 @@ import { relPath } from '../lib/paths.mjs';
 import { checkedRejections } from './rejected.mjs';
 import { NO_MASK_FIX } from '../lib/assistants.mjs';
 import { NOTE_MAX, readRejections, sanitizeNote } from '../lib/rejections.mjs';
+import { readManifest } from '../lib/manifest-read.mjs';
 
 /** @import { Readable } from 'node:stream' */
 /** @import { LockError } from '../lib/lock.mjs' */
@@ -112,7 +113,7 @@ export const actTools = /** @type {const} */ ([
         // Registering a new story reads its parameters in a browser first: allow for that.
         const named = splitNames(
           /** @type {{ stories?: ManifestEntry[] }} */ (
-            readJson(C.P.manifestPath(), { stories: [] })
+            readManifest(C.P, C.P.manifestPath(), { stories: [] })
           ).stories ?? [],
           sel
         );

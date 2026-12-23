@@ -36,6 +36,7 @@ import { lead, packetDir, readRejectionsToWrite, removePacket, setPacket } from 
 import { makeCrops, readPng } from './crops.mjs';
 import { rejectionMarkdown } from './markdown.mjs';
 import { GOAL, packetFolder, recheck, rejectionPrompt } from './prompt.mjs';
+import { readManifest } from '../manifest-read.mjs';
 /** @import { CheckRow } from '../../types.js' */
 /** @import { CheckReport } from '../../types/t4.js' */
 /**
@@ -326,7 +327,7 @@ const rowOf = (P, id, suite) =>
  */
 const entryOf = (P, id, suite) =>
   /** @type {{ stories?: PacketEntry[] } | null} */ (
-    readJson(P.manifestPath(suite))
+    readManifest(P, P.manifestPath(suite))
   )?.stories?.find((e) => e.id === id) ?? null;
 
 /**

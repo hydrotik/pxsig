@@ -10,7 +10,8 @@ import { runDirFor, writeRunManifest } from '../lib/workspace.mjs';
 import { relPath, shortPath } from '../lib/paths.mjs';
 import { buildPlan } from '../lib/prune.mjs';
 import { folders, sourceRoots } from '../lib/integrity/context.mjs';
-import { ctxOf, readJson } from './context.mjs';
+import { ctxOf } from './context.mjs';
+import { readManifest } from '../lib/manifest-read.mjs';
 
 /** @import { CheckRow, ManifestEntry } from '../types.js' */
 /** @import { AffectedResult, CheckReport, HistoryLine, PrunePlanOptions } from '../types/t6.js' */
@@ -255,7 +256,7 @@ async function prunePlan({ project, component, mode, only, cmd = 'pxsig', maxFil
     if (/^manifest\.(.+)\.json$/.test(f)) suites.add(f.slice(9, -5));
   for (const suite of [null, ...suites])
     for (const e of /** @type {{ stories?: ManifestEntry[] }} */ (
-      readJson(C.P.manifestPath(suite), { stories: [] })
+      readManifest(C.P, C.P.manifestPath(suite), { stories: [] })
     ).stories ?? [])
       if (!modes.has(e.id)) modes.set(e.id, e.mode ?? null);
   /** @param {{ suite: string | null, path: string, file: string, check: { rows: CheckRow[], generatedAt?: string } }} rep a report (lib/prune.mjs `readReports`) */
@@ -312,7 +313,7 @@ function imagePath(C, kind, id) {
   if (kind === 'current') return join(C.P.store.latest, `${id}.png`);
   if (kind === 'diff') return join(C.P.store.diffLatest, `${id}.diff.png`);
   const e = (/** @type {{ stories?: ManifestEntry[] }} */
-  (readJson(C.P.manifestPath(), { stories: [] })).stories ?? []).find((x) => x.id === id);
+  (readManifest(C.P, C.P.manifestPath(), { stories: [] })).stories ?? []).find((x) => x.id === id);
   return e ? resolve(C.root, e.sig) : null;
 }
 
