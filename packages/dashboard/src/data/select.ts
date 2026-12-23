@@ -1,6 +1,7 @@
 /** Reading the report data (data.ts re-exports each one): rows, queues, files and formatting. */
 import { t } from '../copy';
 import type { Row, ReviewEntry, IntegrityEntry, IntegrityLedger, Data } from './types';
+import { storeFiles } from './layout';
 
 /** Integrity entries by id (memoised per ledger). */
 const byIdCache = new WeakMap<IntegrityLedger, Map<string, IntegrityEntry>>();
@@ -50,26 +51,16 @@ export function rowsWithPending(d: Data): Row[] {
 
 /** Files behind one verdict. `scenario` = { tag, name } for scenario renders. */
 export function pathsFor(d: Data, id: string, scenario?: { tag: string; name: string } | null) {
-  const P = d.paths;
+  const files = storeFiles(d.paths, id, scenario);
   if (scenario)
     return {
-      before: `${P.renders}${scenario.tag}/control/${id}.png`,
-      after: `${P.renders}${scenario.tag}/${scenario.name}/${id}.png`,
-      baseSig: `${P.diffRoot}${scenario.tag}/${scenario.name}/${id}.baseline.png`,
-      curSig: `${P.diffRoot}${scenario.tag}/${scenario.name}/${id}.current.png`,
-      heat: `${P.diffRoot}${scenario.tag}/${scenario.name}/${id}.diff.png`,
-      page: `${P.diffRoot}${scenario.tag}/${scenario.name}/${id}.diff.html`,
+      ...files,
       record: null as string | null,
       beforeLabel: t('inspector.renders.control'),
       afterLabel: t('inspector.renders.scenario', { name: scenario.name }),
     };
   return {
-    before: `${P.renders}base/${id}.png`,
-    after: `${P.renders}latest/${id}.png`,
-    baseSig: `${P.diffRoot}latest/${id}.baseline.png`,
-    curSig: `${P.diffRoot}latest/${id}.current.png`,
-    heat: `${P.diffRoot}latest/${id}.diff.png`,
-    page: `${P.diffRoot}latest/${id}.diff.html`,
+    ...files,
     record: d.sigs[id] ?? null,
     beforeLabel: t('inspector.renders.baseline'),
     afterLabel: t('inspector.renders.latest'),
@@ -121,16 +112,6 @@ export function decisionOf(
 /** The component an entry belongs to: the integrity ledger's, else the story title's first part. */
 export function componentOf(d: Data, r: Row): string {
   return integrityOf(d, r.id)?.component ?? (r.story ?? r.id).split('--')[0];
-}
-
-/**
- * Passes while its render differs from the baseline, so it keeps its old baseline (the CLI's
- * lib/drift.mjs `drifts`): the engine's `differs`, else, on a row from before 0.7.7, SSIM below 1.
- */
-export function drifts(r: Row): boolean {
-  if (r.skipped || r.error || r.flaky || r.pass !== true) return false;
-  if (typeof r.differs === 'boolean') return r.differs;
-  return !!r.metrics && r.metrics.ssim < 1;
 }
 
 /**

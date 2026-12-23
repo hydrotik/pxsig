@@ -1,8 +1,9 @@
 /**
- * The dashboard's review and repair flows in a real browser, against a mocked server: the build
- * uses the plain example adapter (no design system needed), is served over HTTP like `pxsig
- * serve` serves it, and every /__pxsig/ request is answered by page.route, so nothing here can
- * write a baseline. Skips when no Chromium is available (PXSIG_CHROMIUM names an executable).
+ * The dashboard's review and repair flows, and a render error, in a real browser against a mocked
+ * server: the build uses the plain example adapter (no design system needed), is served over HTTP
+ * like `pxsig serve` serves it, and every /__pxsig/ request is answered by page.route, so nothing
+ * here can write a baseline. Skips when no Chromium is available (PXSIG_CHROMIUM names an
+ * executable).
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -169,6 +170,26 @@ test('Help opens with how approving works: the link, its timing and the header b
     ])
       assert.ok(await page.getByText(text).first().isVisible(), String(text));
     assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
+
+test('data a view does not expect: the page says so instead of going blank', async (t) => {
+  if (skip) return t.skip(skip);
+  const d = data({ rows: [row('ui-button--ok')], entries: [entry('ui-button--ok')] });
+  // A coverage ledger whose summary lacks its counts: the top bar's Coverage count throws.
+  const { page, errors } = await open({ ...d, integrity: { ...d.integrity, summary: {} } });
+  try {
+    await page
+      .getByText(/^The dashboard failed to show: .+\. Reload the page to try again\.$/)
+      .waitFor();
+    assert.equal(await page.getByRole('heading', { level: 1 }).count(), 1);
+    // Still reported as a page error, so what watches the page for errors sees it.
+    assert.ok(
+      errors.some((e) => /componentsBySeverity|reading 'error'/.test(e)),
+      errors.join('\n')
+    );
   } finally {
     await page.close();
   }

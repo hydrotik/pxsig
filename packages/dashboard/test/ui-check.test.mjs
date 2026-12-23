@@ -79,17 +79,23 @@ test('adding a contract component without its documentation fails', async () => 
     );
 });
 
-test('a design-system import outside the adapters fails', async () => {
+test('a design-system import outside the adapters fails, static or import()', async () => {
   const problems = await check(({ read, write }) =>
     write(
       'src/views/Help.tsx',
-      `import { Thing } from 'some-design-system';\n${read('src/views/Help.tsx')}`
+      [
+        "import { Thing } from 'some-design-system';",
+        read('src/views/Help.tsx'),
+        "export const Lazy = React.lazy(() => import('lazy-design-system/button'));",
+        "export type Props = import('typed-design-system').ButtonProps;",
+      ].join('\n')
     )
   );
-  assert.ok(
-    problems.some((p) => /src\/views\/Help\.tsx: imports "some-design-system"/.test(p)),
-    problems.join('\n')
-  );
+  for (const spec of ['some-design-system', 'lazy-design-system/button', 'typed-design-system'])
+    assert.ok(
+      problems.some((p) => p.startsWith(`src/views/Help.tsx: imports "${spec}"`)),
+      problems.join('\n')
+    );
 });
 
 test('a style of the reference adapter’s own over the design system fails', async () => {

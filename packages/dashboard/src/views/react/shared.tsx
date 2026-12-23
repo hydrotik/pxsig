@@ -2,15 +2,9 @@
  * What both React tabs (Diagnostics › React) share: the part chooser, the time label, the notes
  * for an analysis that is off or cannot run, and the copy of outcomes and changes.
  */
-import { Alert, AlertDescription, AlertTitle, Badge, Link, SegmentedChoice, type Tone } from '@ui';
-import { Cmd, type CopyKey, has, locale, t, tx } from '../../copy';
-import {
-  type Data,
-  type ReactData,
-  type ReactFunction,
-  type ReactReport,
-  served,
-} from '../../data';
+import { Alert, AlertDescription, AlertTitle, Link, SegmentedChoice } from '@ui';
+import { Cmd, type CopyKey, has, t, tx } from '../../copy';
+import { type Data, type ReactData, type ReactReport, served } from '../../data';
 import * as s from '../../dashboard.css';
 
 export type ReactPart = 'compiler' | 'renders';
@@ -75,23 +69,6 @@ export const outcomeLabel = (o: string | undefined | null) =>
 
 /** Changes that are alerts, in the order the table sorts them. */
 export const ALERT_ORDER = ['new-bailout', 'new-function-bailout', 'reason-changed', 'new-finding'];
-const TONES: Record<string, Tone> = {
-  'new-bailout': 'warning',
-  'new-function-bailout': 'warning',
-  'reason-changed': 'warning',
-  'new-finding': 'info',
-  fixed: 'success',
-};
-
-/** A change as a badge (text, so colour is never the only signal); none for "unchanged". */
-export function ChangeBadge({ change }: { change: string | null }) {
-  if (!change || !has(`diagnostics.react.compiler.change.${change}`)) return null;
-  return (
-    <Badge tone={TONES[change] ?? 'neutral'}>
-      {t(`diagnostics.react.compiler.change.${change}` as CopyKey)}
-    </Badge>
-  );
-}
 
 /** A rule's page on react.dev: the same link as the React SARIF file's help. */
 export const ruleDoc = (rule: string) =>
@@ -189,26 +166,3 @@ export const offersRuns = (data: Data) => served && !data.static;
 
 /** A disabled run's title: why it is disabled. */
 export const readOnlyTitle = () => t('diagnostics.react.readOnlyTitle');
-
-/** A function's file, from its id (`path#name`). */
-export const pathOf = (f: ReactFunction) => f.id.slice(0, f.id.lastIndexOf('#'));
-
-/** The rule the change is about (the new stopping rule first), the others, and its line. */
-export function rulesOf(f: ReactFunction) {
-  const head = f.head?.diagnostics ?? [];
-  const base = new Set((f.base?.diagnostics ?? []).map((d) => d.rule || d.category));
-  const name = (d: { rule: string; category: string }) => d.rule || d.category;
-  const first =
-    head.find((d) => d.stops && !base.has(name(d))) ??
-    head.find((d) => !base.has(name(d))) ??
-    head[0];
-  return {
-    rule: first ? name(first) : '',
-    line: first?.line ?? null,
-    others: head.filter((d) => d !== first).map(name),
-  };
-}
-
-const numbers = new Intl.NumberFormat(locale);
-/** A count as the copy formats numbers ("1,046"); "—" when unknown. */
-export const num = (n: number | null | undefined) => (n == null ? '—' : numbers.format(n));

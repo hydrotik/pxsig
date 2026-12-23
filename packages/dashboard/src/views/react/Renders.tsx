@@ -38,23 +38,13 @@ import { useApproving } from '../../link';
 import * as s from '../../dashboard.css';
 import { useFailure } from '../../parts/Failure';
 import { RendersPanel } from './RendersPanel';
-import { num, OffNote, offersRuns, PartChoice, type ReactPart, readOnlyTitle } from './shared';
+import { num, sinceLast } from './model';
+import { OffNote, offersRuns, PartChoice, type ReactPart, readOnlyTitle } from './shared';
 
 /** A row that was measured: its counts, or null when no React renderer loaded. */
 type Measured = Row & { renders: RenderCounts | null };
 
 const still = (r: Measured) => r.renders?.settled === false;
-/** "+12 commits", "−1 commit", "0", or "new" with nothing to compare with (information only). */
-export function sinceLast(c: RenderCounts | null) {
-  if (!c) return '—';
-  if (!c.prev) return t('diagnostics.react.renders.sinceNew');
-  const d = c.mount.commits - c.prev.commits;
-  if (!d) return '0';
-  return t('diagnostics.react.renders.sinceCommits', {
-    sign: d > 0 ? '+' : '−',
-    count: Math.abs(d),
-  });
-}
 /** The top component: "Button ×14 · not compiled". */
 export const topOf = (c: RenderCounts | null) => {
   const top = c?.top[0];

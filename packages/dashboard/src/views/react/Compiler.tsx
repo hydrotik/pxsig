@@ -39,19 +39,17 @@ import { CompilerPanel } from './CompilerPanel';
 import { useFileColumn } from './file-column';
 import {
   ALERT_ORDER,
-  ChangeBadge,
   compilerTitle,
   fromLabel,
   OffNote,
   offersRuns,
   outcomeLabel,
   PartChoice,
-  pathOf,
-  rulesOf,
   type ReactPart,
   readOnlyTitle,
   RunNotes,
 } from './shared';
+import { ChangeBadge, pathOf, rulesOf } from './model';
 
 const order = (f: ReactFunction) => {
   const i = f.alert ? ALERT_ORDER.indexOf(f.change ?? '') : -1;

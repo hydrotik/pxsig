@@ -7,7 +7,7 @@ import { Badge, Button, KeyValueItem, KeyValueList } from '@ui';
 import { t } from '../../copy';
 import type { RenderCounts, Row } from '../../data';
 import * as s from '../../dashboard.css';
-import { num } from './shared';
+import { num } from './model';
 
 const phase = (p: RenderCounts['mount'], ms?: number) => (
   <KeyValueList>

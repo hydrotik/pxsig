@@ -8,7 +8,8 @@ import { Button, CopyValue, KeyValueItem, KeyValueList, Link } from '@ui';
 import { t } from '../../copy';
 import type { Data, ReactDiagnostic, ReactFunction, ReactReport, Row } from '../../data';
 import * as s from '../../dashboard.css';
-import { ChangeBadge, outcomeLabel, pathOf, ruleDoc } from './shared';
+import { ChangeBadge, pathOf } from './model';
+import { outcomeLabel, ruleDoc } from './shared';
 
 /** Entries listed before "… n more". */
 const FIRST = 5;

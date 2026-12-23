@@ -4,8 +4,9 @@
  * with every request to the server): without it the server refuses them, and the page shows them
  * disabled while it is read only.
  */
-import React from 'react';
-import { type Refusal, withProject } from './request';
+import { decide } from '../link.ts';
+import { withProject } from './request.ts';
+import { createStore, useStore } from './store.ts';
 import type { ReactSummary } from './react-types';
 
 /** A run's progress, or how the last one ended (until the next one starts). */
@@ -20,12 +21,8 @@ export interface ReactActivity {
     | null;
 }
 
-let activity: ReactActivity = { running: null, ended: null };
-const listeners = new Set<() => void>();
-const set = (next: ReactActivity) => {
-  activity = next;
-  for (const l of listeners) l();
-};
+const store = createStore<ReactActivity>({ running: null, ended: null });
+const set = store.set;
 
 /** A `react` event's data (serve/react.mjs). */
 export type ReactEvent = {
@@ -59,30 +56,16 @@ export function noteReact(d: ReactEvent) {
 }
 
 /** Forget how the last run ended (Dismiss). */
-export const dismissReact = () => set({ ...activity, ended: null });
+export const dismissReact = () => set({ ...store.get(), ended: null });
 
-export function useReactActivity(): ReactActivity {
-  return React.useSyncExternalStore(
-    (l) => (listeners.add(l), () => listeners.delete(l)),
-    () => activity,
-    () => activity
-  );
-}
+export const useReactActivity = (): ReactActivity => useStore(store);
 
-/** A run a person starts: posted with the page's cookie; a refusal's `error` is thrown. */
-async function run(path: string, body: object): Promise<Record<string, unknown>> {
-  const r = await fetch(path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: withProject(body),
-  });
-  // The server's answer (server.md); a body that is not JSON reads as {}.
-  const answer = await (r.json() as Promise<Record<string, unknown> & Refusal>).catch(
-    (): Refusal => ({})
-  );
-  if (!r.ok) throw new Error(answer.error || r.statusText);
-  return answer;
-}
+/**
+ * A run a person starts, posted as a decision is (link.ts `decide`): a refusal for want of the
+ * dashboard link turns the page read only and throws NeedsLinkError; another refusal's `error` is
+ * thrown.
+ */
+const run = (path: string, body: object) => decide(path, withProject(body));
 
 /** Run the React Compiler analysis now (Diagnostics › React › Compiler, Analyse). */
 export const analyseReact = () => run('/__pxsig/react/analyse', {});

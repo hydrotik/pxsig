@@ -28,6 +28,7 @@ import { coverageShown } from './coverage-findings';
 import { CoverageDetails, coverageHeadline } from './Integrity';
 import { type OpenReact, ReactCard } from './react/OverviewCard';
 import * as s from '../dashboard.css';
+import type { Go } from '../sections';
 
 interface Item {
   id: string;
@@ -72,7 +73,7 @@ function ErrorsCard({
 }: {
   data: Data;
   renderErrors: Row[];
-  go: (tab: string, filter?: string) => void;
+  go: Go;
   startReview: (kind: Queue) => void;
 }) {
   const L = data.integrity;
@@ -189,7 +190,7 @@ export function Overview({
   openReact,
 }: {
   data: Data;
-  go: (tab: string, filter?: string) => void;
+  go: Go;
   startReview: (kind: Queue) => void;
   openReact: OpenReact;
 }) {

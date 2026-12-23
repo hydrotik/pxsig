@@ -21,6 +21,7 @@
     },
     "loading": "Loading…",
     "loadError": "Report data failed to load: {error}",
+    "renderError": "The dashboard failed to show: {error}. Reload the page to try again.",
     "connection": {
       "live": "Live",
       "offline": "Offline",

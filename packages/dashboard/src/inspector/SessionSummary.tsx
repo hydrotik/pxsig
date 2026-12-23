@@ -8,6 +8,7 @@ import type { Data, Row } from '../data';
 import { Cmd, t, tx } from '../copy';
 import * as s from '../dashboard.css';
 import { CopyText, rejectionOf } from './RejectedNote';
+import type { Go } from '../sections';
 
 export function SessionSummary({
   progress,
@@ -25,7 +26,7 @@ export function SessionSummary({
   approvedRows: Row[];
   rejectedRows: Row[];
   onClose: () => void;
-  onGo?: (tab: string, filter?: string) => void;
+  onGo?: Go;
   setStay: (stay: boolean) => void;
 }) {
   // Every rejected entry's paragraph for an assistant, one after another (Copy for an agent).

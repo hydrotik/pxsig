@@ -5,7 +5,7 @@
 import React from 'react';
 import { decide } from '../link';
 import { recheck } from './actions';
-import { type Refusal, scope, withProject } from './request';
+import { request, scope, withProject } from './request';
 
 /** One mismatched entry of the plan: `file` is its baseline's sha256 when listed. */
 export interface RecordRepairItem {
@@ -35,12 +35,11 @@ export interface RecordRepairAnswer {
 
 /** The plan, read now (reads only). */
 export async function recordRepairPlan(): Promise<RecordRepairPlan> {
-  const r = await fetch(`/__pxsig/record-repair-plan${scope()}`);
-  // The plan, or a refusal; a body that is not JSON reads as {}.
-  const body = await (r.json() as Promise<{ plan?: RecordRepairPlan } & Refusal>).catch(
-    (): { plan?: RecordRepairPlan } & Refusal => ({})
+  const body = await request<{ plan: RecordRepairPlan }>(
+    `/__pxsig/record-repair-plan${scope()}`,
+    undefined,
+    (a) => !!a.plan
   );
-  if (!r.ok || !body.plan) throw new Error(body.error || r.statusText);
   return body.plan;
 }
 

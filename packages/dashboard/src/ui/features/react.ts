@@ -1,7 +1,12 @@
 /** The React features (features.ts): Diagnostics › React, its Compiler and Renders tabs. */
 import type { Feature } from '../features.ts';
 
-const REACT_FILES = ['views/Diagnostics', 'views/react/ReactView', 'views/react/shared'];
+const REACT_FILES = [
+  'views/Diagnostics',
+  'views/react/ReactView',
+  'views/react/shared',
+  'views/react/model',
+];
 
 export const REACT: Feature[] = [
   {

@@ -12,6 +12,7 @@
  * fallback throttle (about 300 ms) before showing a part that suspended.
  */
 import React from 'react';
+import { type Tab, hashParams } from './sections';
 
 /**
  * A part loaded on first use. Its component renders the part directly once its code is in, else
@@ -42,7 +43,8 @@ export const Accessibility = part(() =>
 export const History = part(() => import('./views/History').then((m) => m.History));
 export const Help = part(() => import('./views/Help').then((m) => m.Help));
 
-const BY_SECTION: Record<string, { preload: () => Promise<unknown> }> = {
+/** The sections loaded on first use, by id. */
+const BY_SECTION: Partial<Record<Tab, { preload: () => Promise<unknown> }>> = {
   stories: Stories,
   a11y: Accessibility,
   history: History,
@@ -54,11 +56,9 @@ const BY_SECTION: Record<string, { preload: () => Promise<unknown> }> = {
  * before the first render, so the page does not draw without them first.
  */
 export function preloadFor(search: string, hash: string): Promise<unknown> {
-  const h = new URLSearchParams(
-    hash.slice(1).includes('=') ? hash.slice(1) : `tab=${hash.slice(1)}`
-  );
+  const h = hashParams(hash);
   const parts = [
-    BY_SECTION[h.get('tab') ?? ''],
+    BY_SECTION[h.get('tab') as Tab],
     h.get('inspect') || new URLSearchParams(search).get('embed') ? Inspector : null,
   ].filter((x) => !!x);
   return Promise.all(parts.map((x) => x.preload())).catch(() => {});
