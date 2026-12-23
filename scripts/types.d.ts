@@ -7,7 +7,7 @@ export interface Fragment {
   problems: string[];
 }
 
-/** `{ file: { rule or code: count } }`: the lint-warning and type-error ratchets (scripts/lib/lint-ratchet.mjs). */
+/** `{ file: { rule or code: count } }`: the lint-warning ratchet (scripts/lib/lint-ratchet.mjs). */
 export type Counts = Record<string, Record<string, number>>;
 
 /** One diagnostic of `oxlint --format json` (the fields scripts/check-lint-warnings.mjs reads). */
@@ -17,7 +17,7 @@ export interface OxlintDiagnostic {
   severity: string;
 }
 
-/** A ratchet's baseline file (scripts/lint-warnings-baseline.json, scripts/type-errors-baseline.json). */
+/** The lint-warning ratchet's baseline file (scripts/lint-warnings-baseline.json). */
 export interface RatchetBaseline {
   $description: string;
   total: number;

@@ -1,5 +1,5 @@
 // The hand-written declarations for `pxsig/workspace` and `pxsig/psig` (src/public/*.d.mts) match
-// the JavaScript they describe. The check is the type-check: `pnpm typecheck` (check-types.mjs)
+// the JavaScript they describe. The check is the type-check: `pnpm typecheck` (scripts/typecheck.mjs)
 // compiles this file with checkJs, so a parameter, option or return type that differs between a
 // declaration and its implementation, or a name one has and the other lacks, is a tsc error here.
 // The declarations come in through the package's own `types` conditions (`pxsig/...`); the

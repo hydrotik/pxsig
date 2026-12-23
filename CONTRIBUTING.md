@@ -52,10 +52,11 @@ To try a change against a real project, link the package into that project
 ## Tests
 
 ```bash
-pnpm test                                  # all of the below, in this order
-cargo test --workspace --locked            # the engine and the binary
-pnpm -r test                               # every package (node --test)
-node --test scripts/*.test.mjs             # the repository's own scripts (release, changelog, clean)
+pnpm test                                             # all of the below, in this order
+cargo test --workspace --all-features --locked        # the engine and the binary, with every feature
+cargo test -p pxsig-cli --locked --test react_compile # react-compile in an engine built without it
+pnpm -r test                                          # every package (node --test)
+node --test scripts/*.test.mjs scripts/*/*.test.mjs   # the repository's own scripts (release, changelog, clean, bench)
 ```
 
 One suite at a time:
@@ -267,7 +268,7 @@ which), adds that version's section to `contract-changes.md`, keeps the referenc
 pnpm ui:docs     # regenerate src/ui/manifest.json and docs/ui/features.md
 pnpm ui:check    # what CI runs: no design-system import outside the adapters; code and docs agree
 pnpm ui:gaps     # an adapter's conformance: --ui <name or path>, else PXSIG_UI_ADAPTER, else hydrotik when PXSIG_DS_SOURCE is set, else plain
-pnpm typecheck   # tsc over the dashboard and every adapter; with a design-system source, the reference adapter against the pinned checkout too
+pnpm typecheck   # tsc over the dashboard, every adapter and the Node projects (pxsig, the addon, scripts, tools); with a design-system source, the reference adapter against the pinned checkout too
 ```
 
 The reference adapter is type-checked (and linted) in CI against

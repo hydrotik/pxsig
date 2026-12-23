@@ -1,5 +1,0 @@
-{
-  "$description": "tsc errors (checkJs, strict) per file and code in the JavaScript. A file may not gain one; lower with `node scripts/check-types.mjs --update` after fixing some. The goal is an empty file. See scripts/check-types.mjs.",
-  "total": 0,
-  "files": {}
-}

@@ -5,8 +5,9 @@
  * adapter (tsconfig.json). The reference adapter is checked against the committed declarations of
  * the design-system names it imports (adapters/hydrotik/design-system.d.ts, `ui.mjs types`).
  *
- * Then the JavaScript (pxsig, the Storybook addon, scripts, tools): scripts/check-types.mjs, whose
- * error count per file may only go down (scripts/type-errors-baseline.json).
+ * Then the JavaScript (pxsig, the Storybook addon, scripts, tools): tsc over each one's
+ * tsconfig.json (checkJs, strict: tsconfig.node.json). Any error, or a tsc that exits non-zero,
+ * fails the check.
  *
  * With a design-system source configured (PXSIG_DS_SOURCE or `git config pxsig.dsSource`, as
  * `pnpm ds:fetch` reads them), or the pinned checkout already in place, it also checks the
@@ -143,9 +144,9 @@ else {
       `[typecheck] the declarations are generated from a built checkout: run \`pnpm turbo run build --filter=@hydrotik/design-system\` in ${path.relative(repo, source).split(path.sep).join('/')}, then pnpm typecheck again`
     );
 }
-const js = spawnSync(process.execPath, [path.join(repo, 'scripts', 'check-types.mjs')], {
-  cwd: repo,
-  stdio: 'inherit',
-}).status;
-status ||= js ?? 1;
+for (const project of ['packages/pxsig', 'packages/storybook-addon', 'scripts', 'tools']) {
+  const s = run(path.join(project, 'tsconfig.json'));
+  console.log(s ? `[typecheck] ${project}: errors above` : `[typecheck] ${project}: ok`);
+  status ||= s;
+}
 process.exit(status);

@@ -180,9 +180,8 @@ test('a POST goes to the server with its body', async () => {
 test('the workflow fails a crash as an error and reviews only a 1 with its check.json', () => {
   const yml = readFileSync(new URL('../.github/workflows/screens.yml', import.meta.url), 'utf8');
   const step = yml.slice(yml.indexOf('id: check'), yml.indexOf('name: Source parity'));
-  assert.match(step, /rm -f "\$report"/);
-  assert.match(step, /\[ "\$code" -le 1 \] && \[ ! -f "\$report" \]/);
-  assert.match(step, /code=2/);
+  // screens-container.mjs gives 0 or 1 only with the check.json that run wrote (checkExit, above).
+  assert.match(step, /node scripts\/screens-container\.mjs \|\| code=\$\?/);
   assert.match(step, /\[ "\$code" -le 1 \] \|\| \{ echo "::error::/);
   assert.match(yml, /if: steps\.check\.outputs\.code == '1'\n\s+name: Screens to review/);
 });
@@ -196,10 +195,8 @@ test("the plain job: no secret, its own build and store, exit handling as the re
   assert.match(job, /check-dashboard-build\.mjs target\/dashboard-plain --adapter plain/);
   assert.match(
     job,
-    /screens-container\.mjs --project plain --build target\/dashboard-plain --no-live/
+    /screens-container\.mjs --project plain --build target\/dashboard-plain --no-live \|\| code=\$\?/
   );
-  assert.match(job, /rm -f "\$store\/check\.json"/);
-  assert.match(job, /\[ "\$code" -le 1 \] && \[ ! -f "\$store\/check\.json" \]/);
   assert.match(job, /\[ "\$code" -le 1 \] \|\| \{ echo "::error::/);
   assert.match(job, /name: pxsig-screens-plain\n/);
   // A 1 fails the job, as the reference job's "Screens to review" does; an error fails earlier.

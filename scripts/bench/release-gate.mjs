@@ -9,22 +9,22 @@
  * newest completed bench run whose commit is the tagged one or an ancestor of it, and its
  * "Benchmark against the last release" step:
  *   success  → passes, naming the run, how long ago it ran and how many commits before the tag;
- *   failure  → fails: re-run bench on main (Actions → bench → Run workflow), then this release;
+ *   anything else (failure, cancelled, skipped, or no step of that name in the run) → fails:
+ *              re-run bench on main (Actions → bench → Run workflow), then this release;
  *   none     → passes with a warning: no run covers the commit (a new repository, runs expired),
  *              so a missing benchmark never blocks a release for good.
  * A run older than MAX_AGE_DAYS, or more than MAX_BEHIND commits on main before the tag, counts as
  * none, whatever its result: the warning says how to dispatch a fresh one.
  * Only that step counts: the same job's advisory checks are ci.yml's, which the tag has passed.
- * Exit: 0 pass (with or without a warning) · 1 the step failed · 2 usage.
+ * Exit: 0 pass (with or without a warning) · 1 the step did not succeed · 2 usage, or gh failed.
  */
 import { spawnSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** bench.yml's step, by name; before it had one, GitHub named it after its command. */
+/** bench.yml's step, by name (release-gate.test.mjs checks that bench.yml has it). */
 export const STEP = 'Benchmark against the last release';
-const OLD_STEP = 'Run node scripts/bench/run.mjs';
 
 /**
  * @typedef {{ databaseId: number, headSha: string, conclusion: string, createdAt?: string, url?: string }} BenchRun
@@ -51,8 +51,7 @@ export const pickRun = (runs, isAncestor) => runs.find((r) => isAncestor(r.headS
  */
 export function stepConclusion(jobs) {
   for (const job of jobs.jobs ?? [])
-    for (const s of job.steps ?? [])
-      if (s.name === STEP || s.name?.startsWith(OLD_STEP)) return s.conclusion ?? null;
+    for (const s of job.steps ?? []) if (s.name === STEP) return s.conclusion ?? null;
   return null;
 }
 
@@ -111,16 +110,16 @@ export function gate(run, conclusion, fresh = {}, repo = 'OWNER/REPO') {
       level: 'notice',
       text: `${at}${when(fresh)}: not slower than the last release`,
     };
-  if (conclusion === 'failure')
-    return {
-      exit: 1,
-      level: 'error',
-      text: `${at}: the benchmark failed (${run.url ?? 'see its summary'}). Fix it or re-run bench on main (Actions → bench → Run workflow), then re-run this release`,
-    };
+  const why =
+    conclusion === 'failure'
+      ? 'the benchmark failed'
+      : conclusion
+        ? `its benchmark step did not succeed (${conclusion})`
+        : `it has no step named "${STEP}"`;
   return {
-    exit: 0,
-    level: 'warning',
-    text: `${at}: its benchmark step did not finish (${conclusion ?? 'not found'}): released without a benchmark result`,
+    exit: 1,
+    level: 'error',
+    text: `${at}: ${why} (${run.url ?? 'see its summary'}). Fix it or re-run bench on main (Actions → bench → Run workflow), then re-run this release`,
   };
 }
 
@@ -165,11 +164,16 @@ function main() {
   let conclusion = null;
   if (picked) {
     const jobs = run('gh', ['api', `repos/${repo}/actions/runs/${picked.databaseId}/jobs`]);
-    if (jobs.status === 0)
-      conclusion = stepConclusion(
-        // gh api's answer for GET /repos/{repo}/actions/runs/{id}/jobs.
-        /** @type {{ jobs?: { steps?: JobStep[] }[] }} */ (JSON.parse(jobs.stdout))
+    if (jobs.status !== 0) {
+      console.error(
+        `[bench-gate] gh api …/runs/${picked.databaseId}/jobs failed: ${jobs.stderr.trim()}`
       );
+      process.exit(2);
+    }
+    conclusion = stepConclusion(
+      // gh api's answer for GET /repos/{repo}/actions/runs/{id}/jobs.
+      /** @type {{ jobs?: { steps?: JobStep[] }[] }} */ (JSON.parse(jobs.stdout))
+    );
   }
   /** @type {Freshness} */
   const fresh = {};

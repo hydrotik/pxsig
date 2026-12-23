@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import {
   gate,
@@ -26,7 +27,13 @@ test('the newest run on the tagged commit or an ancestor of it is the one read',
   );
 });
 
-test('only the benchmark step counts, by its name or the name GitHub gave it before', () => {
+test('bench.yml has a step named STEP, the one the release reads', () => {
+  const bench = readFileSync(new URL('../../.github/workflows/bench.yml', import.meta.url), 'utf8');
+  const names = [...bench.matchAll(/^\s*- name:\s*(.+?)\s*$/gm)].map((m) => m[1]);
+  assert.ok(names.includes(STEP), `bench.yml's steps: ${names.join(', ')}`);
+});
+
+test('only the benchmark step counts, by its name', () => {
   const jobs = (/** @type {string} */ name, /** @type {string} */ conclusion) => ({
     jobs: [
       {
@@ -39,22 +46,19 @@ test('only the benchmark step counts, by its name or the name GitHub gave it bef
     ],
   });
   assert.equal(stepConclusion(jobs(STEP, 'success')), 'success');
-  assert.equal(
-    stepConclusion(
-      jobs('Run node scripts/bench/run.mjs --runs 5 --out bench-results.json', 'failure')
-    ),
-    'failure'
-  );
+  assert.equal(stepConclusion(jobs('Run node scripts/bench/run.mjs --runs 5', 'failure')), null);
   assert.equal(stepConclusion({ jobs: [{ steps: [] }] }), null);
 });
 
-test('a failed benchmark fails the release; no run or an unfinished step only warns', () => {
+test('a step that did not succeed, or is not in the run, fails the release; no run only warns', () => {
   const [, b] = runs;
   assert.equal(gate(b, 'failure').exit, 1);
   assert.match(gate(b, 'failure').text, /re-run bench on main/);
   assert.deepEqual([gate(b, 'success').exit, gate(b, 'success').level], [0, 'notice']);
   assert.deepEqual([gate(null, null).exit, gate(null, null).level], [0, 'warning']);
-  assert.deepEqual([gate(b, 'skipped').exit, gate(b, 'skipped').level], [0, 'warning']);
+  assert.deepEqual([gate(b, 'skipped').exit, gate(b, 'skipped').level], [1, 'error']);
+  assert.deepEqual([gate(b, null).exit, gate(b, null).level], [1, 'error']);
+  assert.match(gate(b, null).text, new RegExp(`no step named "${STEP}"`));
 });
 
 test('a run older than MAX_AGE_DAYS or MAX_BEHIND commits counts as none, whatever its result', () => {

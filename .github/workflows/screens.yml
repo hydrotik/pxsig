@@ -131,16 +131,10 @@ jobs:
           # The runner's bash has -e on: catch the check's exit, so 1 (screens to review) still
           # writes the summary and the output that "Screens to review" reads. Above 1 (an error:
           # setup, Docker, or a crash of the harness, scripts/lib/crash.mjs) fails here, never as
-          # screens to review. A 1 is a review only with the check.json that run wrote: the fresh
-          # checkout has none before it (the container checks the same).
+          # screens to review. screens-container.mjs exits 0 or 1 only with the check.json that run
+          # wrote, and above 1 otherwise.
           code=0
-          report=packages/dashboard/.pxsig/reports/check.json
-          rm -f "$report"
           PXSIG_LIVE_BIN="$PWD/target/release/pxsig" node scripts/screens-container.mjs || code=$?
-          if [ "$code" -le 1 ] && [ ! -f "$report" ]; then
-            echo "::error::the screens check exited $code but wrote no check.json: the harness failed (an error, not screens to review)"
-            code=2
-          fi
           if [ -f packages/dashboard/.pxsig/reports/summary.md ]; then
             cat packages/dashboard/.pxsig/reports/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -235,16 +229,11 @@ jobs:
         run: |
           set -uo pipefail
           docker pull -q "$(node -p "require('./docker/screens-image.json').image")"
-          # Exit handling as the reference job's: 1 is screens to review only with the check.json
-          # this run wrote; anything above 1 is an error.
+          # Exit handling as the reference job's: 1 is screens to review (screens-container.mjs
+          # gives it only with the check.json this run wrote); anything above 1 is an error.
           code=0
           store=packages/dashboard/plain/.pxsig/reports
-          rm -f "$store/check.json"
           PXSIG_LIVE_BIN="$PWD/target/release/pxsig" node scripts/screens-container.mjs --project plain --build target/dashboard-plain --no-live || code=$?
-          if [ "$code" -le 1 ] && [ ! -f "$store/check.json" ]; then
-            echo "::error::the screens check exited $code but wrote no check.json: the harness failed (an error, not screens to review)"
-            code=2
-          fi
           for f in findings.md aria-vs-reference.md summary.md fixture-repeat/summary.md; do
             if [ -f "$store/$f" ]; then cat "$store/$f" >> "$GITHUB_STEP_SUMMARY"; echo >> "$GITHUB_STEP_SUMMARY"; fi
           done
