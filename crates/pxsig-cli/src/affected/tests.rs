@@ -87,3 +87,27 @@ fn record_diffs() {
         RecordDiff::All(_)
     ));
 }
+
+#[cfg(unix)]
+#[test]
+fn the_walk_ends_on_a_link_loop_and_lists_a_linked_folder_under_both_names() {
+    let d = super::test_support::tmp("walk-loop");
+    super::test_support::write(&d, "src/a.ts", "");
+    super::test_support::write(&d, "src/real/x.ts", "");
+    std::os::unix::fs::symlink(".", d.join("src/l1")).unwrap();
+    std::os::unix::fs::symlink(".", d.join("src/l2")).unwrap();
+    std::os::unix::fs::symlink("real", d.join("src/link")).unwrap();
+    let mut files = Vec::new();
+    super::paths::walk(&d.join("src"), &mut files);
+    files.sort();
+    let src = d.join("src");
+    assert_eq!(
+        files,
+        vec![
+            src.join("a.ts"),
+            src.join("link/x.ts"),
+            src.join("real/x.ts")
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}

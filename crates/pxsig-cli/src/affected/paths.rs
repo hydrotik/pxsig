@@ -1,5 +1,6 @@
 //! Path helpers: normalising, the folder walk, repo-relative paths and glob matching.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -40,19 +41,32 @@ const SKIP_DIRS: [&str; 6] = [
     ".git",
 ];
 
+/// Every file under `dir`, following symlinked folders. A folder already being walked further up
+/// (a link back to a parent, `l -> .`) is not entered again, so a loop ends; a folder reached by two
+/// names that do not loop (`real/` and `link -> real`) is walked under both.
 pub(super) fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = fs::read_dir(dir) else { return };
-    for e in rd.flatten() {
-        let p = e.path();
-        let name = e.file_name().to_string_lossy().into_owned();
-        if p.is_dir() {
-            if !SKIP_DIRS.contains(&name.as_str()) {
-                walk(&p, out);
+    walk_within(dir, out, &mut HashSet::new());
+}
+
+fn walk_within(dir: &Path, out: &mut Vec<PathBuf>, open: &mut HashSet<PathBuf>) {
+    let here = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    if !open.insert(here.clone()) {
+        return;
+    }
+    if let Ok(rd) = fs::read_dir(dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().into_owned();
+            if p.is_dir() {
+                if !SKIP_DIRS.contains(&name.as_str()) {
+                    walk_within(&p, out, open);
+                }
+            } else {
+                out.push(p);
             }
-        } else {
-            out.push(p);
         }
     }
+    open.remove(&here);
 }
 
 /// A changed file as `--files` may give it (repo-relative or absolute, either separator on Windows),
