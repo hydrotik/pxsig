@@ -286,7 +286,7 @@ export function checkCommands(cli) {
           const C = ctx();
           // the report and the manifest pxsig wrote
           const report = /** @type {CheckReport} */ (
-            JSON.parse(readFileSync(join(C.P.store.reports, 'check.json'), 'utf8'))
+            JSON.parse(readFileSync(C.P.store.check(), 'utf8'))
           );
           const manifest = /** @type {Manifest} */ (
             JSON.parse(readFileSync(C.P.manifestPath(), 'utf8'))

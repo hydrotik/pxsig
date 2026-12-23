@@ -8,7 +8,6 @@
  *
  * Packages are named with their versions only, never their paths.
  */
-import { join } from 'node:path';
 import { readJson } from '../files.mjs';
 import { backendOf, compilerName, missingFor, oxcVersion } from './backend.mjs';
 import { configWarning, reactConfig } from './config.mjs';
@@ -70,9 +69,7 @@ export function reactFindings(P) {
         : `${missing.join(' and ')} not installed: compiler analysis skipped`,
     });
   }
-  const last = /** @type {ReactReport | null} */ (
-    readJson(join(P.store.reports, 'react.json'), null)
-  );
+  const last = /** @type {ReactReport | null} */ (readJson(P.store.react, null));
   const flow = (last?.skipped ?? []).filter((s) => s.why === 'a Flow file').length;
   if (flow)
     out.push({

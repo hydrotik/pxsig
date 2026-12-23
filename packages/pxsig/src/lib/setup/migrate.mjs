@@ -154,16 +154,12 @@ export function migrateLegacy(P, { from, apply = false, verify = true, log = () 
   /** @type {[string, string][]} */
   const files = [
     ['.baselines/a11y.json', P.store.a11y],
-    ['.reports/review.json', join(P.store.reports, 'review.json')],
+    ['.reports/review.json', P.store.review],
     ['.reports/history.ndjson', join(P.store.reports, 'history.ndjson')],
-    ['.reports/check.json', join(P.store.reports, 'check.json')],
+    ['.reports/check.json', P.store.check()],
   ];
   for (const m of manifests)
-    if (m.suite)
-      files.push([
-        `.reports/check-${m.suite}.json`,
-        join(P.store.reports, `check-${m.suite}.json`),
-      ]);
+    if (m.suite) files.push([`.reports/check-${m.suite}.json`, P.store.check(m.suite)]);
   for (const [src, dest] of files)
     if (existsSync(join(from, src))) plan.copies.push({ from: join(from, src), to: dest });
   const approvalsFrom = join(from, '.baselines', 'approvals.ndjson');

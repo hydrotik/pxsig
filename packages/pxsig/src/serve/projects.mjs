@@ -71,9 +71,9 @@ export function openState(srv, ref) {
   const S = {
     P,
     name: P.name,
-    reviewPath: join(P.store.reports, 'review.json'),
+    reviewPath: P.store.review,
     a11yReviewPath: join(P.store.reports, 'a11y-review.json'),
-    checkPath: join(P.store.reports, 'check.json'),
+    checkPath: P.store.check(),
     ctx: resolveContext(P),
     runPath: null,
     manifest: { stories: [] },
@@ -98,9 +98,7 @@ export function openState(srv, ref) {
   S.reload = () => loadRun(/** @type {ProjectState} */ (S), P.manifestPath());
   S.reload();
   // integrity.json is the ledger writeLedger wrote.
-  S.integrity = /** @type {IntegrityLedger | null} */ (
-    readJson(join(P.store.reports, 'integrity.json'), null)
-  );
+  S.integrity = /** @type {IntegrityLedger | null} */ (readJson(P.store.ledger, null));
   // Staleness traces edits (never the gates' fail-safe: docs/ci.md).
   S.affected = (file) =>
     S.runPath

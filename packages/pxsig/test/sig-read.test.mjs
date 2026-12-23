@@ -20,7 +20,8 @@ import { hashOf, sigFacts, sigHasImage } from '../src/lib/integrity/sig-read.mjs
  * @param {{ lenDelta?: number, tail?: Buffer }} [o]
  */
 function psig(header, { lenDelta = 0, tail = Buffer.from('section-bytes') } = {}) {
-  const head = Buffer.from(JSON.stringify(header));
+  // `encryption: "none"`, as the engine writes it: a reader refuses a header without it.
+  const head = Buffer.from(JSON.stringify({ encryption: 'none', ...header }));
   const pre = Buffer.alloc(10);
   pre.write('PSIG', 0, 'latin1');
   pre.writeUInt16LE(1, 4);

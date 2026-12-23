@@ -24,7 +24,7 @@ import { dirname, join } from 'node:path';
 import { decisionRef, readLog, sha256, stamp } from './approvals.mjs';
 import { keepReason } from './decisions.mjs';
 import { ENTRY_ID } from './entry-id.mjs';
-import { appendLine, readJson, readLines, writeJson } from './files.mjs';
+import { appendLine, readJson, readLines, readStoreJson, writeJson } from './files.mjs';
 import { relPath } from './paths.mjs';
 /** @import { A11yResult, A11yViolation, CheckRow, Project } from '../types.js' */
 /** @import { ApplyPruneOptions, BuildPlanOptions, CheckedPruneEntry, ClassifyOptions, CoverCommand, PlanInput, PruneClass, PruneEntry, PruneEvidence, PruneItem, PruneLine, PrunePlan, PruneReport, PruneReportRef, PruneResult, PruneStale, TimedLine } from '../types/t2.js' */
@@ -46,12 +46,12 @@ export function readReports(P) {
   /** @type {{ suite: string | null, path: string }[]} */
   const out = [];
   const dir = P.store.reports;
-  const main = join(dir, 'check.json');
+  const main = P.store.check();
   if (existsSync(main)) out.push({ suite: null, path: main });
   if (existsSync(dir))
     for (const name of readdirSync(dir).sort()) {
       const m = name.match(/^check-(.+)\.json$/);
-      if (m) out.push({ suite: m[1], path: join(dir, name) });
+      if (m) out.push({ suite: m[1], path: P.store.check(m[1]) });
     }
   // The reports are pxsig's own (check.json, check-<suite>.json): the filter keeps those with rows.
   return /** @type {PruneReport[]} */ (
@@ -275,7 +275,7 @@ export function buildPlan(
   { stale, modeOf, only = null, component = null, mode = null, cmd = 'pxsig' }
 ) {
   // a11y.json is pxsig's own: entry id → accepted rule ids.
-  const accepted = /** @type {Record<string, string[]>} */ (readJson(P.store.a11y, {}));
+  const accepted = /** @type {Record<string, string[]>} */ (readStoreJson(P.store.a11y, {}));
   const reports = readReports(P);
   const items = classify({
     accepted,
@@ -391,7 +391,7 @@ export function applyPrune(
       { status: 409 }
     );
   // a11y.json is pxsig's own: entry id → accepted rule ids.
-  const base = /** @type {Record<string, string[]>} */ (readJson(P.store.a11y, {}));
+  const base = /** @type {Record<string, string[]>} */ (readStoreJson(P.store.a11y, {}));
   const at = new Date().toISOString();
   /** @type {PruneLine[]} */
   const lines = [];

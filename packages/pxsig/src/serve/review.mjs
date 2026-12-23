@@ -22,7 +22,7 @@ import {
 } from '../lib/approvals.mjs';
 import { reportsIgnoredAsync, reportsStateAsync } from '../lib/decisions.mjs';
 import { reviewState } from '../lib/integrity/unreviewed.mjs';
-import { readJson, writeJson } from '../lib/files.mjs';
+import { readJson, readStoreJson, writeJson } from '../lib/files.mjs';
 import { blockedSay } from '../lib/mask-words.mjs';
 import { boxesFile } from '../lib/capture/boxes.mjs';
 import { textSettings } from '../lib/text/config.mjs';
@@ -33,7 +33,13 @@ import { enqueue } from './checks.mjs';
 import { httpError } from './http.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
 import { needLock } from './projects.mjs';
-import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './rejections.mjs';
+import {
+  agentMayClearRejection,
+  closeAfter,
+  hasNote,
+  refuseUnreadableRejections,
+  rejectWithNote,
+} from './rejections.mjs';
 import { checkPatch, updateCheckRows } from './report-rows.mjs';
 import { serialise } from './serialise.mjs';
 import { queuedAnywhere, refuseOtherRender, suiteTag } from './suites.mjs';
@@ -114,6 +120,10 @@ export async function approve(srv, S, id, meta = {}) {
   // with Mark reviewed, which writes no image.
   if (current?.pass && !current.new && !current.changed)
     throw httpError(409, `${id} passes: nothing to approve`);
+  // a11y.json (entry id → accepted rule ids), read before anything is written.
+  const base = current?.a11y?.violations
+    ? /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {}))
+    : null;
   const batch = meta.batch ?? newBatch(meta.via ?? 'dashboard');
   // The log line's HEAD, read beside the engine call instead of blocking the event loop.
   const head = headOf(P.workspaceRoot);
@@ -144,9 +154,7 @@ export async function approve(srv, S, id, meta = {}) {
   let a11yBefore;
   /** @type {string[] | undefined} */
   let a11yAfter;
-  if (current?.a11y?.violations) {
-    // a11y.json is pxsig's own file: entry id → accepted rule ids.
-    const base = /** @type {A11yBaseline} */ (readJson(P.store.a11y, {}));
+  if (base && current?.a11y?.violations) {
     a11yBefore = base[id] ?? null;
     a11yAfter = current.a11y.violations.map((v) => v.id).sort();
     base[id] = a11yAfter;
@@ -189,6 +197,9 @@ export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
   const e = manifest.stories.find((s) => s.id === id);
   if (!e) throw httpError(404, `unknown entry ${id}`);
   const before = sha256(paths(P, e).sig);
+  // Read before the baseline is restored, as in `approve`.
+  const base =
+    'a11yBefore' in entry ? /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {})) : null;
   const res = undo(P, manifest, entry.batch, {
     git: false,
     ids: [id],
@@ -205,8 +216,7 @@ export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
       before,
       person: PERSON_VIA.has(via),
     });
-  if ('a11yBefore' in entry) {
-    const base = /** @type {A11yBaseline} */ (readJson(P.store.a11y, {}));
+  if (base) {
     // A list changed since the approval (an accept, an unaccept or a prune after a check that
     // kept it) is not the approval's to undo: it stays, and the answer says so. A record from
     // before `a11yAfter` restores, as it did (a check drops such a record: lib/kept-decisions.mjs).
@@ -347,7 +357,8 @@ export async function decideInLock(srv, S, action, id, meta) {
   // Asked before anything is read, and only for a reject with a note: no spawn otherwise.
   const ignore = action === 'reject' && hasNote(meta) ? await reportsStateAsync(S.P) : null;
   // review.json is this server's own file; check.json too.
-  const rv = /** @type {ReviewFile} */ (readJson(S.reviewPath, {}));
+  const rv = /** @type {ReviewFile} */ (readStoreJson(S.reviewPath, {}));
+  refuseUnreadableRejections(S);
   const rows = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows;
   const row = rows.find((r) => r.id === id);
   // A decision no check report bears out any more (lib/kept-decisions.mjs: a check report brought

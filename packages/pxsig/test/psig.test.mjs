@@ -93,3 +93,58 @@ test(
     assert.ok(readFileSync(back).equals(CHECKER));
   }
 );
+
+/**
+ * A `.psig` written by hand: "PSIG", the u16 container version, the u32 header length, the header,
+ * then `body`.
+ * @param {object | string} header
+ * @param {Buffer} body
+ * @param {number} [version]
+ */
+function container(header, body, version = 1) {
+  const head = Buffer.from(typeof header === 'string' ? header : JSON.stringify(header));
+  const pre = Buffer.alloc(10);
+  pre.write('PSIG', 0, 'latin1');
+  pre.writeUInt16LE(version, 4);
+  pre.writeUInt32LE(head.length, 6);
+  return Buffer.concat([pre, head, body]);
+}
+
+test('the JS reader applies reading rules 1-3 to the section it returns, and never throws', (t) => {
+  const dir = tempDir('psig-rules', t);
+  const image = Buffer.from('png bytes');
+  const section = { name: 'image', length: image.length, sha256: sha256(image) };
+  /** @param {object} h */
+  const none = (h) => ({ encryption: 'none', ...h });
+  /** @type {Record<string, Buffer>} */
+  const files = {
+    good: container(none({ sections: [section] }), image),
+    badHeader: container('{bad}', image),
+    nullHeader: container('null', image),
+    version2: container(none({ sections: [section] }), image, 2),
+    encrypted: container({ encryption: 'aes', sections: [section] }, image),
+    noEncryption: container({ sections: [section] }, image),
+    nullSection: container(none({ sections: [null, section] }), image),
+    stringSections: container(none({ sections: 'x' }), image),
+    badLength: container(none({ sections: [{ ...section, length: '9' }] }), image),
+    wrongSha: container(
+      none({ sections: [{ ...section, sha256: sha256(Buffer.from('x')) }] }),
+      image
+    ),
+    noSha: container(none({ sections: [{ name: 'image', length: image.length }] }), image),
+    short: container(none({ sections: [{ ...section, length: image.length + 5 }] }), image),
+  };
+  for (const [name, bytes] of Object.entries(files)) writeFileSync(join(dir, name), bytes);
+  const at = (/** @type {string} */ name) => join(dir, name);
+  assert.ok(/** @type {Buffer} */ (readImage(at('good'))).equals(image));
+  assert.ok(readHeader(at('good')));
+  const unreadable = ['badHeader', 'nullHeader', 'version2', 'encrypted', 'noEncryption'];
+  for (const name of [...unreadable, 'nullSection', 'stringSections', 'badLength']) {
+    assert.equal(readHeader(at(name)), null, `${name}: header`);
+    assert.equal(hasImage(at(name)), false, `${name}: hasImage`);
+  }
+  for (const name of Object.keys(files).filter((n) => n !== 'good')) {
+    assert.equal(readSection(at(name), 'image'), null, `${name}: section`);
+    assert.equal(readImage(at(name)), null, `${name}: image`);
+  }
+});

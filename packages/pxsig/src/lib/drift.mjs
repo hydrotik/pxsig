@@ -5,7 +5,6 @@
  * SARIF, `pxsig doctor`, the dashboard), and past `drift.warnAt` it is the `drift-high` warning.
  * Never a verdict: nothing here changes a pass or a fail.
  */
-import { join } from 'node:path';
 import { readJson } from './files.mjs';
 /** @import { CheckRow, DriftSummary, DriftWarnAt, Project } from '../types.js' */
 /** @import { LedgerSetup } from '../types/t3.js' */
@@ -120,7 +119,7 @@ export function driftProblems(report, ctx) {
 }
 
 /**
- * The last check's drift, for `pxsig doctor`: check.json's `summary.drift`, or counted from its rows
+ * The last check's drift, for `pxsig doctor`: the main suite's check.json's `summary.drift`, or counted from its rows
  * when a check before 0.7.7 wrote it. null with no report.
  * @param {Project} P
  * @returns {DriftSummary | null}
@@ -128,7 +127,7 @@ export function driftProblems(report, ctx) {
 export function driftOf(P) {
   // check.json, as pxsig writes it.
   const check = /** @type {{ summary?: { drift?: DriftSummary }, rows?: CheckRow[] } | null} */ (
-    readJson(join(P.store.reports, 'check.json'), null)
+    readJson(P.store.check(), null)
   );
   if (!check) return null;
   return check.summary?.drift ?? driftSummary(check.rows ?? [], warnAt(P.config)).drift;

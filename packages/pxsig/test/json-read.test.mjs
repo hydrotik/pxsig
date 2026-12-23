@@ -1,13 +1,14 @@
 /**
  * json-read.test.mjs — the one JSON reader (lib/files.mjs): a UTF-8 byte order mark (what Windows
  * Notepad writes) is skipped, a UTF-16 file is refused with its encoding named, and the workspace
- * reader turns each failure into a SetupError.
+ * reader turns each failure into a SetupError. `readStoreJson`, for a file read and written back
+ * whole, refuses with status 409 what does not parse, is UTF-16 or is not a JSON object.
  */
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readJson, readJsonFile } from '../src/lib/files.mjs';
+import { readJson, readJsonFile, readStoreJson } from '../src/lib/files.mjs';
 import { readJsonFile as readSetupJson, SetupError } from '../src/lib/workspace/core.mjs';
 import { tempDir } from './fixture.mjs';
 
@@ -67,4 +68,28 @@ test('a missing or broken file throws, or gives the fallback (null by default)',
     (e) =>
       e instanceof SetupError && e.message.startsWith('pxsig.workspace.json is not valid JSON: ')
   );
+});
+
+test('a store file read back whole: the fallback only when missing, else an object or 409', (t) => {
+  const missing = join(tempDir('json-read', t), 'none.json');
+  assert.equal(readStoreJson(missing, 'fallback'), 'fallback');
+  assert.deepEqual(readStoreJson(file(t, TEXT), {}), VALUE);
+  /** @param {string | Buffer} body @param {string} why */
+  const refused = (body, why) => {
+    const p = file(t, body);
+    assert.throws(
+      () => readStoreJson(p, {}),
+      (e) => {
+        assert.equal(/** @type {{ status?: number }} */ (e).status, 409);
+        assert.equal(
+          /** @type {Error} */ (e).message,
+          `cannot read ${p}: ${why}; fix the file (a merge can leave conflict markers in it), then try again`
+        );
+        return true;
+      }
+    );
+  };
+  for (const body of ['[]', 'null', '3']) refused(body, 'not a JSON object');
+  refused(Buffer.from(TEXT, 'utf16le'), 'it is UTF-16 LE; save it as UTF-8');
+  refused('', 'Unexpected end of JSON input');
 });

@@ -7,7 +7,7 @@
  */
 import { spawnSync } from '../lib/spawn.mjs';
 import { readFileSync } from 'node:fs';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { relPath } from '../lib/paths.mjs';
 import { HANDOFF_ENV } from '../lib/lock.mjs';
 import { reactConfig } from '../lib/react/config.mjs';
@@ -242,7 +242,7 @@ export function gitHead(P) {
  * @param {string[]} [notes]
  */
 export async function viaServer(S, url, ids, stories = [], notes = []) {
-  const { P, flags, reports, enf } = S;
+  const { P, flags, enf } = S;
   /** @type {Die} */
   const die = S.die;
   console.log(
@@ -295,9 +295,7 @@ export async function viaServer(S, url, ids, stories = [], notes = []) {
   }
   // check.json (a suite's check-<suite>.json), as the server wrote it.
   const report = /** @type {CheckReport} */ (
-    JSON.parse(
-      readFileSync(join(reports, S.suite ? `check-${S.suite}.json` : 'check.json'), 'utf8')
-    )
+    JSON.parse(readFileSync(P.store.check(S.suite), 'utf8'))
   );
   const want = new Set(ids);
   const rows = report.rows.filter((r) => want.has(r.id));

@@ -70,7 +70,12 @@ function project(t, name = 'web') {
       name,
       P: {
         config: { suites: { matrix: { modes: ['mobile'] }, later: {} } },
-        store: { root, reports },
+        store: {
+          root,
+          reports,
+          /** @param {string | null} [s] */
+          check: (s = null) => join(reports, s ? `check-${s}.json` : 'check.json'),
+        },
         /** @param {string | null} [s] */
         manifestPath: (s = null) => join(root, s ? `manifest.${s}.json` : 'manifest.json'),
       },

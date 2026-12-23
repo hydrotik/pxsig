@@ -4,13 +4,19 @@
  */
 import { dirname, join } from 'node:path';
 import { decisionRef, newBatch, ownBatch, stamp } from '../lib/approvals.mjs';
-import { appendLine, readJson, writeJson } from '../lib/files.mjs';
+import { appendLine, readJson, readStoreJson, writeJson } from '../lib/files.mjs';
 import { keepReason, reportsIgnoredAsync, reportsStateAsync } from '../lib/decisions.mjs';
 import { applyPrune } from '../lib/prune.mjs';
 import { httpError } from './http.mjs';
 import { needLock } from './projects.mjs';
 import { checkPatch, updateCheckRows } from './report-rows.mjs';
-import { agentMayClearRejection, closeAfter, hasNote, rejectWithNote } from './rejections.mjs';
+import {
+  agentMayClearRejection,
+  closeAfter,
+  hasNote,
+  refuseUnreadableRejections,
+  rejectWithNote,
+} from './rejections.mjs';
 import { agentMayClear, refuseBlocked, refuseChecking } from './review.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
 import { serialise } from './serialise.mjs';
@@ -102,8 +108,9 @@ async function a11yDecide(srv, S, action, id, meta) {
   const ignore = ask ? await reportsStateAsync(P) : null;
   const ignored = ignore?.ignored ?? false;
   // a11y-review.json and a11y.json are pxsig's own files.
-  const av = /** @type {A11yReviewFile} */ (readJson(S.a11yReviewPath, {}));
-  const base = /** @type {A11yBaseline} */ (readJson(P.store.a11y, {}));
+  const av = /** @type {A11yReviewFile} */ (readStoreJson(S.a11yReviewPath, {}));
+  refuseUnreadableRejections(S);
+  const base = /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {}));
   const at = new Date().toISOString();
   const via = meta.via ?? 'dashboard';
   const ref = decisionRef();

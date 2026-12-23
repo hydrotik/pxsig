@@ -67,6 +67,8 @@ export type RejectionClose =
 export interface AfterCheck {
   closed: { kind: RejectionKind; id: string; as: RejectionClose }[];
   checked: { kind: RejectionKind; id: string; record: Rejection }[];
+  /** Set when rejections.json could not be read: it was left as it is, and this says why. */
+  notUpdated?: string;
 }
 
 // --- the packet (lib/rejections/packet.mjs) -----------------------------------------------------

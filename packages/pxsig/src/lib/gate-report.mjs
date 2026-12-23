@@ -53,7 +53,7 @@ export const ENTRY_STAND_IN = 'entry-1';
 /**
  * What the report reads of a project (a lib/workspace.mjs Project has it all).
  * @typedef {{ workspaceRoot: string, rustBin: string, manifestPath: (suite?: string | null) => string,
- *   store: { root: string, reports: string, latest: string } }} ReportProject
+ *   store: { root: string, reports: string, latest: string, check: (suite?: string | null) => string } }} ReportProject
  */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Box */
 /**
@@ -190,7 +190,7 @@ export async function gateReport(
 ) {
   if (!SAFE_ID.test(id)) throw new GateReportError(`not an entry id: ${id}`);
   const check = /** @type {{ rows?: CheckRow[], envs?: Record<string, EnvFields> } | null} */ (
-    readJson(join(P.store.reports, 'check.json'), null)
+    readJson(P.store.check(), null)
   );
   const row = check?.rows?.find((r) => r.id === id);
   if (!row || row.skipped) throw new GateReportError(`no check result for ${id}: check it first`);

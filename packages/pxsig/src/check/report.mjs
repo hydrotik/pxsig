@@ -25,7 +25,7 @@ import {
   summarize,
   withGate,
 } from '../lib/rows.mjs';
-import { writeJson } from '../lib/files.mjs';
+import { readStoreJson, writeJson } from '../lib/files.mjs';
 import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { FONTS_USED, fontsOf, NEW_TEXT_FALLBACK } from '../lib/fonts-used.mjs';
 import { annotateRow, byId, envLine, envSummary } from '../lib/env.mjs';
@@ -82,9 +82,7 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   const { rustRes, rows, rc } = cmp;
   // --- 5. a11y: new violations against the a11y baseline ------------------------------------------
   // a11y.json, as pxsig writes it.
-  const a11yBase = existsSync(a11yBaselinePath)
-    ? /** @type {A11yBaseline} */ (JSON.parse(readFileSync(a11yBaselinePath, 'utf8')))
-    : null;
+  const a11yBase = /** @type {A11yBaseline | null} */ (readStoreJson(a11yBaselinePath, null));
 
   // --- 6. report -------------------------------------------------------------------------------------------
   // The last check.json this check (or the server) wrote.
@@ -241,7 +239,7 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   if (outName === 'check') {
     // The suites' entries are not gone: their decisions and open rejections stay.
     const suites = suite ? [] : suiteManifestEntries(P);
-    keepOnDisk(
+    const notKept = keepOnDisk(
       { reports, a11y: P.store.a11y, root: P.workspaceRoot },
       [...manifest.stories, ...suites],
       out.filter((r) => selected.has(r.id)).map((r) => [r.id, r]),
@@ -249,19 +247,26 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
       // from it is not gone.
       { manifest: !suite }
     );
+    if (notKept) console.error(`[check] ${notKept}`);
     // A suite's manifest is not the main one: an entry outside it has not left the manifest.
     const known = suite ? null : new Set([...manifest.stories, ...suites].map((e) => e.id));
     const after = afterCheck(P, out, { known });
+    if (after.notUpdated) console.error(`[check] ${after.notUpdated}`);
     // The packets of the rejections still open, refreshed with this run's renders (no path logged).
     if (after.checked.length)
-      for (const p of await refreshPackets(P, after, {
-        diff: engineDiff(P.rustBin),
-        ignored: reportsIgnored(P),
-        rows: out,
-        entries: manifest.stories,
-      }))
-        if (p.error)
-          console.error(`[check] packet of ${p.id}: ${p.record?.packetError ?? 'not written'}`);
+      try {
+        for (const p of await refreshPackets(P, after, {
+          diff: engineDiff(P.rustBin),
+          ignored: reportsIgnored(P),
+          rows: out,
+          entries: manifest.stories,
+        }))
+          if (p.error)
+            console.error(`[check] packet of ${p.id}: ${p.record?.packetError ?? 'not written'}`);
+      } catch (e) {
+        // rejections.json cannot be read: the rejections stand as they are.
+        console.error(`[check] packets not written: ${/** @type {Error} */ (e).message}`);
+      }
   }
   const link = str('link-base');
   const sfx = outName === 'check' ? '' : `-${outName.replace(/^check-/, '')}`;

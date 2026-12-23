@@ -22,7 +22,7 @@ import { join } from 'node:path';
 import { decisionRef, stamp } from './approvals.mjs';
 import { reasonText, reportsIgnored } from './decisions.mjs';
 import { ENTRY_ID as SAFE_ID } from './entry-id.mjs';
-import { appendLine, readJson, writeJson } from './files.mjs';
+import { appendLine, readJson, readStoreJson, writeJson } from './files.mjs';
 /** @import { CheckRow } from '../types.js' */
 /** @import { DecisionProject } from './decisions.mjs' */
 /**
@@ -54,6 +54,12 @@ const files = (P) => ({
   log: join(P.store.reports, 'rejections.ndjson'),
 });
 
+/** @param {unknown} x */
+const map = (x) =>
+  /** @type {Record<string, Rejection>} */ (
+    x && typeof x === 'object' && !Array.isArray(x) ? x : {}
+  );
+
 /**
  * The open rejections; a missing or unreadable file reads as none.
  * @param {{ store: { reports: string } }} P
@@ -62,12 +68,20 @@ const files = (P) => ({
 export function readRejections(P) {
   // rejections.json is pxsig's own file; anything else reads as empty.
   const r = /** @type {Partial<RejectionsFile> | null} */ (readJson(files(P).json, null));
-  /** @param {unknown} x */
-  const map = (x) =>
-    /** @type {Record<string, Rejection>} */ (
-      x && typeof x === 'object' && !Array.isArray(x) ? x : {}
-    );
   return { visual: map(r?.visual), a11y: map(r?.a11y) };
+}
+
+/**
+ * The open rejections, for a change written back: a file that cannot be read throws (lib/files.mjs
+ * `readStoreJson`, status 409) instead of reading as none, which the write would put in its place.
+ * Decisions call it before they write anything.
+ * @param {{ store: { reports: string } }} P
+ * @returns {RejectionsFile}
+ */
+export function readRejectionsToWrite(P) {
+  // rejections.json is pxsig's own file: an object.
+  const r = /** @type {Partial<RejectionsFile>} */ (readStoreJson(files(P).json, {}));
+  return { visual: map(r.visual), a11y: map(r.a11y) };
 }
 
 /**
@@ -135,7 +149,7 @@ export function openRejection(
   id,
   { via, note, at = new Date().toISOString(), ref, ignored }
 ) {
-  const all = readRejections(P);
+  const all = readRejectionsToWrite(P);
   const was = all[kind][id];
   const kept = note && (ignored ?? reportsIgnored(P)) ? note : null;
   /** @type {RejectionNote} */
@@ -172,7 +186,7 @@ export function openRejection(
  * @returns {Rejection | null} the closed record
  */
 export function closeRejection(P, kind, id, as, { via = null, ref = null } = {}) {
-  const all = readRejections(P);
+  const all = readRejectionsToWrite(P);
   const r = all[kind][id];
   if (!r) return null;
   delete all[kind][id];
@@ -226,7 +240,8 @@ function verdict(kind, row, at) {
  * After a check (the server's re-check or a full check): each checked entry with an open
  * rejection gains the check; a pass (visual), or no new violations (a11y), closes it as
  * `passed`. With `known` (the manifest's ids), rejections of entries no longer in it close as
- * `removed`.
+ * `removed`. A rejections.json that cannot be read is left as it is: `notUpdated` says why, for the
+ * check to print.
  * @param {{ store: { reports: string } }} P
  * @param {Iterable<CheckRow>} rows
  * @param {{ known?: ReadonlySet<string> | null, at?: string }} [opts]
@@ -235,7 +250,16 @@ function verdict(kind, row, at) {
 export function afterCheck(P, rows, { known = null, at = new Date().toISOString() } = {}) {
   /** @type {AfterCheck} */
   const out = { closed: [], checked: [] };
-  const all = readRejections(P);
+  /** @type {RejectionsFile} */
+  let all;
+  try {
+    all = readRejectionsToWrite(P);
+  } catch (e) {
+    return {
+      ...out,
+      notUpdated: `the rejections were not updated after this check: ${/** @type {Error} */ (e).message}`,
+    };
+  }
   if (!Object.keys(all.visual).length && !Object.keys(all.a11y).length) return out;
   /** @type {Record<string, unknown>[]} */
   const lines = [];
@@ -315,7 +339,7 @@ export function removePacket(P, kind, id) {
  * @returns {Rejection | null}
  */
 export function setPacket(P, kind, id, { packet, packetError = null }) {
-  const all = readRejections(P);
+  const all = readRejectionsToWrite(P);
   const r = all[kind][id];
   if (!r) return null;
   r.packet = packet;
@@ -327,13 +351,20 @@ export function setPacket(P, kind, id, { packet, packetError = null }) {
 
 /**
  * Remove every packet whose rejection is no longer open (and any half-written one): the server
- * does this at start. Returns how many went.
+ * does this at start. Returns how many went: none while rejections.json cannot be read, since
+ * every packet would look closed.
  * @param {{ store: { reports: string } }} P
  */
 export function sweepPackets(P) {
   const root = join(P.store.reports, 'rejected');
   if (!existsSync(root)) return 0;
-  const all = readRejections(P);
+  /** @type {RejectionsFile} */
+  let all;
+  try {
+    all = readRejectionsToWrite(P);
+  } catch {
+    return 0;
+  }
   let n = 0;
   for (const name of readdirSync(root)) {
     const a11y = name.endsWith('.a11y');

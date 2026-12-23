@@ -50,7 +50,7 @@ export const readTools = /** @type {const} */ ([
             );
             // the ledger pxsig doctor wrote (docs/integrity.md)
             const led = /** @type {{ summary?: { headline?: string } } | null} */ (
-              readJson(join(C.P.store.reports, 'integrity.json'), null)
+              readJson(C.P.store.ledger, null)
             );
             return {
               name: ref.name,

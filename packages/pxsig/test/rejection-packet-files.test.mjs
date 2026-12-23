@@ -115,6 +115,46 @@ test(
 );
 
 test(
+  "a suite entry's packet is built from that suite's check report and manifest",
+  { skip: rust },
+  async (t) => {
+    const f = fixture({ t });
+    const P = projectOf(f);
+    const id = f.ids.changed;
+    writeFileSync(f.latest(id), BROKEN);
+    // The entry lives in the suite `wide` only: its row and entry are not in the main files.
+    /**
+     * Move the entry's item of `key` from the main file `name` to the suite's file `to`.
+     * @param {string} name
+     * @param {string} to
+     * @param {'stories' | 'rows'} key
+     */
+    const move = (name, to, key) => {
+      const main = JSON.parse(readFileSync(join(f.px, name), 'utf8'));
+      const mine = main[key].filter((/** @type {{ id: string }} */ x) => x.id === id);
+      assert.equal(mine.length, 1);
+      main[key] = main[key].filter((/** @type {{ id: string }} */ x) => x.id !== id);
+      writeFileSync(join(f.px, name), JSON.stringify(main));
+      writeFileSync(join(f.px, to), JSON.stringify({ ...main, [key]: mine }));
+    };
+    move('manifest.json', 'manifest.wide.json', 'stories');
+    move('reports/check.json', 'reports/check-wide.json', 'rows');
+    openRejection(P, 'visual', id, { via: 'dashboard', note: NOTE });
+    const diff = engineDiff(rustBin);
+    const dir = join(f.px, 'reports', 'rejected', id);
+    // Read from the main files, which hold neither its row nor its entry: no baseline to show.
+    await packetFor(P, 'visual', id, { diff, ignored: true });
+    assert.ok(!existsSync(join(dir, 'baseline.png')), 'the main files do not have it');
+    const { error } = await packetFor(P, 'visual', id, { diff, ignored: true, suite: 'wide' });
+    assert.equal(error, null);
+    assert.ok(existsSync(join(dir, 'baseline.png')), 'the baseline comes from the suite manifest');
+    const facts = JSON.parse(readFileSync(join(dir, 'rejection.json'), 'utf8'));
+    assert.equal(facts.baseline, `.pxsig/baselines/components/Beta/${id}.psig`);
+    assert.ok(facts.metrics, 'the metrics come from the suite check report');
+  }
+);
+
+test(
   'an a11y packet: rejection.md with the new violations, current.png, no crops',
   { skip: rust },
   async (t) => {

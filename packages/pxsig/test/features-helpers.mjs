@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CHECKER, rustBin, tempDir, testEnv, testHome } from './fixture.mjs';
+import { CHECKER, EMPTY_SHA256, rustBin, tempDir, testEnv, testHome } from './fixture.mjs';
 
 export const src = fileURLToPath(new URL('../src/', import.meta.url));
 /** @type {NodeJS.ProcessEnv} */
@@ -101,8 +101,8 @@ export function cleanProject({ quiet = false } = {}) {
         record: {},
         encryption: 'none',
         sections: [
-          { name: 'sig', length: 0, sha256: '' },
-          { name: 'image', type: 'image/png', length: 0, sha256: '' },
+          { name: 'sig', length: 0, sha256: EMPTY_SHA256 },
+          { name: 'image', type: 'image/png', length: 0, sha256: EMPTY_SHA256 },
         ],
       })
     );

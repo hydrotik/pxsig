@@ -2,12 +2,13 @@
  * rejections.test.mjs — lib/rejections.mjs, the open rejections: the reason as stored (one line,
  * 280 characters), the decision reference, opening and closing with their log lines, the checks a
  * rejection gains, an assistant's reason beside a person's (never pushed out by an assistant's
- * notes), and the review files without reasons.
+ * notes), and the review files without reasons. A rejections.json that cannot be read is never
+ * written over: a change refuses with 409, a check and the server's packet sweep leave it.
  *
  *   node --test packages/pxsig/test/rejections.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { decisionRef } from '../src/lib/approvals.mjs';
@@ -20,8 +21,11 @@ import {
   openRejection,
   readRejections,
   sanitizeNote,
+  setPacket,
+  sweepPackets,
   withoutNotes,
 } from '../src/lib/rejections.mjs';
+import { packetFor } from '../src/lib/rejections/packet.mjs';
 import { tempDir } from './fixture.mjs';
 
 /** @import { CheckRow } from '../src/types.js' */
@@ -282,4 +286,39 @@ test("an assistant's notes never push a person's out; a person's rejection stays
   openRejection(P, 'a11y', id, { via: 'mcp', note: 'faint', ignored: true });
   assert.equal(readRejections(P).a11y[id].person, undefined);
   assert.ok(!byPerson(readRejections(P).a11y[id]));
+});
+
+test('a rejections.json that cannot be read is left as it is: 409, or the check says why', async (t) => {
+  const P = store(t);
+  const file = join(P.store.reports, 'rejections.json');
+  const packet = join(P.store.reports, 'rejected', 'a--one');
+  mkdirSync(packet, { recursive: true });
+  const damaged = '{ "visual": {\n<<<<<<< HEAD\n';
+  writeFileSync(file, damaged);
+  /** @param {() => unknown} fn */
+  const refused = (fn) =>
+    assert.throws(fn, (e) => {
+      assert.equal(/** @type {{ status?: number }} */ (e).status, 409);
+      assert.match(/** @type {Error} */ (e).message, /^cannot read .*rejections\.json: /);
+      return true;
+    });
+  refused(() => openRejection(P, 'visual', 'a--one', { via: 'dashboard', note: null }));
+  refused(() => closeRejection(P, 'visual', 'a--one', 'approved'));
+  refused(() => setPacket(P, 'visual', 'a--one', { packet: null }));
+  await assert.rejects(
+    packetFor(/** @type {never} */ (P), 'visual', 'a--one', {
+      diff: async () => assert.fail('no packet is written'),
+      ignored: true,
+    }),
+    (e) => /** @type {{ status?: number }} */ (e).status === 409
+  );
+  const after = afterCheck(P, [{ id: 'a--one', pass: true }], { known: new Set() });
+  assert.match(
+    String(after.notUpdated),
+    /^the rejections were not updated after this check: cannot read .*rejections\.json: /
+  );
+  assert.equal(sweepPackets(P), 0, 'no packet looks closed');
+  assert.ok(existsSync(packet));
+  assert.equal(readFileSync(file, 'utf8'), damaged);
+  assert.deepEqual(readRejections(P), { visual: {}, a11y: {} }, 'a reader still reads none');
 });

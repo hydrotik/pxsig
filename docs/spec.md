@@ -710,8 +710,8 @@ Each one is documented where it is defined, with the release that added it ("0.7
 
 **A new version.** Anything a reader of the current version could misread: removing or renaming a
 key or section, changing a value's type, unit or meaning, making an optional key required, or a
-new value of a key a reader must understand (`encryption`, which the engine refuses unless `none`, while pxsig's JS reader, `lib/psig.mjs`,
-does not check it;
+new value of a key a reader must understand (`encryption`, which the engine and pxsig's JS reader,
+`lib/psig.mjs`, refuse unless `none`;
 `config.channels`, `config.encoding` and `config.alphaFlatten`, which readers today do not check, so
 a new value would be misread rather than refused). A reader refuses a version it does not know (the
 record's `version`, reading rule 1).

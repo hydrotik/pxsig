@@ -24,7 +24,7 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { sha256 } from './approvals.mjs';
-import { readJson, writeJson } from './files.mjs';
+import { readJson, readStoreJson, writeJson } from './files.mjs';
 /** @import { CheckRow } from '../types.js' */
 /** @import { A11yBaseline } from '../types/t5.js' */
 /** @import { A11yReviewEntry, A11yReviewFile, ReviewEntry, ReviewFile } from '../types/t5.js' */
@@ -242,17 +242,25 @@ export function afterCheckDecisions({ review, a11yReview }, rows, now) {
  * @param {{ id: string, sig: string }[]} entries the entries the check knows, with their baselines
  * @param {Iterable<[string, Partial<CheckRow> | undefined]>} rows entry id → its new row
  * @param {{ manifest?: boolean }} [opts]
+ * @returns {string | null} null, or why neither file was touched: one of them cannot be read (it
+ *   would be written back without the decisions it held), for the check to say
  */
 export function keepOnDisk(at, entries, rows, { manifest = false } = {}) {
   const paths = {
     review: join(at.reports, 'review.json'),
     a11yReview: join(at.reports, 'a11y-review.json'),
   };
-  // pxsig's own files.
-  const files = {
-    review: /** @type {ReviewFile} */ (readJson(paths.review, {}) ?? {}),
-    a11yReview: /** @type {A11yReviewFile} */ (readJson(paths.a11yReview, {}) ?? {}),
-  };
+  /** @type {{ review: ReviewFile, a11yReview: A11yReviewFile }} */
+  let files;
+  try {
+    // pxsig's own files.
+    files = {
+      review: /** @type {ReviewFile} */ (readStoreJson(paths.review, {})),
+      a11yReview: /** @type {A11yReviewFile} */ (readStoreJson(paths.a11yReview, {})),
+    };
+  } catch (e) {
+    return `the decisions were not updated after this check: ${/** @type {Error} */ (e).message}`;
+  }
   const sig = new Map(entries.map((e) => [e.id, resolve(at.root, e.sig)]));
   if (manifest)
     for (const file of [files.review, files.a11yReview])
@@ -267,4 +275,5 @@ export function keepOnDisk(at, entries, rows, { manifest = false } = {}) {
   for (const k of /** @type {const} */ (['review', 'a11yReview']))
     if (!manifest || Object.keys(files[k]).length) writeJson(paths[k], files[k], { pretty: true });
     else rmSync(paths[k], { force: true });
+  return null;
 }
