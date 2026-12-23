@@ -67,15 +67,24 @@ export function png(w, h, px) {
     chunk('IEND', Buffer.alloc(0)),
   ]);
 }
-export const IMAGE = png(128, 128, (x, y) =>
-  ((x >> 4) + (y >> 4)) % 2 ? [230, 230, 230] : [40, 60, 90]
-);
-export const CHANGED = png(128, 128, (x, y) =>
-  x > 24 && x < 104 && y > 24 && y < 104
-    ? [220, 20, 20]
-    : ((x >> 4) + (y >> 4)) % 2
-      ? [230, 230, 230]
-      : [40, 60, 90]
+/** The render every entry has: a checkerboard. */
+/** @type {(x: number, y: number) => number[]} */
+const checker = (x, y) => (((x >> 4) + (y >> 4)) % 2 ? [230, 230, 230] : [40, 60, 90]);
+// A band of seeded noise across the top, so each baseline is about 90 KB, within the range of real
+// ones (the pxsig repository's own committed baselines run from 31 to 264 KB, median 136 KB):
+// reading and hashing baselines costs close to what it does in a real store.
+const W = 480;
+const H = 320;
+const NOISE_ROWS = 52;
+const noise = (() => {
+  const r = rng(7);
+  return Array.from({ length: W * NOISE_ROWS }, () => [0, 0, 0].map(() => Math.floor(r() * 256)));
+})();
+/** @type {(x: number, y: number) => number[]} */
+const base = (x, y) => (y < NOISE_ROWS ? noise[y * W + x] : checker(x, y));
+export const IMAGE = png(W, H, base);
+export const CHANGED = png(W, H, (x, y) =>
+  x > 160 && x < 320 && y > 100 && y < 260 ? [220, 20, 20] : base(x, y)
 );
 
 export const sha = (/** @type {Buffer} */ buf) => createHash('sha256').update(buf).digest('hex');

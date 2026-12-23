@@ -5,7 +5,7 @@
 import type { PsigHeader } from '../../packages/pxsig/src/types.js';
 
 /** A timed step (run.mjs STEPS). */
-export type Step = 'affected' | 'list' | 'doctor' | 'plan' | 'data';
+export type Step = 'affected' | 'list' | 'doctor' | 'plan' | 'data' | 'ledger';
 
 /** Median milliseconds per step. */
 export type StepTimes = Partial<Record<Step, number>>;

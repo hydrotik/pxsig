@@ -17,6 +17,8 @@
  *   doctor    `pxsig doctor --offline`
  *   plan      `pxsig approve plan --all-changed --reason …`
  *   data      the dashboard's data: `buildData()` and its JSON, what GET /__pxsig/data answers
+ *   ledger    the integrity ledger twice in one process, as `pxsig serve` computes it on start and
+ *             again after each decision and check (the second pass reuses what the first read)
  * One warm-up run, then the median of --runs. With --against, the same steps also run on that
  * pxsig (the last release, installed from npm), on the same store and runner, alternating with
  * this commit run by run so that a slower stretch of the runner hits both. Prints a table,
@@ -57,7 +59,14 @@ const workspace = join(root, 'packages', 'pxsig', 'src', 'lib', 'workspace.mjs')
  * Milliseconds. `plan` has the same budget as the other whole-store commands.
  * @type {Record<Step, number | null>}
  */
-export const BUDGETS = { affected: 2000, list: 3000, doctor: 3000, plan: 3000, data: 2000 };
+export const BUDGETS = {
+  affected: 2000,
+  list: 3000,
+  doctor: 3000,
+  plan: 3000,
+  data: 2000,
+  ledger: null,
+};
 /**
  * Against baseline.json (another night, a warning only): under this, a rise is the runner, not a
  * regression.
@@ -90,10 +99,11 @@ const STEPS = {
     '--json',
   ],
   data: null,
+  ledger: null,
 };
 // Exit codes that are a result, not a failure: doctor 1 = findings (the synthetic edit makes some).
 /** @type {Record<Step, (number | null)[]>} */
-const OK = { affected: [0], list: [0], doctor: [0, 1], plan: [0, 1], data: [0] };
+const OK = { affected: [0], list: [0], doctor: [0, 1], plan: [0, 1], data: [0], ledger: [0] };
 
 /**
  * The data step's script for one pxsig package folder.
@@ -105,6 +115,22 @@ const { buildData } = await import(${JSON.stringify(pathToFileURL(pkg.report).hr
 const body = JSON.stringify(buildData(openProject({ cwd: process.cwd() })));
 process.stdout.write(String(body.length));
 `;
+
+/**
+ * The ledger step's script: the ledger as the server computes it (lib/integrity.mjs `reconcile`,
+ * offline), on start and once more.
+ * @param {{ workspace: string }} pkg
+ */
+const ledgerScript = (pkg) => `
+const { openProject } = await import(${JSON.stringify(pathToFileURL(pkg.workspace).href)});
+const { loadStoryIndex, reconcile, resolveContext } = await import(${JSON.stringify(pathToFileURL(join(dirname(pkg.workspace), 'integrity.mjs')).href)});
+const ctx = resolveContext(openProject({ cwd: process.cwd() }));
+const index = await loadStoryIndex(ctx, { offline: true });
+for (let i = 0; i < 2; i++) await reconcile(ctx, { index });
+`;
+
+/** The script of each step that is not a command. */
+const SCRIPTS = { data: dataScript, ledger: ledgerScript };
 
 /**
  * The files a step runs, in a pxsig package folder (this checkout's packages/pxsig, or an
@@ -126,7 +152,7 @@ export const packageFiles = (dir) => ({
 function once(step, dir, env, pkg = { cli, report, workspace }) {
   const args = STEPS[step]
     ? [pkg.cli, ...STEPS[step]]
-    : ['--input-type=module', '-e', dataScript(pkg)];
+    : ['--input-type=module', '-e', SCRIPTS[/** @type {keyof typeof SCRIPTS} */ (step)](pkg)];
   const t0 = process.hrtime.bigint();
   const r = spawnSync(process.execPath, args, {
     cwd: dir,
