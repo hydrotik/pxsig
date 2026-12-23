@@ -20,7 +20,7 @@ A required check is matched by its exact name, as GitHub shows it on a pull requ
 pxsig
 ```
 
-**pxsig's own repository** requires the 14 names in `scripts/required-checks.mjs` (`REQUIRED`):
+**pxsig's own repository** requires the 14 names in `scripts/required-checks.mjs` (`CI_CHECKS`):
 the jobs of `.github/workflows/ci.yml`, each matrix leg by its own name.
 
 ```text

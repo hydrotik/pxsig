@@ -310,7 +310,8 @@ jobs:
           docker pull -q "$(node -p "require('./docker/screens-image.json').image")"
           chmod +x target/release/pxsig
           code=0
-          # --no-live: the live screens join the release in their own change (the published build).
+          # --no-live: the live screens gate the tag as the required `Dashboard screens` check on the
+          # tagged commit (scripts/required-checks.mjs).
           PXSIG_LIVE_BIN="$PWD/target/release/pxsig" node scripts/screens-container.mjs --no-live || code=$?
           if [ -f packages/dashboard/.pxsig/reports/summary.md ]; then
             cat packages/dashboard/.pxsig/reports/summary.md >> "$GITHUB_STEP_SUMMARY"

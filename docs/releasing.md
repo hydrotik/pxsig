@@ -45,11 +45,12 @@ disagree.
 request, so a missed bump shows before the tag), and the workflow's first job runs it with `--tag`, failing the
 release if the tag (without the `v`) differs from any of them. Bump them all in one commit, merge
 it, then tag the merge commit on `main`, but only once `main`'s `ci.yml` run on that merge commit
-has finished green. The same first job refuses a tagged commit whose 14 required checks (`ci.yml`'s
-jobs, each matrix leg a check of its own: [What the workflow does](#what-the-workflow-does)) have
-not all passed, and a check still running counts as not passed: a tag pushed while the run is in
-progress fails the release (0.7.4's first release run failed this way). Watch the run with
-`gh run list -w ci.yml -c <merge-commit-sha>`, then tag:
+has finished green. The same first job refuses a tagged commit whose 15 required checks (`ci.yml`'s
+14 and `screens.yml`'s `Dashboard screens`: [What the workflow does](#what-the-workflow-does))
+have not all passed, and a check still running counts as not passed: a tag pushed while a run is
+in progress fails the release (0.7.4's first release run failed this way). Wait for both runs on
+the merge commit, `gh run list -w ci.yml -c <merge-commit-sha>` and
+`gh run list -w screens.yml -c <merge-commit-sha>`, then tag:
 
 ```bash
 git tag v0.2.0 && git push origin v0.2.0
@@ -279,9 +280,10 @@ PXSIG_LIVE_BIN="$PWD/target/linux/release/pxsig" pnpm screens:check
 the design system at the commit `design-system.json` pins (fetched with the `PXSIG_DS_SOURCE`
 secret by `scripts/ds-fetch.mjs`, as `pnpm ds:fetch` does in a worktree) and checks it on every pull request and push to `main`; a pull request
 without the secret (a fork, Dependabot) is not checked there (the plain adapter's job is, "Plain
-adapter" below). The release's Dashboard job checks the
-dashboard it ships, built or attached, the same way (its fixture screens, `--no-live` for now) and
-stops the release on any difference.
+adapter" below), and any other run without it fails. The release's Dashboard job checks the
+dashboard it ships, built or attached, the same way (its fixture screens, `--no-live`) and stops
+the release on any difference. The live screens gate a release through the screens workflow's
+`Dashboard screens` check, which must have passed on the tagged commit (the verify step below).
 
 **Review.** A failing run uploads its renders as the `pxsig-screens` artifact. Download it into the
 store, then review and approve in the dashboard:
@@ -345,12 +347,14 @@ that every baseline matches its approval.
 1. **verify**: checks the versions as above, and the product shots (`scripts/check-shots.mjs`,
    [Product shots](#product-shots)). On a tag (not a dry run) it also checks that the tagged commit
    is on `main` and that every required check passed on it: the 14 checks of `ci.yml`'s six jobs
-   (each matrix leg is a check of its own), listed once in `scripts/required-checks.mjs`, whose
-   test compares the list with `ci.yml`. It reads each check's latest run once and does not wait: a
-   check queued or in progress fails it. Then it runs the benchmark gate
+   (each matrix leg is a check of its own) and `Dashboard screens` (`screens.yml`, the dashboard's
+   fixture and live screens), 15 in all, listed once in `scripts/required-checks.mjs`, whose test
+   compares the list with both workflows. It reads each check's latest run once and does not wait:
+   a check queued or in progress fails it. Then it runs the benchmark gate
    (`scripts/bench/release-gate.mjs`, [benchmark.md](benchmark.md#in-a-release)). The Main ruleset,
-   which a pull request into `main` must pass, requires those 14 checks plus `Dashboard screens`
-   (`screens.yml`).
+   which a pull request into `main` must pass, requires the same 15 checks. The release's own
+   screens step later runs with `--no-live`: the live screens reach the tag through
+   `Dashboard screens`.
 2. **test**: `cargo test --workspace --all-features --locked` on linux-x64.
 3. **build**: `cargo build --release --locked --target <target> -p pxsig-cli --features react-oxc`
    for each platform, uploaded as the artifact `pxsig-<platform>-<arch>`:
