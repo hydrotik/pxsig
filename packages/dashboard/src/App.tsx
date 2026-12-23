@@ -259,9 +259,10 @@ function Dashboard({ data, live }: { data: Data; live: ReturnType<typeof useData
     if (rows)
       setTarget((t) => {
         if (!t || t.scenario) return t;
-        const fresh = rows.find((r) => r.id === t.row.id);
+        const byId = new Map(rows.map((r) => [r.id, r]));
+        const fresh = byId.get(t.row.id);
         if (!fresh || fresh === t.row) return t;
-        return { ...t, row: fresh, list: t.list.map((r) => rows.find((x) => x.id === r.id) ?? r) };
+        return { ...t, row: fresh, list: t.list.map((r) => byId.get(r.id) ?? r) };
       });
   }
 

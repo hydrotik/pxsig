@@ -122,7 +122,8 @@ async function settle(page, quiet = 400, max = 8000) {
 }
 
 /**
- * Runs `step` and returns its commits, components rendered and mounted, and the top renderers.
+ * Runs `step` and returns its commits, components rendered and mounted, the top renderers, and
+ * `by`: every component's render count.
  * @param {import('playwright').Page} page
  * @param {() => Promise<unknown>} step
  */
@@ -142,6 +143,7 @@ export async function measure(page, step) {
     ms: Math.round(s.last - s.start),
     longest: Math.round(s.longest),
     top,
+    by: /** @type {Record<string, number>} */ (s.by),
   };
 }
 

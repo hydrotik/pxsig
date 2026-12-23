@@ -72,8 +72,9 @@ export function ReactStrip({
   const done = react.ended?.state === 'done' ? react.ended.summary : null;
   const parts = done ? resultParts(done) : [];
   const m = check.measured;
-  const still = m
-    ? (data.check?.rows ?? []).filter((r) => m.ids.includes(r.id) && r.renders?.settled === false)
+  const measured = m ? new Set(m.ids) : null;
+  const still = measured
+    ? (data.check?.rows ?? []).filter((r) => measured.has(r.id) && r.renders?.settled === false)
         .length
     : 0;
   const rows = [

@@ -1,7 +1,9 @@
 import React from 'react';
 import { Badge, Button } from '@ui';
 import {
+  type A11yDecision,
   type Data,
+  type IntegrityEntry,
   type Row,
   componentOf,
   integrityOf,
@@ -16,21 +18,38 @@ import { StatusOf } from './StatusOf';
 import { Affordance } from './Affordance';
 import { codeCopy, t } from '../copy';
 import { useFailure } from './Failure';
+import { sameIds } from './story-list';
+import { useStableCallback } from './useStableCallback';
 import * as s from '../dashboard.css';
 
-/** One entry. Memoised: a search or a filter keeps the cards still listed as they are. */
+/**
+ * One entry. Memoised: a search, a filter, a check run's progress or a decision on another entry
+ * applied in place keeps the cards still listed as they are. Its props are what it reads of the
+ * data, so a card renders again when its own row, status, ledger entry or decision changes. Fresh
+ * data from the server (including a decision that needs a refetch) is new rows, so it renders
+ * every card.
+ */
 export const StoryCard = React.memo(function StoryCard({
-  data,
   row,
+  after,
+  status,
+  integrity,
+  a11yDecision,
+  running,
   scenario,
   onOpen,
 }: {
-  data: Data;
   row: Row;
+  /** The latest render's file (pathsFor). */
+  after: string;
+  status: ReturnType<typeof statusOf>;
+  integrity: IntegrityEntry | null;
+  a11yDecision: A11yDecision | undefined;
+  /** A check run going on renders this entry. */
+  running: boolean;
   scenario: { tag: string; name: string } | null;
   onOpen: (row: Row) => void;
 }) {
-  const p = pathsFor(data, row.id, scenario);
   const m = row.metrics;
   const detailTiles = (row.detail?.changedTiles ?? 0) + (row.detail?.newEdgeTiles ?? 0);
   // Integrity problems the verdict alone does not show (a missing baseline image, a stale verdict…).
@@ -43,14 +62,11 @@ export const StoryCard = React.memo(function StoryCard({
     'render-error',
     'excluded',
   ]);
-  const integrity = scenario ? null : integrityOf(data, row.id);
   const flags = integrity?.issues.filter((i) => !shown.has(i.code)) ?? [];
-  const status = scenario ? (row.pass ? 'pass' : 'changed') : statusOf(row, data.review);
   const openable = !!m || (!!row.new && !row.pending);
   // A render error or a NEW entry not rendered yet has nothing to inspect: the card offers a
   // re-check instead (a button in the card, so the card itself is not one).
   const offerRecheck = served && !scenario && !openable && (!!row.error || !!row.pending);
-  const activity = useCheckActivity();
   const [queued, setQueued] = React.useState(false);
   const failure = useFailure();
   // Fresh data for the entry: a re-check queued or refused before is over.
@@ -60,7 +76,7 @@ export const StoryCard = React.memo(function StoryCard({
     setQueued(false);
     failure.clear();
   }
-  const checking = queued || !!activity.running?.includes(row.id);
+  const checking = queued || running;
   const Card = offerRecheck ? 'div' : 'button';
   return (
     <Card
@@ -73,7 +89,7 @@ export const StoryCard = React.memo(function StoryCard({
       {m || (row.new && !row.pending) ? <Affordance kind="navigate" /> : null}
       <div className={s.thumb}>
         <img
-          src={p.after}
+          src={after}
           alt=""
           loading="lazy"
           decoding="async"
@@ -90,10 +106,10 @@ export const StoryCard = React.memo(function StoryCard({
           {row.state ? <Badge>{row.state}</Badge> : null}
           {row.browser && row.browser !== 'chromium' ? <Badge>{row.browser}</Badge> : null}
           {scenario && row.changed === false ? <Badge>{t('review.card.unchanged')}</Badge> : null}
-          {data.a11yReview?.[row.id] ? (
-            <Badge tone={data.a11yReview[row.id].state === 'accepted' ? 'neutral' : 'danger'}>
+          {a11yDecision ? (
+            <Badge tone={a11yDecision.state === 'accepted' ? 'neutral' : 'danger'}>
               {t(
-                data.a11yReview[row.id].state === 'accepted'
+                a11yDecision.state === 'accepted'
                   ? 'review.card.a11yAccepted'
                   : 'review.card.a11yRejected'
               )}
@@ -177,29 +193,46 @@ export function StoryGrid({
   page?: number;
   grouped?: boolean;
 }) {
+  // Read here, not in each card: a check event then renders the grid once, and only the cards
+  // whose entry started or stopped running.
+  const activity = useCheckActivity();
   const [shown, setShown] = React.useState(page);
-  // Another list (a filter, fresh data) starts again at one page.
+  // A list of other entries or another order (after a filter, a search, new entries) starts again
+  // at one page. The same entries in the same order (a decision, fresh data for them) keep what
+  // is shown.
   const [listWas, setListWas] = React.useState({ rows, page });
   if (listWas.rows !== rows || listWas.page !== page) {
     setListWas({ rows, page });
-    setShown(page);
+    if (listWas.page !== page || !sameIds(listWas.rows, rows)) setShown(page);
   }
-  // The list a card opens with, read on the click: one callback for every card, every render.
-  const listRef = React.useRef(rows);
-  React.useLayoutEffect(() => {
-    listRef.current = rows;
-  });
-  const openCard = React.useCallback((r: Row) => onOpen(r, listRef.current), [onOpen]);
+  // The list a card opens with, and the handler, read on the click: one callback for every card,
+  // every render, even when the parent passes a new `onOpen`.
+  const openCard = useStableCallback((r: Row) => onOpen(r, rows));
   if (!rows.length) return <div className={s.empty}>{t('review.none')}</div>;
   const visible = rows.slice(0, shown);
+  const running = new Set(activity.running);
   const card = (r: Row) => (
-    <StoryCard key={r.id} data={data} row={r} scenario={scenario} onOpen={openCard} />
+    <StoryCard
+      key={r.id}
+      row={r}
+      after={pathsFor(data, r.id, scenario).after}
+      status={scenario ? (r.pass ? 'pass' : 'changed') : statusOf(r, data.review)}
+      integrity={scenario ? null : integrityOf(data, r.id)}
+      a11yDecision={data.a11yReview?.[r.id]}
+      running={running.has(r.id)}
+      scenario={scenario}
+      onOpen={openCard}
+    />
   );
   // Grouped: one section per component, in the order the list first reaches it.
   const groups = new Map<string, Row[]>();
   if (grouped)
-    for (const r of visible)
-      groups.set(componentOf(data, r), [...(groups.get(componentOf(data, r)) ?? []), r]);
+    for (const r of visible) {
+      const k = componentOf(data, r);
+      const list = groups.get(k);
+      if (list) list.push(r);
+      else groups.set(k, [r]);
+    }
   return (
     <div className={s.stack}>
       {grouped ? (
