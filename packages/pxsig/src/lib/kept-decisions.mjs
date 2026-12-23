@@ -12,7 +12,7 @@
  *   (the record's `after`) and the new render has no violation off that list. A render without axe
  *   results (`--no-a11y`) did not check accessibility and leaves it; a render error drops it.
  *
- * Every other decision on a checked entry goes, as before (an accessibility one only where the
+ * Every other decision on a checked entry goes (an accessibility one only where the
  * check has axe results or an error): a rejection (its open rejection, with the reasons, stays in
  * reports/rejections.json), an approval or accept without `after`, and an approval that wrote an
  * accessibility list but recorded no `a11yAfter` (pxsig 0.7.7's).

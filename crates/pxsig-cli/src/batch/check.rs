@@ -21,7 +21,7 @@ use pxsig_core::text::Pixels;
 use super::text::{self, Text};
 use super::{baseline_from, env_id, load_manifest, Baseline, Entry, EnvPlan, Manifest};
 
-/// Today's rules, then the color rule (`super::color`) when they pass.
+/// The grid and detail rules, then the color rule (`super::color`) when they pass.
 pub fn compare_png(png: &Path, b: &Baseline, gate: &GateThresholds) -> Result<CompareResult> {
     Ok(compare_png_differs(png, b, gate)?.0)
 }
@@ -127,10 +127,10 @@ pub struct CheckOpts {
     /// Append one line per run (ndjson) for history / trends.
     pub history: Option<PathBuf>,
     /// Warn mode (`--enforcement @file`, `{ gates, a11yNew }`): the history line records the gates
-    /// and whether the run would have failed. Absent: the line is as before.
+    /// and whether the run would have failed. Absent: neither is written.
     pub enforcement: Option<Value>,
     /// More keys for the history line (`--history-extra @file`, an object such as
-    /// `{ "react": { … } }`); the line's own keys are never replaced. Absent: the line is as before.
+    /// `{ "react": { … } }`); the line's own keys are never replaced.
     pub history_extra: Option<Value>,
     /// Base renders: when set, failing entries also get a full-resolution pixel diff.
     pub base_png_dir: Option<PathBuf>,

@@ -1,10 +1,12 @@
 /**
  * The parts of the dashboard loaded on first use (App.tsx): the inspector with the diff viewer,
- * and the Review, Accessibility, Runs and Help sections. The served dashboard fetches each as its
- * own chunk; the classic build `pxsig report` uses has them inline (build-config.mjs).
+ * and the Review, Accessibility, Runs and Help sections. The shipped build is one classic script
+ * (build-config.mjs), which `pxsig serve` serves and a static report copies, with these parts
+ * inline: each `import()` resolves code already in that script, and nothing is fetched. Only a
+ * `format: 'es'` build, which is not shipped, puts each part in a chunk of its own.
  *
  * The page shows no loading state. App changes section in a transition, so the section on screen
- * stays until the next one is in. And a part is fetched before it is needed: the ones the address
+ * stays until the next one is in. And a part is loaded before it is needed: the ones the address
  * opens on before the first render (main.tsx `preloadFor`), the others once the page is idle
  * (`preloadAll`). A part whose code is in renders at once; React would otherwise wait out its
  * fallback throttle (about 300 ms) before showing a part that suspended.

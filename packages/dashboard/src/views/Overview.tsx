@@ -291,7 +291,7 @@ export function Overview({
           },
         ]
       : []),
-    // Listed only while there is one: a store without large masks shows the same items as before.
+    // Listed only while there is one: a store without large masks has no masks item.
     ...(largeMasks.length
       ? [
           {

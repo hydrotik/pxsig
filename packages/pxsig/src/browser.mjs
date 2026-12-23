@@ -67,7 +67,7 @@ function needDocker(docker) {
   const r = docker(['version', '--format', '{{.Server.Version}}']);
   if (r.missing)
     throw setupError(
-      'the docker CLI is not installed (or not on PATH): `pxsig browser` runs the browser in the pxsig container image (docs/container.md). Without it, checks render with the browser on this machine, as before'
+      'the docker CLI is not installed (or not on PATH): `pxsig browser` runs the browser in the pxsig container image (docs/container.md). Without it, checks render with the browser on this machine'
     );
   if (r.error) throw setupError(`docker could not start: ${r.error.message}`);
   if (r.status !== 0)

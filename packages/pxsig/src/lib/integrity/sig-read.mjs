@@ -1,12 +1,11 @@
 /**
  * integrity/sig-read.mjs — one read of a baseline for everything the ledger and `pxsig doctor`
  * need from it: whether it carries a baseline image (reconcile.mjs), its sha256 (unreviewed.mjs),
- * and whether it records text boxes and masks (text/doctor.mjs, capture/doctor.mjs). Each used to
- * open the file on its own; one read keeps `pxsig doctor` and the dashboard's integrity data at one
- * open per baseline.
+ * and whether it records text boxes and masks (text/doctor.mjs, capture/doctor.mjs). One read
+ * keeps `pxsig doctor` and the dashboard's integrity data at one open per baseline.
  *
- * What a read found is cached by the file's size and mtime, as unreviewed.mjs cached the hash
- * before: a file changed since is read again. Only these few facts are kept, never the header.
+ * What a read found is cached by the file's size and mtime: a file changed since is read
+ * again. Only these few facts are kept, never the header.
  */
 import { closeSync, fstatSync, openSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';

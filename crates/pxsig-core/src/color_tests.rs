@@ -73,7 +73,7 @@ fn gate() -> GateThresholds {
     }
 }
 
-/// Today's gate, then the color rule, as `pxsig check` runs them.
+/// The gate without its color rule, then the color rule, as `pxsig check` runs them.
 fn run(base: &[u8], cur: &[u8], g: &GateThresholds) -> CompareResult {
     let b = signature_of(base, W, H, GRID);
     let detail = detail_of(base, W, H, DetailParams::default());
@@ -95,7 +95,7 @@ fn run(base: &[u8], cur: &[u8], g: &GateThresholds) -> CompareResult {
     r
 }
 
-/// Today's gate alone.
+/// The gate without its color rule.
 fn without_color(base: &[u8], cur: &[u8]) -> CompareResult {
     run(
         base,
@@ -170,7 +170,7 @@ fn a_grey_badge_turning_green_fails_on_its_flat_wash() {
     let base = badge(GREY, GREY_BORDER, GREEN_TEXT);
     let cur = badge([222, 233, 226], [187, 214, 196], GREEN_TEXT);
     assert!((delta_e00(lab(GREY), lab([222, 233, 226])) - 7.8).abs() < 0.05);
-    assert!(without_color(&base, &cur).pass, "today's gate passes it");
+    assert!(without_color(&base, &cur).pass, "passes without color");
     let r = run(&base, &cur, &gate());
     assert!(!r.pass);
     let m = r.color.as_ref().unwrap();
@@ -189,7 +189,7 @@ fn text_turning_from_green_to_red_fails_on_its_cells() {
     // The strokes are never flat, so only the cell check sees them.
     let base = badge(GREY, GREY_BORDER, GREEN_TEXT);
     let cur = badge(GREY, GREY_BORDER, RED_TEXT);
-    assert!(without_color(&base, &cur).pass, "today's gate passes it");
+    assert!(without_color(&base, &cur).pass, "passes without color");
     let r = run(&base, &cur, &gate());
     assert!(!r.pass);
     let m = r.color.as_ref().unwrap();
@@ -331,7 +331,8 @@ fn wider(d: &[u8]) -> Vec<u8> {
     o
 }
 
-/// Today's gate on a render one pixel wider than the baseline, then the color rule.
+/// The gate without its color rule on a render one pixel wider than the baseline, then the color
+/// rule.
 fn run_wider(base: &[u8], cur: &[u8]) -> CompareResult {
     let b = signature_of(base, W, H, GRID);
     let detail = detail_of(base, W, H, DetailParams::default());

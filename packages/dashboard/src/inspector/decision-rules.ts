@@ -1,7 +1,8 @@
 /**
  * Which decisions an entry offers, for the buttons (controls.tsx, ReviewButtons) and the A and R
- * keys (useInspectorKeys.ts) alike: a key never does what its button would not. Before, A approved
- * a passing, unchanged entry whose Approve was disabled, writing its latest render as the baseline.
+ * keys (useInspectorKeys.ts) alike: a key never does what its button would not. On a passing,
+ * unchanged entry, whose Approve is disabled, A does nothing rather than write its latest render as
+ * the baseline.
  */
 import type { Data, Row } from '../data';
 

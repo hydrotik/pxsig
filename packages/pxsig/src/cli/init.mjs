@@ -11,7 +11,7 @@
  * - A new config is written. An existing one gets only its missing keys: shown, then written after
  *   a typed `yes` (a person, even with `--write`) or with `--write` (nobody asked; `--json` is
  *   never a person, so agent rules apply to it even at a terminal); otherwise
- *   nothing in it changes, as before. The next steps printed never repeat this run's answers.
+ *   nothing in it changes. The next steps printed never repeat this run's answers.
  */
 import { basename, resolve } from 'node:path';
 import { initProject } from '../lib/setup.mjs';

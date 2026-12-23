@@ -113,7 +113,7 @@ function reviewed(lines, hash, seen = new Set()) {
  * The line whose state the bytes `hash` carry: the last line that logged them, and for a record
  * repair the line that logged the bytes it replaced (a repair keeps the entry's state). The undo
  * of a record repair puts back the bytes an earlier line logged, so that line's state comes back
- * too; the undo of any other batch is the line that wrote the bytes, as before.
+ * too; the undo of any other batch is the line that wrote the bytes.
  * @param {ApprovalLine[]} lines
  * @param {string} hash
  * @returns {ApprovalLine | undefined}

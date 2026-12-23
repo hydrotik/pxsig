@@ -1,10 +1,9 @@
 /**
- * The Reject paths in a real browser, against a mocked server (flows-helpers.mjs), pinned before a
- * rejection carries a reason (design: the rejection packet, PR 2): the header's Reject posts
- * `reject`, the side panel's Accessibility section's Reject posts `a11y-reject`, each with the
- * project and the entry id. With `rejections.note.ask: false` they still do, at once, with no
- * reason (flows-reject-note.test.mjs has the reason's row). (flows-decisions.test.mjs pins the
- * buttons' boxes.)
+ * The Reject paths in a real browser, against a mocked server (flows-helpers.mjs): with
+ * `rejections.note.ask: false`, the header's Reject posts `reject` and the side panel's
+ * Accessibility section's Reject posts `a11y-reject`, at once, with no reason, each with the
+ * project and the entry id (flows-reject-note.test.mjs has the reason's row).
+ * (flows-decisions.test.mjs pins the buttons' boxes.)
  * Skips when no Chromium is available (PXSIG_CHROMIUM names an executable).
  */
 import assert from 'node:assert/strict';
@@ -24,7 +23,7 @@ const contrast = {
   targets: ['.label'],
 };
 const approving = { allowed: true, folder: 'demo', command: 'pnpm exec pxsig serve --link' };
-/** One-key reject, as before reasons (`rejections.note.ask: false`). */
+/** One-key reject, with no reason asked (`rejections.note.ask: false`). */
 const oneKey = { rejections: { note: { ask: false } } };
 
 /** @param {import('playwright').Page} page */

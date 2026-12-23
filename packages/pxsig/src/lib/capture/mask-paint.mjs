@@ -8,7 +8,7 @@
  * paints above the element's content and below anything painted after it. Where that cannot be
  * exact (a replaced element, a transform that scales, opacity or a filter on the way up, a static
  * element with offsets or absolutely positioned descendants), the element is marked `over` and
- * painted the way Playwright's `mask` paints: over everything, as before. Never less than the
+ * painted the way Playwright's `mask` paints: over everything. Never less than the
  * element's box. Everything is put back after the screenshot; the marks stay until the text
  * record has been read, so only text under a painted mask is left out of it.
  *

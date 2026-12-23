@@ -26,8 +26,9 @@ let server = null;
 export let base = null;
 
 /**
- * The skip reason when Chromium does not launch. CI sets PXSIG_TEST_STRICT=1 (ci.yml, the `node`
- * job), and there the launch error is thrown instead: a broken browser install fails, not skips.
+ * The skip reason when Chromium does not launch. CI sets PXSIG_TEST_STRICT=1 (ci.yml, the
+ * `dashboard` job), and there the launch error is thrown instead: a broken browser install fails,
+ * not skips.
  * @param {unknown} e the launch error
  */
 export function noChromium(e) {

@@ -125,7 +125,7 @@ export function browserRecord(project, endpoint) {
  * Lazily launch one browser per engine (`chromium` | `firefox` | `webkit`), shared by the pool.
  * `env(type)` is that browser's render environment (lib/env.mjs), collected once per launch.
  * With `endpoint` (`capture.browserEndpoint`, `--browser`, `PXSIG_BROWSER_WS`) every engine is
- * connected to that browser server instead; without it, launching is exactly as before.
+ * connected to that browser server instead; without it, each engine is launched on this machine.
  * @param {Project | null} project
  * @param {Record<string, PxsigBrowser>} [given]
  * @param {{ endpoint?: string | null, pw?: PlaywrightLib | null }} [opts]

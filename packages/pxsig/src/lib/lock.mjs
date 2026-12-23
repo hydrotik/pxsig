@@ -22,8 +22,8 @@
  * writes `check()` re-reads the lock and stops if its `nonce` is no longer there ("lock taken over by
  * …: nothing more was written"). A quiet heartbeat alone never frees a lock whose process is alive
  * (a laptop that slept, a long render): after 10 minutes without one, `takeLock` lets a person at a
- * terminal take it over by typing a phrase; the old holder then stops at its next `check()`. Locks
- * written before the heartbeat existed (no `nonce`) are read and judged as before.
+ * terminal take it over by typing a phrase; the old holder then stops at its next `check()`. A lock
+ * with no `nonce` cannot be taken over; one with no `heartbeatAt` is never quiet.
  */
 import { spawnSync } from './spawn.mjs';
 import { randomBytes } from 'node:crypto';
@@ -105,7 +105,7 @@ export function readLock(P) {
 /**
  * The environment variable pxsig sets, to `1`, only on the check.mjs it starts itself for the quick
  * check (tools/act.mjs) and a repair's re-check (lib/repair/apply.mjs). Beside a server that holds
- * the store, check.mjs then hands the run over as before 0.7.8: it drops the `--retries` pxsig
+ * the store, check.mjs then hands the run over: it drops the `--retries` pxsig
  * passed, and notes strict env from the config or the environment and the gate variables rather
  * than refusing them (check/via-server.mjs `besideServer`).
  */

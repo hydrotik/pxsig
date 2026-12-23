@@ -21,7 +21,7 @@
  * Node opens every file close-on-exec (and non-inheritable on Windows), so a program the holder
  * started never keeps a crashed holder's lock alive. When the probe cannot tell (another user's
  * process on Linux, a platform with neither mechanism), it answers null and the caller judges the
- * lock by its pid as before.
+ * lock by its pid alone.
  *
  * A process never probes its own tokens: it knows them (`mine`), so a holder and a reader in one
  * process (the server and a command it runs in process) never open the file at all. A probe that
@@ -63,7 +63,7 @@ export function holdToken(dir, token, platform = process.platform) {
     fd = openSync(file, create | lock, 0o600);
   } catch (e) {
     // A file system without open-time locks (some network mounts): hold it plainly. Probes there
-    // cannot tell (null) and the lock is judged by its pid, as before.
+    // cannot tell (null) and the lock is judged by its pid alone.
     if (!lock || !['ENOTSUP', 'EOPNOTSUPP', 'EINVAL'].includes(code(e) ?? '')) throw e;
     fd = openSync(file, create, 0o600);
   }

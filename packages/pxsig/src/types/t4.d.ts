@@ -130,7 +130,7 @@ declare global {
   /**
    * The DOM lib types `Response.json()` (from `Body`) as `Promise<any>`; Node's own typings say
    * `Promise<unknown>`. Declared here, it replaces the inherited one, so a fetched body stays
-   * `unknown` and is narrowed where it is read, as it was before the DOM lib was added.
+   * `unknown` and is narrowed where it is read.
    */
   interface Response {
     json(): Promise<unknown>;

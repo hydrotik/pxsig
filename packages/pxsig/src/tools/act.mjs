@@ -166,7 +166,7 @@ export const actTools = /** @type {const} */ ([
       }
       // A server that holds the store but did not answer here (PXSIG_URL names another, or it was
       // slow), or one that takes the lock before check.mjs reads it, gets the run from check.mjs:
-      // the hand-off marker (handoffEnv) lets it drop --retries there, as before 0.7.8.
+      // the hand-off marker (handoffEnv) lets it drop --retries there (lib/lock.mjs).
       const args = [join(here, 'check.mjs'), '--project', C.P.name, '--retries', '1'];
       // Ids and stories together (both name entries to --only; new ones are registered there).
       if (sel.size || stories.length) args.push('--only', [...sel, ...stories].join(','));
@@ -221,7 +221,7 @@ export const actTools = /** @type {const} */ ([
   {
     name: 'pxsig_review',
     description:
-      "Mark entries for attention. reject: the entry's visual change is marked rejected (to be fixed); a11y-reject: its axe violations are marked for a fix; unreview / a11y-unreview: clear a rejection this assistant made. `note` (reject and a11y-reject only): the reason in the person's words, one line, at most 280 characters, kept as an assistant's (via: mcp) and never in place of a person's reason. Approving and accepting are not here: they need a person (the dashboard, or `pxsig approve` in a terminal), and the server refuses an agent's unreview of a person's approval, review, accept or rejection, and its reject or a11y-reject of an entry a person approved, reviewed or accepted. A decision lasts until the entry's next check and is logged as via: mcp; the open rejection and its reasons stay until the entry passes (pxsig_rejected lists them). Pass confirm: true ONLY when the user explicitly asked for this action on these exact entries in this conversation. Needs the pxsig server.",
+      "Mark entries for attention. reject: the entry's visual change is marked rejected (to be fixed); a11y-reject: its axe violations are marked for a fix; unreview / a11y-unreview: clear a rejection an assistant made (via: mcp). `note` (reject and a11y-reject only): the reason in the person's words, one line, at most 280 characters, kept as an assistant's (via: mcp) and never in place of a person's reason. Approving and accepting are not here: they need a person (the dashboard, or `pxsig approve` in a terminal), and the server refuses an agent's unreview of a person's approval, review, accept or rejection, and its reject or a11y-reject of an entry a person approved, reviewed or accepted. A decision lasts until the entry's next check and is logged as via: mcp; the open rejection and its reasons stay until the entry passes (pxsig_rejected lists them). Pass confirm: true ONLY when the user explicitly asked for this action on these exact entries in this conversation. Needs the pxsig server.",
     inputSchema: {
       type: 'object',
       properties: {

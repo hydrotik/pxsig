@@ -16,7 +16,8 @@
 //! - `serve` — the engine as a stdio JSON-RPC daemon;
 //! - `detail-sweep` — raw material for calibrating the detail channel.
 //!
-//! Exit codes: 0 pass · 1 visual regression · 2 usage / IO / validation.
+//! Exit codes: 0 pass · 1 visual regression · 2 usage / IO / validation. `check` counts an entry
+//! it cannot read as a failed entry (1); 2 there is an error that stops the whole run.
 
 mod affected;
 mod batch;

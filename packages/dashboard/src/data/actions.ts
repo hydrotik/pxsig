@@ -99,8 +99,8 @@ export async function repairSafe(): Promise<RepairAnswer> {
     headers: { 'content-type': 'application/json' },
     body: withProject({ apply: true }),
   });
-  // The repair's answer, or a refusal; a body that is not JSON reads as {} (as before, returned
-  // as it is when the answer was ok).
+  // The repair's answer, or a refusal; a body that is not JSON reads as {} (returned as it is
+  // when the answer was ok).
   const body = await (r.json() as Promise<RepairAnswer & Refusal>).catch(
     () => ({}) as RepairAnswer & Refusal
   );

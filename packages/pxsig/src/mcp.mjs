@@ -21,9 +21,10 @@
  * - Without the server, `pxsig_check` runs check.mjs itself (slower: a cold
  *   browser) and review actions are refused.
  *
- * Approving writes a baseline, which is the owner's decision: `pxsig_review`
- * refuses unless `confirm: true`, and its description tells the model to pass
- * that only when the user asked for these exact entries.
+ * Approving writes a baseline, which is the owner's decision, so `pxsig_review` does not approve:
+ * it only rejects and clears rejections an assistant made (`via: mcp`). It refuses unless
+ * `confirm: true`, and its description tells the model to pass that only when the user asked for
+ * this action on these exact entries.
  */
 import { readFileSync, realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';

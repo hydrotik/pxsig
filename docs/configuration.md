@@ -407,7 +407,7 @@ of the render being approved, from the check that made it.
 
 ### `enforcement`
 
-Warn mode. Each gate is `enforce` (a failure fails the run, as before) or `warn` (the same checks
+Warn mode. Each gate is `enforce` (a failure fails the run) or `warn` (the same checks
 on the same selection; the failure is reported and the run exits `advisoryExit`). Warn is never a
 pass: every surface says which gates were warned and what would have failed.
 

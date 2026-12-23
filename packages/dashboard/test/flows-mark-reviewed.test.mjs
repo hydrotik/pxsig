@@ -128,7 +128,7 @@ test('without the dashboard link A and R decide nothing, as their buttons are di
 
 test('A and R do what their buttons allow: nothing on a passing, unchanged entry', async (t) => {
   if (skip) return t.skip(skip);
-  // Before, A approved such an entry while Approve was disabled, writing its render as the baseline.
+  // A on such an entry, its Approve disabled, would otherwise write its render as the baseline.
   for (const d of [data({ rows: [row(ID)], entries: [entry(ID)] }), unreviewed()]) {
     const { page, posts } = await open(d, {
       hash: `#inspect=${ID}`,
@@ -157,7 +157,7 @@ test('A and R do what their buttons allow: nothing on a passing, unchanged entry
 
 test('after a reject here, the entry fixed and unreviewed, Mark reviewed still posts', async (t) => {
   if (skip) return t.skip(skip);
-  // Before, any decision made here (a reject) left the click doing nothing until a reload.
+  // A decision made here (a reject) must not leave the next click doing nothing until a reload.
   const d = data({ rows: [row(ID, changed)], entries: [entry(ID)] });
   let fixed = false;
   const { page, posts } = await open(d, {
@@ -218,7 +218,7 @@ test('a pass only on a retry offers no Mark reviewed', async (t) => {
 
 test('marked here, then its baseline rewritten and unreviewed: Mark reviewed posts the new bytes', async (t) => {
   if (skip) return t.skip(skip);
-  // Before, the earlier Mark reviewed made a second click do nothing until the inspector remounted.
+  // The earlier Mark reviewed must not make a second click do nothing until the inspector remounts.
   const d = unreviewed();
   let rewritten = false;
   const NEW = 'b'.repeat(64);

@@ -298,7 +298,8 @@ inside an existing job. The Main ruleset also requires `Dashboard screens` (`scr
 same holds for that job's name. The ruleset is applied from
 [infra/github](infra/github/README.md): a job renamed or added changes
 `infra/github/required-checks.json` in the same pull request, and a repository admin applies it. Every third-party action is pinned by its full commit SHA, with a
-`# vX.Y.Z` comment.
+`# vX.Y.Z` comment naming its release; `dtolnay/rust-toolchain` has a comment naming the branch
+and the date it was pinned instead.
 
 ## Dependencies
 

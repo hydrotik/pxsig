@@ -157,7 +157,7 @@ function baselines(manifest, root, seen, read, racyMs) {
     if (typeof id !== 'string' || typeof sig !== 'string' || !/\.psig$/i.test(sig)) continue;
     const path = join(root, sig);
     const st = statKey(path);
-    // No file (an entry not yet approved): nothing to read, as before.
+    // No file (an entry not yet approved): nothing to read.
     if (!st) continue;
     const was = seen.get(sig);
     if (was && was.stat === st.key) {

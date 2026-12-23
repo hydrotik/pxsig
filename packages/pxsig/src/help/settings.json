@@ -328,7 +328,7 @@
     },
     "enforcement": {
       "file": "pxsig.config.json",
-      "meaning": "Warn mode: per gate, `enforce` (a failure fails the run, as before) or `warn` (the failure is reported and the run exits `advisoryExit`). Also under the workspace file's `defaults`, for every project.",
+      "meaning": "Warn mode: per gate, `enforce` (a failure fails the run) or `warn` (the failure is reported and the run exits `advisoryExit`). Also under the workspace file's `defaults`, for every project.",
       "default": "{} (every gate enforced; the a11y gate on warn, quiet unless a new violation appears)",
       "operation": "Only this committed config, or `--warn` from a person at a terminal, lowers a gate; `--enforce` and `PXSIG_ENFORCEMENT=enforce` raise one. A warned run prints ADVISORY lead and last lines, adds `enforcement` to check.json and a lead block to summary.md. Setup errors (exit 2) and person-only refusals (exit 3) are never warned."
     },

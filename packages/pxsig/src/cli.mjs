@@ -2,80 +2,8 @@
 /**
  * cli.mjs — `pxsig`: the harness from a shell, for people and for agents.
  *
- *   pxsig [command] [args] [--project name | --all] [--workspace dir] [--json | --plain | --markdown | --pretty]
- *         [--storybook-url u] [--storybook-static dir] [--grid n] [--browser ws://…]   (config flags: the top layer)
- *
- *   projects                    the projects in this workspace, with their store and integrity
- *   init [dir] [--name x] [--src src] [--storybook-url url] [--storybook-config dir]
- *        [--storybook-static dir] [--layout colocated]
- *                               set a package up: pxsig.config.json, its store, the workspace entry
- *                               (colocated: also `*.psig binary diff=psig` in the root .gitattributes);
- *                               a new config records the folder's .storybook/ and storybook-static/
- *   config                      the resolved config of a project, and which layer set each key
- *   setup [assistant] [--assistant name] [--print]
- *                               the coding assistant's recipe: its MCP entry (the local install, no npx) and
- *                               the instruction not to approve; creates those files only on a yes, only when absent
- *   manifest [--suite x]        rebuild the project's entries from the running Storybook
- *   serve [--watch] [--port n]  the server and dashboard, for every project
- *   mcp                         the MCP server (stdio)
- *   report [--out dir]          a static dashboard for one project
- *   report <id> [--full] [--keep-id] [--no-image]
- *                               a gate report for an issue on hydrotik/pxsig (reports/gate-report/<id>/)
- *                               and the prefilled issue link; it posts nothing
- *   dashboard build [--ui path] [--out dir]
- *                               rebuild the dashboard on this project's design system through a UI adapter
- *                               (--ui, else dashboard.ui in pxsig.config.json; docs/ui/build-adapter.md)
- *   dashboard gaps [--ui path]  what that adapter covers of the UI contract, and what it does not
- *   dashboard parity --storybook <dir> [--ui path]
- *                               that adapter's components beside the design system's own stories
- *   browser start [--image tag] [--port 3000] [--platform linux/amd64] | stop | status
- *                               Playwright's browser in the pxsig container image, for --browser <ws>
- *                               (the only commands that start docker; docs/container.md)
- *   snapshot [--out file] [--project a,b]
- *                               a read-only summary of the committed store, for a deployed Storybook
- *                               (the addon writes it into `storybook build`; docs/team.md)
- *   cat <file.psig> [--image out.png]
- *                               a baseline's header (git's textconv for *.psig), or its image
- *   migrate --from <dir> [--apply] [--no-verify]
- *                               move a pre-0.2 store (.baselines + .renders/base) into this project
- *
- *   status                      overview: counts, a11y, most-changed components, server, staleness (default)
- *   stale                       results older than the edits that can change them
- *   list [state] [--component x] [--mode dark] [--limit 30]
- *                               entries by state (problems | changed | error | flaky | drift | pass | a11y | all)
- *   entry <id> [--images baseline,current,diff]
- *                               one entry: verdict, metrics, regions, a11y, open rejection, images
- *   rejected [ids…] [--kind visual|a11y] [--closed] [--prompt]
- *                               open rejections: the reasons, the checks since, the crops and the re-check
- *                               command (--prompt: one paragraph each, for an assistant)
- *   check [ids…] [--changed a.tsx,b.css.ts] [--since main] [--all]
- *                               re-render and re-check (server if up, else in-process); never writes baselines
- *   check --full [--suite x] [--modes a,b] [--update] …
- *                               the full check (src/check.mjs); --update writes baselines (a person only)
- *   affected <files…> | --since <ref>
- *                               which entries those edits can change
- *   react [--since <ref> | --files a,b | --all]
- *                               the React Compiler on the changed files, compared with the merge base:
- *                               newly skipped components and hooks, as alerts (exit 0 whatever it finds)
- *   a11y [--component x] [--new] [--sarif out.sarif]
- *                               axe violations per entry (--sarif: the new ones as SARIF 2.1.0)
- *   a11y --prune --dry-run [--component x] [--mode m] [--only id,…]
- *                               accepted axe rules a fresh check shows no longer fire (prunable), and why
- *                               the others are not: still fires, stale, not covered
- *   a11y --prune [same filters] [--reason "…"]
- *                               remove the prunable ones (a person at a terminal; typed confirmation)
- *   history [--limit 10]        the last runs
- *   doctor [--component x] [--status code,…] [--ci] [--fail-on error|warn|info] [--offline] [--limit 40]
- *                               integrity per component: unregistered stories, never-checked entries, missing
- *                               baseline images / renders, render errors, stale verdicts, orphans (docs/integrity.md)
- *   doctor --repair [--only register,recheck,restore-baseline-image,convert-legacy] [--apply] [--prune] [--stale]
- *                               the safe repairs: a dry-run plan, or with --apply run them. Never changes a
- *                               signature or approves; --prune (a person at a terminal) moves orphans to trash/;
- *                               --stale also re-checks stale verdicts (left out by default)
- *   approve plan|apply|log|undo|verify
- *                               the guarded bulk approval (src/approve.mjs): plan classifies colour vs shape
- *                               changes and pins render hashes (--new: first baselines); apply is for a
- *                               person at a terminal only
+ * Commands, their flags, exits and examples: help/commands.json (`pxsig help`, `pxsig <command>
+ * --help`).
  *
  * Projects: read commands (status, list, stale, a11y, history, doctor) run over every project with
  * --all, and by default when the workspace has several and none is chosen (by --project or the
