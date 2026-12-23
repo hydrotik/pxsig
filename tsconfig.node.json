@@ -1,5 +1,5 @@
 {
-  "//": "The base for the Node packages' own tsconfig.json (pxsig, the Storybook addon, scripts, tools): their JavaScript, typed with JSDoc and checked by tsc (checkJs) and by oxlint --type-aware. Nothing is emitted; the published files are the .mjs as written. scripts/check-types.mjs runs each and holds the error count per file to scripts/type-errors-baseline.json.",
+  "//": "The base for the Node packages' own tsconfig.json (pxsig, the Storybook addon, scripts, tools): their JavaScript, typed with JSDoc and checked by tsc (checkJs) and by oxlint --type-aware. Nothing is emitted; the published files are the .mjs as written. `pnpm typecheck` (scripts/typecheck.mjs) runs each and fails on any error.",
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],

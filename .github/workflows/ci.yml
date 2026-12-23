@@ -207,8 +207,9 @@ jobs:
       - run: node --test scripts/bench/run.test.mjs scripts/bench/pack.test.mjs scripts/bench/release-gate.test.mjs
       # The folder copy the release's pack job uses, on every OS (Windows paths among them).
       - run: node --test scripts/copy-tree.test.mjs
-      # tsc --noEmit: the dashboard, its test harness and both adapters (the reference adapter against
-      # its committed design-system declarations, which must cover every name it imports).
+      # tsc --noEmit (scripts/typecheck.mjs): the dashboard, its test harness and both adapters (the
+      # reference adapter against its committed design-system declarations, which must cover every
+      # name it imports), then each Node project (pxsig, the Storybook addon, scripts, tools).
       - run: pnpm typecheck
       - run: node --test scripts/hydrotik-types.test.mjs
       # The pxsig suite again on Node 24, the container image's Node (engines: >=22.18). Linux

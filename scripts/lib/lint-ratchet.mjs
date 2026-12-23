@@ -16,17 +16,10 @@
  * @param {{ filename: string, code: string, severity: string }[]} diagnostics
  */
 export function countWarnings(diagnostics) {
-  return countDiagnostics(diagnostics.filter((d) => d.severity === 'warning'));
-}
-
-/**
- * `{ file: { code: count } }` for any diagnostics (scripts/check-types.mjs passes tsc's errors).
- * @param {{ filename: string, code: string }[]} diagnostics
- */
-export function countDiagnostics(diagnostics) {
-  /** @type {Record<string, Record<string, number>>} */
+  /** @type {Counts} */
   const counts = {};
   for (const d of diagnostics) {
+    if (d.severity !== 'warning') continue;
     const file = d.filename.replace(/\\/g, '/');
     counts[file] ??= {};
     counts[file][d.code] = (counts[file][d.code] ?? 0) + 1;
@@ -67,6 +60,64 @@ export function lowered(baseline, current) {
     }
   }
   return sortKeys(next);
+}
+
+/**
+ * One run of the ratchet: the baseline to write, if any, the lines to print and the exit code
+ * (0 no file got worse, 1 one did, 2 the baseline is missing). A missing baseline is recorded only
+ * with `init`, so deleting the file cannot pass the check.
+ * @param {{ baseline: Counts | null, current: Counts, init: boolean, update: boolean }} run
+ * @returns {{ exit: number, write: Counts | null, out: string[], err: string[] }}
+ */
+export function ratchet({ baseline, current, init, update }) {
+  const tag = '[lint-warnings]';
+  if (init)
+    return {
+      exit: 0,
+      write: current,
+      out: [`${tag} baseline recorded: ${total(current)} warnings`],
+      err: [],
+    };
+  if (!baseline)
+    return {
+      exit: 2,
+      write: null,
+      out: [],
+      err: [
+        `${tag} scripts/lint-warnings-baseline.json is missing. Restore it, or record one with ` +
+          '`node scripts/check-lint-warnings.mjs --init`.',
+      ],
+    };
+  const worse = regressions(baseline, current);
+  if (worse.length)
+    return {
+      exit: 1,
+      write: null,
+      out: [],
+      err: [
+        ...worse.map((r) => `${tag} ✗ ${r.file}: ${r.rule} ${r.allowed} → ${r.count}`),
+        `${tag} ${worse.length} file/rule pair(s) got worse. Fix the new warnings ` +
+          '(`pnpm lint` shows them), or suppress one inline with a reason.',
+      ],
+    };
+  const next = lowered(baseline, current);
+  if (update)
+    return {
+      exit: 0,
+      write: next,
+      out: [`${tag} baseline lowered: ${total(baseline)} → ${total(next)}`],
+      err: [],
+    };
+  const drop = total(baseline) - total(current);
+  return {
+    exit: 0,
+    write: null,
+    out: [
+      `${tag} ok — ${total(current)} warnings (baseline ${total(baseline)})` +
+        (drop > 0 ? `; run with --update to lock in the ${drop} fixed` : ''),
+    ],
+    err: [],
+  };
 }
 
 /**
