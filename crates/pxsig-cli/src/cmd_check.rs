@@ -23,7 +23,7 @@ pub(super) fn cmd_capture(
     grid: usize,
     detail: bool,
 ) -> Result<u8> {
-    let grid = grid.clamp(8, 256);
+    let grid = batch::clamp_grid(grid);
     let out = out.unwrap_or_else(|| io::default_sig_path(png));
     let r = batch::capture_png(png, &out, grid, detail, None, None)?;
     let bytes = std::fs::metadata(&out).map(|m| m.len()).unwrap_or(0);
@@ -53,31 +53,27 @@ pub(super) fn cmd_compare(
     }
     let gate = gate::resolve(None, &gate::env_spec(), &args.spec(), None);
     let b = batch::load_baseline(sig)?;
-    let r = batch::compare_png(png, &b, &gate)?;
+    let j = batch::judge(
+        png,
+        &batch::Render::read(png)?,
+        &b,
+        &gate,
+        b.image.as_deref(),
+    )?;
+    let (r, pass) = (&j.compare, j.pass());
     let out_dir = out_dir.unwrap_or_else(|| {
         png.canonicalize()
             .ok()
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .unwrap_or_default()
     });
-    let metrics = batch::metrics_json(&r, gate.threshold);
+    let metrics = &j.row["metrics"];
     let stem = io::stem_of(sig);
-    let (diff_html, diff_png) = io::write_diff_artifacts(&out_dir, &stem, &r, &metrics)?;
-    let mut out = json!({
-        "pass": r.pass,
-        "metrics": metrics,
-        "reasons": r.reasons,
-        "artifacts": { "diffHtml": diff_html, "diffPng": diff_png },
-    });
-    if r.detail.is_some() {
-        out["detail"] = batch::detail_json(&r);
-    }
-    if r.color.is_some() {
-        out["color"] = batch::color_json(&r);
-    }
-    // The masks as `check` weighs them: a masks change fails here too.
-    batch::annotate_masks(&mut out, png, b.masks.as_ref(), b.image.as_deref())?;
-    let pass = out["pass"] == json!(true);
+    let (diff_html, diff_png) = io::write_diff_artifacts(&out_dir, &stem, r, metrics)?;
+    let out = compare_json(
+        &j.row,
+        json!({ "diffHtml": diff_html, "diffPng": diff_png }),
+    );
 
     if as_json {
         println!("{}", serde_json::to_string_pretty(&out)?);
@@ -115,6 +111,30 @@ pub(super) fn cmd_compare(
     Ok(0)
 }
 
+/// What `compare --json` prints of a verdict ([batch::judge]'s row), in this order: `pass`,
+/// `metrics`, `reasons`, `artifacts`, then `detail` and `color` when they were measured, then the
+/// masks keys, with `note` (every reason, joined) before `masksChanged` or `masksBlocked` when the
+/// masks failed the render. `differs`, and `note` on any other row, are for `check`'s rows.
+fn compare_json(row: &Value, artifacts: Value) -> Value {
+    let masks_failed = row.get("masksChanged").is_some() || row.get("masksBlocked").is_some();
+    let mut out = serde_json::Map::new();
+    for (k, v) in row.as_object().into_iter().flatten() {
+        match k.as_str() {
+            "differs" | "note" => continue,
+            "detail" | "color" if v.is_null() => continue,
+            "masksChanged" | "masksBlocked" if masks_failed && !out.contains_key("note") => {
+                out.insert("note".into(), row["note"].clone());
+            }
+            _ => {}
+        }
+        out.insert(k.clone(), v.clone());
+        if k == "reasons" {
+            out.insert("artifacts".into(), artifacts.clone());
+        }
+    }
+    Value::Object(out)
+}
+
 // --- batch ---------------------------------------------------------------------------
 
 #[allow(clippy::too_many_arguments)]
@@ -132,7 +152,10 @@ pub(super) fn cmd_check(
     env: Option<String>,
     gate: &GateArgs,
 ) -> Result<u8> {
-    let out_dir = out_dir.unwrap_or_else(|| PathBuf::from("pxsig-diff"));
+    if !matches!(format, "human" | "json" | "junit" | "markdown") {
+        bail!("unknown check format `{format}` (human | json | junit | markdown)");
+    }
+    let out_dir = out_dir.unwrap_or_else(|| PathBuf::from(batch::OUT_DIR));
     let res = batch::check(&CheckOpts {
         manifest: b.manifest,
         png_dir: b.png_dir,

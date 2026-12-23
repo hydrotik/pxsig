@@ -72,7 +72,7 @@ enum Cmd {
         png: PathBuf,
         #[arg(long)]
         out: Option<PathBuf>,
-        #[arg(long, default_value_t = 64, env = "PXSIG_GRID")]
+        #[arg(long, default_value_t = batch::GRID, env = "PXSIG_GRID")]
         grid: usize,
         /// Also store the detail channel (off by default: keeps the record plain spec v1).
         #[arg(long)]
@@ -121,7 +121,7 @@ enum Cmd {
         /// Base renders; failing entries also get a pixel diff with change regions.
         #[arg(long)]
         base_png_dir: Option<PathBuf>,
-        #[arg(long, default_value_t = 16)]
+        #[arg(long, default_value_t = batch::TOLERANCE)]
         tolerance: u8,
         /// The environment each render was made in (as `baseline --env`; `byId` is read): a
         /// render's text record is compared only when it is its baseline's.
@@ -152,7 +152,7 @@ enum Cmd {
     Diff {
         a: PathBuf,
         b: PathBuf,
-        #[arg(long, default_value_t = 16)]
+        #[arg(long, default_value_t = batch::TOLERANCE)]
         tolerance: u8,
         #[arg(long)]
         mask: Option<PathBuf>,
@@ -192,9 +192,9 @@ enum Cmd {
         dir: PathBuf,
         #[arg(long)]
         only: Option<String>,
-        #[arg(long, default_value_t = 16)]
+        #[arg(long, default_value_t = batch::TRIM_PAD)]
         pad: usize,
-        #[arg(long, default_value_t = 8)]
+        #[arg(long, default_value_t = batch::TRIM_TOLERANCE)]
         tolerance: u8,
         #[arg(long)]
         json: bool,

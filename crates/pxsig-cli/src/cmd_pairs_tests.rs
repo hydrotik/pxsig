@@ -19,7 +19,7 @@ fn png(path: &Path, shade: u8, dot: bool) {
     if dot {
         px[..4].copy_from_slice(&[255, 255, 255, 255]);
     }
-    io::encode_png_pub(path, 32, 32, &px).unwrap();
+    io::encode_png(path, 32, 32, &px).unwrap();
 }
 
 fn entry(id: &str) -> Entry {
@@ -84,7 +84,7 @@ fn a_render_with_other_png_bytes_but_the_same_pixels_has_the_images_pixel_hash()
     fs::create_dir_all(d.join("latest")).unwrap();
     // The same pixels, encoded again (other bytes).
     let (px, w, h) = io::decode_png(&d.join("b.png")).unwrap();
-    io::encode_png_pub(&d.join("latest/x.png"), w, h, &px).unwrap();
+    io::encode_png(&d.join("latest/x.png"), w, h, &px).unwrap();
     let r = pair_of(&source(&d, "x"), Some(&d.join("latest"))).unwrap();
     assert_eq!(r["latestPixels"], r["pixels"]);
     png(&d.join("latest/x.png"), 10, false);
@@ -122,10 +122,10 @@ fn rerecord_writes_the_record_from_the_image_and_keeps_everything_else() {
     let before = mismatched(&d);
     let m: Manifest =
         serde_json::from_value(json!({ "grid": 16, "detail": false, "stories": [] })).unwrap();
-    let r = rerecord_one(&m, &entry("x"), &d, &file_sha(&before)).unwrap();
+    let r = rerecord_one(&m, &entry("x"), &d, &pxsig_core::hash::sha256_hex(&before)).unwrap();
     let after = fs::read(d.join("x.psig")).unwrap();
-    assert_eq!(r["before"], json!(file_sha(&before)));
-    assert_eq!(r["after"], json!(file_sha(&after)));
+    assert_eq!(r["before"], json!(pxsig_core::hash::sha256_hex(&before)));
+    assert_eq!(r["after"], json!(pxsig_core::hash::sha256_hex(&after)));
     let (old, new) = (
         pxsig_core::psig::decode(&before).unwrap(),
         pxsig_core::psig::decode(&after).unwrap(),
@@ -163,13 +163,13 @@ fn rerecord_refuses_changed_bytes_a_matching_pair_and_no_image() {
     png(&d.join("a.png"), 10, false);
     batch::capture_png(&d.join("a.png"), &d.join("a.psig"), 16, false, None, None).unwrap();
     let a = fs::read(d.join("a.psig")).unwrap();
-    let e = rerecord_one(&m, &entry("a"), &d, &file_sha(&a)).unwrap_err();
+    let e = rerecord_one(&m, &entry("a"), &d, &pxsig_core::hash::sha256_hex(&a)).unwrap_err();
     assert!(format!("{e:#}").contains("already matches"));
     batch::capture_png(&d.join("a.png"), &d.join("n.psig"), 16, false, None, None).unwrap();
     let p = pxsig_core::psig::decode(&fs::read(d.join("n.psig")).unwrap()).unwrap();
     io::write_baseline(&d.join("n.psig"), &p.record, None, None, None, &[]).unwrap();
     let n = fs::read(d.join("n.psig")).unwrap();
-    let e = rerecord_one(&m, &entry("n"), &d, &file_sha(&n)).unwrap_err();
+    let e = rerecord_one(&m, &entry("n"), &d, &pxsig_core::hash::sha256_hex(&n)).unwrap_err();
     assert!(format!("{e:#}").contains("no baseline image"));
 }
 

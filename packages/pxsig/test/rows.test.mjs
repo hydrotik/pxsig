@@ -61,7 +61,12 @@ test('an engine error (identical renders across many entries) is not a change ei
 test('a new entry and a real change are still reviewable', () => {
   const fresh = buildRow(
     entry,
-    { id: entry.id, pass: false, error: 'no baseline sig (run baseline first): x.psig' },
+    {
+      id: entry.id,
+      pass: false,
+      error: 'no baseline sig (run baseline first): x.psig',
+      code: 'no-baseline',
+    },
     { ms: 5 },
     null,
     manifest
@@ -86,6 +91,7 @@ test('a verdict made without the color rule (an engine older than 0.7.7) is refu
     id: entry.id,
     pass: false,
     error: 'no baseline sig (run baseline first): x.psig',
+    code: /** @type {const} */ ('no-baseline'),
   };
   assert.equal(buildRow(entry, fresh, { ms: 5 }, null, manifest).new, true);
   assert.equal(
@@ -98,7 +104,12 @@ test('rows for entries no longer in the manifest are dropped, and the summary fo
   const kept = buildRow(entry, { id: entry.id, pass: true }, { ms: 5 }, null, manifest);
   const gone = buildRow(
     { id: 'gone--story', mode: 'dark' },
-    { id: 'gone--story', pass: false, error: 'no baseline sig (run baseline first): x.psig' },
+    {
+      id: 'gone--story',
+      pass: false,
+      error: 'no baseline sig (run baseline first): x.psig',
+      code: 'no-baseline',
+    },
     { ms: 5 },
     null,
     manifest

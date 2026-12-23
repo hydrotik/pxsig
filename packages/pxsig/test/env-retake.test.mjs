@@ -47,7 +47,11 @@ test('a re-take writes passing entries from a different environment only', () =>
       verdict('minor', { baselineEnv: 'older' }),
       verdict('same', { baselineEnv: 'now' }),
       verdict('changed', { pass: false }),
-      verdict('new', { error: 'no baseline sig at x.psig', metrics: undefined }),
+      verdict('new', {
+        error: 'no baseline sig at x.psig',
+        code: 'no-baseline',
+        metrics: undefined,
+      }),
       verdict('broken'),
     ])
   );

@@ -11,6 +11,8 @@ use rayon::prelude::*;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use pxsig_core::hash::{hex, sha256_hex};
+
 use pxsig_core::{pixel_diff, PixelDiff};
 
 use crate::gate::{self, GateSpec};
@@ -19,9 +21,12 @@ use crate::io;
 use pxsig_core::text::Pixels;
 
 use super::text::{self, Text};
-use super::verdict::compare_png_differs;
-pub use super::verdict::{compare_png, detail_json, metrics_json};
+use super::verdict::{judge, Judged, Render};
 use super::{baseline_from, env_id, load_manifest, Entry, EnvPlan, Manifest};
+
+/// The `code` of a row whose entry has no baseline yet: a new entry, not an error to fix. Its
+/// `error` and `note` say the same in words.
+pub const NO_BASELINE: &str = "no-baseline";
 
 /// Which entries get diff artifacts (baseline / current / heat PNGs + diff page).
 /// `Failed` is the default: passing entries' artifacts are generated on demand
@@ -74,16 +79,12 @@ pub struct CheckOpts {
     pub env: Option<EnvPlan>,
 }
 
-fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
 /// The row's inputs: the render, the baseline, the gate, and for `textDiff` the render's text
 /// record, its environment and the text tolerances; and the engine that checks them (`engine`,
 /// [`engine_id`]), so another build's verdicts are never reused.
 pub(super) fn cache_key(engine: &str, png: &[u8], sig: &[u8], gate: &Value, text: &[u8]) -> String {
     let mut h = Sha256::new();
-    h.update(b"pxsig-check-v7\0"); // v7: `differs`
+    h.update(b"pxsig-check-v8\0"); // the version of the key's layout
     h.update(png);
     h.update(sig);
     h.update(gate.to_string().as_bytes());
@@ -101,7 +102,7 @@ pub(super) fn engine_id() -> &'static str {
     ID.get_or_init(|| {
         std::env::current_exe().and_then(fs::read).map_or_else(
             |_| format!("version {}", env!("CARGO_PKG_VERSION")),
-            |b| hex(&Sha256::digest(&b)),
+            |b| sha256_hex(&b),
         )
     })
 }
@@ -120,6 +121,16 @@ fn text_key(
     k
 }
 
+/// The base render's part of a row's cache key: none without `--base-png-dir`, else its bytes or
+/// a marker that the directory has none for this entry.
+fn base_png_key(dir: bool, png: Option<&[u8]>) -> Vec<u8> {
+    match (dir, png) {
+        (false, _) => Vec::new(),
+        (true, None) => b"\0base-png:none".to_vec(),
+        (true, Some(p)) => [b"\0base-png:".as_slice(), p].concat(),
+    }
+}
+
 fn cached_pass(dir: &Path, key: &str) -> bool {
     fs::read_to_string(dir.join(format!("{key}.json")))
         .ok()
@@ -130,13 +141,12 @@ fn cached_pass(dir: &Path, key: &str) -> bool {
 /// The pixel diff, and the baseline's and the render's sizes.
 type Diff = (PixelDiff, (usize, usize), (usize, usize));
 
-fn diff_of(base: &[u8], cur: &Path, tolerance: u8) -> Result<Diff> {
+fn diff_of(base: &[u8], cur: &Render, tolerance: u8) -> Result<Diff> {
     let (a, aw, ah) = io::decode_png_bytes(base, Path::new("baseline image"))?;
-    let (b, bw, bh) = io::decode_png(cur)?;
     Ok((
-        pixel_diff(&a, aw, ah, &b, bw, bh, tolerance),
+        pixel_diff(&a, aw, ah, &cur.data, cur.w, cur.h, tolerance),
         (aw, ah),
-        (bw, bh),
+        (cur.w, cur.h),
     ))
 }
 
@@ -155,7 +165,7 @@ pub fn check(o: &CheckOpts) -> Result<Value> {
     let out_dir = o
         .out_dir
         .clone()
-        .unwrap_or_else(|| PathBuf::from("pxsig-diff"));
+        .unwrap_or_else(|| PathBuf::from(super::OUT_DIR));
     if o.artifacts != Artifacts::None {
         fs::create_dir_all(&out_dir)?;
     }
@@ -186,16 +196,20 @@ pub fn check(o: &CheckOpts) -> Result<Value> {
                 v
             };
             if !sig.is_file() {
-                return fail(format!("no baseline sig (run baseline first): {}", s.sig));
+                let mut v = fail(format!("no baseline sig (run baseline first): {}", s.sig));
+                v["code"] = json!(NO_BASELINE);
+                return v;
             }
             let run = || -> Result<Value> {
                 let png_bytes = fs::read(&png).with_context(|| format!("PNG not found: {}", png.display()))?;
                 let sig_bytes = fs::read(&sig)?;
-                let render = hex(&Sha256::digest(&png_bytes));
+                let render = sha256_hex(&png_bytes);
                 // The baseline bytes this row compared, so a decision can tell they are the file's.
-                let base_sha = hex(&Sha256::digest(&sig_bytes));
+                let base_sha = sha256_hex(&sig_bytes);
                 let render_env = o.env.as_ref().and_then(|p| p.by_id.get(&s.id)).map(String::as_str);
-                let key = o.cache.as_ref().map(|_| cache_key(engine_id(), &png_bytes, &sig_bytes, &gate_json, &[text_key(&png, render_env, &tol, o.tolerance), super::masks::key(&png)].concat()));
+                // `<base-png-dir>/<id>.png`: the baseline image of a baseline that holds none.
+                let base_png = o.base_png_dir.as_ref().and_then(|bd| fs::read(bd.join(format!("{}.png", s.id))).ok());
+                let key = o.cache.as_ref().map(|_| cache_key(engine_id(), &png_bytes, &sig_bytes, &gate_json, &[text_key(&png, render_env, &tol, o.tolerance), super::masks::key(&png), base_png_key(o.base_png_dir.is_some(), base_png.as_deref())].concat()));
                 let stem = io::stem_of(&sig);
                 if let (Some(c), Some(k)) = (&o.cache, &key) {
                     let hit = c.join(format!("{k}.json"));
@@ -212,36 +226,33 @@ pub fn check(o: &CheckOpts) -> Result<Value> {
                     }
                 }
                 let b = baseline_from(&sig_bytes, &sig)?;
-                let (r, differs) = compare_png_differs(&png, &b, &gate)?;
-                let metrics = metrics_json(&r, gate.threshold);
-                if o.artifacts == Artifacts::All || (o.artifacts == Artifacts::Failed && !r.pass) {
-                    io::write_diff_artifacts(&out_dir, &stem, &r, &metrics)?;
+                let cur = Render::decode(png_bytes, &png)?;
+                // The baseline image is inside a `.psig`, else `<base-png-dir>/<id>.png`.
+                let base_img = b.image.as_deref().or(base_png.as_deref());
+                // A baseline that records no masks has its image read for the story masks it shows.
+                let j = judge(&png, &cur, &b, &gate, if b.masks.is_none() { base_img } else { None })?;
+                let pass = j.pass();
+                let Judged { compare: r, row } = j;
+                if o.artifacts == Artifacts::All || (o.artifacts == Artifacts::Failed && !pass) {
+                    io::write_diff_artifacts(&out_dir, &stem, &r, &row["metrics"])?;
                 }
                 let mut v = base.clone();
-                v["pass"] = json!(r.pass);
+                if let Value::Object(row) = row {
+                    for (k, x) in row {
+                        v[k] = x;
+                    }
+                }
                 v["baselineEnv"] = json!(env_id(b.env.as_ref()));
-                v["metrics"] = metrics;
-                v["reasons"] = json!(r.reasons);
-                v["detail"] = detail_json(&r);
-                v["color"] = super::color::color_json(&r);
-                v["differs"] = json!(differs);
-                v["note"] = json!(if r.pass { "pass".to_string() } else { r.reasons.join("; ") });
-                // The baseline image is inside a `.psig`, else `<base-png-dir>/<id>.png`.
-                let base_img = || b.image.clone().or_else(|| o.base_png_dir.as_ref().and_then(|bd| fs::read(bd.join(format!("{}.png", s.id))).ok()));
-                // The render's masks against the baseline's: a change fails the row, whatever the
-                // pixels. A baseline that records none has its image read for the story masks it shows.
-                let shown = if b.masks.is_none() { base_img() } else { None };
-                super::masks::annotate(&mut v, &png, b.masks.as_ref(), shown.as_deref())?;
                 // One pixel diff, for `pixels` (a failing row) and for `textDiff` (any row whose text
                 // differs).
                 let txt = text::prepare(&png, render_env, &b);
                 let identical = r.metrics.identical;
                 let wants = txt.wants_pixels(&tol, identical);
                 let mut diff = None;
-                if !r.pass || wants {
-                    if let Some(img) = shown.or_else(base_img) {
-                        diff = Some(diff_of(&img, &png, o.tolerance));
-                        if !r.pass {
+                if !pass || wants {
+                    if let Some(img) = base_img {
+                        diff = Some(diff_of(img, &cur, o.tolerance));
+                        if !pass {
                             v["pixels"] = diff.as_ref().and_then(|d| d.as_ref().ok()).map_or(Value::Null, |d| pixels_json(&d.0, o.tolerance));
                         }
                     }

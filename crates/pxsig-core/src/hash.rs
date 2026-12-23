@@ -1,4 +1,23 @@
-//! Perceptual hashes (aHash / dHash) + Hamming distance (docs/spec.md §2).
+//! Perceptual hashes (aHash / dHash) + Hamming distance (docs/spec.md §2), and the lowercase hex
+//! every digest the engine writes is spelled in.
+
+use sha2::{Digest, Sha256};
+
+/// `bytes` as lowercase hex, two characters a byte.
+pub fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut s, b| {
+            let _ = write!(s, "{b:02x}");
+            s
+        })
+}
+
+/// The SHA-256 of `bytes`, as lowercase hex.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    hex(&Sha256::digest(bytes))
+}
 
 /// Box resize of a grayscale grid to `n × n`.
 pub fn gray_resize(gray: &[f64], grid: usize, n: usize) -> Vec<f64> {

@@ -10,10 +10,15 @@ import { readFileSync } from 'node:fs';
 
 /**
  * The engine's verdict on an entry with no signature yet: nothing to compare with, so a fresh
- * render cannot pass either (check.mjs does not retry it).
+ * render cannot pass either (check.mjs does not retry it). The engine says so with
+ * `code: "no-baseline"`; a row with no `code` (from an older engine: a stale `PXSIG_BIN`, or a
+ * check.json it wrote) by its `error`, which starts `no baseline sig`.
  * @param {EngineResult | null | undefined} r
  */
-export const noBaseline = (r) => String(r?.error ?? '').startsWith('no baseline sig');
+export const noBaseline = (r) =>
+  r?.code === undefined
+    ? String(r?.error ?? '').startsWith('no baseline sig')
+    : r.code === 'no-baseline';
 
 /**
  * Refuse a verdict made without the color rule (docs/spec.md, "The color rule"): since 0.7.7 the

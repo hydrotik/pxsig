@@ -8,6 +8,7 @@ import { portabilityProblems } from '../portability.mjs';
 import { readLines } from '../files.mjs';
 import { storyOf } from '../entry-id.mjs';
 import { driftReason, drifts } from '../drift.mjs';
+import { noBaseline } from '../rows.mjs';
 import { readCurrentReview } from '../kept-decisions.mjs';
 import { SCHEMA_VERSION, issue, byGravity, primaryOf, summarise } from './codes.mjs';
 import {
@@ -245,7 +246,7 @@ export async function reconcile(ctx, opts = {}) {
         );
       if (row && !neverChecked && !unverified) {
         const rv = review[e.id]?.state ?? null;
-        const unbaselinedRow = row.new || String(row.error ?? '').startsWith('no baseline sig');
+        const unbaselinedRow = row.new || noBaseline(row);
         if (row.error && !unbaselinedRow)
           issues.push(issue(ctx, 'render-error', String(row.error).split('\n')[0].slice(0, 300)));
         else if (row.flaky)

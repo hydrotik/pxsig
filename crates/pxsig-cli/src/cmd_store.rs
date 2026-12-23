@@ -325,7 +325,7 @@ mod tests {
         let px: Vec<u8> = (0..16 * 16)
             .flat_map(|i| [(i % 251) as u8, 9, 9, 255])
             .collect();
-        io::encode_png_pub(&png, 16, 16, &px).unwrap();
+        io::encode_png(&png, 16, 16, &px).unwrap();
         let rec =
             batch::capture_png(&png, &d.join("tmp.pxsig.json"), 16, false, None, None).unwrap();
         let boxes = json!({ "v": 1, "runs": [{ "s": "1 " }, { "s": "new\n" }] });
@@ -374,7 +374,7 @@ mod tests {
         let px: Vec<u8> = (0..16 * 16)
             .flat_map(|i| [(i % 251) as u8, 30, 90, 255])
             .collect();
-        io::encode_png_pub(&png, 16, 16, &px).unwrap();
+        io::encode_png(&png, 16, 16, &px).unwrap();
         // A signature-only baseline that records an environment and a key from a later version.
         let sig = d.join("a.psig");
         let mut extra = serde_json::Map::new();
@@ -413,7 +413,7 @@ mod tests {
         let px: Vec<u8> = (0..64 * 64)
             .flat_map(|i| [((i * 7) % 251) as u8, (i % 64) as u8, 90, 255])
             .collect();
-        io::encode_png_pub(&png, 64, 64, &px).unwrap();
+        io::encode_png(&png, 64, 64, &px).unwrap();
         let rec =
             batch::capture_png(&png, &d.join("tmp.pxsig.json"), 16, true, None, None).unwrap();
         // The record with a key this version does not know at each level it models.
@@ -467,7 +467,7 @@ mod tests {
         let px: Vec<u8> = (0..256)
             .flat_map(|i| [(i % 251) as u8, 40, 70, 255])
             .collect();
-        io::encode_png_pub(&png, 16, 16, &px).unwrap();
+        io::encode_png(&png, 16, 16, &px).unwrap();
         let rec = batch::capture_png(&png, &d.join("t.pxsig.json"), 16, false, None, None).unwrap();
         let (sig, img) = (d.join("b.psig"), std::fs::read(&png).unwrap());
         // A stored `"detail": null` is no detail, as pack reads it.

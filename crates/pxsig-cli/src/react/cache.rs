@@ -38,7 +38,7 @@ pub fn key(compile_key: &Value, parser: &[&str], bytes: &[u8]) -> String {
     h.update(parser.join(",").as_bytes());
     h.update(b"\0");
     h.update(bytes);
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    pxsig_core::hash::hex(&h.finalize())
 }
 
 fn path(dir: &Path, k: &str) -> PathBuf {

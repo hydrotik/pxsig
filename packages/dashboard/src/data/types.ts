@@ -106,6 +106,8 @@ export interface Row {
     coverage?: number;
     root?: string[];
     problems?: { kind: 'container' | 'reason' | 'unmeasured' | 'overflow'; element: string }[];
+    /** Each cause by its code (a problem's kind, `coverage` or `root`), with its reason. */
+    causes?: { code: string; reason: string }[];
   };
   /** The baseline's masks, set with `masksChanged`. */
   masksBaseline?: MaskRecord[];

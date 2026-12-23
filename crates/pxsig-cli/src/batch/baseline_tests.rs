@@ -13,7 +13,7 @@ fn write_png_sized(path: &Path, w: usize, h: usize) {
     let px: Vec<u8> = (0..w * h)
         .flat_map(|i| [(i % 253) as u8, (i / w % 251) as u8, 90, 255])
         .collect();
-    io::encode_png_pub(path, w, h, &px).unwrap();
+    io::encode_png(path, w, h, &px).unwrap();
 }
 
 fn opts(d: &Path) -> BaselineOpts {
@@ -331,7 +331,7 @@ fn trim_replaces_a_render_instead_of_rewriting_it() {
         }
     }
     let png = d.join("png/a.png");
-    io::encode_png_pub(&png, w, h, &px).unwrap();
+    io::encode_png(&png, w, h, &px).unwrap();
     let before = fs::read(&png).unwrap();
     fs::hard_link(&png, d.join("kept")).unwrap();
     let o = TrimOpts {
@@ -341,7 +341,7 @@ fn trim_replaces_a_render_instead_of_rewriting_it() {
         tolerance: 8,
     };
     assert_eq!(trim(&o).unwrap()["trimmed"], json!(1));
-    assert_eq!(io::png_size(&png).unwrap(), ((), 15, 15));
+    assert_eq!(io::png_size(&png).unwrap(), (15, 15));
     assert_eq!(fs::read(d.join("kept")).unwrap(), before);
     assert_eq!(names(&d.join("png")), ["a.png"]);
 }

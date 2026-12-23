@@ -6,7 +6,7 @@ use super::masks_tests::{baseline_opts, row, store, write_masks};
 use super::tests::{scratch, write_png};
 use super::*;
 use crate::io;
-use serde_json::json;
+use serde_json::{json, Value};
 use std::path::PathBuf;
 
 /// Four masks of 7 rows each over a 32×32 render: 22% each, 88% together.
@@ -32,7 +32,13 @@ fn masks_over_half_the_capture_together_fail_and_no_baseline_is_written() {
     write_masks(&png, &four);
     let r = row(&d, None);
     assert_eq!(r["pass"], json!(false), "{r}");
-    assert_eq!(r["masksBlocked"], json!({ "coverage": 0.875 }), "{r}");
+    assert_eq!(
+        r["masksBlocked"],
+        json!({ "coverage": 0.875, "causes": [
+            { "code": "coverage", "reason": "masks cover 88% of the capture, over 50%" },
+        ] }),
+        "{r}"
+    );
     assert!(
         r.get("masksLarge").is_none(),
         "no mask is over a quarter: {r}"
@@ -97,7 +103,10 @@ fn a_mask_on_the_story_root_fails_from_95_percent_of_the_capture() {
     assert_eq!(r["pass"], json!(false));
     assert_eq!(
         r["masksBlocked"],
-        json!({ "coverage": 0.9688, "root": ["#storybook-root > *"] }),
+        json!({ "coverage": 0.9688, "root": ["#storybook-root > *"], "causes": [
+            { "code": "coverage", "reason": "masks cover 97% of the capture, over 50%" },
+            { "code": "root", "reason": "a mask covers the story root: #storybook-root > *" },
+        ] }),
         "{r}"
     );
     assert!(r["reasons"]
@@ -107,7 +116,8 @@ fn a_mask_on_the_story_root_fails_from_95_percent_of_the_capture() {
     // A mask over all of the capture that the capture did not find on the root: its share fails it.
     write_masks(&png, &[("#all", "project", &[[0, 0, 32, 32]])]);
     let r = row(&d, None);
-    assert_eq!(r["masksBlocked"], json!({ "coverage": 1.0 }), "{r}");
+    assert_eq!(r["masksBlocked"]["coverage"], json!(1.0), "{r}");
+    assert!(r["masksBlocked"].get("root").is_none(), "{r}");
     let _ = fs::remove_dir_all(&d);
 }
 
@@ -205,7 +215,7 @@ fn old_baseline(d: &Path, paint: &[[usize; 4]]) -> PathBuf {
         }
     }
     let base = d.join("base.png");
-    io::encode_png_pub(&base, w, h, &data).unwrap();
+    io::encode_png(&base, w, h, &data).unwrap();
     let rec = capture_png(&base, &d.join("tmp.pxsig.json"), 64, false, None, None).unwrap();
     let image = fs::read(&base).unwrap();
     let entry = json!({ "id": "a" });
@@ -226,7 +236,7 @@ fn old_baseline(d: &Path, paint: &[[usize; 4]]) -> PathBuf {
     let header = pxsig_core::psig::header(&fs::read(d.join("s/a.psig")).unwrap()).unwrap();
     assert!(header.get("masks").is_none());
     // The render as the capture made it, the same mask painted: what the next check sees.
-    io::encode_png_pub(&png, w, h, &data).unwrap();
+    io::encode_png(&png, w, h, &data).unwrap();
     png
 }
 
@@ -276,7 +286,7 @@ fn footer(png: &Path, content: usize, h: usize) {
             d[(y * w + x) * 4..][..3].copy_from_slice(&[255, 0, 255]);
         }
     }
-    io::encode_png_pub(png, w, h, &d).unwrap();
+    io::encode_png(png, w, h, &d).unwrap();
     let px = (w * (h - content)) as u32;
     fs::write(
         png.with_extension("masks.json"),
@@ -304,7 +314,7 @@ fn growth_under_a_mask_in_the_bottom_right_corner_fails() {
         io::png_size(&png).unwrap()
     };
     footer(&png, 80, 100);
-    assert_eq!(trim_all().2, 100, "the mask is kept");
+    assert_eq!(trim_all().1, 100, "the mask is kept");
     fs::write(
         d.join("m.json"),
         json!({ "stories": [{ "id": "a", "sig": "s/a.psig" }] }).to_string(),
@@ -315,7 +325,7 @@ fn growth_under_a_mask_in_the_bottom_right_corner_fails() {
         json!(0)
     );
     footer(&png, 120, 140);
-    assert_eq!(trim_all().2, 140);
+    assert_eq!(trim_all().1, 140);
     // The trimmed sizes differ, and the mask moved down with the content: a change to review.
     let r = row(&d, None);
     assert_eq!(r["pass"], json!(false), "{r}");
@@ -344,6 +354,12 @@ fn a_mask_the_capture_may_not_apply_fails_and_no_baseline_is_written() {
     let r = row(&d, None);
     assert_eq!(r["pass"], json!(false), "{r}");
     assert_eq!(r["masksBlocked"]["problems"], problems);
+    // Each cause by its code, with the reason the row has for it, in the same order.
+    let causes = r["masksBlocked"]["causes"].as_array().unwrap();
+    let codes: Vec<&str> = causes.iter().filter_map(|c| c["code"].as_str()).collect();
+    assert_eq!(codes, ["container", "reason", "unmeasured", "overflow"]);
+    let reasons: Vec<&Value> = causes.iter().map(|c| &c["reason"]).collect();
+    assert_eq!(json!(reasons), r["reasons"]);
     assert_eq!(
         r["reasons"],
         json!([

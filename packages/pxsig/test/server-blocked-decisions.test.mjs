@@ -27,7 +27,10 @@ test('a blocked entry takes no decision: approve, reject, mark reviewed and a11y
     pass: false,
     reasons: ['mask needs a reason: span[data-volatile]'],
     masks: [],
-    masksBlocked: { problems: [{ kind: 'reason', element: 'span[data-volatile]' }] },
+    masksBlocked: {
+      problems: [{ kind: 'reason', element: 'span[data-volatile]' }],
+      causes: [{ code: 'reason', reason: 'mask needs a reason: span[data-volatile]' }],
+    },
   });
   writeFileSync(checkPath, JSON.stringify(check));
   const app = createPxsigServer({

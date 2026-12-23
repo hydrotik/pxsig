@@ -12,7 +12,10 @@ import { test } from 'node:test';
 import { buildRow } from '../packages/pxsig/src/lib/rows.mjs';
 import { notNew } from './examples/verdicts.mjs';
 
-const noSig = { error: 'no baseline sig for this entry' };
+const noSig = {
+  error: 'no baseline sig for this entry',
+  code: /** @type {const} */ ('no-baseline'),
+};
 /**
  * @param {string} id
  * @param {string} [error] the render's error

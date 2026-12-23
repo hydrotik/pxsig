@@ -16,7 +16,7 @@ pub(super) fn write_png(path: &Path, shade: u8) {
     let px: Vec<u8> = (0..32 * 32)
         .flat_map(|i| [shade, (i % 251) as u8, 40, 255])
         .collect();
-    io::encode_png_pub(path, 32, 32, &px).unwrap();
+    io::encode_png(path, 32, 32, &px).unwrap();
 }
 
 #[test]

@@ -16,7 +16,7 @@ use crate::io;
 
 mod blocked;
 use blocked::PROBLEMS;
-pub use blocked::{blocked, blocked_fixes, blocked_reasons};
+pub use blocked::{blocked, blocked_causes, blocked_fixes, blocked_reasons};
 
 /// Masks over more than this share of the capture, together, are a warning (`masksCoverage`).
 /// One mask over it is listed in `masksLarge`.
@@ -126,7 +126,7 @@ pub fn record(png: &Path) -> Result<Option<Value>> {
         (Some(ver), Some(Value::Array(m))) if ver == &json!(1) => m,
         _ => bail!("{name} is not a masks record (v 1 with masks)"),
     };
-    let (_, w, h) = io::png_size(png)?;
+    let (w, h) = io::png_size(png)?;
     let (w, h) = (w as f64, h as f64);
     let total = (w * h).max(1.0);
     let mut all = Vec::new();
@@ -388,10 +388,15 @@ pub fn annotate(
         v["masksChanged"] = ch;
         v["masksBaseline"] = json!(list(base));
     }
-    if let Some(b) = blocked(cur.as_ref()) {
-        for why in blocked_reasons(&b) {
-            fail(v, why);
+    if let Some(mut b) = blocked(cur.as_ref()) {
+        let causes = blocked_causes(&b);
+        for (_, why) in &causes {
+            fail(v, why.clone());
         }
+        b["causes"] = causes
+            .into_iter()
+            .map(|(code, reason)| json!({ "code": code, "reason": reason }))
+            .collect();
         v["masksBlocked"] = b;
     }
     Ok(())

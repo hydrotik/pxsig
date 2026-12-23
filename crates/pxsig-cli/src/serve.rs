@@ -25,6 +25,23 @@ fn s<'a>(p: &'a Value, k: &str) -> Result<&'a str> {
         .ok_or_else(|| anyhow!("missing string param `{k}`"))
 }
 
+/// The whole-number param `k`, `default` when it is absent. A value `T` cannot hold (a `tolerance`
+/// over 255), a negative number or a fraction is refused, as the command line refuses it.
+fn uint<T: TryFrom<u64>>(p: &Value, k: &str, default: T) -> Result<T> {
+    if p[k].is_null() {
+        return Ok(default);
+    }
+    p[k].as_u64()
+        .and_then(|n| T::try_from(n).ok())
+        .ok_or_else(|| {
+            anyhow!(
+                "invalid value {} for `{k}`: not a whole number that fits {}",
+                p[k],
+                std::any::type_name::<T>()
+            )
+        })
+}
+
 fn only(p: &Value) -> Option<std::collections::HashSet<String>> {
     p["only"].as_array().map(|a| {
         a.iter()
@@ -47,8 +64,11 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
             json!({ "pong": true, "version": env!("CARGO_PKG_VERSION"), "threads": rayon::current_num_threads() }),
         ),
         "capture" => {
-            let grid = (p["grid"].as_u64().unwrap_or(64) as usize).clamp(8, 256);
-            let min_cell = p["minCellPx"].as_u64().map(|v| v as usize);
+            let grid = batch::clamp_grid(uint(p, "grid", batch::GRID)?);
+            let min_cell = match p["minCellPx"] {
+                Value::Null => None,
+                _ => Some(uint(p, "minCellPx", 0)?),
+            };
             // `env`: the environment the render was made in, written into the header as is.
             let extra = p["env"]
                 .is_object()
@@ -58,6 +78,9 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
                 &PathBuf::from(s(p, "out")?),
                 grid,
                 min_cell,
+                // On unless asked off, as `baseline` writes an entry's baseline (the server's
+                // approvals write through here); `pxsig capture` writes a plain spec v1 record
+                // unless `--detail`.
                 p["detail"].as_bool().unwrap_or(true),
                 p.get("entry"),
                 extra.as_ref(),
@@ -67,24 +90,27 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
             Ok(json!({ "sha256": r.sha256, "grid": r.config.grid, "detail": r.detail.is_some() }))
         }
         "compare" => {
-            let b = batch::load_baseline(&PathBuf::from(s(p, "sig")?))?;
-            let g = gate::resolve(None, &gate::env_spec(), &gate_of(p)?, None);
             let sig = PathBuf::from(s(p, "sig")?);
-            let r = batch::compare_png(&PathBuf::from(s(p, "png")?), &b, &g)?;
-            let metrics = batch::metrics_json(&r, g.threshold);
-            // On-demand artifacts: the dashboard asks for a passing entry's diff images.
-            if let Some(out) = p["outDir"].as_str() {
-                io::write_diff_artifacts(&PathBuf::from(out), &io::stem_of(&sig), &r, &metrics)?;
-            }
-            let mut v = json!({ "pass": r.pass, "metrics": metrics, "reasons": r.reasons, "detail": batch::detail_json(&r), "color": batch::color_json(&r) });
-            // The masks as `check` weighs them: a masks change fails here too.
-            batch::annotate_masks(
-                &mut v,
-                &PathBuf::from(s(p, "png")?),
-                b.masks.as_ref(),
+            let b = batch::load_baseline(&sig)?;
+            let g = gate::resolve(None, &gate::env_spec(), &gate_of(p)?, None);
+            let png = PathBuf::from(s(p, "png")?);
+            let j = batch::judge(
+                &png,
+                &batch::Render::read(&png)?,
+                &b,
+                &g,
                 b.image.as_deref(),
             )?;
-            Ok(v)
+            // On-demand artifacts: the dashboard asks for a passing entry's diff images.
+            if let Some(out) = p["outDir"].as_str() {
+                io::write_diff_artifacts(
+                    &PathBuf::from(out),
+                    &io::stem_of(&sig),
+                    &j.compare,
+                    &j.row["metrics"],
+                )?;
+            }
+            Ok(j.row)
         }
         "check" => batch::check(&CheckOpts {
             manifest: s(p, "manifest")?.into(),
@@ -101,7 +127,7 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
             enforcement: p.get("enforcement").filter(|e| e.is_object()).cloned(),
             history_extra: p.get("historyExtra").filter(|e| e.is_object()).cloned(),
             base_png_dir: p["basePngDir"].as_str().map(PathBuf::from),
-            tolerance: p["tolerance"].as_u64().unwrap_or(16) as u8,
+            tolerance: uint(p, "tolerance", batch::TOLERANCE)?,
             cli_gate: gate_of(p)?,
             env_gate: gate::env_spec(),
             // `env`: the run's env plan (`{ byId }`), so text records are compared like for like.
@@ -139,7 +165,7 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
                 &b,
                 bw,
                 bh,
-                p["tolerance"].as_u64().unwrap_or(16) as u8,
+                uint(p, "tolerance", batch::TOLERANCE)?,
             );
             if let Some(mask) = p["mask"].as_str() {
                 io::write_mask(&PathBuf::from(mask), &d)?;
@@ -149,8 +175,8 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
         "trim" => batch::trim(&batch::TrimOpts {
             dir: s(p, "dir")?.into(),
             only: only(p),
-            pad: p["pad"].as_u64().unwrap_or(16) as usize,
-            tolerance: p["tolerance"].as_u64().unwrap_or(8) as u8,
+            pad: uint(p, "pad", batch::TRIM_PAD)?,
+            tolerance: uint(p, "tolerance", batch::TRIM_TOLERANCE)?,
         }),
         "affected" => {
             let root = PathBuf::from(p["root"].as_str().unwrap_or("."));

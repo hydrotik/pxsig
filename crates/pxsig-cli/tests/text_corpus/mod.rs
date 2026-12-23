@@ -201,13 +201,8 @@ pub fn pxsig(dir: &Path, args: &[&str]) -> Output {
 
 /// Writes the corpus into `d`: renders under `base/` and `cur/`, a manifest, and baselines from
 /// `base/`. With `text`, each render gets its text record (but `no-record`'s baseline does not,
-/// and `no-render` has no current render).
-pub fn build(d: &Path, text: bool) -> Vec<&'static str> {
-    build_in(d, text, None)
-}
-
-/// [`build`], with the baselines' environment: `env` is written into each baseline's header
-/// (`baseline --env`) and saved as `env.json`, a plan `check --env @env.json` reads.
+/// and `no-render` has no current render). With `env`, `env` is written into each baseline's
+/// header (`baseline --env`) and saved as `env.json`, a plan `check --env @env.json` reads.
 pub fn build_in(d: &Path, text: bool, env: Option<&str>) -> Vec<&'static str> {
     let cs = cases();
     let stories: Vec<Value> = cs

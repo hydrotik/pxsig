@@ -70,23 +70,32 @@ pub fn blocked(cur: Option<&Value>) -> Option<Value> {
     (!out.is_empty()).then_some(Value::Object(out))
 }
 
-/// The reasons a blocked row gets: `mask on a container: …`, `masks cover 62% of the capture, over
-/// 50%`, `a mask covers the story root: #storybook-root > *`.
-pub fn blocked_reasons(b: &Value) -> Vec<String> {
-    let mut out: Vec<String> = b["problems"]
+/// The causes of a block, in this order: each problem the capture found (its `kind` is the code),
+/// then `coverage`, then `root`; each with the reason a blocked row gets for it (`mask on a
+/// container: …`, `masks cover 62% of the capture, over 50%`, `a mask covers the story root:
+/// #storybook-root > *`). A row carries them as `masksBlocked.causes`, `[{ code, reason }]`, so a
+/// reader tells the causes apart by `code`, never by the words.
+pub fn blocked_causes(b: &Value) -> Vec<(&'static str, String)> {
+    let mut out: Vec<(&'static str, String)> = b["problems"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|p| {
-            let (_, word, _) = PROBLEMS.iter().find(|(k, ..)| p["kind"] == *k)?;
-            Some(format!("{word}: {}", p["element"].as_str().unwrap_or("")))
+            let (kind, word, _) = PROBLEMS.iter().find(|(k, ..)| p["kind"] == *k)?;
+            Some((
+                *kind,
+                format!("{word}: {}", p["element"].as_str().unwrap_or("")),
+            ))
         })
         .collect();
     if let Some(c) = b["coverage"].as_f64() {
-        out.push(format!(
-            "masks cover {} of the capture, over {:.0}%",
-            pct(c, LIMIT),
-            LIMIT * 100.0
+        out.push((
+            "coverage",
+            format!(
+                "masks cover {} of the capture, over {:.0}%",
+                pct(c, LIMIT),
+                LIMIT * 100.0
+            ),
         ));
     }
     let root: Vec<&str> = b["root"]
@@ -96,9 +105,17 @@ pub fn blocked_reasons(b: &Value) -> Vec<String> {
         .filter_map(Value::as_str)
         .collect();
     if !root.is_empty() {
-        out.push(format!("a mask covers the story root: {}", root.join(", ")));
+        out.push((
+            "root",
+            format!("a mask covers the story root: {}", root.join(", ")),
+        ));
     }
     out
+}
+
+/// The reasons a blocked row gets ([blocked_causes] without their codes).
+pub fn blocked_reasons(b: &Value) -> Vec<String> {
+    blocked_causes(b).into_iter().map(|(_, r)| r).collect()
 }
 
 /// The fix for each cause of a block (lib/mask-words.mjs says the same).

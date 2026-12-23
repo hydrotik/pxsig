@@ -16,8 +16,8 @@ use std::io::{Read as _, Write as _};
 
 use base64::Engine as _;
 use serde_json::{json, Map, Value};
-use sha2::{Digest, Sha256};
 
+use crate::hash::sha256_hex;
 use crate::record::PxsigRecord;
 
 pub const MAGIC: &[u8; 4] = b"PSIG";
@@ -103,13 +103,6 @@ impl Section {
             )),
         }
     }
-}
-
-fn sha256_hex(b: &[u8]) -> String {
-    Sha256::digest(b)
-        .iter()
-        .map(|x| format!("{x:02x}"))
-        .collect()
 }
 
 /// Width and height from a PNG's IHDR, without decoding it.

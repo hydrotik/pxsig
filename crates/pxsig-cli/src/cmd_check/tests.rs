@@ -16,7 +16,7 @@ fn png(path: &Path, shade: u8) {
     let px: Vec<u8> = (0..32 * 32)
         .flat_map(|i| [shade, (i % 251) as u8, 40, 255])
         .collect();
-    io::encode_png_pub(path, 32, 32, &px).unwrap();
+    io::encode_png(path, 32, 32, &px).unwrap();
 }
 
 fn batch_args(d: &Path, only: Option<&str>) -> BatchArgs {
@@ -91,6 +91,45 @@ fn compare_exits_1_on_a_masks_change_with_the_same_pixels() {
     assert_eq!(cmd_compare(&a, &sig, out, true, &gate).unwrap(), 1);
 }
 
+/// `compare --json`'s keys, in their order: `artifacts` after `reasons`, `detail` and `color` only
+/// when measured, `note` only when the masks failed the render (before their keys), no `differs`.
+#[test]
+fn compare_json_prints_its_keys_in_their_order_and_note_when_the_masks_fail() {
+    let keys = |v: &Value| -> Vec<String> { v.as_object().unwrap().keys().cloned().collect() };
+    let a = json!({ "diffHtml": "a.diff.html", "diffPng": "a.diff.png" });
+    let pass = json!({
+        "pass": true, "metrics": {}, "reasons": [], "detail": null, "color": null,
+        "differs": false, "note": "pass",
+    });
+    assert_eq!(
+        keys(&compare_json(&pass, a.clone())),
+        ["pass", "metrics", "reasons", "artifacts"]
+    );
+    let masks = json!({
+        "pass": false, "metrics": {}, "reasons": ["masks changed: 1 added"],
+        "detail": { "tripped": false }, "color": null, "differs": false,
+        "note": "masks changed: 1 added", "masks": [], "masksCoverage": 0.1,
+        "masksChanged": { "added": [".a"] }, "masksBaseline": [],
+    });
+    let out = compare_json(&masks, a);
+    assert_eq!(
+        keys(&out),
+        [
+            "pass",
+            "metrics",
+            "reasons",
+            "artifacts",
+            "detail",
+            "masks",
+            "masksCoverage",
+            "note",
+            "masksChanged",
+            "masksBaseline",
+        ]
+    );
+    assert_eq!(out["note"], json!("masks changed: 1 added"));
+}
+
 #[test]
 fn baseline_exits_2_when_an_entry_has_no_render_and_check_exits_1_on_a_failed_entry() {
     let d = scratch("batch");
@@ -105,7 +144,7 @@ fn baseline_exits_2_when_an_entry_has_no_render_and_check_exits_1_on_a_failed_en
     );
 
     let gate = GateArgs::default();
-    for format in ["text", "json", "junit", "markdown"] {
+    for format in ["human", "json", "junit", "markdown"] {
         let code = cmd_check(
             batch_args(&d, None),
             Some(d.join("diff")),
@@ -129,7 +168,7 @@ fn baseline_exits_2_when_an_entry_has_no_render_and_check_exits_1_on_a_failed_en
     let code = cmd_check(
         batch_args(&d, None),
         Some(d.join("diff")),
-        "text",
+        "human",
         batch::Artifacts::All,
         None,
         None,
@@ -143,6 +182,26 @@ fn baseline_exits_2_when_an_entry_has_no_render_and_check_exits_1_on_a_failed_en
     .unwrap();
     assert_eq!(code, 1);
     assert!(d.join("diff/index.html").is_file(), "the gallery");
+    // A format it does not know is refused before anything is checked.
+    let e = cmd_check(
+        batch_args(&d, None),
+        Some(d.join("diff")),
+        "jsno",
+        batch::Artifacts::All,
+        None,
+        None,
+        None,
+        None,
+        None,
+        16,
+        None,
+        &gate,
+    )
+    .unwrap_err();
+    assert!(
+        format!("{e:#}").contains("unknown check format `jsno`"),
+        "{e:#}"
+    );
 
     let e = d.join("e");
     fs::create_dir_all(e.join("png")).unwrap();

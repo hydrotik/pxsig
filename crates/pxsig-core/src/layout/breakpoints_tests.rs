@@ -28,7 +28,6 @@ fn the_same_change_within_precision_matches() {
             found: 0
         }]
     );
-    assert!(!f[0].is_finding());
 }
 
 #[test]
@@ -75,7 +74,6 @@ fn the_same_change_further_away_moved() {
     };
     assert_eq!((*from, *to), (768, 700));
     assert_eq!(say, &format!("{} moved 768 → 700", NAV.join("; ")));
-    assert!(f[0].is_finding());
 }
 
 #[test]

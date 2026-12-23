@@ -18,7 +18,7 @@ fn png(path: &Path, shade: u8) {
     let px: Vec<u8> = (0..32 * 32)
         .flat_map(|i| [shade, (i % 251) as u8, 40, 255])
         .collect();
-    io::encode_png_pub(path, 32, 32, &px).unwrap();
+    io::encode_png(path, 32, 32, &px).unwrap();
 }
 
 fn p(d: &Path, rel: &str) -> String {
@@ -258,4 +258,35 @@ fn compare_weighs_the_masks_as_check_does() {
         json!([{ "selector": ".clock", "source": "project", "area": 0.375 }])
     );
     let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_number_param_out_of_range_is_refused_as_the_command_line_refuses_it() {
+    // `pxsig diff --tolerance 300` is refused; through the server too, never wrapped to 44.
+    let d = scratch("params");
+    png(&d.join("png/a.png"), 10);
+    let a = p(&d, "png/a.png");
+    let e = dispatch("diff", &json!({ "a": a, "b": a, "tolerance": 300 })).unwrap_err();
+    assert_eq!(
+        format!("{e:#}"),
+        "invalid value 300 for `tolerance`: not a whole number that fits u8"
+    );
+    for bad in [json!(-1), json!(1.5), json!("16")] {
+        assert!(dispatch("diff", &json!({ "a": a, "b": a, "tolerance": bad })).is_err());
+    }
+    assert!(dispatch("trim", &json!({ "dir": p(&d, "png"), "tolerance": 256 })).is_err());
+    assert!(dispatch(
+        "check",
+        &json!({ "manifest": p(&d, "m.json"), "pngDir": p(&d, "png"), "tolerance": 300 })
+    )
+    .is_err());
+    // In range, and absent (the command line's default), it is taken.
+    assert_eq!(
+        dispatch("diff", &json!({ "a": a, "b": a, "tolerance": 255 })).unwrap()["changed"],
+        0
+    );
+    assert_eq!(
+        dispatch("diff", &json!({ "a": a, "b": a })).unwrap()["changed"],
+        0
+    );
 }

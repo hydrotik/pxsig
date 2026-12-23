@@ -10,11 +10,26 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sarifLog, sarifWrote } from '../src/lib/sarif.mjs';
-import { blockedFixes, blockedReasons, maskChange } from '../src/lib/mask-words.mjs';
+import {
+  blockedCauses,
+  blockedFixes,
+  blockedReasons,
+  blockedSay,
+  maskChange,
+} from '../src/lib/mask-words.mjs';
 import { maskBrief, maskDetail } from '../src/tools/masks.mjs';
 /** @import { CheckRow } from '../src/types.js' */
 
 const changed = { added: ['.a'], removed: [], grew: ['.b', '.c'], moved: [], count: ['.d'] };
+/** Masks over half the capture, one on the story root: the engine's `masksBlocked`. */
+const ALL = {
+  coverage: 0.88,
+  root: ['#root'],
+  causes: [
+    { code: 'coverage', reason: 'masks cover 88% of the capture, over 50%' },
+    { code: 'root', reason: 'a mask covers the story root: #root' },
+  ],
+};
 /** check.json rows, as the engine writes their masks fields. */
 const rows = /** @type {CheckRow[]} */ (
   /** @type {unknown} */ ([
@@ -24,7 +39,7 @@ const rows = /** @type {CheckRow[]} */ (
       pass: false,
       reasons: ['masks cover 88% of the capture, over 50%', 'a mask covers the story root: #root'],
       masksCoverage: 0.88,
-      masksBlocked: { coverage: 0.88, root: ['#root'] },
+      masksBlocked: ALL,
     },
     {
       id: 'card--x',
@@ -88,7 +103,7 @@ test('the tools: the brief carries the limit and the share together; the detail 
     /** @type {unknown} */ (rows)
   );
   assert.deepEqual(maskBrief(all), {
-    masksBlocked: { coverage: 0.88, root: ['#root'] },
+    masksBlocked: ALL,
     masksCoverage: 0.88,
   });
   assert.deepEqual(maskBrief(card), { masksChanged: changed, masksCoverage: 0.3 });
@@ -157,6 +172,17 @@ test('a block says what to do about its own cause, each fix once', () => {
       masks: [],
       masksBlocked: {
         problems: [{ kind: 'reason' }, { kind: 'container' }, { kind: 'container' }],
+        causes: [
+          { code: 'reason', reason: 'mask needs a reason: span[data-volatile]' },
+          {
+            code: 'container',
+            reason: 'mask on a container: div[data-volatile="a"]: element children div',
+          },
+          {
+            code: 'container',
+            reason: 'mask on a container: p[data-volatile="b"]: element children svg',
+          },
+        ],
       },
     })
   );
@@ -181,7 +207,7 @@ test('content outside a data-volatile box blocks the entry, with its fix', () =>
       pass: false,
       reasons: [reason],
       masks: [],
-      masksBlocked: { problems: [{ kind: 'overflow' }] },
+      masksBlocked: { problems: [{ kind: 'overflow' }], causes: [{ code: 'overflow', reason }] },
     })
   );
   assert.deepEqual(blockedFixes(row), [
@@ -190,4 +216,36 @@ test('content outside a data-volatile box blocks the entry, with its fix', () =>
   assert.deepEqual(maskDetail(row).maskWarnings?.slice(0, 1), [
     `${reason}: no approval passes this entry; let the data-volatile element's box hold all of its content; flag it for a person`,
   ]);
+});
+
+// A check.json row from an engine that writes no `masksBlocked.causes` (a stale PXSIG_BIN, or a
+// report it wrote): its causes come from its reasons, so every reader still names them and their fixes.
+test('a blocked row without causes: its causes from its reasons, everywhere they are said', () => {
+  const { causes, ...old } = ALL;
+  const row = /** @type {CheckRow} */ (
+    /** @type {unknown} */ ({
+      ...rows[0],
+      reasons: ['color changed', ...(rows[0].reasons ?? [])],
+      masksBlocked: old,
+    })
+  );
+  assert.deepEqual(blockedCauses(row), causes);
+  assert.deepEqual(blockedFixes(row), [
+    'make the masks smaller',
+    'mask the value, not the story root',
+  ]);
+  assert.equal(
+    blockedSay(row),
+    'the masks block this entry, and the author fixes it (no decision is needed): masks cover 88% of the capture, over 50%; a mask covers the story root: #root; make the masks smaller; mask the value, not the story root'
+  );
+  assert.deepEqual(
+    maskDetail(/** @type {import('../src/types/t6.js').ReportRow} */ (/** @type {unknown} */ (row)))
+      .maskWarnings,
+    [
+      'masks cover 88% of the capture, over 50%: no approval passes this entry; make the masks smaller; flag it for a person',
+      'a mask covers the story root: #root: no approval passes this entry; mask the value, not the story root; flag it for a person',
+    ]
+  );
+  // A row no mask blocks has no causes, whatever its reasons say.
+  assert.deepEqual(blockedCauses({ reasons: ['masks cover 88% of the capture, over 50%'] }), []);
 });

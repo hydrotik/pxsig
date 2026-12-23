@@ -97,6 +97,9 @@ fn an_entry_without_a_baseline_or_a_render_fails_with_why() {
         json!("no baseline sig (run baseline first): s/no-base.psig")
     );
     assert_eq!(nb["note"], nb["error"]);
+    // The kind of row, for a reader: never the words.
+    assert_eq!(nb["code"], json!(super::check::NO_BASELINE));
+    assert_eq!(nb["code"], json!("no-baseline"));
     let nr = row(&res, "no-render");
     assert_eq!(nr["pass"], json!(false));
     assert!(
@@ -331,6 +334,51 @@ fn the_cache_key_names_the_engine_build() {
     );
 }
 
+#[test]
+fn the_cache_sees_the_base_render_a_baseline_without_an_image_is_diffed_with() {
+    // A `.pxsig.json` baseline holds no image: a failing row's `pixels` come from
+    // `<base-png-dir>/<id>.png`, so another base render is another key.
+    let d = scratch("check-base-png");
+    fs::write(
+        d.join("m.json"),
+        json!({ "stories": [{ "id": "a", "sig": "s/a.pxsig.json" }] }).to_string(),
+    )
+    .unwrap();
+    write_png(&d.join("png/a.png"), 10);
+    super::capture_png(
+        &d.join("png/a.png"),
+        &d.join("s/a.pxsig.json"),
+        16,
+        false,
+        None,
+        None,
+    )
+    .unwrap();
+    write_png(&d.join("png/a.png"), 250);
+    fs::create_dir_all(d.join("base")).unwrap();
+    write_png(&d.join("base/a.png"), 10);
+    let o = CheckOpts {
+        cache: Some(d.join("cache")),
+        base_png_dir: Some(d.join("base")),
+        ..opts(&d)
+    };
+    let first = row(&check(&o).unwrap(), "a");
+    assert_eq!(first["pass"], json!(false), "{first}");
+    assert_eq!(first["pixels"]["changed"], json!(32 * 32), "{first}");
+    assert_eq!(row(&check(&o).unwrap(), "a")["cached"], json!(true));
+    // The same render and baseline against another base render: computed again.
+    write_png(&d.join("base/a.png"), 250);
+    let other = row(&check(&o).unwrap(), "a");
+    assert_eq!(other["cached"], json!(false), "{other}");
+    assert_eq!(other["pixels"]["changed"], json!(0), "{other}");
+    // No base render for the entry is a key of its own too.
+    fs::remove_file(d.join("base/a.png")).unwrap();
+    let none = row(&check(&o).unwrap(), "a");
+    assert_eq!(none["cached"], json!(false), "{none}");
+    assert!(none["pixels"].is_null(), "{none}");
+    let _ = fs::remove_dir_all(&d);
+}
+
 /// A 900×600 white render with a 40×16 badge filled with `fill`.
 fn badge_png(path: &Path, fill: [u8; 3]) {
     let px: Vec<u8> = (0..900 * 600)
@@ -344,7 +392,7 @@ fn badge_png(path: &Path, fill: [u8; 3]) {
             [c[0], c[1], c[2], 255]
         })
         .collect();
-    io::encode_png_pub(path, 900, 600, &px).unwrap();
+    io::encode_png(path, 900, 600, &px).unwrap();
 }
 
 #[test]
@@ -446,15 +494,9 @@ fn differs_says_whether_a_passing_render_is_the_baseline_image_pixel_for_pixel()
 
 #[test]
 fn a_row_records_the_sha256_of_the_baseline_bytes_it_compared() {
-    use sha2::{Digest, Sha256};
     let d = scratch("check-base-sha");
     store(&d, &["a"], &[]);
-    let sha = |p: &Path| -> String {
-        Sha256::digest(fs::read(p).unwrap())
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect()
-    };
+    let sha = |p: &Path| pxsig_core::hash::sha256_hex(&fs::read(p).unwrap());
     let sig = d.join("s/a.psig");
     let o = CheckOpts {
         cache: Some(d.join("cache")),

@@ -2,9 +2,8 @@
 //! grayscale, perceptual hashes, and sha256 (docs/spec.md §2).
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use sha2::{Digest, Sha256};
 
-use crate::hash::{a_hash, d_hash};
+use crate::hash::{a_hash, d_hash, sha256_hex};
 
 pub struct Signature {
     /// `grid*grid*3` row-major RGB bytes.
@@ -33,6 +32,14 @@ pub fn downsample(data: &[u8], w: usize, h: usize, grid: usize) -> Vec<u8> {
             for y in y0..y1 {
                 for x in x0..x1 {
                     let i = (y * w + x) * 4;
+                    // Opaque: `c·1 + 255·0` is `c` exactly, so the flattening is skipped.
+                    if data[i + 3] == 255 {
+                        r += data[i] as f64;
+                        g += data[i + 1] as f64;
+                        b += data[i + 2] as f64;
+                        n += 1.0;
+                        continue;
+                    }
                     let a = data[i + 3] as f64 / 255.0;
                     r += data[i] as f64 * a + 255.0 * (1.0 - a);
                     g += data[i + 1] as f64 * a + 255.0 * (1.0 - a);
@@ -63,9 +70,7 @@ pub fn to_gray(sig: &[u8], grid: usize) -> Vec<f64> {
 pub fn signature_of(data: &[u8], w: usize, h: usize, grid: usize) -> Signature {
     let sig = downsample(data, w, h, grid);
     let gray = to_gray(&sig, grid);
-    let mut hasher = Sha256::new();
-    hasher.update(&sig);
-    let sha256 = hex(&hasher.finalize());
+    let sha256 = sha256_hex(&sig);
     Signature {
         ahash: a_hash(&gray, grid),
         dhash: d_hash(&gray, grid),
@@ -84,14 +89,6 @@ pub fn encode_sig(sig: &[u8]) -> String {
 
 pub fn decode_sig(b64: &str) -> Result<Vec<u8>, base64::DecodeError> {
     STANDARD.decode(b64)
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write;
-    bytes.iter().fold(String::new(), |mut s, b| {
-        let _ = write!(s, "{b:02x}");
-        s
-    })
 }
 
 #[cfg(test)]
@@ -129,6 +126,22 @@ mod golden {
         assert_eq!(s.ahash, "1e72871cfc8d3cf0");
         assert_eq!(s.dhash, "fef096b4b5a529e8");
         assert_eq!((s.src_width, s.src_height, s.grid), (127, 65, 16));
+    }
+
+    /// The same pattern fully opaque, as most renders are: the values the flattening formula gives
+    /// for α = 255 (`c·1 + 255·0`), computed apart from this code.
+    #[test]
+    fn downsample_127_by_65_to_16_opaque() {
+        let mut px = pattern(127, 65);
+        px.iter_mut().skip(3).step_by(4).for_each(|a| *a = 255);
+        let d = downsample(&px, 127, 65, 16);
+        assert_eq!(&d[..12], &[26, 23, 5, 78, 38, 16, 134, 54, 28, 190, 70, 40]);
+        assert_eq!(&d[d.len() - 6..], &[220, 143, 117, 58, 159, 107]);
+        assert_eq!(d.iter().map(|&x| u64::from(x)).sum::<u64>(), 96713);
+        assert_eq!(
+            sha256_hex(&d),
+            "48054cc9783456602b8747f4dab4f7ff43c083c5a7e651b46ab07e7d2529d8d8"
+        );
     }
 
     #[test]
