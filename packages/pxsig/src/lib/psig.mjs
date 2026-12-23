@@ -10,9 +10,12 @@
  * rule 5 (the `sig` section against the record) is the engine's.
  */
 import { createHash } from 'node:crypto';
-import { closeSync, openSync, readFileSync, readSync } from 'node:fs';
+import { closeSync, fstatSync, openSync, readFileSync, readSync } from 'node:fs';
 import { headerOf, knownPrefix, parseHeader, PREFIX } from './psig-header.mjs';
 /** @import { PsigHeader } from '../types.js' */
+
+/** The longest header read, far above any the engine writes: a longer one is refused unread. */
+const MAX_HEADER = 16 * 1024 * 1024;
 
 /**
  * The header of a `.psig` (reads only the start of the file). null when it isn't one.
@@ -26,8 +29,10 @@ export function readHeader(path) {
     const pre = Buffer.alloc(PREFIX);
     if (readSync(fd, pre, 0, PREFIX, 0) < PREFIX || !knownPrefix(pre)) return null;
     const len = pre.readUInt32LE(6);
+    // The length is the file's word: never allocate past what the file holds.
+    if (len > MAX_HEADER || len > fstatSync(fd).size - PREFIX) return null;
     const head = Buffer.alloc(len);
-    readSync(fd, head, 0, len, PREFIX);
+    if (readSync(fd, head, 0, len, PREFIX) < len) return null;
     return parseHeader(head);
   } catch {
     return null;
