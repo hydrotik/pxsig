@@ -89,8 +89,8 @@ jobs:
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/check-runs" > "${RUNNER_TEMP}/check-runs.json"
           node scripts/required-checks.mjs "${RUNNER_TEMP}/check-runs.json"
       # Not slower than the last release: the newest nightly benchmark on main at or before the
-      # tagged commit (scripts/bench/release-gate.mjs). A failed one fails the release; none only
-      # warns (docs/benchmark.md#in-a-release).
+      # tagged commit (scripts/bench/release-gate.mjs). A step that did not succeed fails the
+      # release; no run only warns (docs/benchmark.md#in-a-release).
       - name: The benchmark on main is not slower than the last release
         if: github.ref_type == 'tag' && steps.v.outputs.dry_run != 'true'
         env:

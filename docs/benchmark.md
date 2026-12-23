@@ -88,8 +88,11 @@ The release does not run the benchmark. Its first job reads the newest completed
 - **success:** the release goes on, and its summary names the run;
 - **failure:** the release stops. Fix the slowdown, or re-run bench on `main` (Actions → bench →
   Run workflow) if it was the runner, then re-run the release;
-- **no such run, or the step did not finish:** the release goes on with a warning, so a missing
-  benchmark (a new repository, runs past their retention) never blocks a release for good.
+- **the step did not succeed** (cancelled, skipped, or no step of that name in the run): the
+  release stops, as for a failure. A test reads `bench.yml` and checks that the step name the
+  release looks for is there. If GitHub cannot be asked for the run's steps, the release stops too;
+- **no such run:** the release goes on with a warning, so a missing benchmark (a new repository,
+  runs past their retention) never blocks a release for good.
 - **a run too old to speak for the tag:** more than 7 days old at the release (`MAX_AGE_DAYS`), or
   more than 20 commits on `main` before the tagged one (`MAX_BEHIND`, counted along the first
   parent, so about one per merged PR). It counts as no run, whatever its result: the release goes on
@@ -108,9 +111,10 @@ already passed. A dry run skips it.
 `.github/workflows/bench.yml`: nightly at 03:30 UTC on Linux, and by hand (Actions → bench → Run
 workflow). Never on pull requests. The table is on the run's summary page; the run uploads
 `bench-results` (`bench-results.json`, in `baseline.json`'s shape, with the release's times from
-the same run under `release`). The Node CI job runs `scripts/bench/run.test.mjs` and
-`scripts/bench/release-gate.test.mjs` on every OS: the generator, the pass/fail rules and the
-release's reading of a run, not the timings.
+the same run under `release`). The Node CI job runs the tests in `scripts/bench/`
+(`scripts/*/*.test.mjs`) on every OS: the generator, the packing, the pass/fail rules and the
+release's reading of a run (including that `bench.yml` still has the step it reads), not the
+timings.
 
 ## Refreshing the baseline
 
