@@ -12,6 +12,7 @@ import {
   dsDir,
   dsSource,
   ensureDesignSystem,
+  installCommand,
   isBuilt,
   readPin,
   redact,
@@ -188,4 +189,41 @@ test('isBuilt: the design system has its dist declarations', (t) => {
   mkdirSync(join(ds, 'dist'));
   writeFileSync(join(ds, 'dist', 'index.d.mts'), 'export {};\n');
   assert.equal(isBuilt(dir), true);
+});
+
+test('the install loads no pnpmfile and gets none of the credential variables', () => {
+  const env = {
+    PATH: '/bin',
+    PXSIG_DS_SOURCE: 'https://x:secret@example.invalid/ds.git',
+    GH_TOKEN: 't',
+    GITHUB_TOKEN: 't',
+    NODE_AUTH_TOKEN: 't',
+    NPM_TOKEN: 't',
+    'npm_config_//registry.example.invalid/:_authToken': 't',
+    NPM_CONFIG__AUTH: 't',
+    'pnpm_config_//registry.example.invalid/:_authToken': 't',
+    gh_token: 't',
+    npm_config_cache: '/c',
+  };
+  const c = installCommand(env, 'linux');
+  assert.deepEqual(c.args, [
+    'install',
+    '--frozen-lockfile',
+    '--ignore-scripts',
+    '--ignore-pnpmfile',
+  ]);
+  assert.equal(c.cmd, 'pnpm');
+  assert.equal(c.shell, false);
+  assert.deepEqual(c.env, { PATH: '/bin', npm_config_cache: '/c' });
+  assert.equal(env.GH_TOKEN, 't', 'the caller’s environment is left as it was');
+});
+
+test('started by pnpm, the install runs pnpm’s script through Node; on Windows from PATH, a shell', () => {
+  const ep = '/opt/pnpm/bin/pnpm.cjs';
+  const c = installCommand({ npm_execpath: ep }, 'win32');
+  assert.equal(c.cmd, process.execPath);
+  assert.equal(c.args[0], ep);
+  assert.ok(c.args.includes('--ignore-pnpmfile'));
+  assert.equal(c.shell, false);
+  assert.equal(installCommand({}, 'win32').shell, true);
 });

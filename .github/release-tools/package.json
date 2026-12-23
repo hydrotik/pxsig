@@ -1,0 +1,9 @@
+{
+  "name": "pxsig-release-tools",
+  "private": true,
+  "description": "Tools the release workflow runs beside the packed release files, installed from this lockfile with npm ci.",
+  "devDependencies": {
+    "@cyclonedx/cyclonedx-npm": "6.0.1",
+    "publint": "0.3.25"
+  }
+}

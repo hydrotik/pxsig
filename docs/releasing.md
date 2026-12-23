@@ -375,8 +375,9 @@ that every baseline matches its approval.
    package: `pxsig` (with the dashboard in `dist/`), each `@pxsig/cli-<platform>-<arch>` and
    `@pxsig/storybook-addon`. A packed manifest that still has either key, or a packed `.md` file that links to `main` or to a file the tarball does not hold, fails the job. It also writes `pxsig-dashboard.tar.gz`, the npm SBOM
    (`pxsig-npm.cdx.json`: the packed `pxsig` installed into an empty project and read by
-   `@cyclonedx/cyclonedx-npm`, pinned, plus the packages the dashboard bundle inlines), checks it
-   and the engine SBOM for known advisories of any severity (osv-scanner, pinned, its download
+   `@cyclonedx/cyclonedx-npm`, installed with its dependencies from the lockfile in
+   `.github/release-tools`, plus the packages the dashboard bundle inlines), checks it and the
+   engine SBOM for known advisories of any severity (osv-scanner, pinned, its download
    checked against its sha256: a finding fails the job), the raw binaries `pxsig-<platform>-<arch>[.exe]`, and
    `SHA256SUMS` over all of them (`scripts/release-files.mjs`). Beside it, the **dashboard-drift**
    job lists the dashboard screens that look different from the last release's

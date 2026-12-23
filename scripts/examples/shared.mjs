@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnBounded } from '../lib/bounded-spawn.mjs';
 import { copyTree } from '../lib/copy-tree.mjs';
+import { staticFile } from '../lib/static-file.mjs';
 
 /** @import { SpawnSyncReturns, StdioOptions } from 'node:child_process' */
 /** @typedef {{ must?: boolean, allow?: (number | null)[], stdio?: StdioOptions, env?: NodeJS.ProcessEnv, shell?: boolean }} ShOpts */
@@ -186,9 +187,10 @@ export function serveStatic(root) {
     const http = require('http'), fs = require('fs'), path = require('path');
     const root = ${JSON.stringify(resolve(root))};
     const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2' };
+    const staticFile = ${staticFile.toString()};
     const s = http.createServer((req, res) => {
-      let f = path.resolve(root, '.' + decodeURIComponent(new URL(req.url, 'http://x').pathname));
-      if (!f.startsWith(root)) return res.writeHead(403).end();
+      let f = staticFile(path, root, new URL(req.url, 'http://x').pathname);
+      if (typeof f === 'number') return res.writeHead(f).end();
       if (fs.existsSync(f) && fs.statSync(f).isDirectory()) f = path.join(f, 'index.html');
       if (!fs.existsSync(f)) return res.writeHead(404).end();
       res.writeHead(200, { 'content-type': types[path.extname(f)] || 'application/octet-stream' });

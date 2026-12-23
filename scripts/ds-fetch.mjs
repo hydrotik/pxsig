@@ -16,8 +16,9 @@
  * the stamp: in CI it is a secret URL that may hold a token, and locally a path in a home folder.
  *
  * What it does: `git init` target/design-system, `git fetch --depth 1 <source> <commit>`, a detached
- * checkout, then `pnpm install --frozen-lockfile --ignore-scripts` there. On success it writes
- * target/design-system.stamp.json (`{ "commit": … }`), so a second run with the same pin is a no-op;
+ * checkout, then `pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile` there, without
+ * the credential variables (installCommand). On success it writes target/design-system.stamp.json
+ * (`{ "commit": … }`), so a second run with the same pin is a no-op;
  * a changed pin (or a checkout at another commit) fetches again, into a fresh folder. The folder is
  * this script's: anything changed in it is replaced on the next fetch.
  *
@@ -159,20 +160,48 @@ export function isCurrent(repo, commit, env = process.env) {
 }
 
 /**
- * The design system's dependencies, as its lockfile pins them; no install scripts. pnpm runs
- * through Node when pnpm started us (`npm_execpath` is its script), else from PATH (through a shell
- * on Windows, where it is a `.cmd` shim).
- * @param {string} dir
+ * Variables that carry a credential (compared in any case, as Windows does), never passed to the
+ * design system's install, with every `npm_config_*auth*` and `pnpm_config_*auth*` variable (any
+ * case: `_authToken`, `_auth`).
  */
-export function pnpmInstall(dir) {
-  const ep = process.env.npm_execpath ?? '';
+export const SECRET_VARS = [
+  'PXSIG_DS_SOURCE',
+  'GH_TOKEN',
+  'GITHUB_TOKEN',
+  'NODE_AUTH_TOKEN',
+  'NPM_TOKEN',
+];
+
+/**
+ * The command that installs the design system's dependencies, as its lockfile pins them. No
+ * install scripts run and no `.pnpmfile.cjs` hooks load (`--ignore-scripts` alone still loads
+ * those). The install's environment has no SECRET_VARS and no `npm_config_*auth*` or
+ * `pnpm_config_*auth*` variables.
+ * pnpm runs through Node when pnpm started us (`npm_execpath` is its script), else from PATH
+ * (through a shell on Windows, where it is a `.cmd` shim).
+ * @param {NodeJS.ProcessEnv} [env]
+ * @param {NodeJS.Platform} [platform]
+ * @returns {{ cmd: string, args: string[], env: NodeJS.ProcessEnv, shell: boolean }}
+ */
+export function installCommand(env = process.env, platform = process.platform) {
+  const ep = env.npm_execpath ?? '';
   const viaNode = /pnpm\.c?js$/i.test(ep.split(/[\\/]/).pop() ?? '');
-  const args = ['install', '--frozen-lockfile', '--ignore-scripts'];
-  const r = spawnSync(viaNode ? process.execPath : 'pnpm', viaNode ? [ep, ...args] : args, {
-    cwd: dir,
-    stdio: 'inherit',
-    shell: !viaNode && process.platform === 'win32',
-  });
+  const args = ['install', '--frozen-lockfile', '--ignore-scripts', '--ignore-pnpmfile'];
+  const clean = { ...env };
+  for (const k of Object.keys(clean))
+    if (SECRET_VARS.includes(k.toUpperCase()) || /^p?npm_config_.*auth/i.test(k)) delete clean[k];
+  return {
+    cmd: viaNode ? process.execPath : 'pnpm',
+    args: viaNode ? [ep, ...args] : args,
+    env: clean,
+    shell: !viaNode && platform === 'win32',
+  };
+}
+
+/** @param {string} dir */
+export function pnpmInstall(dir) {
+  const { cmd, args, env, shell } = installCommand();
+  const r = spawnSync(cmd, args, { cwd: dir, stdio: 'inherit', env, shell });
   if (r.status !== 0)
     throw new DsFetchError(
       `[ds-fetch] pnpm install in target/design-system failed (exit ${r.status ?? r.error?.message})`
@@ -185,7 +214,7 @@ export function pnpmInstall(dir) {
  * @param {string} o.repo
  * @param {string} o.source
  * @param {string} o.commit
- * @param {(dir: string) => void} [o.install]  default: `pnpm install --frozen-lockfile --ignore-scripts`
+ * @param {(dir: string) => void} [o.install]  default: pnpmInstall (installCommand)
  * @param {(line: string) => void} [o.log]
  * @param {NodeJS.ProcessEnv} [o.env]  PXSIG_DS_DIR
  */
