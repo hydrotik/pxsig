@@ -16,6 +16,13 @@ import { entryIn } from './suites.mjs';
 /** @import { ServeContext } from '../types/serve.js' */
 
 /**
+ * The policy on every file served under `/p/<project>/…`: a store file runs no script and loads
+ * only the server's images and its own inline styles, as the engine's diff pages need.
+ */
+export const STORE_CSP =
+  "sandbox; default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'";
+
+/**
  * /p/<project>/… : a project's renders, diffs, baseline images (out of the .psig) and headers.
  * @param {ServeContext} srv
  * @param {IncomingMessage} req
@@ -26,6 +33,7 @@ import { entryIn } from './suites.mjs';
 export function projectFile(srv, req, res, name, rest) {
   // Never encoded: the dashboard shows each file's Content-Length as its size (lib/encode.mjs).
   sendAsIs(res);
+  res.setHeader('content-security-policy', STORE_CSP);
   const S = srv.states.get(name);
   if (!S) return json(res, 404, { error: `no project "${name}"` });
   const { P } = S;

@@ -86,19 +86,32 @@ export const json = (res, status, body) => {
   });
   res.end(gz ?? text);
 };
+/** The largest request body read, in bytes: a longer one is answered 413. */
+export const MAX_BODY = 1e6;
 /**
- * The request's JSON body (`{}` when empty); a body that does not parse rejects with status 400.
+ * The request's JSON body (`{}` when empty), decoded as UTF-8 once it has all arrived. A body that
+ * does not parse rejects with status 400; one longer than `MAX_BODY` with 413, and the rest of it
+ * is dropped as it arrives.
  * @param {IncomingMessage} req
  * @returns {Promise<RequestBody>}
  */
 export const readBody = (req) =>
   new Promise((ok, fail) => {
-    let s = '';
-    req.on('data', (/** @type {Buffer} */ c) => {
-      s += c;
-      if (s.length > 1e6) req.destroy();
-    });
+    /** @type {Buffer[]} */
+    const chunks = [];
+    let size = 0;
+    const onData = (/** @type {Buffer} */ c) => {
+      size += c.length;
+      if (size <= MAX_BODY) return void chunks.push(c);
+      // The rest is read and dropped.
+      req.off('data', onData);
+      fail(httpError(413, 'request body too large'));
+    };
+    req.on('data', onData);
+    req.on('error', fail);
     req.on('end', () => {
+      if (size > MAX_BODY) return;
+      const s = Buffer.concat(chunks).toString('utf8');
       try {
         // Whatever the client sent: every key is checked where it is read.
         ok(s ? /** @type {RequestBody} */ (JSON.parse(s)) : {});

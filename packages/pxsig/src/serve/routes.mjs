@@ -27,11 +27,13 @@ import { repairSummary } from '../lib/repair.mjs';
 import { withoutNotes } from '../lib/rejections.mjs';
 import {
   authorize,
+  DECISIONS,
   linkSetCookie,
   mayMintTicket,
   NEEDS_LINK_CODE,
   NEEDS_LINK_RUN,
   NEEDS_PERSON,
+  refuseRead,
   sameOriginPage,
 } from '../lib/guard.mjs';
 import { approving, LINK_EXPIRED } from '../lib/dashboard-link.mjs';
@@ -404,9 +406,10 @@ const table = [
 export const routes = new Map(table);
 
 /**
- * `/__pxsig/<action>`: routes that answer any method; then GET (the project picked first, 405
- * for anything but a GET route); then POST: the link's own routes, `authorize`, the body, a
- * check (split across projects), the project, a named route, else a decision (`decide`).
+ * `/__pxsig/<action>`: a read from another site refused (`refuseRead`); routes that answer any
+ * method; then GET (the project picked first, 405 for anything but a GET route); then POST: the
+ * link's own routes, `authorize`, a name that is neither a route nor a decision refused (404), the
+ * body, a check (split across projects), the project, a named route, else a decision (`decide`).
  * @param {ServeContext} srv
  * @param {IncomingMessage} req
  * @param {ServerResponse} res
@@ -417,6 +420,16 @@ export async function dispatch(srv, req, res, action, q) {
   const route = srv.routes.get(action);
   /** @type {Omit<RouteContext, 'body' | 'S' | 'auth'>} */
   const cx = { srv, req, res, q, action };
+  if (route?.methods === 'any' || req.method === 'GET') {
+    // A page on another site starts nothing, even with a GET (lib/guard.mjs `refuseRead`).
+    const refused = refuseRead({
+      action,
+      headers: req.headers,
+      ownOrigin: `http://${req.headers.host}`,
+      allowedOrigins: srv.allowedOrigins,
+    });
+    if (refused) return json(res, refused.status, { error: refused.error });
+  }
   if (route?.methods === 'any') return route.run(/** @type {RouteContext} */ (cx));
   if (req.method === 'GET') {
     const S = stateFor(srv, { project: q.get('project'), story: q.get('story') });
@@ -441,6 +454,9 @@ export async function dispatch(srv, req, res, action, q) {
     console.error(`[serve] refused POST /__pxsig/${action}: ${auth.error}`);
     return json(res, auth.status, { error: auth.error, ...(auth.code ? { code: auth.code } : {}) });
   }
+  // Only a decision reaches `decide`, so every action it handles is behind `authorize`'s person
+  // check (DECISIONS); any other name is unknown, its body unread.
+  if (!post && !DECISIONS.has(action)) return json(res, 404, { error: 'unknown action' });
   const body = await readBody(req);
   if (post?.project === 'split')
     return post.run(/** @type {RouteContext} */ ({ ...cx, body, auth }));

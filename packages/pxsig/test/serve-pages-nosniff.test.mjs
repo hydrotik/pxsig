@@ -1,7 +1,8 @@
 // Every answer serve/pages.mjs gives (a project's files under `/p/<project>/…`, the dashboard
 // under `/report/…`, and their errors) carries `X-Content-Type-Options: nosniff`, so a browser
 // never runs a served file as another type than the one it is sent as. In process: the two
-// handlers behind a plain HTTP server, on a fake project with a `.psig` written here.
+// handlers behind a plain HTTP server, on a fake project with a `.psig` written here. A project's
+// files also carry a sandboxing Content-Security-Policy.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { dashboardDir, useDashboard } from '../src/report.mjs';
-import { projectFile, reportFile } from '../src/serve/pages.mjs';
+import { projectFile, reportFile, STORE_CSP } from '../src/serve/pages.mjs';
 /** @import { ServeContext } from '../src/types/serve.js' */
 
 const dir = mkdtempSync(join(tmpdir(), 'pxsig-pages-'));
@@ -47,6 +48,8 @@ before(async () => {
   writeFileSync(join(store, 'baselines', 'a.psig'), psig(PNG));
   writeFileSync(join(store, 'renders', 'a.png'), PNG);
   writeFileSync(join(store, 'diffs', 'a.png'), PNG);
+  writeFileSync(join(store, 'diffs', 'a.diff.html'), '<!doctype html><script>alert(1)</script>');
+  writeFileSync(join(store, 'renders', 'a.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
   writeFileSync(join(store, 'reports', 'rejected', 'a.json'), '{}');
   const dash = join(dir, 'dashboard');
   mkdirSync(dash);
@@ -107,3 +110,29 @@ for (const [path, status] of /** @type {[string, number][]} */ ([
     }
   });
 }
+
+test('a project file is sandboxed: no script, no origin of the dashboard', async () => {
+  assert.match(STORE_CSP, /(^|; )sandbox(;|$)/);
+  assert.match(STORE_CSP, /default-src 'none'/);
+  // What the engine's diff pages use: the server's images and their own inline styles.
+  assert.match(STORE_CSP, /img-src 'self' data:/);
+  assert.match(STORE_CSP, /style-src 'unsafe-inline'/);
+  for (const path of [
+    '/p/demo/diffs/a.diff.html',
+    '/p/demo/renders/a.svg',
+    '/p/demo/renders/a.png',
+    '/p/demo/renders/base/a.png',
+    '/p/demo/renders/missing.html',
+  ]) {
+    const r = await fetch(base + path);
+    assert.equal(r.headers.get('content-security-policy'), STORE_CSP, path);
+    const etag = r.headers.get('etag');
+    if (!etag) continue;
+    const again = await fetch(base + path, { headers: { 'if-none-match': etag } });
+    assert.equal(again.status, 304, path);
+    assert.equal(again.headers.get('content-security-policy'), STORE_CSP, `${path}: 304`);
+  }
+  // The dashboard's own page keeps its own policy, which runs its script.
+  const page = await fetch(`${base}/report/`);
+  assert.doesNotMatch(page.headers.get('content-security-policy') ?? '', /sandbox/);
+});

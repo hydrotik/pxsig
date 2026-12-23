@@ -120,7 +120,8 @@ export const APPROVE_KINDS = new Set(['colour', 'shape', 'masks']);
  *   POST /__pxsig/mark-reviewed {id, sha256}: a passing unreviewed baseline, as it is
  *   POST /__pxsig/a11y-accept {id} · a11y-reject {id, note?} · a11y-unreview: the axe violations
  *   POST /__pxsig/a11y-unaccept {id, rule?}: a rule (or all) off the entry's accepted list
- * Any other name is 404 "unknown action", once the id is checked.
+ * Only a name in DECISIONS reaches it (serve/routes.mjs `dispatch`); one it has no branch for is
+ * 404 "unknown action", once the id is checked.
  * @param {RouteContext} cx
  */
 export async function decide({ srv, res, action, body, S, auth }) {

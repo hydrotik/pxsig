@@ -415,11 +415,23 @@ are one decision in review, an exception to "one entry, one decision":
   /__pxsig/check`), and never allow `x-pxsig-token`: a Storybook page cannot read
   `/__pxsig/data`, which holds the reviewers' reasons. The dashboard page may be framed only by the server and those Storybooks
   (`Content-Security-Policy: frame-ancestors`).
+- **Reads from another site.** A GET (and `status`, `events`, `projects` by any method) whose
+  `Origin` is not the server's own, or whose `Sec-Fetch-Site` is not `same-origin` or `none`, is
+  refused (403, "cross-origin" or "cross-site"), so, in a browser that sends `Sec-Fetch-Site`
+  (current ones do), a page on another site cannot start work on the server. A served project's
+  Storybook may still read `GET /__pxsig/status` and `GET /__pxsig/events`. The CLI, the MCP and scripts send
+  neither header, and a URL typed into the address bar sends `Sec-Fetch-Site: none`.
+- **Unknown actions and bodies.** A POST to an action that is neither a route nor a decision is
+  404 "unknown action", after the origin check and before its body is read. A request body over
+  1 MB (10^6 bytes) is answered 413.
 - **Host.** Any request whose `Host` is not `127.0.0.1`, `localhost` or `[::1]` on the server's
   port is refused (403; a request with no `Host`, HTTP/1.0, is let through), so a page that rebinds its own name to 127.0.0.1 gets nothing.
 - **Page headers.** Dashboard pages carry a `Content-Security-Policy` (scripts, data and fonts
   from the server only, `object-src 'none'`, `frame-ancestors` as above) and `X-Content-Type-Options: nosniff`, as do JSON answers, files
-  sent from disk and baseline images read out of a `.psig` (not the event stream).
+  sent from disk and baseline images read out of a `.psig` (not the event stream). Every file
+  served under `/p/<project>/` carries `Content-Security-Policy: sandbox; default-src 'none';
+  img-src 'self' data:; style-src 'unsafe-inline'`: a store page (an engine diff page, an SVG)
+  runs no script and gets an origin of its own.
 - **Compression.** The dashboard's own files (its script, styles and page) and the JSON answers
   of 1 KiB or more are sent gzipped when the request's `Accept-Encoding` allows it, with
   `Vary: Accept-Encoding`. A project's store files (`/p/<project>/…`: renders, diffs, their pages,
