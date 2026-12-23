@@ -229,8 +229,8 @@ jobs:
         env:
           PXSIG_TEST_STRICT: '1'
 
-  # The dashboard's suite, beside the Node job rather than after it (it took about 4 of the Node
-  # job's 12 minutes on Windows). Its own required check on each OS.
+  # The dashboard's suite, beside the Node job rather than in it, so neither waits for the other.
+  # Its own required check on each OS.
   dashboard:
     name: Dashboard (${{ matrix.os }})
     timeout-minutes: 30

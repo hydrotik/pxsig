@@ -139,8 +139,9 @@ export function cliContext({ flags, positional, format, command, rest, CMD, here
 
   /**
    * Run a read command's renderer for each target project. A renderer returns { blocks, data, exit }.
-   * One project: printed as before. Several: one document, each project's rows tagged with its name,
-   * JSON as { projects: [{ project, …data }] }, and the worst exit code.
+   * One project: its blocks and data, and its exit code. Several: one document, each project's
+   * rows tagged with its name, JSON as { projects: [{ project, …data }] }, and the worst exit
+   * code.
    * @param {() => Promise<Rendered>} render
    * @param {string[]} [names]
    */

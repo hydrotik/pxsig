@@ -127,8 +127,8 @@ impl GateSpec {
     }
 }
 
-/// The built-in gate: today's v1 rule plus the detail channel (used only when a
-/// baseline carries detail) and the color rule.
+/// The built-in gate: the default grid thresholds (`GateThresholds::default()`) plus the detail
+/// channel (used only when a baseline carries detail) and the color rule.
 pub fn builtin() -> GateThresholds {
     GateThresholds {
         detail: Some(DetailGate::default()),

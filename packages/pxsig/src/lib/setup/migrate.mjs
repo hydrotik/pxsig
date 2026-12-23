@@ -87,7 +87,7 @@ const pick = (e) =>
  * @returns {PairedPlan}
  */
 export function migrateLegacy(P, { from, apply = false, verify = true, log = () => {} } = {}) {
-  // The CLI always passes `from`; without it, resolve throws as before.
+  // The CLI always passes `from`; without it, resolve throws.
   from = resolve(/** @type {string} */ (from));
   const manifests = legacyManifests(from);
   // `summary` is set below, before either return.

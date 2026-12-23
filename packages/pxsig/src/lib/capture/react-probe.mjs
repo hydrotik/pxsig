@@ -477,7 +477,7 @@ export function rowPerf(rec, interaction) {
  * The row fields from a render's counts: none when nothing was counted, or when the page had no
  * React and counting was only on by default (a project without React sees nothing new); with
  * counting asked for (`perf.probe` or `react.renders` true, or Measure renders), `null` says no
- * React renderer loaded, as before.
+ * React renderer loaded.
  * @param {import('../../types/react.js').RenderCounts | null | undefined} renders
  * @param {PerfRow | null | undefined} perf
  * @param {boolean} asked

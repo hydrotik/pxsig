@@ -166,10 +166,10 @@ function ignoredFor(S, known) {
 const queues = new WeakMap();
 
 /**
- * Write or refresh packets after the answer has gone (a reject stays as fast as it was), one job
- * per project at a time, under the store lock; each written packet is a `rejection` event with
- * its record. A failure leaves the rejection standing, says why in the record (`packetError`)
- * and logs one line with no path.
+ * Write or refresh packets after the answer has gone (a reject is answered without waiting for
+ * them), one job per project at a time, under the store lock; each written packet is a `rejection`
+ * event with its record. A failure leaves the rejection standing, says why in the record
+ * (`packetError`) and logs one line with no path.
  * @param {ServeContext} srv
  * @param {ProjectState} S
  * @param {(diff: DiffFn, ignored: boolean) => Promise<{ kind: RejectionKind, id: string, record: Rejection | null, error: unknown }[]>} job
@@ -209,7 +209,7 @@ export const SETTLE_MS = 3000;
  * Whether every packet job of `S` queued so far, and any queued while waiting, finished within
  * `ms`. The server's stop() waits for it before it lets go of the store lock and the engine the
  * jobs use; a job still running then (a git or engine call that does not answer) is left behind,
- * as a stop used to leave every job, so a Ctrl+C never waits longer than this.
+ * so a Ctrl+C never waits longer than this.
  * @param {ProjectState} S
  * @param {number} [ms]
  * @returns {Promise<boolean>}

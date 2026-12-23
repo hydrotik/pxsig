@@ -369,7 +369,7 @@ mod tests {
         let enforce = json!({ "rows": rows });
         assert!(
             markdown(&enforce, None).starts_with("### ❌"),
-            "no enforcement key: the report is as before"
+            "no enforcement key: no advisory lead"
         );
         let warn = json!({ "rows": rows, "enforcement": { "configured": ["visual"], "wouldFail": true, "reasons": [{ "gate": "visual", "count": 1, "what": "changed" }], "warnUntil": "2026-12-31" } });
         let md = markdown(&warn, None);

@@ -4,7 +4,7 @@
  * in-process (tools/report.mjs, lib/gate-report.mjs): the text, the composite image (or the
  * image-free summary) and report.json go to the store's reports/gate-report/<id>/, and the issue
  * link is printed. It opens no network connection and posts nothing: the person opens the link.
- * Without an id, `pxsig report` is the static dashboard, as before (report.mjs).
+ * Without an id, `pxsig report` is the static dashboard (report.mjs).
  */
 import { join } from 'node:path';
 import { herePath } from '../lib/machine.mjs';

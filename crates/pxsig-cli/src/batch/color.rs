@@ -14,8 +14,8 @@ use crate::io;
 /// Apply the color rule to `r`, made from the render `png` (its file bytes and decoded pixels).
 /// Nothing runs when the gate has no color rule or `r` failed already; the flat-area check is
 /// skipped when the render's file is byte for byte the baseline image, and runs on the cells alone
-/// when the baseline has no image (a pre-0.2 `.pxsig.json`). A render of another size than the
-/// baseline's gets the flat-area check alone, over the region both cover
+/// when the baseline has no image (a `.pxsig.json`, or a `.psig` without one). A render of another
+/// size than the baseline's gets the flat-area check alone, over the region both cover
 /// (`pxsig_core::color::apply_color`).
 ///
 /// Returns the row's `differs`: on an entry that passes (the color rule included), whether any
@@ -37,8 +37,8 @@ pub fn apply(
         Some(img) if img != bytes => Some(io::decode_png_bytes(img, Path::new("baseline image"))),
         _ => None,
     };
-    // An image that does not decode fails the color rule's row, as before; without the rule it
-    // leaves `differs` unknown.
+    // An image that does not decode fails the row with an error when the gate has the color rule;
+    // without the rule it leaves `differs` unknown.
     let decoded = match decoded {
         Some(Err(e)) if gate.color.is_some() => {
             return Err(e).with_context(|| format!("the color rule for {}", png.display()))

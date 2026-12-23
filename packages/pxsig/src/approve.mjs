@@ -1,37 +1,11 @@
 /**
  * approve.mjs — the guarded way to accept new baselines in bulk (`pxsig approve …`).
  *
- *   plan  <ids…> | --component x | --all-changed | --new   --reason "why"
- *         [--allow-shape id,id] [--first-baselines]
- *         Classifies each changed entry (lib/shape.mjs): `colour` (content in place) or `shape`
- *         (moved / added / removed / resized). Shape entries are BLOCKED unless named in
- *         --allow-shape; stale verdicts are blocked. `--new` plans NEW entries (no baseline yet,
- *         with a latest render): with nothing to compare they are shape changes, so each needs
- *         --allow-shape, or --first-baselines for all of them. Pins the sha256 of every latest
- *         render and baseline. Writes <store>/reports/approval-plan.json. Safe for anyone, agents included.
- *   apply [plan]
- *         A person at a real terminal only (refused when piped, in CI or under an assistant). Re-hashes
- *         every render and refuses the whole plan if one changed since planning, then asks for the
- *         phrase "APPROVE <n> ENTRIES". Each write is snapshotted and logged by the server.
- *   log [--limit 10] [--trace]
- *                         approvals by batch; --trace adds the commit that added each batch's lines
- *                         and the pull request that merged it (from git; never a name)
- *   undo <batch>          restore a batch's previous baselines (terminal only, typed confirm); from
- *                         the local snapshot, else from git (only bytes matching the logged sha256)
- *   verify [--no-strict] [--since <ref>] [--suite <name> | --all-suites] [--adopt]
- *                         baselines whose bytes differ from their last logged approval, and (strict,
- *                         the default) baselines with no log line at all; --since also fails when the
- *                         log was rewritten rather than appended to; --adopt logs the current
- *                         baselines as the starting point (terminal only). Under warn mode
- *                         (the `verify` gate) only baselines with no log line are warned; a
- *                         mismatch or a rewritten log fails in every mode
- *   repair-records [--dry-run | --yes]
- *                         baselines whose record and image are from different renders: lists the
- *                         eligible ones (approve/repair-records.mjs) and, with --yes (terminal only),
- *                         writes their records again from their own images; approves no change
+ * Subcommands (plan, apply, log, undo, verify, repair-records) and their flags: help/commands.json
+ * (`pxsig approve --help`).
  *
- * Per-entry approval in the dashboard / Storybook panel stays as it is (one entry, images on
- * screen) and is logged the same way.
+ * Per-entry approval is in the dashboard and the Storybook panel (one entry, images on screen) and
+ * is logged the same way.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

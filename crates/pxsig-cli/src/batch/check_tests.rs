@@ -220,7 +220,7 @@ fn history_extra_adds_its_keys_and_never_replaces_the_lines_own() {
     );
     assert!(
         lines[1].get("react").is_none(),
-        "absent: the line is as before"
+        "absent: the line has no react key"
     );
     let _ = fs::remove_dir_all(&d);
 }

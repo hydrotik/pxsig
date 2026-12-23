@@ -315,10 +315,11 @@ jobs:
           if [ -f packages/dashboard/.pxsig/reports/summary.md ]; then
             cat packages/dashboard/.pxsig/reports/summary.md >> "$GITHUB_STEP_SUMMARY"
           fi
-          if [ "$code" -ne 0 ]; then
-            echo "::error::the dashboard's screens differ from pxsig's own baselines (exit $code): approve them on main first (docs/releasing.md, \"pxsig's own baselines\")"
+          if [ "$code" -eq 1 ]; then
+            echo "::error::the dashboard's screens differ from pxsig's own baselines (exit 1): approve them on main first (docs/releasing.md, \"pxsig's own baselines\")"
             exit 1
           fi
+          [ "$code" -eq 0 ] || { echo "::error::the screens check failed (exit $code): an error (setup, Docker or the harness, see the log above), not screens to review"; exit 1; }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dashboard

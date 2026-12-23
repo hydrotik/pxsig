@@ -77,7 +77,7 @@ export const FIELD_NAMES = FIELDS.map(([f]) => f);
 const get = (o, path) =>
   path.split('.').reduce(
     (/** @type {EnvValue} */ v, k) =>
-      // Indexing a primitive (a string field) reads undefined or a character, as before typing.
+      // Indexing a primitive (a string field) reads undefined or a character.
       v == null ? undefined : /** @type {Record<string, EnvValue>} */ (v)[k],
     /** @type {EnvValue} */ (o)
   );
@@ -221,7 +221,7 @@ export function envSummary(rows, envs = {}) {
   const fields = [];
   const seen = new Set();
   for (const r of mism) {
-    // A row without an id looks up `envs[undefined]`: no env, as before typing.
+    // A row with no `baselineEnv` or `env` looks up `envs[undefined]`: no env.
     for (const d of describeDiff(
       envs[/** @type {string} */ (r.baselineEnv)],
       envs[/** @type {string} */ (r.env)],

@@ -105,8 +105,8 @@ export function CoverageDetails({
   const firsts = L?.summary.byCode.unbaselined ?? 0;
   const clean = !L || (!shown && !firsts);
   // The server pushes the repaired ledger, so the banner closes on its own once nothing is left
-  // to repair (the result used to hold it open until a reload). The result belongs to the ledger
-  // it was shown with, so it goes when the ledger turns clean or turns bad again.
+  // to repair, with no reload. The result belongs to the ledger it was shown with, so it goes when
+  // the ledger turns clean or turns bad again.
   const [cleanWas, setCleanWas] = React.useState(clean);
   if (cleanWas !== clean) {
     setCleanWas(clean);

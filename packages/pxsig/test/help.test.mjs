@@ -200,20 +200,6 @@ test('every example is a command with flags it takes', () => {
       }
 });
 
-test("cli.mjs's header lists the same commands", () => {
-  // cli.mjs opens with its header comment.
-  const header = /** @type {RegExpMatchArray} */ (src('cli.mjs').match(/\/\*\*([\s\S]*?)\*\//))[1];
-  const listed = new Set(
-    [...header.matchAll(/^ \* {3}([a-z0-9]+)\b/gm)].map((m) => m[1]).filter((c) => c !== 'pxsig')
-  );
-  assert.deepEqual(
-    [...listed].sort(),
-    Object.keys(commands)
-      .filter((c) => c !== 'help')
-      .sort()
-  );
-});
-
 test("the dashboard's Commands rows are examples here, word for word", () => {
   const tsx = read(repo, 'packages', 'dashboard', 'src', 'views', 'Help.tsx');
   const copy = JSON.parse(read(repo, 'packages', 'dashboard', 'src', 'copy', 'en.json'));

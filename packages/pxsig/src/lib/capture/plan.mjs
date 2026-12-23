@@ -16,7 +16,7 @@
  * The browser context an entry renders in: its browser, viewport and colour scheme. `key` is the
  * same for entries that can share a context. A width entry's key leaves its width out
  * (`browser|scheme|height`), since the page is resized to each width; any other entry's key is
- * `browser|<width>x<height>|scheme`, as before widths.
+ * `browser|<width>x<height>|scheme`.
  * @param {PlannedEntry} e
  * @param {{ viewport: [number, number], colorScheme: string }} run the run's defaults
  */
@@ -73,7 +73,7 @@ export function planGroups(entries, groupKey) {
  * entries, planGroups) that another page has not finished, or null when none has 2 entries left.
  * The unit keeps its front half; the page that steals loads the story afresh. So one page per
  * story file never leaves pages idle when a run has fewer story files than pages. Units without
- * widths are never split: those runs render as before widths.
+ * widths are never split.
  * @param {Iterable<number[]>} active each unfinished unit's entries not yet started
  * @param {PlannedEntry[]} entries
  * @returns {number[] | null}

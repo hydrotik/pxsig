@@ -104,8 +104,8 @@ function editedSince(C, when, { withTimes = false } = {}) {
  */
 function renderedAt(C, id) {
   const p = imagePath(C, 'current', id);
-  // No manifest entry: existsSync(null) is false, so null, as before typing.
-  return existsSync(/** @type {string} */ (p)) ? statSync(/** @type {string} */ (p)).mtime : null;
+  if (!p) return null;
+  return existsSync(p) ? statSync(p).mtime : null;
 }
 
 /**
@@ -114,9 +114,9 @@ function renderedAt(C, id) {
  * @returns {[number, number] | null}
  */
 function pngSize(p) {
+  if (!p) return null;
   try {
-    // No path (no manifest entry): readFileSync throws, so null, as before typing.
-    const b = readFileSync(/** @type {string} */ (p)).subarray(16, 24);
+    const b = readFileSync(p).subarray(16, 24);
     return [b.readUInt32BE(0), b.readUInt32BE(4)];
   } catch {
     return null;

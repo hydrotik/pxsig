@@ -2,11 +2,7 @@
 /**
  * check.mjs — the full check, Rust-first (`pxsig check`).
  *
- *   pxsig check [--project name] [--suite matrix] [--since main | --changed a.tsx,b.css.ts]
- *               [--modes dark,light] [--only id,id] [--concurrency 8] [--retries 2] [--no-a11y]
- *               [--update] [--link-base http://127.0.0.1:6070/report/] [--sarif a11y.sarif]
- *               [--react-sarif react.sarif] [--no-react]
- *               [--warn[=gate,…]] [--enforce[=gate,…]]
+ * Flags, exits and examples: help/commands.json (`pxsig check --help`).
  *
  * 1. select   manifest v2 entries; `--since <ref>` asks `pxsig affected` (Rust: import
  *             graph from git) and skips the rest, carrying their last result forward;

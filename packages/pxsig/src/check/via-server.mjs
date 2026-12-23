@@ -142,7 +142,7 @@ export function besideServer({ flags, P, enf }, env = process.env) {
   const notes = [];
   /** @param {string} refused @param {string} fix */
   const no = (refused, fix) => ({ refused, fix, notes });
-  // These are not a matter of a flag to drop: each alone, as before.
+  // Each of these is refused on its own, with its own fix: dropping a flag would not help.
   if (flags.update) return no('--update', 'Approve in the dashboard');
   if (flags['no-server']) return no('this check', 'Approve in the dashboard');
   /** Each refused thing: what, what to do when it is the only one, and what to do among others. */
@@ -150,7 +150,7 @@ export function besideServer({ flags, P, enf }, env = process.env) {
   const refused = [];
   // The quick check or a repair's re-check started this process (lib/lock.mjs HANDOFF_ENV): the
   // `--retries` it passed is dropped, and strict env from the config or the environment and the
-  // gate variables are notes, as the run was handed over before 0.7.8. Nothing else is let through.
+  // gate variables are notes. Nothing else is let through.
   const handoff = env[HANDOFF_ENV] === '1';
   const given = NOT_BESIDE.filter(
     (f) => flags[f] !== undefined && !(handoff && f === 'retries')

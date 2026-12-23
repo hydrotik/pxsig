@@ -197,7 +197,7 @@ export function manifestsWith(S, id) {
 /**
  * The state a decision means within its project (`decide`, `approve-story`): the suite a non-empty
  * `suite` names (404 when the project has none of that name, or when its manifest lacks the
- * `id`); without one (absent, null or ""), the project's own manifest, as before suites: an `id`
+ * `id`); without one (absent, null or ""), the project's own manifest: an `id`
  * only a suite's manifest has is 404 there, saying which suite has it.
  * @param {ProjectState} S
  * @param {{ suite?: unknown, id?: unknown }} [body]

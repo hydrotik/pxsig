@@ -1,12 +1,12 @@
 /**
- * guard.test.mjs — who may write through `pxsig serve` (lib/guard.mjs), and the server enforcing it:
+ * guard.test.mjs — who may write through `pxsig serve`, as lib/guard.mjs decides it, in process:
  * decisions need the dashboard link's cookie (a page opened from the link `pxsig serve` prints) or
  * the CLI's token (`pxsig approve apply`), which an agent posting with curl, or reading the page,
  * does not have; writes from another site are refused; so is a Host that is not loopback.
  *
  *   node --test packages/pxsig/test/guard.test.mjs
  *
- * The server tests need the Rust binary; skipped without it.
+ * The server enforcing these rules: guard-server.test.mjs.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
