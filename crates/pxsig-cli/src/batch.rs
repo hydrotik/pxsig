@@ -117,7 +117,29 @@ pub fn load_manifest(path: &Path) -> Result<Manifest> {
     if m.stories.is_empty() {
         bail!("manifest has no stories");
     }
+    check_ids(&m)?;
     Ok(m)
+}
+
+/// Refuse a manifest with an entry whose id is not one file name (`is_file_name_id`).
+pub fn check_ids(m: &Manifest) -> Result<()> {
+    match m.stories.iter().find(|e| !is_file_name_id(&e.id)) {
+        Some(e) => bail!(
+            "manifest entry {:?} has an id that is not a single file name",
+            e.id
+        ),
+        None => Ok(()),
+    }
+}
+
+/// Whether an entry id is one file name, safe to join into a path as `<id>.png`: not empty, not
+/// `.` or `..`, and with no `/`, `\` or control character (U+0000-001F, U+007F-009F), the
+/// JS side's `isFileNameId`.
+pub fn is_file_name_id(id: &str) -> bool {
+    !id.is_empty()
+        && id != "."
+        && id != ".."
+        && !id.chars().any(|c| c == '/' || c == '\\' || c.is_control())
 }
 
 /// `--only a,b` or `--only @file` (one id per line, or a JSON array).

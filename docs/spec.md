@@ -396,6 +396,11 @@ The server and the MCP server accept ids that match
 `^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$`. Name states and modes with lowercase
 letters, digits and hyphens.
 
+pxsig refuses a manifest, naming the entry, when an entry's `id` is not one file name (it is
+empty, `.` or `..`, or holds a `/`, a `\` or a control character), or its `sig` is not a `.psig` or
+`.pxsig.json` file inside the workspace, the store or `srcRoot`, both as written and with symbolic
+links followed.
+
 ### Entry keys
 
 | Key           | Meaning                                                                                           |

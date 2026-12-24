@@ -5,6 +5,8 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'no
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAtomic } from '../files.mjs';
 import { batchTime, gitShow, paths, readLog, sha256 } from './core.mjs';
+import { checkManifest } from '../manifest-read.mjs';
+/** @import { ManifestRoots } from '../manifest-read.mjs' */
 /** @import { ApprovalLine, Project } from '../../types.js' */
 /** @import { EntryPaths, UndoResult } from '../../types/t2.js' */
 
@@ -12,8 +14,8 @@ import { batchTime, gitShow, paths, readLog, sha256 } from './core.mjs';
  * The entries `pxsig approve undo` may restore: the project manifest's, then those of each suite
  * manifest in the store (`manifest.<suite>.json`) that it lacks, such as a width group's
  * (serve/approve-batch.mjs), with the suite each of those came from. An unreadable suite manifest
- * adds nothing.
- * @param {{ store: { root: string } }} P
+ * adds nothing; one with an unsafe id or `sig` is refused (lib/manifest-read.mjs).
+ * @param {ManifestRoots} P
  * @param {{ stories: readonly EntryPaths[] }} manifest
  * @returns {{ stories: EntryPaths[], suites: Map<string, string> }}
  */
@@ -42,6 +44,8 @@ export function undoEntries(P, manifest) {
     } catch {
       continue;
     }
+    // Undo writes baselines at these entries' paths: an unsafe id or sig is refused.
+    checkManifest(P, m, join(P.store.root, f));
     for (const e of m.stories ?? [])
       if (!seen.has(e.id)) {
         seen.add(e.id);

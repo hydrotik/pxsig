@@ -309,10 +309,8 @@ test("the baseline git is asked about is the manifests' first: the project's own
   assert.equal(firstBaseline(ctx, own), own.stories[0].sig);
   assert.equal(firstBaseline(ctx, { stories: [] }), undefined, 'no manifest names one');
   const suite = join(ctx.manifestPath, '..', 'manifest.wide.json');
-  writeFileSync(
-    suite,
-    JSON.stringify({ stories: [{ id: 'a' }, { id: 'b', sig: '.pxsig/b.psig' }] })
-  );
+  // Read checked (lib/manifest-read.mjs): each entry names a baseline.
+  writeFileSync(suite, JSON.stringify({ stories: [{ id: 'b', sig: '.pxsig/b.psig' }] }));
   assert.equal(
     firstBaseline(ctx, { stories: [] }),
     '.pxsig/b.psig',

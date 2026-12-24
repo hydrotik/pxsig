@@ -15,6 +15,7 @@ import { verifyCommand } from './approve/verify.mjs';
 import { repairRecordsCommand } from './approve/repair-records.mjs';
 import { humanAtTerminal, whyNotPerson } from './lib/term.mjs';
 import { relPath } from './lib/paths.mjs';
+import { checkManifest } from './lib/manifest-read.mjs';
 /** @import { Flags, Manifest, ManifestEntry, Project } from './types.js' */
 
 /** What this file reads of each MCP tool's result, by tool. */
@@ -52,7 +53,9 @@ export async function approveCommand({
       /** @type {unknown} */ (tools.find((t) => t.name === `pxsig_${name}`))
     ).run({ project: P.name, ...a });
   // The manifest is pxsig's own (`pxsig index` writes it).
-  const manifest = /** @type {Manifest} */ (JSON.parse(readFileSync(P.manifestPath(), 'utf8')));
+  const manifest = /** @type {Manifest} */ (
+    checkManifest(P, JSON.parse(readFileSync(P.manifestPath(), 'utf8')), P.manifestPath())
+  );
   const byId = new Map(manifest.stories.map((e) => [e.id, e]));
   const planPath = join(P.store.reports, 'approval-plan.json');
   /** @param {string} p */

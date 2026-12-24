@@ -5,6 +5,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reconcile, readJson, writeJsonAtomic } from '../integrity.mjs';
 import { dropTorn } from '../files.mjs';
+import { manifestOf } from '../integrity/context.mjs';
 import { relPath } from '../paths.mjs';
 import { foreignServer } from '../workspace/peers.mjs';
 import { handoffEnv } from '../lock.mjs';
@@ -52,7 +53,7 @@ export function pruneOrphans(ctx, ledger, ids, { via }) {
   }
   if (dropEntries.size) {
     // The manifest `pxsig manifest` wrote (docs/spec.md section 6).
-    const manifest = /** @type {IntegrityManifest} */ (readJson(ctx.manifestPath, null));
+    const manifest = /** @type {IntegrityManifest} */ (manifestOf(ctx));
     mkdirSync(join(trash, 'manifest'), { recursive: true });
     copyFileSync(ctx.manifestPath, join(trash, 'manifest', 'manifest.json'));
     writeJsonAtomic(

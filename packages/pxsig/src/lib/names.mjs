@@ -3,8 +3,10 @@
  * `name` (`__<state>`), a mode's name (`@<mode>`) and a state's `action`. The id form is
  * docs/spec.md's (section 6, "Entry id"): the MCP tools that check ids (pxsig_entry, pxsig_review,
  * pxsig_rejected, pxsig_gate_report) refuse any other, and a rejection packet is not written for
- * one; an action pxsig does not know captures with no interaction. For now each is a warning
- * (`pxsig manifest`, and `name-invalid` in `pxsig doctor`), never a refusal.
+ * one; an action pxsig does not know captures with no interaction. Each is a warning (`pxsig
+ * manifest`, and `name-invalid` in `pxsig doctor`), except a state or mode name with `/`, `\` or a
+ * control character: its entry id is no file name, so `pxsig manifest` refuses it
+ * (lib/manifest-read.mjs).
  */
 
 /** A state or mode name: lower-case letters, digits and hyphens. */

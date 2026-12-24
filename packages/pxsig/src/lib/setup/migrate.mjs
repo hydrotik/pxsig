@@ -16,6 +16,7 @@ import { writeJsonAtomic } from '../integrity.mjs';
 import { SetupError, runManifest } from '../workspace.mjs';
 import { shortPath, toPosix } from '../paths.mjs';
 import { appendLine } from '../files.mjs';
+import { entryPathProblem, fsPathIo, quoted } from '../manifest-read.mjs';
 /** @import { ManifestEntry, Project } from '../../types.js' */
 /** @import { EngineVerdict, LegacyManifest, MigrateManifest, MigrateVerify } from '../../types/t6.js' */
 /** @import { PairedPlan } from './migrate-pairs.mjs' */
@@ -103,6 +104,7 @@ export function migrateLegacy(P, { from, apply = false, verify = true, log = () 
   );
   /** @type {Map<string, string>} */
   const outOf = new Map();
+  const io = fsPathIo();
   for (const m of manifests) {
     // a manifest the pre-0.2 pxsig wrote (checked on the next line)
     const old = /** @type {LegacyManifest | null} */ (readJson(m.path));
@@ -114,6 +116,14 @@ export function migrateLegacy(P, { from, apply = false, verify = true, log = () 
     /** @type {ManifestEntry[]} */
     const stories = [];
     for (const e of old.stories) {
+      // The legacy store's paths are checked as a manifest's are, the legacy store a root too.
+      const why =
+        entryPathProblem(P, e, io) &&
+        entryPathProblem({ workspaceRoot: P.workspaceRoot, store: { root: from } }, e, io);
+      if (why) {
+        plan.problems.push(`${m.path}: entry ${quoted(String(e.id))} ${why}`);
+        continue;
+      }
       const sigOld = resolve(P.workspaceRoot, e.sig);
       const sigNew = P.sigFor(e.id, e.importPath);
       const out = resolve(P.workspaceRoot, sigNew);

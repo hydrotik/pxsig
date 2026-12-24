@@ -21,6 +21,7 @@ import { CONFIG_FILE, entryConfig, SetupError, WORKSPACE_FILE } from './workspac
 import { shortPath, toPosix } from './paths.mjs';
 import { writeJson } from './files.mjs';
 import { badNameLines, invalidNames } from './names.mjs';
+import { checkManifest, entryPathProblem, fsPathIo } from './manifest-read.mjs';
 import { suiteWidths } from './responsive.mjs';
 import { applyOps } from './init/questions.mjs';
 /** @import { ManifestEntry, Project, WorkspaceFile } from '../types.js' */
@@ -265,10 +266,16 @@ export async function buildManifest(P, { suite = null, write = true, beforeWrite
     readJson(ctx.manifestPath, { stories: [] })
   );
   const known = new Map((before.stories ?? []).map((e) => [e.id, e]));
+  // One resolver for every entry: it remembers the folders it has resolved.
+  const io = fsPathIo();
   const list = stories.map((s) => ({
     id: s.id,
     importPath: s.importPath,
-    sigFor: (/** @type {string} */ key) => known.get(key)?.sig ?? P.sigFor(key, s.importPath),
+    // An earlier baseline path is kept only when it is safe to use (lib/manifest-read.mjs).
+    sigFor: (/** @type {string} */ key) => {
+      const was = known.get(key);
+      return was && !entryPathProblem(P, was, io) ? was.sig : P.sigFor(key, s.importPath);
+    },
   }));
   const { entries, skipped } = expandEntries(entryConfig(P), list, params, suiteOptions(P, suite));
   const ids = new Set(entries.map((e) => e.id));
@@ -279,6 +286,7 @@ export async function buildManifest(P, { suite = null, write = true, beforeWrite
     stories: entries,
     skipped,
   };
+  checkManifest(P, manifest, ctx.manifestPath, io);
   if (write) {
     beforeWrite?.();
     writeJsonAtomic(ctx.manifestPath, manifest, { pretty: true });

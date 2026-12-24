@@ -1,8 +1,9 @@
 /** Register (repair.mjs): sync the manifest from the story index; new entries are unbaselined. */
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { componentOf, readJson, writeJsonAtomic } from '../integrity.mjs';
+import { componentOf, writeJsonAtomic } from '../integrity.mjs';
 import { storyOf } from '../entry-id.mjs';
+import { manifestOf } from '../integrity/context.mjs';
 import { guardWrite, logRepair } from './core.mjs';
 /** @import { IntegrityContext } from '../integrity.mjs' */
 /** @import { IndexStory, StoryRef } from '../../types.js' */
@@ -23,7 +24,7 @@ export async function registerStories(ctx, stories, { harvest }) {
   const { expandEntries } = await import('../manifest.mjs');
   const { entryConfig } = await import('../workspace.mjs');
   // The manifest `pxsig manifest` wrote (docs/spec.md section 6).
-  const manifest = /** @type {IntegrityManifest} */ (readJson(ctx.manifestPath, null));
+  const manifest = /** @type {IntegrityManifest} */ (manifestOf(ctx));
   const have = new Set(manifest.stories.map((e) => e.story ?? e.id));
   const asked = stories.filter((s) => !have.has(s.id));
   if (!asked.length) return { added: [], skipped: [], failed: [], adoptedSignatures: [] };
@@ -156,7 +157,7 @@ export function logRegister(
  */
 export async function registerNamed(ctx, names, { index, harvest, via = 'check' }) {
   // The manifest `pxsig manifest` wrote (docs/spec.md section 6).
-  const manifest = /** @type {IntegrityManifest} */ (readJson(ctx.manifestPath, null));
+  const manifest = /** @type {IntegrityManifest} */ (manifestOf(ctx));
   const entryIds = new Set(manifest.stories.map((e) => e.id));
   const storyIds = new Set(manifest.stories.map((e) => e.story ?? e.id));
   /** @type {{ name: string, why: string }[]} */

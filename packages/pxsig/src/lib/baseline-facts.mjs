@@ -4,8 +4,8 @@
  * is read once (integrity/sig-read.mjs), and not again when the ledger just read it.
  */
 import { resolve } from 'node:path';
-import { readJson } from './files.mjs';
 import { sigFacts } from './integrity/sig-read.mjs';
+import { readManifest } from './manifest-read.mjs';
 /** @import { Project } from '../types.js' */
 /** @import { SigFacts } from './integrity/sig-read.mjs' */
 
@@ -16,9 +16,7 @@ import { sigFacts } from './integrity/sig-read.mjs';
  */
 export function baselineFacts(P) {
   // The committed manifest (pxsig's own file): every entry's baseline path, workspace-relative.
-  const m = /** @type {{ stories?: { sig?: string }[] } | null} */ (
-    readJson(P.manifestPath(), null)
-  );
+  const m = /** @type {{ stories?: { sig?: string }[] } | null} */ (readManifest(P));
   /** @type {SigFacts[]} */
   const out = [];
   for (const e of m?.stories ?? []) {

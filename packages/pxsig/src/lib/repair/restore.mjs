@@ -3,7 +3,8 @@ import { spawnSync } from '../spawn.mjs';
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { writeRunManifest } from '../workspace.mjs';
-import { readJson, sha256File, writeJsonAtomic } from '../integrity.mjs';
+import { sha256File, writeJsonAtomic } from '../integrity.mjs';
+import { manifestOf } from '../integrity/context.mjs';
 import { guardWrite, logRepair } from './core.mjs';
 /** @import { IntegrityContext } from '../integrity.mjs' */
 /** @import { EntryRepairResult, GateOutcome, GateResult, GateRow, IntegrityManifest, Ledger, ManifestLedgerEntry, RepairActor } from '../../types/t3.js' */
@@ -256,7 +257,7 @@ export function convertLegacy(ctx, ledger, ids, { via }) {
   }
   if (moved.size) {
     // The manifest `pxsig manifest` wrote (docs/spec.md section 6).
-    const manifest = /** @type {IntegrityManifest} */ (readJson(ctx.manifestPath, null));
+    const manifest = /** @type {IntegrityManifest} */ (manifestOf(ctx));
     const backupDir = guardWrite(ctx, join(ctx.dirs.reports, 'manifest-history'));
     mkdirSync(backupDir, { recursive: true });
     copyFileSync(

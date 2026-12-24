@@ -16,6 +16,7 @@ import {
   reportBlock,
   resolveOrExit,
 } from '../lib/enforcement.mjs';
+import { checkManifest } from '../lib/manifest-read.mjs';
 /** @import { Manifest } from '../types.js' */
 /** @import { VerifyResult } from '../types/t2.js' */
 /** @import { ApproveContext } from '../approve.mjs' */
@@ -46,7 +47,7 @@ export async function verifyCommand(cx) {
     const path = P.manifestPath(s || null);
     // A manifest is pxsig's own (`pxsig index` writes it).
     return existsSync(path)
-      ? /** @type {Manifest} */ (JSON.parse(readFileSync(path, 'utf8')))
+      ? /** @type {Manifest} */ (checkManifest(P, JSON.parse(readFileSync(path, 'utf8')), path))
       : null;
   };
 

@@ -17,7 +17,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { readLog, traceLog } from './lib/approvals.mjs';
 import { readHeader } from './lib/psig.mjs';
-import { readJson, readStoreJson } from './lib/files.mjs';
+import { readStoreJson } from './lib/files.mjs';
+import { readManifest } from './lib/manifest-read.mjs';
 import { PXSIG_VERSION } from './lib/workspace.mjs';
 /** @import { ApprovalLine, Manifest, ManifestEntry, Project } from './types.js' */
 /** @import { PartialEnv, ProjectSnapshot, Snapshot, SnapshotHistoryRow, SnapshotStory, TraceRow } from './types/t4.js' */
@@ -53,8 +54,9 @@ function manifestEntries(P) {
   /** @type {Map<string, ManifestEntry>} */
   const seen = new Map();
   for (const f of files.sort())
-    // A manifest pxsig wrote (docs/spec.md section 6).
-    for (const e of /** @type {Manifest | null} */ (readJson(join(P.store.root, f)))?.stories ?? [])
+    // A manifest pxsig wrote (docs/spec.md section 6), its ids and sig paths checked.
+    for (const e of /** @type {Manifest | null} */ (readManifest(P, join(P.store.root, f)))
+      ?.stories ?? [])
       if (e?.id && !seen.has(e.id)) seen.set(e.id, e);
   return [...seen.values()];
 }

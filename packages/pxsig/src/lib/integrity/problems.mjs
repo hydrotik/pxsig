@@ -9,7 +9,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { gitBinaryAsync } from '../portability.mjs';
 import { toPosix } from '../paths.mjs';
-import { iso } from './context.mjs';
+import { iso, manifestOf } from './context.mjs';
 import { driftProblems } from '../drift.mjs';
 import { dashboardProblems } from './dashboard.mjs';
 import { SCREENS } from '../source.mjs';
@@ -270,7 +270,7 @@ export function decisionProblems(ctx) {
  */
 export function nameProblems(ctx) {
   const m = /** @type {{ stories?: Parameters<typeof invalidNames>[0]['entries'] } | null} */ (
-    readJson(ctx.manifestPath, null)
+    manifestOf(ctx)
   );
   const bad = invalidNames({
     entries: m?.stories ?? [],

@@ -34,9 +34,11 @@ under 0.7.8; by who acts:
 
 - State names, mode names and actions that are not of their form are a warning now (`pxsig
   manifest`, `name-invalid` in `pxsig doctor`) and an error in 0.8.0: rename such states and modes,
-  and fix such actions, before then. A renamed state, or a renamed mode other than the default
-  mode, gives its entries new ids, which arrive NEW for a person to approve; `pxsig doctor` lists
-  the old baselines as orphaned.
+  and fix such actions, before then. From the release after 0.7.8, a state or mode name with `/`,
+  `\` or a control character is an error: its entry id is not a file name, and `pxsig manifest`
+  writes nothing ([spec.md](spec.md#entry-id)). A renamed state, or a renamed mode other than the
+  default mode, gives its entries new ids, which arrive NEW for a person to approve; `pxsig doctor`
+  lists the old baselines as orphaned.
 - `pxsig browser start` without `--image` picks a release image with the project's Playwright
   major.minor; for an image dispatched by hand for this pxsig, pass
   `--image ghcr.io/hydrotik/pxsig:<pxsig>-pw<version>`.

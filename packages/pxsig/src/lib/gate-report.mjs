@@ -43,6 +43,7 @@ import {
   topRegions,
 } from './gate-report/image.mjs';
 import { gateText, issueUrl } from './gate-report/text.mjs';
+import { readManifest } from './manifest-read.mjs';
 /** @import { CheckRow } from '../types.js' */
 /** @import { DiffFn } from '../types/rejections.js' */
 /** @import { EnvFields } from '../types/env.js' */
@@ -196,7 +197,7 @@ export async function gateReport(
   if (!row || row.skipped) throw new GateReportError(`no check result for ${id}: check it first`);
   if (row.error) throw new GateReportError(`${id} did not render: there is nothing to compare`);
   const entry = /** @type {{ stories?: { id: string, sig?: string }[] } | null} */ (
-    readJson(P.manifestPath(), null)
+    readManifest(P)
   )?.stories?.find((e) => e.id === id);
   const base = entry?.sig ? readImage(resolve(P.workspaceRoot, entry.sig)) : null;
   if (row.new || !base) throw new GateReportError(`${id} has no baseline image to compare with`);

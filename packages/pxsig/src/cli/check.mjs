@@ -13,6 +13,7 @@ import { doctorParts } from './doctor.mjs';
 import { a11yPruneParts } from './a11y-prune.mjs';
 import { manifestSource, SCREENS } from '../lib/source.mjs';
 import { STEPS_ENV } from '../check/steps.mjs';
+import { checkManifest } from '../lib/manifest-read.mjs';
 
 /** @import { Manifest } from '../types.js' */
 /** @import { Block, CheckReport, ServerStatusReply, ToolOutput } from '../types/t6.js' */
@@ -289,7 +290,11 @@ export function checkCommands(cli) {
             JSON.parse(readFileSync(C.P.store.check(), 'utf8'))
           );
           const manifest = /** @type {Manifest} */ (
-            JSON.parse(readFileSync(C.P.manifestPath(), 'utf8'))
+            checkManifest(
+              C.P,
+              JSON.parse(readFileSync(C.P.manifestPath(), 'utf8')),
+              C.P.manifestPath()
+            )
           );
           const n = writeSarif(
             resolve(flags.sarif),

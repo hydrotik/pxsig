@@ -46,6 +46,7 @@ import { readRejections, withoutNotes } from './lib/rejections.mjs';
 import { rejectionOptions } from './lib/rejections/packet.mjs';
 import { rejectionPrompt } from './lib/rejections/prompt.mjs';
 import { buildIdentity } from './lib/build-identity.mjs';
+import { readManifest } from './lib/manifest-read.mjs';
 /** @import { Manifest, Project } from './types.js' */
 /** @import { CheckReport } from './types/t5.js' */
 /** @import { ReactLive } from './types/react.js' */
@@ -209,7 +210,7 @@ export function uiContractVersion() {
  */
 export function buildData(P, { base = `/p/${encodeURIComponent(P.name)}/`, live = null } = {}) {
   // The manifest pxsig wrote (docs/spec.md section 6).
-  const manifest = /** @type {Manifest | null} */ (readJson(P.manifestPath())) ?? {
+  const manifest = /** @type {Manifest | null} */ (readManifest(P)) ?? {
     stories: [],
   };
   const read = (/** @type {string} */ name) => readJson(join(P.store.reports, `${name}.json`));
@@ -350,7 +351,7 @@ export function writeStaticReport(P, out) {
   copyDir(P.store.diffLatest, join(out, 'diffs', 'latest'));
   mkdirSync(join(out, 'renders', 'base'), { recursive: true });
   // The manifest pxsig wrote (docs/spec.md section 6).
-  const manifest = /** @type {Manifest | null} */ (readJson(P.manifestPath())) ?? {
+  const manifest = /** @type {Manifest | null} */ (readManifest(P)) ?? {
     stories: [],
   };
   let images = 0;

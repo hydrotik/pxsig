@@ -252,14 +252,17 @@ it), or the folder's name when it is outside.
 Rebuild the project's manifest from the running Storybook (or, when `storybook.url` does not answer,
 from the build in `storybook.staticDir`, served on a free port): every story under `srcRoot` times
 its modes times its interaction states, with `parameters.pxsig` read from the stories. Existing
-entries keep their baseline paths; new entries get their layout's baseline path and no baseline
-yet. Prints where the stories came from (`from
+entries keep their baseline paths, unless an earlier path fails the check
+([spec.md](spec.md#entry-id)): such an entry gets its default path. New entries get their layout's
+baseline path and no baseline yet. Prints where the stories came from (`from
 <storybook.url>/index.json`, or `from <staticDir> (served at …)`) and the counts of new, removed and
 skipped entries; `--json` has the same as `source: { url, staticDir }`. When `srcRoot` does not
 exist, or no story in the index is under the project (another package's Storybook on that port), it
 says so: as a warning when stories were still found, otherwise in the error (exit 2). It warns,
-without changing the exit code, for each state name, mode name or action not of its
-form ([configuration.md](configuration.md#story-parameters)); `--json` lists them in `warnings`.
+without changing the exit code, for each state name, mode name or action not of its form
+([configuration.md](configuration.md#story-parameters)); `--json` lists them in `warnings`. A name
+with `/`, `\` or a control character is an error instead: its entry id is not a file name, and
+`pxsig manifest` writes nothing ([spec.md](spec.md#entry-id)).
 `--suite` writes `manifest.<suite>.json`; `--json` gives `path` and `source.staticDir` relative to
 the workspace (the folder's name when it is outside it). It writes under the store lock
 (`<store>/reports/.lock`), like the full check: while another writer (the pxsig server, a check)

@@ -271,7 +271,9 @@ warning; a suite that names one is a setup error.
 A mode's name is lower-case letters, digits and hyphens (it becomes `@<mode>` in entry ids); another
 name, for a mode some entry renders in, is the `name-invalid` warning (see [Story
 parameters](#story-parameters)). The default mode is in an entry id only in a width suite
-([responsive](#responsive)), so elsewhere its name is not checked.
+([responsive](#responsive)), so elsewhere its name is not checked. The name of a mode that is in an
+entry id, with `/`, `\` or a control character, is an error instead: its entry id is not a file
+name, and `pxsig manifest` writes nothing ([spec.md](spec.md#entry-id)).
 
 ### `suites`
 
@@ -840,12 +842,13 @@ is a setup error (exit 2) that names the story and the key, in `pxsig manifest` 
 registers the story.
 
 A state name, or the name of a mode some entry renders in other than the default mode (which is
-never in an entry id), that is not lower-case letters, digits and hyphens, or an `action` not in
-the list above, is a warning: `pxsig manifest` prints one line for each (`warning: …`, in
-`warnings` with `--json`) and still writes the manifest, and `pxsig doctor` reports them as the
-setup problem `name-invalid` ([integrity.md](integrity.md#setup-problems)). Such a name makes entry
-ids that `pxsig_entry`, `pxsig_review` and rejection packets refuse (the form is in
-[spec.md](spec.md#entry-id)).
+never in an entry id), that is not lower-case letters, digits and hyphens, or an `action` not in the
+list above, is a warning: `pxsig manifest` prints one line for each (`warning: …`, in `warnings`
+with `--json`) and still writes the manifest, and `pxsig doctor` reports them as the setup problem
+`name-invalid` ([integrity.md](integrity.md#setup-problems)). Such a name makes entry ids that
+`pxsig_entry`, `pxsig_review` and rejection packets refuse (the form is in
+[spec.md](spec.md#entry-id)). A name with `/`, `\` or a control character is an error instead: its
+entry id is not a file name, and `pxsig manifest` writes nothing ([spec.md](spec.md#entry-id)).
 
 ## Renders
 

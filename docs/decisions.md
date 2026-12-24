@@ -216,9 +216,11 @@ tighten) every story someone had tuned.
 ## Names in entry ids are checked: a warning first, then an error
 
 **Decision.** A state name, or the name of a mode in an entry id (any mode an entry renders in but
-the default mode, which is never in one), that is not lower-case letters, digits and hyphens, and
-a state's `action` that pxsig does not perform, are a warning in 0.7.8 (`pxsig manifest`, and
-`name-invalid` in `pxsig doctor`) and an error from 0.8.0.
+the default mode, which is never in one), that is not lower-case letters, digits and hyphens, and a
+state's `action` that pxsig does not perform, are a warning in 0.7.8 (`pxsig manifest`, and
+`name-invalid` in `pxsig doctor`) and an error from 0.8.0. A state or mode name with `/`, `\` or a
+control character is an error already, from the release after 0.7.8: its entry id is not a file
+name, which every path pxsig builds from it needs ([spec.md](spec.md#entry-id)).
 
 **Why.** Such a name makes entry ids that the tools which check ids refuse, and an unknown action
 captures the state with no interaction, so the baseline is not what the story asked for. Refusing
