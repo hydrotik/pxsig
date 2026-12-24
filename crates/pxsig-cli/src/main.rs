@@ -47,8 +47,8 @@ use cmd_check::{
     cmd_affected, cmd_baseline, cmd_capture, cmd_check, cmd_compare, cmd_diff, cmd_report,
     cmd_sweep, cmd_trim,
 };
-// `serve` calls `crate::diff_json`.
-pub use cmd_check::diff_json;
+// `serve` calls `crate::diff_json` and `crate::write_mask`.
+pub use cmd_check::{diff_json, write_mask};
 use cmd_store::{cmd_attach, cmd_cat, cmd_pack};
 
 #[derive(Parser)]

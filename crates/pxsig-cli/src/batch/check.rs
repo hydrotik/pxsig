@@ -151,12 +151,16 @@ fn diff_of(base: &[u8], cur: &Render, tolerance: u8) -> Result<Diff> {
 }
 
 fn pixels_json(d: &PixelDiff, tolerance: u8) -> Value {
-    json!({
+    let mut v = json!({
         "width": d.width, "height": d.height, "changed": d.changed, "maxDelta": d.max_delta,
         "tolerance": tolerance,
         "regions": d.regions.iter().take(20).map(|r| json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h, "px": r.px})).collect::<Vec<_>>(),
         "regionCount": d.regions.len(),
-    })
+    });
+    if d.mask.is_none() {
+        v["sizeOnly"] = json!(true);
+    }
+    v
 }
 
 /// Check every (selected) manifest entry. Returns `{ summary, results }`.
@@ -257,8 +261,10 @@ pub fn check(o: &CheckOpts) -> Result<Value> {
                         }
                     }
                 }
-                let mask = diff.as_ref().and_then(|d| d.as_ref().ok()).map(|(d, base, cur)| Pixels::Mask { w: d.width, h: d.height, m: &d.mask, base: *base, cur: *cur });
-                let txt = if mask.is_none() && wants { Text::Row(text::failed("no baseline image to diff")) } else { txt };
+                let diffed = diff.as_ref().and_then(|d| d.as_ref().ok());
+                let mask = diffed.and_then(|(d, base, cur)| d.mask.as_deref().map(|m| Pixels::Mask { w: d.width, h: d.height, m, base: *base, cur: *cur }));
+                let why = if diffed.is_some() { "the sizes are too far apart to diff" } else { "no baseline image to diff" };
+                let txt = if mask.is_none() && wants { Text::Row(text::failed(why)) } else { txt };
                 if let Some(td) = txt.finish(&tol, identical, mask) {
                     v["textDiff"] = td;
                 }

@@ -157,6 +157,24 @@ fn a_changed_render_fails_and_carries_its_pixel_diff() {
 }
 
 #[test]
+fn a_render_of_a_far_other_shape_fails_with_counts_and_no_regions() {
+    let d = scratch("check-shape");
+    store(&d, &["a"], &[]);
+    // 1×1000 against the 32×32 baseline: 32×1000 together, more than 4 × 1024.
+    io::encode_png(&d.join("png/a.png"), 1, 1000, &[10u8; 4000]).unwrap();
+    let r = row(&check(&opts(&d)).unwrap(), "a");
+    assert_eq!(r["pass"], json!(false), "{r}");
+    assert_eq!(r["pixels"]["sizeOnly"], json!(true));
+    assert_eq!(
+        (r["pixels"]["width"].clone(), r["pixels"]["height"].clone()),
+        (json!(32), json!(1000))
+    );
+    assert_eq!(r["pixels"]["regionCount"], json!(0));
+    assert!(r["pixels"]["changed"].as_u64().unwrap() >= 32 * 1000 - 32);
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
 fn the_cache_answers_a_repeat_and_history_appends_one_line_per_run() {
     let d = scratch("check-cache");
     store(&d, &["a", "b"], &[]);

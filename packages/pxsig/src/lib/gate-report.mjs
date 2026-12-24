@@ -208,6 +208,11 @@ export async function gateReport(
   try {
     writeFileSync(join(tmp, 'baseline.png'), base);
     const d = await diff(join(tmp, 'baseline.png'), latest, join(tmp, 'mask.png'));
+    // No regions to crop to, and the full box of the two sizes is mostly neither image.
+    if (d.sizeOnly && !noImage)
+      throw new GateReportError(
+        `${id}: the render's size is too far from the baseline's for an image: make the report without one`
+      );
     const images = {
       baseline: readPng(base),
       current: readPng(readFileSync(latest)),

@@ -123,7 +123,9 @@ pub fn describe(m: &Member<'_>, p: &Params) -> Description {
     } else {
         (bd.into(), cd.into())
     };
-    let mut mask = pixel_diff(&a, w, h, &b, w, h, p.tolerance).mask;
+    let mut mask = pixel_diff(&a, w, h, &b, w, h, p.tolerance)
+        .mask
+        .expect("one size: the diff has a mask");
     let masked_px = clear_masks(&mut mask, w, h, m.masks);
     let changed_px = mask.iter().filter(|&&v| v != 0).count();
     let sw = colour::swaps(&mask, (&a, w, h), (&b, w, h));

@@ -263,15 +263,39 @@ pub(super) fn cmd_baseline(
 
 // --- diff / affected / report / sweep ---------------------------------------------------
 
+/// `sizeOnly: true` when the two sizes are too far apart for a mask and regions (only the counts).
 pub fn diff_json(d: &PixelDiff) -> Value {
-    json!({
+    let mut v = json!({
         "width": d.width,
         "height": d.height,
         "changed": d.changed,
         "changedPct": if d.width * d.height > 0 { d.changed as f64 * 100.0 / (d.width * d.height) as f64 } else { 0.0 },
         "maxDelta": d.max_delta,
         "regions": d.regions.iter().map(|r| json!({"x": r.x, "y": r.y, "w": r.w, "h": r.h, "px": r.px})).collect::<Vec<_>>(),
-    })
+    });
+    if d.mask.is_none() {
+        v["sizeOnly"] = json!(true);
+    }
+    v
+}
+
+/// The changed-pixel mask as a PNG: magenta where changed, transparent elsewhere. Writes nothing
+/// when the diff has no mask (sizes too far apart); returns whether it wrote the file.
+pub fn write_mask(path: &Path, d: &PixelDiff) -> Result<bool> {
+    let Some(mask) = &d.mask else {
+        return Ok(false);
+    };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let mut px = vec![0u8; d.width * d.height * 4];
+    for (i, m) in mask.iter().enumerate() {
+        if *m != 0 {
+            px[i * 4..i * 4 + 4].copy_from_slice(&[255, 0, 153, 255]);
+        }
+    }
+    io::encode_png(path, d.width, d.height, &px)?;
+    Ok(true)
 }
 
 pub(super) fn cmd_diff(
@@ -285,7 +309,11 @@ pub(super) fn cmd_diff(
     let (db, bw, bh) = io::decode_png(b)?;
     let d = pxsig_core::pixel_diff(&da, aw, ah, &db, bw, bh, tolerance);
     if let Some(m) = &mask {
-        io::write_mask(m, &d)?;
+        if !write_mask(m, &d)? {
+            eprintln!(
+                "[pxsig] diff: no mask written: {aw}×{ah} and {bw}×{bh} differ too much in shape"
+            );
+        }
     }
     if as_json {
         println!("{}", serde_json::to_string_pretty(&diff_json(&d))?);

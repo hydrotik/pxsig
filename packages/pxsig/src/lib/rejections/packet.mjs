@@ -7,7 +7,7 @@
  *   rejection.json   the same facts, for tools
  *   baseline.png     the baseline image, out of its .psig (visual)
  *   current.png      the latest render
- *   mask.png         the changed pixels, magenta on transparent (the engine's `diff`; visual)
+ *   mask.png         the changed pixels, magenta on transparent (the engine's `diff`; visual, when it writes one)
  *   crops/<n>.baseline.png, .current.png, .diff.png   full-size crops of the changed regions
  *
  * Written after a reject and refreshed after every check of the entry (the server's and a full
@@ -162,6 +162,7 @@ export async function writePacket(P, kind, id, { record, row, entry, diff, opts 
     const base = kind === 'visual' && sig ? readImage(sig) : null;
     /** @type {Pick<PacketFacts, 'metrics' | 'regions'>} */
     let changed = { metrics: null, regions: [] };
+    let hasMask = false;
     if (base) {
       writeFileSync(join(tmp, 'baseline.png'), base);
       const d = await diff(
@@ -169,9 +170,8 @@ export async function writePacket(P, kind, id, { record, row, entry, diff, opts 
         join(tmp, 'current.png'),
         join(tmp, 'mask.png')
       );
-      const mask = existsSync(join(tmp, 'mask.png'))
-        ? readPng(readFileSync(join(tmp, 'mask.png')))
-        : null;
+      hasMask = existsSync(join(tmp, 'mask.png'));
+      const mask = hasMask ? readPng(readFileSync(join(tmp, 'mask.png'))) : null;
       const images = {
         baseline: readPng(base),
         current: readPng(readFileSync(join(tmp, 'current.png'))),
@@ -204,6 +204,7 @@ export async function writePacket(P, kind, id, { record, row, entry, diff, opts 
       changed,
       hasRender,
       base: !!base,
+      hasMask,
     });
     writeFileSync(join(tmp, 'rejection.json'), `${JSON.stringify(facts, null, 2)}\n`);
     writeFileSync(join(tmp, 'rejection.md'), rejectionMarkdown(facts));
@@ -220,10 +221,11 @@ export async function writePacket(P, kind, id, { record, row, entry, diff, opts 
  * @param {RejectionKind} kind
  * @param {string} id
  * @param {{ record: Rejection, row: CheckRow | null, entry: PacketEntry | null, opts: RejectionOptions,
- *   changed: Pick<PacketFacts, 'metrics' | 'regions'>, hasRender: boolean, base: boolean }} o
+ *   changed: Pick<PacketFacts, 'metrics' | 'regions'>, hasRender: boolean, base: boolean,
+ *   hasMask: boolean }} o
  * @returns {PacketFacts}
  */
-function factsOf(P, kind, id, { record, row, entry, opts, changed, hasRender, base }) {
+function factsOf(P, kind, id, { record, row, entry, opts, changed, hasRender, base, hasMask }) {
   const store = relPath(P.workspaceRoot, P.store.root);
   const packet = packetFolder(kind, id);
   const first = lead(record.notes);
@@ -251,7 +253,7 @@ function factsOf(P, kind, id, { record, row, entry, opts, changed, hasRender, ba
     images: {
       baseline: base ? 'baseline.png' : null,
       current: hasRender ? 'current.png' : null,
-      mask: base ? 'mask.png' : null,
+      mask: hasMask ? 'mask.png' : null,
     },
     ...changed,
     text: kind === 'visual' ? textLines(row?.textDiff) : [],

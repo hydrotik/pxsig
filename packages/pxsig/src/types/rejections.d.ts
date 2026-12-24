@@ -99,9 +99,11 @@ export interface PixelDiff {
   changedPct?: number;
   maxDelta: number;
   regions: { x: number; y: number; w: number; h: number; px: number }[];
+  /** The two sizes are too far apart for a mask: counts only, no regions, no mask file. */
+  sizeOnly?: true;
 }
 
-/** Baseline against current, with the mask written to `mask`. */
+/** Baseline against current, with the mask written to `mask` (none when `sizeOnly`). */
 export type DiffFn = (a: string, b: string, mask: string) => Promise<PixelDiff>;
 
 /** One crop: a padded box around one or more changed regions (merged where they overlap). */

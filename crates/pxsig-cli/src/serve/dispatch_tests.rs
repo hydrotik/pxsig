@@ -115,6 +115,23 @@ fn diff_counts_changed_pixels_and_writes_the_mask() {
 }
 
 #[test]
+fn diff_of_two_shapes_far_apart_counts_without_a_mask() {
+    let d = scratch("diff-shapes");
+    let px = vec![200u8; 400 * 4];
+    io::encode_png(&d.join("png/wide.png"), 400, 1, &px).unwrap();
+    io::encode_png(&d.join("png/tall.png"), 1, 400, &px).unwrap();
+    let v = dispatch(
+        "diff",
+        &json!({ "a": p(&d, "png/wide.png"), "b": p(&d, "png/tall.png"), "mask": p(&d, "mask.png") }),
+    )
+    .unwrap();
+    assert_eq!(v["sizeOnly"], true, "{v}");
+    assert_eq!(v["changed"], 400 * 400 - 1);
+    assert_eq!(v["regions"], json!([]));
+    assert!(!d.join("mask.png").exists());
+}
+
+#[test]
 fn baseline_then_check_through_the_engine() {
     let d = scratch("batch");
     png(&d.join("png/a.png"), 10);
