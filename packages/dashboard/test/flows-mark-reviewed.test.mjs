@@ -5,7 +5,9 @@
  * sits in Approve's place and posts nothing until a person clicks it; the click posts the entry and
  * the sha256 the ledger assessed. Once marked, it reads "Reviewed" and Undo takes it back. Without
  * the dashboard link it is disabled. Every /__pxsig/ request is answered by page.route; nothing can
- * write. Skips when no Chromium is available.
+ * write. Each action waits for its post's response, not its request: page.route's handler logs the
+ * post before it answers, and a request can be seen before the handler has run. Skips when no
+ * Chromium is available.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -43,7 +45,7 @@ test('Mark reviewed sits in Approve’s place and posts the entry and its bytes 
     await page.getByRole('dialog').getByText('Unreviewed: written by pxsig migrate').waitFor();
     assert.equal(posts.length, 0, 'nothing posted before the click');
     // The click waits for the button to be enabled (the images drawn).
-    await Promise.all([page.waitForRequest('**/__pxsig/mark-reviewed'), mark.click()]);
+    await Promise.all([page.waitForResponse('**/__pxsig/mark-reviewed'), mark.click()]);
     assert.deepEqual(
       posts.filter((p) => p.name === 'mark-reviewed').map((p) => p.body),
       [{ project: 'demo', id: ID, sha256: SHA }]
@@ -73,7 +75,7 @@ test('once marked it reads Reviewed, and Undo takes the review back', async (t) 
       'nothing to reject on a reviewed pass'
     );
     assert.equal(await button(page, 'Mark reviewed').isDisabled(), true);
-    await Promise.all([page.waitForRequest('**/__pxsig/unreview'), button(page, 'Undo').click()]);
+    await Promise.all([page.waitForResponse('**/__pxsig/unreview'), button(page, 'Undo').click()]);
     assert.deepEqual(
       posts.filter((p) => p.name === 'unreview').map((p) => p.body),
       [{ project: 'demo', id: ID }]
@@ -182,13 +184,13 @@ test('after a reject here, the entry fixed and unreviewed, Mark reviewed still p
     await page.waitForTimeout(600);
     await reject.click();
     await page.getByRole('textbox', { name: 'Reason' }).waitFor();
-    await Promise.all([page.waitForRequest('**/__pxsig/reject'), page.keyboard.press('Enter')]);
+    await Promise.all([page.waitForResponse('**/__pxsig/reject'), page.keyboard.press('Enter')]);
     // The author fixed it: a check passed (the rejection dropped), its bytes unreviewed.
     Object.assign(d, unreviewed(), { review: {} });
     fixed = true;
     const mark = button(page, 'Mark reviewed');
     await mark.waitFor();
-    await Promise.all([page.waitForRequest('**/__pxsig/mark-reviewed'), mark.click()]);
+    await Promise.all([page.waitForResponse('**/__pxsig/mark-reviewed'), mark.click()]);
     assert.deepEqual(
       posts.filter((p) => p.name === 'mark-reviewed').map((p) => p.body),
       [{ project: 'demo', id: ID, sha256: SHA }]
@@ -240,14 +242,14 @@ test('marked here, then its baseline rewritten and unreviewed: Mark reviewed pos
   try {
     const mark = button(page, 'Mark reviewed');
     await mark.waitFor();
-    await Promise.all([page.waitForRequest('**/__pxsig/mark-reviewed'), mark.click()]);
+    await Promise.all([page.waitForResponse('**/__pxsig/mark-reviewed'), mark.click()]);
     // A git pull wrote other bytes; a check compared them and dropped the review: unreviewed again.
     const fresh = unreviewed();
     fresh.integrity.entries[0].unreviewed.sha256 = NEW;
     Object.assign(d, fresh, { review: {} });
     rewritten = true;
     await page.waitForTimeout(800);
-    await Promise.all([page.waitForRequest('**/__pxsig/mark-reviewed'), mark.click()]);
+    await Promise.all([page.waitForResponse('**/__pxsig/mark-reviewed'), mark.click()]);
     assert.deepEqual(
       posts.filter((p) => p.name === 'mark-reviewed').map((p) => p.body.sha256),
       [SHA, NEW]
