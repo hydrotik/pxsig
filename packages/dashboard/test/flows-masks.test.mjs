@@ -223,7 +223,10 @@ test('a moved or recounted mask is named, and masks no approval passes say so fi
       { selector: '.id', source: 'project', area: 0.3 },
       { selector: '.stamp', source: 'story', area: 0.32 },
     ],
-    masksBlocked: { coverage: 0.62 },
+    masksBlocked: {
+      coverage: 0.62,
+      causes: [{ code: 'coverage', reason: 'masks cover 62% of the capture, over 50%' }],
+    },
   });
   const d = data({ rows: [blocked], entries: [entry(id, issue)] });
   const { page, errors } = await open(d, { hash: `#inspect=${id}`, images: same });

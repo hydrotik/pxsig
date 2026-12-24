@@ -141,7 +141,14 @@ test('plan and the server: masks no approval passes stay blocked', { skip }, asy
   // Owner decision 2: over 50% of the capture, or on the story root, no approval passes.
   const { f, P, id } = store(t, {
     pass: false,
-    masksBlocked: { coverage: 0.62, root: ['#storybook-root > *'] },
+    masksBlocked: {
+      coverage: 0.62,
+      root: ['#storybook-root > *'],
+      causes: [
+        { code: 'coverage', reason: 'masks cover 62% of the capture, over 50%' },
+        { code: 'root', reason: 'a mask covers the story root: #storybook-root > *' },
+      ],
+    },
     reasons: [
       'masks cover 62% of the capture, over 50%',
       'a mask covers the story root: #storybook-root > *',

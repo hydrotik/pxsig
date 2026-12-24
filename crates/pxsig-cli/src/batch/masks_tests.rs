@@ -261,6 +261,33 @@ fn the_cache_sees_a_masks_change() {
 }
 
 #[test]
+fn a_row_failed_by_its_masks_alone_gets_its_artifacts_and_its_cache_entry_hits() {
+    // The pixels are the baseline's; only the masks fail the row. It is a failing row like any
+    // other: `--artifacts failed` writes its diff page, so the next run reuses its cache entry.
+    let d = scratch("masks-artifacts");
+    let png = store(&d, None);
+    write_masks(&png, &[(".clock", "project", &[[0, 0, 8, 8]])]);
+    let o = CheckOpts {
+        out_dir: Some(d.join("out")),
+        artifacts: Artifacts::Failed,
+        ..opts(&d, Some(d.join("cache")))
+    };
+    let first = check(&o).unwrap()["results"][0].clone();
+    assert_eq!(first["pass"], json!(false), "{first}");
+    assert_eq!(first["metrics"]["identical"], json!(true), "{first}");
+    assert_eq!(first["cached"], json!(false));
+    assert!(
+        d.join("out/a.diff.png").is_file(),
+        "the failing row's artifacts"
+    );
+    assert!(d.join("out/a.diff.html").is_file());
+    let again = check(&o).unwrap()["results"][0].clone();
+    assert_eq!(again["cached"], json!(true), "{again}");
+    assert_eq!(again["pass"], json!(false));
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
 fn changes_large_and_reason() {
     let m = |l: &[(&str, &str, f64)]| {
         let list: Vec<Value> = l

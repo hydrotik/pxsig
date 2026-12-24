@@ -26,7 +26,14 @@ const blockedRow = (/** @type {string} */ id) =>
     reasons: ['masks cover 62% of the capture, over 50%', 'a mask covers the story root: #r > *'],
     masks: [{ selector: '#r > *', source: 'story', area: 0.97, root: true }],
     masksCoverage: 0.97,
-    masksBlocked: { coverage: 0.97, root: ['#r > *'] },
+    masksBlocked: {
+      coverage: 0.97,
+      root: ['#r > *'],
+      causes: [
+        { code: 'coverage', reason: 'masks cover 62% of the capture, over 50%' },
+        { code: 'root', reason: 'a mask covers the story root: #r > *' },
+      ],
+    },
   });
 const line =
   'No approval passes this entry: masks cover 62% of the capture, over 50%; a mask covers the story root: #r > *; make the masks smaller; mask the value, not the story root.';
@@ -115,7 +122,10 @@ test('a data-volatile problem with no mask painted still says why in the Masks s
         ...changed,
         reasons: [...changed.reasons, reason],
         masks: [],
-        masksBlocked: { problems: [{ kind: 'container', element: reason.slice(21) }] },
+        masksBlocked: {
+          problems: [{ kind: 'container', element: reason.slice(21) }],
+          causes: [{ code: 'container', reason }],
+        },
       }),
     ],
     entries: [entry(id, issue)],

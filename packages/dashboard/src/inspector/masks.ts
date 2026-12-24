@@ -7,6 +7,7 @@
 import { t } from '../copy';
 import type { MaskRecord, Row } from '../data';
 import type { Analysis } from './analyse';
+import { CAUSES, causesOf } from './blocked-causes';
 
 /** How a mask compares with the baseline's. */
 export type MaskState = 'added' | 'removed' | 'grew' | 'count' | 'moved' | 'same';
@@ -100,30 +101,15 @@ export const changedMasks = (row: Row) => {
     : 0;
 };
 
-/**
- * How the engine starts each reason no approval passes (crates/pxsig-cli/src/batch/masks.rs), and
- * what to do about it (`inspector.masks.fix.*`, the engine's `blocked_fixes` in words).
- */
-const BLOCKED = [
-  ['mask on a container', 'container'],
-  ['mask needs a reason', 'reason'],
-  ['mask not measured', 'unmeasured'],
-  ['mask content outside its box', 'overflow'],
-  ['masks cover ', 'coverage'],
-  ['a mask covers the story root', 'root'],
-] as const;
-
-const causeOf = (r: string) => BLOCKED.find(([b]) => r.startsWith(b))?.[1];
-
-/** Why no approval passes the entry: the row's reasons the masks gave it, as the engine wrote them. */
-export const blockedReasons = (row: Row) =>
-  row.masksBlocked ? (row.reasons ?? []).filter((r) => causeOf(r)) : [];
+/** Why no approval passes the entry: the reasons of its causes, as the engine wrote them. */
+export const blockedReasons = (row: Row) => causesOf(row).map((c) => c.reason);
 
 /** The causes of the entry's block, each once, in the engine's order (`blocked_fixes`). */
 export const blockedCauses = (row: Row) => {
-  const reasons = blockedReasons(row);
-  return BLOCKED.filter(([b]) => reasons.some((r) => r.startsWith(b))).map(([, c]) => c);
+  const codes = new Set(causesOf(row).map((c) => c.code));
+  return CAUSES.filter((c) => codes.has(c));
 };
+
 /**
  * The line that says why no approval passes the entry and what to do about each cause, the same
  * words as the CLI and the tools; null for an entry no mask blocks. The Masks section shows it,

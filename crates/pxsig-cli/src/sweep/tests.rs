@@ -24,7 +24,7 @@ fn png(path: &Path, w: usize, h: usize, stripe: usize, ink: u8) {
             [v, v, v, 255]
         })
         .collect();
-    io::encode_png_pub(path, w, h, &px).unwrap();
+    io::encode_png(path, w, h, &px).unwrap();
 }
 
 fn pair(key: &str, base: &Path, cur: &Path) -> Pair {

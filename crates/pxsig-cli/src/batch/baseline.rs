@@ -15,7 +15,7 @@ use pxsig_core::{detail_of, signature_of, DetailParams, PxsigRecord};
 
 use crate::io;
 
-use super::{load_manifest, Entry};
+use super::{load_manifest, Entry, Manifest};
 
 pub struct BaselineOpts {
     pub manifest: PathBuf,
@@ -90,15 +90,8 @@ pub fn baseline(o: &BaselineOpts) -> Result<Value> {
     let results: Vec<(&str, Option<String>, Option<Value>)> = entries
         .par_iter()
         .map(|s| {
-            let max_grid = s.grid.or(m.grid).unwrap_or(64).clamp(8, 256);
-            let detail = !o.no_detail && s.detail.or(m.detail).unwrap_or(true);
+            let c = capture_settings(&m, s);
             let png = o.png_dir.join(format!("{}.png", s.id));
-            // An explicit story grid wins; otherwise the manifest's min-cell policy applies.
-            let min_cell = if s.grid.is_some() {
-                None
-            } else {
-                m.min_cell_px
-            };
             let entry = json!({ "id": s.id, "story": s.story, "mode": s.mode, "state": s.state });
             let extra = o.env.as_ref().and_then(|p| p.extra_for(&s.id));
             // The render's text record, when its capture wrote one, goes into the baseline.
@@ -122,9 +115,9 @@ pub fn baseline(o: &BaselineOpts) -> Result<Value> {
             match capture_png_policy(
                 &png,
                 &out,
-                max_grid,
-                min_cell,
-                detail,
+                c.max_grid,
+                c.min_cell,
+                !o.no_detail && c.detail,
                 Some(&entry),
                 extra.as_ref(),
                 boxes.as_deref(),
@@ -189,6 +182,28 @@ pub fn grid_for(w: usize, h: usize, max_grid: usize, min_cell: Option<usize>) ->
     }
 }
 
+/// An entry's capture settings, as `baseline` resolves them from the entry and its manifest.
+pub struct CaptureSettings {
+    /// The largest grid: the entry's, else the manifest's, else [`super::GRID`].
+    pub max_grid: usize,
+    /// The manifest's min-cell policy, unless the entry names its own grid (which wins).
+    pub min_cell: Option<usize>,
+    /// Whether the baseline stores the detail channel (default on).
+    pub detail: bool,
+}
+
+pub fn capture_settings(m: &Manifest, e: &Entry) -> CaptureSettings {
+    CaptureSettings {
+        max_grid: super::clamp_grid(e.grid.or(m.grid).unwrap_or(super::GRID)),
+        min_cell: if e.grid.is_some() {
+            None
+        } else {
+            m.min_cell_px
+        },
+        detail: e.detail.or(m.detail).unwrap_or(true),
+    }
+}
+
 /// One baseline under the grid policy. `boxes`: the render's text record, stored as the `boxes`
 /// section of a `.psig` (a `.pxsig.json` has no sections and never reads it).
 #[allow(clippy::too_many_arguments)]
@@ -202,7 +217,7 @@ pub fn capture_png_policy(
     extra: Option<&serde_json::Map<String, Value>>,
     boxes: Option<&Path>,
 ) -> Result<PxsigRecord> {
-    let (_, w, h) = io::png_size(png)?;
+    let (w, h) = io::png_size(png)?;
     let psig = io::is_psig_path(out);
     let sections = if psig {
         super::boxes::sections_for(boxes)?
@@ -306,7 +321,7 @@ pub fn trim(o: &TrimOpts) -> Result<Value> {
             if b.width == w && b.height == h {
                 return Ok((w * h, w * h, false));
             }
-            io::encode_png_pub(p, b.width, b.height, &pxsig_core::crop(&data, w, b))?;
+            io::encode_png_replacing(p, b.width, b.height, &pxsig_core::crop(&data, w, b))?;
             Ok((w * h, b.width * b.height, true))
         })
         .collect::<Result<_>>()?;

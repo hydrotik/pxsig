@@ -64,14 +64,22 @@ export interface MasksChanged {
 export interface MasksBlocked {
   coverage?: number;
   root?: string[];
-  problems?: { kind: 'container' | 'reason' | 'unmeasured' | 'overflow'; element: string }[];
+  problems?: { kind: MaskProblem; element: string }[];
+  /** Each cause, with the reason the row's `reasons` has for it, in that order. */
+  causes?: { code: MaskProblem | 'coverage' | 'root'; reason: string }[];
 }
+
+/** What the capture can find wrong with a mask (`problems[].kind`). */
+export type MaskProblem = 'container' | 'reason' | 'unmeasured' | 'overflow';
 
 /** The engine's result for one entry (check.json metrics and verdict, section 4). */
 export interface EngineResult {
   pass?: boolean;
   flaky?: boolean;
   error?: string | null;
+  /** What kind of row it is, in words a reader can match (the engine's): `no-baseline`, an
+   * entry with no baseline yet. */
+  code?: 'no-baseline';
   /** The text labels (crates/pxsig-cli/src/batch/text.rs): beside the verdict, never changing it. */
   textDiff?: import('./text.js').TextDiff;
   /** Why the row failed, as the engine words it. */

@@ -21,17 +21,11 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use pxsig_core::hash::{hex, sha256_hex};
 use pxsig_core::{detail_of, signature_of, DetailParams, PxsigRecord};
 
 use crate::batch::{self, Entry, Manifest};
 use crate::io;
-
-fn file_sha(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
 
 /// The sha256 `capture` gives an image at `grid` (the signature bytes' hash).
 fn image_sha(img: &[u8], grid: usize, label: &Path) -> Result<String> {
@@ -46,7 +40,7 @@ fn pixels_sha(data: &[u8], w: usize, h: usize) -> String {
     d.update((w as u32).to_le_bytes());
     d.update((h as u32).to_le_bytes());
     d.update(data);
-    d.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    hex(&d.finalize())
 }
 
 /// What one pair is read from: a baseline (`.psig`, or a spec v1 `.pxsig.json` record), and the
@@ -94,7 +88,7 @@ fn pair_of(src: &PairSource, png_dir: Option<&Path>) -> Result<Value> {
     };
     let mut v = json!({
         "id": src.id,
-        "file": file_sha(&bytes),
+        "file": sha256_hex(&bytes),
         "record": record.sha256,
         "image": image,
         "pixels": pixels,
@@ -196,7 +190,7 @@ struct PlanItem {
 fn rerecord_one(m: &Manifest, e: &Entry, root: &Path, expect: &str) -> Result<Value> {
     let path = root.join(&e.sig);
     let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
-    let before = file_sha(&bytes);
+    let before = sha256_hex(&bytes);
     if before != expect {
         bail!("the baseline changed since it was planned: nothing written");
     }
@@ -208,18 +202,12 @@ fn rerecord_one(m: &Manifest, e: &Entry, root: &Path, expect: &str) -> Result<Va
     if image_sha(img, p.record.config.grid, &path)? == p.record.sha256 {
         bail!("the record already matches its image: nothing written");
     }
-    // The entry's capture settings, as `baseline` resolves them.
-    let max_grid = e.grid.or(m.grid).unwrap_or(64).clamp(8, 256);
-    let min_cell = if e.grid.is_some() {
-        None
-    } else {
-        m.min_cell_px
-    };
+    let c = batch::capture_settings(m, e);
     let (data, w, h) = io::decode_png_bytes(img, &path)?;
-    let grid = batch::grid_for(w, h, max_grid, min_cell);
+    let grid = batch::grid_for(w, h, c.max_grid, c.min_cell);
     let s = signature_of(&data, w, h, grid);
     let mut record = PxsigRecord::from_signature(&s, &p.record.source, &io::iso_now());
-    if e.detail.or(m.detail).unwrap_or(true) {
+    if c.detail {
         record.detail = Some(detail_of(&data, w, h, DetailParams::default()).to_record());
     }
     let extra = pxsig_core::psig::extras(&p.header);
@@ -250,7 +238,7 @@ fn rerecord_one(m: &Manifest, e: &Entry, root: &Path, expect: &str) -> Result<Va
     Ok(json!({
         "id": e.id,
         "before": before,
-        "after": file_sha(&out),
+        "after": sha256_hex(&out),
         "recordBefore": p.record.sha256,
         "recordAfter": back.record.sha256,
         "grid": back.record.config.grid,

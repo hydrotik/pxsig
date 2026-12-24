@@ -92,13 +92,6 @@ pub enum Finding {
     },
 }
 
-impl Finding {
-    /// Anything but a match.
-    pub fn is_finding(&self) -> bool {
-        !matches!(self, Finding::Matched { .. })
-    }
-}
-
 /// The lines of sorted `x` not in sorted `y`, each as often as `x` has it more than `y`.
 fn minus(x: &[&str], y: &[&str]) -> Vec<String> {
     let mut rest: Vec<&str> = y.to_vec();

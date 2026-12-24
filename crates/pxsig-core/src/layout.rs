@@ -312,10 +312,7 @@ impl Layout {
         }
         let _ = writeln!(canon, "o\t{}\t{}", self.overflow, self.off_frame);
         let digest = Sha256::digest(canon.as_bytes());
-        let hash = digest[..8].iter().fold(String::new(), |mut s, b| {
-            let _ = write!(s, "{b:02x}");
-            s
-        });
+        let hash = crate::hash::hex(&digest[..8]);
         Fingerprint {
             hash,
             items: self.items.len(),

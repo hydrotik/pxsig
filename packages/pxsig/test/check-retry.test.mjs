@@ -17,9 +17,23 @@ import { noBaseline } from '../src/lib/rows.mjs';
 
 test('noBaseline is the engine verdict on an entry with no signature, nothing else', () => {
   assert.equal(
-    noBaseline({ pass: false, error: 'no baseline sig (run baseline first): s/a.psig' }),
+    noBaseline({
+      pass: false,
+      error: 'no baseline sig (run baseline first): s/a.psig',
+      code: 'no-baseline',
+    }),
     true
   );
+  // By its code; by its words only on a row with no code (an older engine's).
+  const other = /** @type {import('../src/types.js').EngineResult} */ (
+    /** @type {unknown} */ ({
+      pass: false,
+      error: 'no baseline sig (run baseline first)',
+      code: 'other',
+    })
+  );
+  assert.equal(noBaseline(other), false);
+  assert.equal(noBaseline({ pass: false, error: 'no baseline sig (run baseline first)' }), true);
   assert.equal(noBaseline({ pass: false, error: 'PNG not found: a.png' }), false);
   assert.equal(noBaseline({ pass: false }), false);
   assert.equal(noBaseline(null), false);

@@ -19,6 +19,19 @@ use pxsig_core::{Detail, PxsigRecord, SPEC_VERSION};
 
 use crate::gate::GateSpec;
 
+/// The defaults the commands and `pxsig serve` share: the grid's size, the pixel diff's tolerance
+/// (`check`, `diff`), `trim`'s padding and tolerance, and where `check` writes its artifacts.
+pub const GRID: usize = 64;
+pub const TOLERANCE: u8 = 16;
+pub const TRIM_PAD: usize = 16;
+pub const TRIM_TOLERANCE: u8 = 8;
+pub const OUT_DIR: &str = "pxsig-diff";
+
+/// A grid size within the range the spec allows (8 to 256 cells a side).
+pub fn clamp_grid(g: usize) -> usize {
+    g.clamp(8, 256)
+}
+
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Manifest {
@@ -202,17 +215,15 @@ mod color;
 mod fonts;
 mod masks;
 mod text;
+mod verdict;
 
 pub use baseline::{
-    baseline, capture_png, capture_png_policy, grid_for, parse_enforcement, parse_env_plan, trim,
-    BaselineOpts, EnvPlan, TrimOpts,
+    baseline, capture_png, capture_png_policy, capture_settings, grid_for, parse_enforcement,
+    parse_env_plan, trim, BaselineOpts, EnvPlan, TrimOpts,
 };
-pub use check::{check, compare_png, detail_json, metrics_json, Artifacts, CheckOpts};
-pub use color::color_json;
-pub use masks::{
-    annotate as annotate_masks, blocked_reasons as masks_blocked_reasons,
-    describe as describe_masks,
-};
+pub use check::{check, Artifacts, CheckOpts};
+pub use masks::{blocked_reasons as masks_blocked_reasons, describe as describe_masks};
+pub use verdict::{judge, Render};
 
 #[cfg(test)]
 mod baseline_tests;

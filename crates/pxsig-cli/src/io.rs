@@ -69,17 +69,18 @@ pub fn decode_png_bytes(bytes: &[u8], path: &Path) -> Result<(Vec<u8>, usize, us
 }
 
 /// Width and height from the PNG header, without decoding pixels.
-pub fn png_size(path: &Path) -> Result<((), usize, usize)> {
+pub fn png_size(path: &Path) -> Result<(usize, usize)> {
     let file = File::open(path).with_context(|| format!("PNG not found: {}", path.display()))?;
     let info = png::Decoder::new(std::io::BufReader::new(file))
         .read_info()
         .with_context(|| format!("reading {}", path.display()))?
         .info()
         .clone();
-    Ok(((), info.width as usize, info.height as usize))
+    Ok((info.width as usize, info.height as usize))
 }
 
-fn encode_png(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Result<()> {
+/// Write RGBA as an 8-bit PNG.
+pub fn encode_png(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Result<()> {
     let file = File::create(path).with_context(|| format!("writing {}", path.display()))?;
     png_to(BufWriter::new(file), w, h, rgba)
 }
@@ -409,8 +410,8 @@ pub fn write_mask(path: &Path, d: &PixelDiff) -> Result<()> {
 }
 
 /// Write RGBA as PNG through [`write_replacing`] (used by `trim`, which replaces each render it
-/// crops, so a stopped run leaves each render whole: the old image or the new one).
-pub fn encode_png_pub(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Result<()> {
+/// crops, so a stopped run leaves it whole: the old image or the new one).
+pub fn encode_png_replacing(path: &Path, w: usize, h: usize, rgba: &[u8]) -> Result<()> {
     let mut bytes = Vec::new();
     png_to(&mut bytes, w, h, rgba)?;
     write_replacing(path, &bytes)
