@@ -4,11 +4,13 @@
  * and whether it records text boxes and masks (text/doctor.mjs, capture/doctor.mjs). One read
  * keeps `pxsig doctor` and the dashboard's integrity data at one open per baseline.
  *
- * What a read found is cached by the file's size and mtime: a file changed since is read
- * again. Only these few facts are kept, never the header.
+ * What a read found is cached by the file's size, mtime, ctime and inode (files.mjs `keptKey`): a
+ * file changed since is read again, and nothing is kept from a file changed in the last 2 s. Only
+ * these few facts are kept, never the header.
  */
-import { closeSync, fstatSync, openSync, readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { keptKey } from '../files.mjs';
 import { headerOf } from '../psig-header.mjs';
 
 /**
@@ -23,14 +25,11 @@ import { headerOf } from '../psig-header.mjs';
 /** @type {Map<string, SigFacts & { key: string }>} */
 const cache = new Map();
 
-/** @param {{ size: number, mtimeMs: number }} st */
-const keyOf = (st) => `${st.size}:${st.mtimeMs}`;
-
 /**
- * Read a file once and keep its facts.
+ * Read a file and keep its facts, when `key` is not null.
  * @param {string} path
  * @param {Buffer} buf
- * @param {string} key
+ * @param {string | null} key
  * @returns {SigFacts}
  */
 function keep(path, buf, key) {
@@ -43,22 +42,24 @@ function keep(path, buf, key) {
     boxes: sections.some((s) => s.name === 'boxes'),
     masks: !!h?.masks?.masks?.length,
   };
-  cache.set(path, { key, ...facts });
+  if (key) cache.set(path, { key, ...facts });
+  else cache.delete(path);
   return facts;
 }
 
 /**
- * A file's facts, from the cache while its size and mtime are unchanged; null when it does not
- * exist or cannot be read.
+ * A file's facts, from the cache while its stat is unchanged; null when it does not exist or
+ * cannot be read.
  * @param {string} path
  * @returns {SigFacts | null}
  */
 export function sigFacts(path) {
-  const st = statSync(path, { throwIfNoEntry: false });
+  // bigint: an inode (an NTFS file id) can exceed 2^53, and times keep their nanoseconds.
+  const st = statSync(path, { bigint: true, throwIfNoEntry: false });
   if (!st) return null;
-  const key = keyOf(st);
+  const key = keptKey(st);
   const hit = cache.get(path);
-  if (hit?.key === key) return hit;
+  if (key && hit?.key === key) return hit;
   try {
     return keep(path, readFileSync(path), key);
   } catch {
@@ -67,30 +68,14 @@ export function sigFacts(path) {
 }
 
 /**
- * Whether the `.psig` at `path` carries a baseline image (psig.mjs `hasImage`); its other facts
- * are kept for `sigFacts`. false when the file is missing or not a `.psig`. It reads the file
- * without a cache lookup: the ledger's first look at each baseline.
+ * Whether the `.psig` at `path` carries a baseline image (psig.mjs `hasImage`), cached as
+ * `sigFacts` is; false when the file is missing or not a `.psig`.
  * @param {string} path
  */
-export function sigHasImage(path) {
-  let fd;
-  try {
-    fd = openSync(path, 'r');
-  } catch {
-    return false;
-  }
-  try {
-    const key = keyOf(fstatSync(fd));
-    return keep(path, readFileSync(fd), key).image;
-  } catch {
-    return false;
-  } finally {
-    closeSync(fd);
-  }
-}
+export const sigHasImage = (path) => sigFacts(path)?.image ?? false;
 
 /**
- * A file's sha256, cached by its size and mtime; null when it does not exist.
+ * A file's sha256, cached as `sigFacts` is; null when it does not exist.
  * @param {string} path
  */
 export const hashOf = (path) => sigFacts(path)?.hash ?? null;

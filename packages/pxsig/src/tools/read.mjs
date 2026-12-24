@@ -285,7 +285,10 @@ export const readTools = /** @type {const} */ ([
               : {}),
           // Masks (tools/masks.mjs): the render's, the baseline's beside a change, the warnings.
           ...maskDetail(row),
-          checkedAt: verdictTimes(C, check).get(id)?.at.toISOString() ?? null,
+          checkedAt:
+            verdictTimes(C, { ...check, rows: [row] })
+              .get(id)
+              ?.at.toISOString() ?? null,
           renderedAt: renderedAt(C, id)?.toISOString() ?? null,
           diffPage: relPath(C.root, join(C.P.store.diffLatest, `${id}.diff.html`)),
           // The open rejection (tools/rejected.mjs), store-relative paths: null when none.

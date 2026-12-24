@@ -121,3 +121,24 @@ export function execFile(program, args = [], opts = {}, done = () => {}) {
     done(err && explain(program, err), ...rest)
   );
 }
+
+/**
+ * `execFile` for a program's text output, as a promise that never rejects: its exit status (null
+ * when it did not start, was killed, or wrote more than `maxBuffer`) and its stdout.
+ * @param {string} program
+ * @param {readonly string[]} args
+ * @param {cp.ExecFileOptions} [opts]
+ * @returns {Promise<{ status: number | null, stdout: string }>}
+ */
+export const execText = (program, args, opts = {}) =>
+  new Promise((ok) => {
+    try {
+      execFile(program, args, { ...opts, encoding: 'utf8' }, (err, stdout) => {
+        const code = /** @type {{ code?: unknown } | null} */ (err)?.code;
+        ok({ status: !err ? 0 : typeof code === 'number' ? code : null, stdout: String(stdout) });
+      });
+    } catch {
+      // A program spawn.mjs refuses.
+      ok({ status: null, stdout: '' });
+    }
+  });

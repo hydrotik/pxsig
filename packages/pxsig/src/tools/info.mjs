@@ -1,7 +1,8 @@
 /**
  * tools/info.mjs — pxsig_help and pxsig_history.
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { tailLines } from '../lib/files.mjs';
 import { helpData, helpNames, lookup, nearestNames } from '../help.mjs';
 import { ctxOf, PROJECT } from './context.mjs';
 
@@ -47,7 +48,7 @@ export const infoTools = /** @type {const} */ ([
     async run({ project, limit = 10 }) {
       const C = ctxOf(project);
       if (!existsSync(C.historyPath)) return { runs: [] };
-      const lines = readFileSync(C.historyPath, 'utf8').trim().split('\n').slice(-limit);
+      const lines = tailLines(C.historyPath, limit);
       return {
         runs: lines.map((l) => {
           // a line the engine appended

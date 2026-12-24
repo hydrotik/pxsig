@@ -28,6 +28,7 @@ import {
   readSync,
   renameSync,
   rmSync,
+  statSync,
   writeSync,
 } from 'node:fs';
 import { randomBytes } from 'node:crypto';
@@ -171,6 +172,58 @@ export function readStoreJson(path, fallback) {
 }
 
 /**
+ * How long after a file last changed its stat may not tell that change from the next one. File
+ * times move in ticks (about 16 ms on Windows, whose clock sets them; 1 s on HFS+; 2 s on FAT), so
+ * two writes in place in one tick that leave the size alike leave size, mtime, ctime and inode alike.
+ */
+const SETTLE_NS = 2_000_000_000n;
+
+/**
+ * A key for a value read from a file and kept: it changes with any later write. Null when the file
+ * changed within SETTLE_NS of `now`, as a later write in the same tick could leave the same stat: a
+ * value read then is not kept. A file whose times run ahead of this clock is never kept.
+ * @param {import('node:fs').BigIntStats} st
+ * @param {bigint} [now] nanoseconds since the epoch
+ * @returns {string | null}
+ */
+export function keptKey(st, now = BigInt(Date.now()) * 1_000_000n) {
+  const changed = st.mtimeNs > st.ctimeNs ? st.mtimeNs : st.ctimeNs;
+  if (now - changed < SETTLE_NS) return null;
+  return `${st.size}:${st.mtimeNs}:${st.ctimeNs}:${st.ino}`;
+}
+
+/** @type {Map<string, { key: string, value: unknown }>} */
+const kept = new Map();
+
+/**
+ * `readJson` for a large file read often and changed seldom (a check report, a suite manifest):
+ * the value is kept, and parsed again once the file's size, mtime, ctime or inode changes
+ * (`keptKey`; a file changed in the last 2 s is parsed on every read). The value is shared between
+ * callers: none may change it. A missing file or one that does not parse is `fallback`, and is not
+ * kept.
+ * @param {string} path
+ * @param {unknown} [fallback]
+ * @returns {unknown}
+ */
+export function readJsonKept(path, fallback = null) {
+  // bigint: an inode (an NTFS file id) can exceed 2^53, and times keep their nanoseconds.
+  const st = statSync(path, { bigint: true, throwIfNoEntry: false });
+  if (!st) return (kept.delete(path), fallback);
+  const key = keptKey(st);
+  const hit = kept.get(path);
+  if (key && hit?.key === key) return hit.value;
+  try {
+    const value = readJsonFile(path);
+    if (key) kept.set(path, { key, value });
+    else kept.delete(path);
+    return value;
+  } catch {
+    kept.delete(path);
+    return fallback;
+  }
+}
+
+/**
  * Does the file end mid-line (a write cut short)?
  * @param {number} fd
  */
@@ -252,7 +305,7 @@ export function tailLines(path, n, chunk = 1 << 16) {
       const buf = Buffer.alloc(len);
       readSync(fd, buf, 0, len, pos);
       bufs.unshift(buf);
-      for (const byte of buf) if (byte === 10) newlines++;
+      for (let i = buf.indexOf(10); i !== -1; i = buf.indexOf(10, i + 1)) newlines++;
       // More lines than asked for, after any blank tail: the first one may be cut, the rest are whole.
       if (pos > 0 && newlines > n) {
         const parts = Buffer.concat(bufs).toString('utf8').trimEnd().split('\n');

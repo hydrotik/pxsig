@@ -316,6 +316,24 @@ export function siblingManifests(ctx) {
 }
 
 /**
+ * The first baseline the manifests name, as the ledger lists them (the project's own entries, then
+ * each sibling's in order): the one `portabilityProblems` asks git about. Undefined when none does.
+ * @param {IntegrityContext} ctx
+ * @param {{ stories: { sig?: string }[] }} manifest the project's own manifest, read
+ * @returns {string | undefined}
+ */
+export function firstBaseline(ctx, manifest) {
+  if (manifest.stories.length) return manifest.stories[0].sig;
+  for (const p of siblingManifests(ctx)) {
+    // A suite manifest `pxsig manifest` wrote, like the main one.
+    const m = /** @type {{ stories?: { sig?: string }[] }} */ (readJson(p, { stories: [] }));
+    const sig = (m?.stories ?? []).find((e) => e.sig)?.sig;
+    if (sig) return sig;
+  }
+  return undefined;
+}
+
+/**
  * Write the ledger atomically; returns its path.
  * @param {IntegrityContext} ctx
  * @param {Ledger} ledger

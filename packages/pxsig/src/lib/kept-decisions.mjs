@@ -24,7 +24,7 @@
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { sha256 } from './approvals.mjs';
-import { readJson, readStoreJson, writeJson } from './files.mjs';
+import { readJson, readJsonKept, readStoreJson, writeJson } from './files.mjs';
 /** @import { CheckRow } from '../types.js' */
 /** @import { A11yBaseline } from '../types/t5.js' */
 /** @import { A11yReviewEntry, A11yReviewFile, ReviewEntry, ReviewFile } from '../types/t5.js' */
@@ -129,8 +129,11 @@ export function readReports(reports, own = {}) {
   for (const name of names.sort()) {
     const suite = name === 'check.json' ? null : name.slice('check-'.length, -'.json'.length);
     if (own.rows && suite === (own.suite ?? null)) continue;
-    // The check reports are pxsig's own files; one without rows adds none.
-    const report = /** @type {{ rows?: unknown } | null} */ (readJson(join(reports, name), null));
+    // The check reports are pxsig's own files; one without rows adds none. Kept between reads
+    // (`readJsonKept`): every decision and every `/data` answer reads them all.
+    const report = /** @type {{ rows?: unknown } | null} */ (
+      readJsonKept(join(reports, name), null)
+    );
     if (Array.isArray(report?.rows))
       out.set(
         suite,

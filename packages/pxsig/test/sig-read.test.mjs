@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -85,6 +85,40 @@ test('a file changed after it was read is read again', () => {
     assert.equal(hashOf(path), sha(after));
     assert.equal(sigFacts(path)?.image, false);
     assert.equal(sigFacts(path)?.boxes, true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an unchanged stat of a settled file is answered from the cache, by sigHasImage too', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'pxsig-sig-read-'));
+  try {
+    const path = join(dir, 'a.psig');
+    const at = new Date(2021, 0, 1);
+    const image = psig({ sections: [{ name: 'image', length: 13 }] });
+    const boxes = psig({ sections: [{ name: 'boxes', length: 13 }] });
+    writeFileSync(path, image);
+    utimesSync(path, at, at);
+    assert.equal(sigHasImage(path), true);
+    // Bytes of the same length, the same mtime, within 2 s (what one Windows clock tick can leave):
+    // read again, not taken from the cache.
+    writeFileSync(path, boxes);
+    utimesSync(path, at, at);
+    assert.equal(sigHasImage(path), false, 'an equal stat within 2 s');
+    assert.equal(sigFacts(path)?.boxes, true);
+    // The clock 3 s on: the file has settled, and its facts are kept.
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3000 });
+    assert.equal(sigFacts(path)?.boxes, true);
+    const kept = sigFacts(path);
+    assert.equal(sigFacts(path), kept, 'settled and unchanged: from the cache');
+    // A restore that keeps size and mtime (cp -p, tar, rsync -a) still moves the ctime: read again.
+    const was = statSync(path, { bigint: true }).ctimeNs;
+    do {
+      writeFileSync(path, image);
+      utimesSync(path, at, at);
+    } while (statSync(path, { bigint: true }).ctimeNs === was);
+    assert.equal(sigHasImage(path), true, 'restored with its mtime: read again');
+    assert.equal(sigFacts(path)?.boxes, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

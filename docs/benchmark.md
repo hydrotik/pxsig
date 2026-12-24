@@ -2,10 +2,12 @@
 
 For maintainers. A nightly check that pxsig's read paths stay fast at the size of a real design
 system: 1,074 entries in the main manifest, 1,668 in a matrix suite (2,742 baselines and renders),
-168 story files with 537 stories, about 1,000 code files under `src`, a 3,000-line approval log
-and a 442-run history. The sizes are hydrotik's on 2026-10-25 (`SIZE` in
-`scripts/bench/generate-store.mjs`). No browser and no Storybook: render speed is measured on a
-real project, not here.
+168 story files with 537 stories, about 1,000 code files under `src`, a 3,000-line approval log and
+a 442-run history. Each baseline and render is about 90 KB, within the range of real ones (the pxsig
+repository's own committed baselines run from 31 to 264 KB, median 136 KB;
+`scripts/bench/fixtures.mjs`), so reading and hashing them costs close to what it does in a real
+store. The sizes are hydrotik's on 2026-10-25 (`SIZE` in `scripts/bench/generate-store.mjs`). No
+browser and no Storybook: render speed is measured on a real project, not here.
 
 ```bash
 cargo build --release
@@ -37,22 +39,24 @@ profile the code you are editing without packing, not to compare with a release.
 Each step is a fresh `node` process, start-up included, as a person runs it. One warm-up run, then
 the median of `--runs` (5).
 
-| Step     | Command                                                                                                              | Budget |
-| -------- | -------------------------------------------------------------------------------------------------------------------- | ------ |
-| affected | `pxsig affected --since HEAD~1` (an edited component, an edited shared module, one re-baselined entry, one log line) | 2 s    |
-| list     | `pxsig list`                                                                                                         | 3 s    |
-| doctor   | `pxsig doctor --offline`                                                                                             | 3 s    |
-| plan     | `pxsig approve plan --all-changed` (12 changed entries)                                                              | 3 s    |
-| data     | the dashboard's data, as `GET /__pxsig/data` builds and serialises it                                                | 2 s    |
+| Step     | Command                                                                                                                        | Budget |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| affected | `pxsig affected --since HEAD~1` (an edited component, an edited shared module, one re-baselined entry, one log line)           | 2 s    |
+| list     | `pxsig list`                                                                                                                   | 3 s    |
+| doctor   | `pxsig doctor --offline`                                                                                                       | 3 s    |
+| plan     | `pxsig approve plan --all-changed` (12 changed entries)                                                                        | 3 s    |
+| data     | the dashboard's data, as `GET /__pxsig/data` builds and serialises it                                                          | 2 s    |
+| ledger   | the integrity ledger as `pxsig serve` computes it, twice in one process: on start, and again, as after each decision and check | none   |
 
-A step fails when its median is over its budget, or, with `--against`, when it is more than 30%
-slower than the last release's median from the same run ([below](#against-the-last-release)). More
-than 50% over the time `scripts/bench/baseline.json` records for the same OS is a warning: the
-table says `warn`, and on GitHub the run carries an annotation, but it does not fail. That baseline
-is one nightly sample from another night, and shared runners differ by more than 50% from night to
-night (on 2026-10-28 every step ran about 30% faster than the nights around it), so a rise under
-100 ms is not counted against it either. With no baseline for the OS, only the budgets and the
-same-run comparison apply.
+A step with no budget (`ledger`) is held to the last release, and to `scripts/bench/baseline.json`
+once a release records a time for it. A step fails when its median is over its budget, or, with
+`--against`, when it is more than 30% slower than the last release's median from the same run
+([below](#against-the-last-release)). More than 50% over the time `scripts/bench/baseline.json`
+records for the same OS is a warning: the table says `warn`, and on GitHub the run carries an
+annotation, but it does not fail. That baseline is one nightly sample from another night, and shared
+runners differ by more than 50% from night to night (on 2026-10-28 every step ran about 30% faster
+than the nights around it), so a rise under 100 ms is not counted against it either. With no
+baseline for the OS, only the budgets and the same-run comparison apply.
 
 ## Against the last release
 

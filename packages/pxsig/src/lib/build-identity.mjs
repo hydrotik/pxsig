@@ -19,7 +19,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson } from './files.mjs';
-import { spawnSync } from './spawn.mjs';
+import { execText, spawnSync } from './spawn.mjs';
 
 /** packages/pxsig: this package's folder. */
 const PKG = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -71,28 +71,50 @@ export const FEEDS = [
  * @property {string | null} builtAt
  */
 
+/** @typedef {{ status: number | null, stdout: string }} GitAnswer */
+/** One git run the reading below asks for: the folder and git's arguments. */
+/** @typedef {[dir: string, args: string[]]} GitAsk */
+
+const GIT_OPTS = { encoding: /** @type {const} */ ('utf8'), maxBuffer: 256 * 1024 * 1024 };
+
+/**
+ * git's trimmed output, or a throw when it failed.
+ * @param {GitAnswer} r
+ */
+const out = (r) => {
+  if (r.status !== 0 || typeof r.stdout !== 'string') throw new Error('git failed');
+  return r.stdout.trim();
+};
+
 /**
  * The sha256 of the uncommitted changes under FEEDS: the diff against HEAD (staged or not), then
  * each untracked file's path and contents. Null when there are none.
- * @param {(...args: string[]) => string} git  git in the checkout's root
  * @param {string} top  the checkout's root
+ * @returns {Generator<GitAsk, string | null, GitAnswer>}
  */
-function fingerprint(git, top) {
+function* fingerprint(top) {
   // One read-only status first (no index refresh): a clean checkout, the usual case, needs no more.
-  if (
-    !git(
-      '--no-optional-locks',
-      'status',
-      '--porcelain',
-      '-z',
-      '--untracked-files=all',
-      '--',
-      ...FEEDS
-    )
+  const status = out(
+    yield [
+      top,
+      [
+        '--no-optional-locks',
+        'status',
+        '--porcelain',
+        '-z',
+        '--untracked-files=all',
+        '--',
+        ...FEEDS,
+      ],
+    ]
+  );
+  if (!status) return null;
+  const diff = out(
+    yield [top, ['diff', 'HEAD', '--binary', '--no-ext-diff', '--no-color', '--', ...FEEDS]]
+  );
+  const untracked = out(
+    yield [top, ['ls-files', '--others', '--exclude-standard', '-z', '--', ...FEEDS]]
   )
-    return null;
-  const diff = git('diff', 'HEAD', '--binary', '--no-ext-diff', '--no-color', '--', ...FEEDS);
-  const untracked = git('ls-files', '--others', '--exclude-standard', '-z', '--', ...FEEDS)
     .split('\0')
     .filter(Boolean)
     .sort();
@@ -103,6 +125,41 @@ function fingerprint(git, top) {
 }
 
 /**
+ * pxsigSource's reading, one git run at a time: each run is yielded and its answer sent back, so
+ * the same steps run with spawnSync (`pxsigSource`) or execFile (`pxsigSourceAsync`).
+ * @param {string} pkg
+ * @returns {Generator<GitAsk, SourceState | null, GitAnswer>}
+ */
+function* source(pkg) {
+  if (pkg.split(sep).includes('node_modules')) return null;
+  try {
+    // The checkout's root and its commit, from one git call.
+    const [top = '', commit = ''] = out(
+      yield [pkg, ['rev-parse', '--show-toplevel', 'HEAD']]
+    ).split('\n');
+    const own = join(top, 'packages', 'pxsig');
+    // The OS's own real path: on Windows git names the long path, a temp folder may be an 8.3 one.
+    if (!top || !existsSync(own) || realpathSync.native(own) !== realpathSync.native(pkg))
+      return null;
+    if (!/^[0-9a-f]{40,64}$/.test(commit)) return null;
+    const changes = yield* fingerprint(top);
+    return {
+      commit,
+      dirty: changes !== null,
+      changes,
+      // `git diff --quiet` exits 0 when FEEDS are the same, 1 when not; an unknown commit fails.
+      sameFeeds: (c) =>
+        spawnSync('git', ['-C', top, 'diff', '--quiet', c, commit, '--', ...FEEDS], {
+          stdio: 'ignore',
+        }).status === 0,
+    };
+  } catch {
+    // Not a git checkout, or git is not installed.
+    return null;
+  }
+}
+
+/**
  * The commit of pxsig's own git checkout and whether it has uncommitted changes under FEEDS, or
  * null when this pxsig is an installed package (its folder is under node_modules), is not in a
  * git checkout, or the checkout is not pxsig's (packages/pxsig at its root is not this folder).
@@ -110,40 +167,32 @@ function fingerprint(git, top) {
  * @returns {SourceState | null}
  */
 export function pxsigSource(pkg = PKG) {
-  if (pkg.split(sep).includes('node_modules')) return null;
-  /** @param {string} dir @param {string[]} args */
-  const run = (dir, ...args) =>
-    spawnSync('git', ['-C', dir, ...args], {
-      encoding: 'utf8',
+  const steps = source(pkg);
+  let step = steps.next();
+  while (!step.done) {
+    const [dir, args] = step.value;
+    const r = spawnSync('git', ['-C', dir, ...args], {
+      ...GIT_OPTS,
       stdio: ['ignore', 'pipe', 'ignore'],
-      maxBuffer: 256 * 1024 * 1024,
     });
-  /** @param {string} dir @param {string[]} args */
-  const git = (dir, ...args) => {
-    const r = run(dir, ...args);
-    if (r.status !== 0 || typeof r.stdout !== 'string') throw new Error('git failed');
-    return r.stdout.trim();
-  };
-  try {
-    // The checkout's root and its commit, from one git call.
-    const [top = '', commit = ''] = git(pkg, 'rev-parse', '--show-toplevel', 'HEAD').split('\n');
-    const own = join(top, 'packages', 'pxsig');
-    // The OS's own real path: on Windows git names the long path, a temp folder may be an 8.3 one.
-    if (!top || !existsSync(own) || realpathSync.native(own) !== realpathSync.native(pkg))
-      return null;
-    if (!/^[0-9a-f]{40,64}$/.test(commit)) return null;
-    const changes = fingerprint((...a) => git(top, ...a), top);
-    return {
-      commit,
-      dirty: changes !== null,
-      changes,
-      // `git diff --quiet` exits 0 when FEEDS are the same, 1 when not; an unknown commit fails.
-      sameFeeds: (c) => run(top, 'diff', '--quiet', c, commit, '--', ...FEEDS).status === 0,
-    };
-  } catch {
-    // Not a git checkout, or git is not installed.
-    return null;
+    step = steps.next({ status: r.status, stdout: r.stdout });
   }
+  return step.value;
+}
+
+/**
+ * `pxsigSource` without blocking the event loop (the server's ledger pass).
+ * @param {string} [pkg]
+ * @returns {Promise<SourceState | null>}
+ */
+export async function pxsigSourceAsync(pkg = PKG) {
+  const steps = source(pkg);
+  let step = steps.next();
+  while (!step.done) {
+    const [dir, args] = step.value;
+    step = steps.next(await execText('git', ['-C', dir, ...args], GIT_OPTS));
+  }
+  return step.value;
 }
 
 /**

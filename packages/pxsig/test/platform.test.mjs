@@ -15,6 +15,7 @@ import { toPosix } from '../src/lib/paths.mjs';
 import {
   caseCollisions,
   crlfFiles,
+  gitBinaryAsync,
   MAX_PATH,
   portabilityProblems,
   windowsPathProblem,
@@ -124,16 +125,25 @@ test('CRLF text records and unportable baselines become warnings, never errors',
 test(
   'git not treating .psig as binary is a line-endings warning',
   { skip: skipUnless(spawnSync('git', ['--version']).status === 0, 'no git') },
-  () => {
+  async () => {
     const root = tmp();
     spawnSync('git', ['init', '-q', root]);
     const sig = new Set([join(root, '.pxsig/baselines/a.psig')]);
+    // The ledger asks git without blocking (gitBinaryAsync) and passes the answer in: the same.
+    const asked = async () => ({
+      repoRoot: root,
+      sigPaths: sig,
+      records: [],
+      binary: await gitBinaryAsync(root, '.pxsig/baselines/a.psig'),
+    });
     assert.match(
       portabilityProblems({ repoRoot: root, sigPaths: sig, records: [] })[0]?.reason ?? '',
       /not treat \.psig files as binary/
     );
+    assert.match(portabilityProblems(await asked())[0]?.reason ?? '', /not treat \.psig/);
     writeFileSync(join(root, '.gitattributes'), '*.psig binary\n');
     assert.deepEqual(portabilityProblems({ repoRoot: root, sigPaths: sig, records: [] }), []);
+    assert.deepEqual(portabilityProblems(await asked()), []);
   }
 );
 

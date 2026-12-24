@@ -1,6 +1,6 @@
 /** The reconciler (integrity.mjs): every source of truth joined, per entry and component. */
 import { existsSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { sigHasImage } from './sig-read.mjs';
 import { workspaceProblems } from '../workspace.mjs';
 import { toPosix } from '../paths.mjs';
@@ -15,27 +15,28 @@ import {
   mtime,
   iso,
   isPsig,
-  editedFilesSince,
-  rustAffected,
   listFiles,
   sigFilesOnDisk,
   sigComponent,
   siblingManifests,
   noManifest,
+  firstBaseline,
 } from './context.mjs';
+import { traceStaleness } from './staleness.mjs';
 import { componentOf, loadStoryIndex } from './stories.mjs';
 import {
   neverCheckedReason,
   unloggedProblems,
   reportProblems,
   warnModeProblems,
+  askGit,
   conflictProblems,
   configProblems,
   tornProblems,
   setupProblems,
 } from './problems.mjs';
 /** @import { ApprovalLine, TornLine } from '../../types.js' */
-/** @import { EditedFile, IntegrityCode, IntegrityManifest, IntegrityReport, IntegrityRow, Issue, Ledger, LedgerEntry, ReconcileOptions, RustAffected, Staleness, Tracer } from '../../types/t3.js' */
+/** @import { IntegrityCode, IntegrityManifest, IntegrityReport, IntegrityRow, Issue, Ledger, LedgerEntry, ReconcileOptions } from '../../types/t3.js' */
 /** @import { IntegrityContext } from './context.mjs' */
 
 /**
@@ -53,6 +54,8 @@ export async function reconcile(ctx, opts = {}) {
   // The manifest `pxsig manifest` wrote (docs/spec.md section 6); checked on the next line.
   const manifest = /** @type {IntegrityManifest | null} */ (readJson(ctx.manifestPath, null));
   if (!manifest?.stories) throw noManifest(ctx);
+  // Run beside the work below, so the server's thread does not wait on these git calls.
+  const git = askGit(ctx, firstBaseline(ctx, manifest));
   const index =
     opts.index ?? (await loadStoryIndex(ctx, { offline: opts.offline, fetchImpl: opts.fetchImpl }));
   const reportPath = join(ctx.dirs.reports, 'check.json');
@@ -95,54 +98,7 @@ export async function reconcile(ctx, opts = {}) {
   // --- verdict times + staleness --------------------------------------------------------------------
   /** @param {IntegrityRow | null} row */
   const verdictAt = (row) => (row?.checkedAt ? Date.parse(row.checkedAt) : reportAt);
-  /** @type {Map<string, EditedFile>} */
-  const staleBy = new Map(); // id → { file, mtime }
-  /** @type {Staleness} */
-  let staleness = { method: 'off', filesTraced: 0 };
-  if (ctx.integrity.staleAfterSourceChange && rows.size) {
-    const oldest = Math.min(...[...rows.values()].map(verdictAt).filter((t) => t != null));
-    const edited = Number.isFinite(oldest) ? editedFilesSince(ctx, oldest) : [];
-    staleness = { method: 'none-edited', filesTraced: edited.length };
-    if (edited.length) {
-      /** @type {RustAffected | null} */
-      let engine = null;
-      /** @type {Tracer | null | undefined} */
-      const tracer =
-        opts.affected ??
-        (edited.length <= ctx.integrity.maxTracedFiles
-          ? (engine = rustAffected(ctx))?.affected
-          : null);
-      if (tracer) {
-        staleness.method = 'import-graph';
-        try {
-          const lists = await Promise.all(edited.map((f) => tracer(f.file).catch(() => null)));
-          lists.forEach((ids, i) => {
-            if (!ids) return;
-            for (const id of ids)
-              if (
-                !staleBy.has(id) ||
-                /** @type {EditedFile} */ (staleBy.get(id)).mtime < edited[i].mtime
-              )
-                staleBy.set(id, edited[i]);
-          });
-        } finally {
-          engine?.close();
-        }
-      } else {
-        staleness.method = 'folder';
-        for (const e of manifest.stories) {
-          const folder = e.importPath ? dirname(e.importPath) + '/' : null;
-          for (const f of edited)
-            if (folder && (f.file === e.importPath || f.file.startsWith(folder)))
-              if (
-                !staleBy.has(e.id) ||
-                /** @type {EditedFile} */ (staleBy.get(e.id)).mtime < f.mtime
-              )
-                staleBy.set(e.id, f);
-        }
-      }
-    }
-  }
+  const { staleBy, staleness } = await traceStaleness(ctx, opts, manifest, rows, verdictAt);
 
   // --- per entry --------------------------------------------------------------------------------------
   /** @type {LedgerEntry[]} */
@@ -481,6 +437,7 @@ export async function reconcile(ctx, opts = {}) {
   });
 
   const summary = summarise(entries, components);
+  const [conflicts, checkout, , binary] = await git;
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: iso(opts.now ?? Date.now()),
@@ -532,16 +489,17 @@ export async function reconcile(ctx, opts = {}) {
       staleness,
     },
     setup: [
-      ...setupProblems(index, ctx, entries.length),
+      ...setupProblems(index, ctx, entries.length, { checkout }),
       ...(ctx.project ? workspaceProblems(ctx.project) : []),
       ...portabilityProblems({
         repoRoot: ctx.repoRoot,
         sigPaths,
         records: [ctx.manifestPath, ...siblings, ctx.files.approvals, ctx.files.a11y],
+        binary,
       }),
       ...tornProblems(rel(ctx.files.approvals), torn),
       ...unloggedProblems(unlogged, ctx),
-      ...conflictProblems(ctx),
+      ...conflictProblems(ctx, conflicts),
       ...configProblems(ctx),
       ...reportProblems(report, ctx),
       ...warnModeProblems(ctx),

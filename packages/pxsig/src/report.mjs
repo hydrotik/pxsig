@@ -18,11 +18,15 @@
  * `pxsig report` exits 2 on any error (no project, dashboard not built, unwritable output).
  */
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readdirSync,
   readFileSync,
+  readSync,
+  statSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -31,7 +35,7 @@ import { pageDir } from './lib/dashboard-dir.mjs';
 import { herePath } from './lib/machine.mjs';
 import { shortPath } from './lib/paths.mjs';
 import { readImage } from './lib/psig.mjs';
-import { readJson, tailLines } from './lib/files.mjs';
+import { keptKey, readJson, tailLines } from './lib/files.mjs';
 import { manifestSource } from './lib/source.mjs';
 import { byStory } from './lib/approvals/story.mjs';
 import { readCurrentReview } from './lib/kept-decisions.mjs';
@@ -72,34 +76,86 @@ export function useDashboard(dir) {
  */
 export const dashboardPageDir = () => pageDir(dashboardDir);
 
+/** @typedef {{ at?: string, summary?: unknown, failedIds: string[] }} HistoryRun */
+
 /**
+ * One line of history.ndjson as `/data` lists it, or null for a line that does not parse.
+ * @param {string} l
+ * @returns {HistoryRun | null}
+ */
+function historyRun(l) {
+  try {
+    // A line the engine wrote (`--history`): `rows` maps an id to `[pass, …]`.
+    const r = /** @type {{ at?: string, summary?: unknown, rows?: Record<string, unknown[]> }} */ (
+      JSON.parse(l)
+    );
+    return {
+      at: r.at,
+      summary: r.summary,
+      failedIds: Object.entries(r.rows ?? {})
+        .filter(([, v]) => v[0] === 0)
+        .map(([k]) => k),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The last lines read from each history.ndjson (null for one that does not parse), with the file's
+ * size, inode and `keptKey` then. Each line holds every entry's result, so parsing 100 of them is
+ * most of a `/data` answer: an unchanged file is not read again, and one that only grew in place
+ * (the engine appends a line per check; a file replaced by rename is a new inode) has only its new
+ * lines parsed.
+ * @type {Map<string, { size: number, key: string | null, ino: bigint, limit: number, lines: (HistoryRun | null)[] }>}
+ */
+const historyKept = new Map();
+
+/**
+ * The lines appended to `p` since it was `size` bytes long (`size` > 0), or null when it was not
+ * cut at a line end then.
+ * @param {string} p
+ * @param {number} size
+ * @param {number} now the file's size now
+ */
+function linesSince(p, size, now) {
+  const fd = openSync(p, 'r');
+  try {
+    const buf = Buffer.alloc(now - size + 1);
+    readSync(fd, buf, 0, buf.length, size - 1);
+    if (buf[0] !== 10) return null;
+    const text = buf.toString('utf8', 1).trimEnd();
+    return text ? text.split('\n') : [];
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * The last `limit` lines of the store's history.ndjson, as `/data` lists them.
  * @param {Project} P
  * @param {number} [limit]
  */
-function history(P, limit = 100) {
+export function history(P, limit = 100) {
   const p = join(P.store.reports, 'history.ndjson');
-  if (!existsSync(p)) return [];
+  // bigint: an inode (an NTFS file id) can exceed 2^53, and times keep their nanoseconds.
+  const st = statSync(p, { bigint: true, throwIfNoEntry: false });
+  if (!st) return [];
+  const size = Number(st.size);
+  const key = keptKey(st);
+  const kept = historyKept.get(p);
+  const was = kept?.limit === limit && kept.ino === st.ino ? kept : undefined;
+  let lines = key && was?.key === key ? was.lines : null;
+  // Same inode and longer, its old end at a line end: read as an append, which is how the engine
+  // writes the log (a line per check). A rewrite in place that grew it would read the same way.
+  if (!lines && was && was.size > 0 && size > was.size) {
+    const added = linesSince(p, was.size, size);
+    if (added) lines = [...was.lines, ...added.map(historyRun)].slice(-limit);
+  }
   // The log grows with every check; only its tail is read.
-  return tailLines(p, limit)
-    .map((l) => {
-      try {
-        // A line the engine wrote (`--history`): `rows` maps an id to `[pass, …]`.
-        const r =
-          /** @type {{ at?: string, summary?: unknown, rows?: Record<string, unknown[]> }} */ (
-            JSON.parse(l)
-          );
-        return {
-          at: r.at,
-          summary: r.summary,
-          failedIds: Object.entries(r.rows ?? {})
-            .filter(([, v]) => v[0] === 0)
-            .map(([k]) => k),
-        };
-      } catch {
-        return null;
-      }
-    })
-    .filter(Boolean);
+  lines ??= tailLines(p, limit).map(historyRun);
+  historyKept.set(p, { size, key, ino: st.ino, limit, lines });
+  return lines.filter((r) => r !== null);
 }
 
 /**

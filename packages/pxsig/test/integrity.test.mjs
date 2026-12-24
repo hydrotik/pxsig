@@ -26,6 +26,7 @@ import {
   writeLedger,
 } from '../src/lib/integrity.mjs';
 import { writeFileSync } from 'node:fs';
+import { firstBaseline } from '../src/lib/integrity/context.mjs';
 import { fixture } from './fixture.mjs';
 import { codesOf, statusOf } from './integrity-helpers.mjs';
 import { skipOn } from './strict.mjs';
@@ -298,4 +299,24 @@ test('severity overrides and config switches', async () => {
   );
   assert.notEqual(statusOf(led, f.ids.stale), 'stale');
   assert.deepEqual(primaryOf([]), { code: 'ok', severity: 'info' });
+});
+
+test("the baseline git is asked about is the manifests' first: the project's own, else a suite's", () => {
+  const { ctx } = fixture({ withSigs: false });
+  const own = /** @type {{ stories: { sig: string }[] }} */ (
+    JSON.parse(readFileSync(ctx.manifestPath, 'utf8'))
+  );
+  assert.equal(firstBaseline(ctx, own), own.stories[0].sig);
+  assert.equal(firstBaseline(ctx, { stories: [] }), undefined, 'no manifest names one');
+  const suite = join(ctx.manifestPath, '..', 'manifest.wide.json');
+  writeFileSync(
+    suite,
+    JSON.stringify({ stories: [{ id: 'a' }, { id: 'b', sig: '.pxsig/b.psig' }] })
+  );
+  assert.equal(
+    firstBaseline(ctx, { stories: [] }),
+    '.pxsig/b.psig',
+    "a suite's, with an empty own"
+  );
+  assert.equal(firstBaseline(ctx, own), own.stories[0].sig, 'the own manifest first');
 });
