@@ -5,9 +5,11 @@
  *   gh api --paginate --slurp repos/<owner>/<repo>/commits/<sha>/check-runs > runs.json
  *   node scripts/required-checks.mjs runs.json
  *
- * REQUIRED is the one list of the required checks: ci.yml's jobs, each matrix leg by the name
- * GitHub shows (`Rust (ubuntu-latest)`). Its test reads ci.yml, so the two cannot drift. The Main
- * ruleset (infra/github/rulesets.tf, required-checks.json) must include every REQUIRED name, and may add more.
+ * REQUIRED is the one list of the required checks: ci.yml's jobs (CI_CHECKS), each matrix leg by
+ * the name GitHub shows (`Rust (ubuntu-latest)`), plus screens.yml's `Dashboard screens`, the
+ * dashboard's fixture and live screens on the design system. Its test reads both workflows, so the
+ * names cannot drift. The Main ruleset (infra/github/rulesets.tf, required-checks.json) requires
+ * the same names.
  * For each name, the latest run on the commit must have concluded `success`.
  * Exit: 0 all passed · 1 one is missing, failed or still running (each named) · 2 usage.
  */
@@ -17,8 +19,8 @@ import { pathToFileURL } from 'node:url';
 
 const OSES = ['ubuntu-latest', 'macos-latest', 'windows-latest'];
 
-/** Every required check, as GitHub names it. */
-export const REQUIRED = [
+/** ci.yml's checks, as GitHub names them. */
+export const CI_CHECKS = [
   'Clean repository',
   ...OSES.map((os) => `Rust (${os})`),
   ...OSES.map((os) => `Node (${os})`),
@@ -26,6 +28,9 @@ export const REQUIRED = [
   ...OSES.map((os) => `Examples (end to end) (${os})`),
   'Older pxsig on this store',
 ];
+
+/** Every required check, as GitHub names it. */
+export const REQUIRED = [...CI_CHECKS, 'Dashboard screens'];
 
 /**
  * @typedef {{ id?: number, name?: string, status?: string, conclusion?: string | null, started_at?: string | null }} CheckRun

@@ -1,8 +1,9 @@
-// required-checks.mjs: the one list matches ci.yml, and a tag's commit needs every one passed.
+// required-checks.mjs: the one list matches ci.yml and screens.yml, and a tag's commit needs every
+// one passed.
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { REQUIRED, checkRuns, missingChecks } from './required-checks.mjs';
+import { CI_CHECKS, REQUIRED, checkRuns, missingChecks } from './required-checks.mjs';
 
 /**
  * The check names GitHub shows for ci.yml: each job's `name:`, with `${{ matrix.os }}` once per OS
@@ -28,13 +29,46 @@ function ciCheckNames(text) {
   );
 }
 
-test('REQUIRED is every job and matrix leg of ci.yml, by the name GitHub shows', () => {
-  const names = ciCheckNames(
-    readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8')
-  );
+/** @param {string} file */
+const workflow = (file) =>
+  readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8');
+
+test('CI_CHECKS is every job and matrix leg of ci.yml, by the name GitHub shows', () => {
+  const names = ciCheckNames(workflow('ci.yml'));
   assert.equal(names.length, 14);
-  assert.deepEqual([...REQUIRED].sort(), [...names].sort());
-  assert.ok(REQUIRED.includes('Examples (end to end) (windows-latest)'));
+  assert.deepEqual([...CI_CHECKS].sort(), [...names].sort());
+  assert.ok(CI_CHECKS.includes('Examples (end to end) (windows-latest)'));
+});
+
+test("REQUIRED is ci.yml's checks plus screens.yml's live screens job, each once", () => {
+  assert.ok(ciCheckNames(workflow('screens.yml')).includes('Dashboard screens'));
+  assert.deepEqual(REQUIRED, [...CI_CHECKS, 'Dashboard screens']);
+  assert.equal(new Set(REQUIRED).size, 15);
+});
+
+test('Dashboard screens fails without the design-system secret, except on a pull request', () => {
+  const yml = workflow('screens.yml');
+  const step = yml.slice(
+    yml.indexOf('- id: has'),
+    yml.indexOf("- if: steps.has.outputs.ds == 'true'")
+  );
+  assert.match(
+    step,
+    /if \[ "\$\{HAS_DS\}" != true \] && \[ "\$\{GITHUB_EVENT_NAME\}" != pull_request \]; then\n\s+echo "::error::[^\n]*"\n\s+exit 1\n/
+  );
+  assert.match(
+    step,
+    /elif \[ "\$\{HAS_DS\}" != true \]; then\n\s+echo "::notice::[^\n]*"\n\s+echo "ds=false"/
+  );
+});
+
+test('a tag needs Dashboard screens passed, as any other required check', () => {
+  const runs = CI_CHECKS.map((n) => run(n, 'success'));
+  assert.deepEqual(missingChecks(runs), ['Dashboard screens: no run on this commit']);
+  runs.push(run('Dashboard screens', 'failure'));
+  assert.deepEqual(missingChecks(runs), ['Dashboard screens: failure']);
+  runs.push(run('Dashboard screens', 'success', '2026-10-28T11:00:00Z'));
+  assert.deepEqual(missingChecks(runs), []);
 });
 
 /**
@@ -81,5 +115,5 @@ test('a missing, failed or running check is named; the latest re-run counts', ()
 test('anything but check-run pages reads as no runs', () => {
   assert.deepEqual(checkRuns(null), []);
   assert.deepEqual(checkRuns({ message: 'Not Found' }), []);
-  assert.equal(missingChecks([]).length, 14);
+  assert.equal(missingChecks([]).length, 15);
 });

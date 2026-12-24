@@ -38,14 +38,19 @@ jobs:
     env:
       # Whether the PXSIG_DS_SOURCE secret (a git URL of the design-system monorepo, credentials
       # included) is set. Pull requests from forks and from Dependabot get no secrets: the job says
-      # so and checks nothing. The secret itself reaches only the step that fetches.
+      # so and checks nothing. Any other run (a push to main, a manual run) fails without it, since
+      # a release tag requires this check (scripts/required-checks.mjs). The secret itself reaches
+      # only the step that fetches.
       HAS_DS: ${{ secrets.PXSIG_DS_SOURCE != '' }}
     steps:
       - id: has
         name: Design system source
         shell: bash
         run: |
-          if [ "${HAS_DS}" != true ]; then
+          if [ "${HAS_DS}" != true ] && [ "${GITHUB_EVENT_NAME}" != pull_request ]; then
+            echo "::error::no PXSIG_DS_SOURCE secret on this ${GITHUB_EVENT_NAME} run: the screens cannot be checked, and a release tag requires this check to pass (set the repository secret)"
+            exit 1
+          elif [ "${HAS_DS}" != true ]; then
             echo "::notice::no PXSIG_DS_SOURCE secret in this run (a fork or Dependabot): the screens are not checked"
             echo "ds=false" >> "$GITHUB_OUTPUT"
           else

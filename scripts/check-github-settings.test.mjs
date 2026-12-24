@@ -1,5 +1,5 @@
-// check-github-settings.mjs: infra/github's list is ci.yml's plus screens, and drift is named; the
-// jobs that publish, push or attest run in an environment infra/github declares.
+// check-github-settings.mjs: infra/github's list is REQUIRED (ci.yml's plus screens), and drift is
+// named; the jobs that publish, push or attest run in an environment infra/github declares.
 import { strict as assert } from 'node:assert';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
@@ -19,8 +19,8 @@ const ruleset = (names) => ({
   ],
 });
 
-test('infra/github requires every REQUIRED check, plus Dashboard screens, each once', () => {
-  assert.deepEqual([...EXPECTED].sort(), [...REQUIRED, 'Dashboard screens'].sort());
+test('infra/github requires every REQUIRED check, each once', () => {
+  assert.deepEqual([...EXPECTED].sort(), [...REQUIRED].sort());
   assert.equal(new Set(EXPECTED).size, EXPECTED.length);
 });
 

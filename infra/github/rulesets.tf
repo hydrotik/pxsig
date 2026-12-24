@@ -1,6 +1,6 @@
 # The checks a pull request into main must pass: required-checks.json, which
-# scripts/check-github-settings.test.mjs holds to scripts/required-checks.mjs (REQUIRED, ci.yml's
-# jobs) plus screens.yml's `Dashboard screens`.
+# scripts/check-github-settings.test.mjs holds to scripts/required-checks.mjs (REQUIRED: ci.yml's
+# jobs plus screens.yml's `Dashboard screens`).
 locals {
   required_checks = jsondecode(file("${path.module}/required-checks.json"))
   # GitHub Actions, the app that reports the checks.
