@@ -32,7 +32,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { dirname } from 'node:path';
+import { basename, dirname } from 'node:path';
 /** @import { TornLine } from '../types.js' */
 
 /**
@@ -143,7 +143,9 @@ export const readJson = (path, fallback = null) => {
  * it is missing. Unlike `readJson`, a file that does not parse, is UTF-16 or holds something other
  * than a JSON object throws an error that names it: a caller that set one key on a fallback and
  * wrote it back would drop every other entry.
- * The error carries `status: 409`, so the server answers a conflict the person resolves.
+ * The error carries `status: 409`, so the server answers a conflict the person resolves. It names
+ * the file by its folder's name and its own (`.pxsig/a11y.json`, `reports/review.json`), not by
+ * its path: the server sends it to the dashboard, and a path would name the user.
  * @param {string} path
  * @param {unknown} fallback
  * @returns {unknown}
@@ -163,9 +165,10 @@ export function readStoreJson(path, fallback) {
     why = message.startsWith(`${path} `) ? `it ${message.slice(path.length + 1)}` : message;
   }
   if (!why) return value;
+  const name = `${basename(dirname(path))}/${basename(path)}`;
   throw Object.assign(
     new Error(
-      `cannot read ${path}: ${why}; fix the file (a merge can leave conflict markers in it), then try again`
+      `cannot read ${name}: ${why.split(path).join(name)}; fix the file (a merge can leave conflict markers in it), then try again`
     ),
     { status: 409 }
   );

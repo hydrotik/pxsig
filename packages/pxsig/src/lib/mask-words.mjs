@@ -42,8 +42,9 @@ const FIXES = /** @type {const} */ ({
   root: 'mask the value, not the story root',
 });
 
-/** The code of each cause no approval passes, in the engine's order (the dashboard's masks.ts
- * holds the same list; test/dashboard-constants.test.mjs keeps them equal). */
+/** The code of each cause no approval passes, in the engine's order (the dashboard's
+ * inspector/blocked-causes.ts holds the same list as `CAUSES`; test/dashboard-constants.test.mjs
+ * keeps them equal). */
 export const blockedCodes = /** @type {(keyof typeof FIXES)[]} */ (Object.keys(FIXES));
 
 /**

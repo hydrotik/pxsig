@@ -7,8 +7,8 @@
  * file changed too recently for its stat to show the next write (`keptKey`).
  */
 import assert from 'node:assert/strict';
-import { rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
   keptKey,
@@ -92,7 +92,8 @@ test('a store file read back whole: the fallback only when missing, else an obje
         assert.equal(/** @type {{ status?: number }} */ (e).status, 409);
         assert.equal(
           /** @type {Error} */ (e).message,
-          `cannot read ${p}: ${why}; fix the file (a merge can leave conflict markers in it), then try again`
+          // The folder's name and the file's, never the path.
+          `cannot read ${basename(dirname(p))}/pxsig.workspace.json: ${why}; fix the file (a merge can leave conflict markers in it), then try again`
         );
         return true;
       }
@@ -102,6 +103,31 @@ test('a store file read back whole: the fallback only when missing, else an obje
   refused(Buffer.from(TEXT, 'utf16le'), 'it is UTF-16 LE; save it as UTF-8');
   refused('', 'Unexpected end of JSON input');
 });
+
+test(
+  'a store file it may not open: the error names its folder and itself, never its path',
+  {
+    skip:
+      process.platform === 'win32' || process.getuid?.() === 0
+        ? 'chmod does not stop this reader'
+        : false,
+  },
+  (t) => {
+    const p = file(t, TEXT);
+    chmodSync(p, 0o000);
+    assert.throws(
+      () => readStoreJson(p, {}),
+      (e) => {
+        const { message } = /** @type {Error} */ (e);
+        const name = `${basename(dirname(p))}/pxsig.workspace.json`;
+        assert.ok(message.startsWith(`cannot read ${name}: EACCES: `), message);
+        assert.ok(message.includes(`'${name}'`), message);
+        assert.ok(!message.includes(p), message);
+        return true;
+      }
+    );
+  }
+);
 
 test('readJsonKept keeps a value until the file is written again', (t) => {
   const p = join(tempDir('json-read', t), 'check.json');
