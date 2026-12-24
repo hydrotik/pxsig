@@ -8,8 +8,8 @@
  *
  * The page is 1920 CSS px wide, so every section link fits in the top bar with any machine's
  * fonts. At 1280 px a wider fallback font (Linux's, where the plain adapter's system font is
- * another) moves links into the More menu, and the mount renders 120 components instead of 83:
- * the bar's fit re-renders the list and the menu's links mount. From 1600 px the counts are the
+ * another) moves links into the More menu, and the mount renders 37 more components: the bar's
+ * fit re-renders the list and the menu's links mount. From 1600 px the counts are the
  * same with every font tried (the system font, Verdana, Courier New, Times New Roman).
  * Skips when no Chromium is available.
  */
@@ -26,14 +26,15 @@ setupFlows();
 const WIDTH = 1920;
 
 /**
- * Components rendered per step, at most (plain adapter). Measured: mount 83, review 572, open 216
- * to 221, next 186, fit 2, close 1, with the React Compiler, as the build ships (before it: review
- * 593, open and next 274, fit 6, close 2). Review and the inspector render through their lazy part,
+ * Components rendered per step, at most (plain adapter). Measured: mount 84 (main.tsx's error
+ * boundary is one), review 572, open 216 to 221, next 186, fit 2, close 1, with the React
+ * Compiler, as the build ships (before it: review 593, open and next 274, fit 6, close 2). Review
+ * and the inspector render through their lazy part,
  * src/lazy.ts. Opening and the next entry wait on image loads, and a slower machine can split
  * their commits differently, so those two hold one inspector render (about 50) of room.
  */
 const CEILINGS = {
-  mount: 83,
+  mount: 84,
   review: 572,
   open: 262,
   next: 232,

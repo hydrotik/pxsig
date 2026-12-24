@@ -9,6 +9,7 @@ import {
 import { t } from '../copy';
 import { useApproving } from '../link';
 import * as s from '../dashboard.css';
+import type { Go } from '../sections';
 
 // Whether a `RecordRepairBar` is on screen: the banner's button would open the view already open.
 let barOpen = false;
@@ -26,7 +27,7 @@ export const recordsToRepair = (data: Data) =>
  * entries are cards that open the inspector and `RecordRepairBar` repairs them. Not while that view
  * is open.
  */
-export function RecordRepair({ data, go }: { data: Data; go: (tab: string, f?: string) => void }) {
+export function RecordRepair({ data, go }: { data: Data; go: Go }) {
   const open = React.useSyncExternalStore(subscribe, () => barOpen);
   if (!served || open || !recordsToRepair(data)) return null;
   return (

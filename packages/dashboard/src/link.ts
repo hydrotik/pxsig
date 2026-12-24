@@ -10,7 +10,8 @@
  *   posts it and closes.
  */
 
-import React from 'react';
+import { answer, refusal } from './data/request.ts';
+import { createStore, useStore } from './data/store.ts';
 
 /** The server's answer to a decision made without the dashboard link (guard.mjs NEEDS_LINK_CODE). */
 export const NEEDS_LINK_CODE = 'needs-dashboard-link';
@@ -52,26 +53,33 @@ const framed = () => typeof window !== 'undefined' && window.top !== window.self
  * unknown: a static report, a frame (it decides through the small window below), no answer yet.
  */
 export type Approving = { allowed: boolean; folder: string; command: string } | null;
-let approving: Approving = null;
-const listeners = new Set<() => void>();
-const setApproving = (a: Approving) => {
-  approving = a;
-  for (const f of listeners) f();
-};
+const approving = createStore<Approving>(null);
 
-/** Ask the server whether this page holds the session (after any ticket in the address is traded). */
-async function loadApproving(): Promise<void> {
-  if (typeof location === 'undefined' || !location.protocol.startsWith('http') || framed()) return;
-  if (window.PXSIG?.static) return;
+/** The status answer's fields this page reads (server.md). */
+export type Status = { approving?: Approving; running?: boolean };
+
+/**
+ * The server's status (null with no answer, or for a static report), after any ticket in the
+ * address is traded; outside a frame its `approving` becomes the page's.
+ */
+async function loadStatus(): Promise<Status | null> {
+  if (typeof location === 'undefined' || !location.protocol.startsWith('http')) return null;
+  if (window.PXSIG?.static) return null;
+  let status: Status | null = null;
   try {
-    const r = await fetch('/__pxsig/status');
-    // The status answer (server.md); only `approving` is read here.
-    const body = r.ok ? ((await r.json()) as { approving?: Approving }) : null;
-    setApproving(body?.approving ?? null);
+    const r = await answer('/__pxsig/status');
+    status = r.ok ? (r.body as Status) : null;
   } catch {
     // no answer: stays unknown, and decisions say what to do if they are refused
+    return null;
   }
+  if (!framed()) approving.set(status?.approving ?? null);
+  return status;
 }
+// A frame decides through the small window: it does not ask on load.
+const loadApproving = async () => {
+  if (!framed()) await loadStatus();
+};
 
 let ready: Promise<void> = takeTicket();
 void ready.then(loadApproving);
@@ -79,35 +87,20 @@ void ready.then(loadApproving);
 if (typeof window !== 'undefined')
   window.addEventListener('hashchange', () => (ready = ready.then(takeTicket).then(loadApproving)));
 
+/**
+ * Ask the server's status again (data.ts, when the event stream comes back: a restarted server
+ * has lost the dashboard link's session).
+ */
+export function refreshStatus(): Promise<Status | null> {
+  const status = ready.then(loadStatus);
+  ready = status.then(() => undefined);
+  return status;
+}
+
 /** The page's approving state, updated when a link is traded or a decision is refused for want of one. */
-export function useApproving(): Approving {
-  return React.useSyncExternalStore(
-    (f) => (listeners.add(f), () => listeners.delete(f)),
-    () => approving
-  );
-}
+export const useApproving = (): Approving => useStore(approving);
 
-/** The server's answer to a decision: its fields, and on a refusal `error` and `code` (server.md). */
-type Answer = Record<string, unknown> & { error?: string; code?: string };
-
-async function post(
-  path: string,
-  body: string
-): Promise<{ ok: boolean; status: number; body: Answer }> {
-  const r = await fetch(path, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body,
-  });
-  // The server's JSON answer to a decision (server.md); a body that is not JSON reads as {}.
-  return {
-    ok: r.ok,
-    status: r.status,
-    body: await (r.json() as Promise<Answer>).catch(() => ({})),
-  };
-}
-
-type Result = Awaited<ReturnType<typeof post>>;
+type Result = Awaited<ReturnType<typeof answer>>;
 
 /**
  * A message between the panel and the small window. Both handlers check the origin (this one) and
@@ -157,14 +150,15 @@ function throughWindow(path: string, body: string): Promise<Result> {
 /** Post a decision (approve, reject, an a11y decision): the dashboard link's cookie goes with it. */
 export async function decide(path: string, body: string): Promise<Record<string, unknown>> {
   await ready;
-  const r = framed() ? await throughWindow(path, body) : await post(path, body);
+  const r = framed() ? await throughWindow(path, body) : await answer(path, body);
   if (r.ok) return r.body;
   if (r.body.code === NEEDS_LINK_CODE) {
     // The session is gone (the server restarted): the page is read only until a new link.
-    if (approving?.allowed) setApproving({ ...approving, allowed: false });
+    const a = approving.get();
+    if (a?.allowed) approving.set({ ...a, allowed: false });
     throw new NeedsLinkError(String(r.body.error ?? ''));
   }
-  throw new Error(String(r.body.error ?? r.status));
+  throw new Error(refusal(r));
 }
 
 /**
@@ -190,7 +184,7 @@ export function runDecideWindow(
     onState('working');
     let result: Result;
     try {
-      result = await post(String(e.data.path), String(e.data.body));
+      result = await answer(String(e.data.path), String(e.data.body));
     } catch (err) {
       result = { ok: false, status: 0, body: { error: (err as Error).message } };
     }

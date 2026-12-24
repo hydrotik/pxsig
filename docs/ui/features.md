@@ -365,7 +365,7 @@ Components: `Toolbar`, `ToolbarStart`, `ToolbarEnd`, `ToolbarSummary`, `Segmente
 
 Copy: `diagnostics.tabs.react`, `diagnostics.react`
 
-Files: `src/views/Diagnostics`, `src/views/react/ReactView`, `src/views/react/shared`, `src/views/react/Compiler`, `src/views/react/CompilerPanel`, `src/views/react/file-column`
+Files: `src/views/Diagnostics`, `src/views/react/ReactView`, `src/views/react/shared`, `src/views/react/model`, `src/views/react/Compiler`, `src/views/react/CompilerPanel`, `src/views/react/file-column`
 
 ### React renders
 
@@ -389,7 +389,7 @@ Components: `Toolbar`, `ToolbarStart`, `ToolbarEnd`, `ToolbarField`, `Select`, `
 
 Copy: `diagnostics.react.renders`
 
-Files: `src/views/Diagnostics`, `src/views/react/ReactView`, `src/views/react/shared`, `src/views/react/Renders`, `src/views/react/RendersPanel`
+Files: `src/views/Diagnostics`, `src/views/react/ReactView`, `src/views/react/shared`, `src/views/react/model`, `src/views/react/Renders`, `src/views/react/RendersPanel`
 
 ## Help
 

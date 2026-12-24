@@ -40,6 +40,7 @@ import { StaleHeatmap } from '../parts/StaleHeatmap';
 import { RecordRepair } from '../parts/RecordRepair';
 import { RepairLinkNote, useReadOnly } from './RepairLinkNote';
 import * as s from '../dashboard.css';
+import type { Go } from '../sections';
 
 type Severity = 'error' | 'warn' | 'info';
 const TONE: Record<Severity, Tone> = { error: 'danger', warn: 'warning', info: 'success' };
@@ -92,7 +93,7 @@ export function CoverageDetails({
   onBusy,
 }: {
   data: Data;
-  go: (tab: string) => void;
+  go: Go;
   startReview?: (kind: Queue) => void;
   onBusy?: (busy: boolean) => void;
 }) {
@@ -213,7 +214,7 @@ export function IntegrityBanner({
   errorsShownElsewhere,
 }: {
   data: Data;
-  go: (tab: string) => void;
+  go: Go;
   startReview?: (kind: Queue) => void;
   errorsShownElsewhere?: boolean;
 }) {

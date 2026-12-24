@@ -20,35 +20,11 @@ import { type DiagnosticsFocus, focusOfHash } from './diagnostics-focus';
 import { type CoverageFocus, Integrity, IntegrityBanner } from './views/Integrity';
 import { t, type CopyKey } from './copy';
 import { type Section, TopBar } from './parts/TopBar';
+import { type Go, type Tab, asTab, hashParams } from './sections';
 import { ReactStrip } from './parts/ReactStrip';
 import * as s from './dashboard.css';
 
-// Section ids are stable (deep links and the remembered section use them); the labels come from the copy.
-const TABS = [
-  'overview',
-  'stories',
-  'integrity',
-  'a11y',
-  'history',
-  'diagnostics',
-  'help',
-] as const;
-type Tab = (typeof TABS)[number];
-/** Sections folded into Diagnostics: old links still land there. */
-const MOVED: Record<string, Tab> = {
-  scenarios: 'diagnostics',
-  calibration: 'diagnostics',
-  performance: 'diagnostics',
-  react: 'diagnostics',
-  'react-renders': 'diagnostics',
-};
-const asTab = (v: string | null): Tab | null =>
-  v && TABS.includes(v as Tab) ? (v as Tab) : v && MOVED[v] ? MOVED[v] : null;
-
-const readHash = () =>
-  new URLSearchParams(
-    location.hash.slice(1).includes('=') ? location.hash.slice(1) : `tab=${location.hash.slice(1)}`
-  );
+const readHash = () => hashParams(location.hash);
 
 /**
  * A check the server is running, and the error of one that failed (Storybook down, a broken
@@ -134,6 +110,33 @@ function Placeholder({ text }: { text: string }) {
       <div className={s.empty}>{text}</div>
     </main>
   );
+}
+
+/**
+ * A render error below it (a view meeting data it does not expect, a part whose code failed to
+ * load): the page says so, as it does a load error, instead of going blank. The error is still
+ * reported as uncaught, so what watches the page for errors (a test, `pxsig dashboard check`)
+ * sees it.
+ */
+export class Failsafe extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state: { error: Error | null } = { error: null };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+  componentDidCatch(error: Error) {
+    reportError(error);
+  }
+  render() {
+    const { error } = this.state;
+    return error ? (
+      <Placeholder text={t('app.renderError', { error: error.message })} />
+    ) : (
+      this.props.children
+    );
+  }
 }
 
 export function App() {
@@ -280,23 +283,24 @@ function Dashboard({ data, live }: { data: Data; live: ReturnType<typeof useData
       setTarget({ row, list, scenario: scenario ?? null }),
     []
   );
-  // `f`: the Review filter, or for Coverage the component to open.
+  // `f`: the Review filter, for Coverage the component to open, for `react` the function.
+  // Typed as Go where it is handed down: each target with its own argument.
   const go = React.useCallback(
-    (to: string, f?: string) => {
+    (to: Tab | 'react', f?: string) => {
       // The inspector's React section: Diagnostics › React on a function.
       if (to === 'react') return openReact('compiler', true, f);
       // One transition: the section and its focus or filter change together (lazy.ts).
       React.startTransition(() => {
         if (to === 'integrity') setCoverageFocus(f ? { component: f, at: Date.now() } : null);
         else if (f) setFilter(f);
-        setTab(to as Tab);
+        setTab(to);
       });
     },
     [openReact]
   );
   // The session summary's next steps: leave the inspector for a tab.
   const leaveFor = React.useCallback(
-    (to: string, f?: string) => (setTarget(null), go(to, f)),
+    (to: Tab | 'react', f?: string) => (setTarget(null), go(to, f)),
     [go]
   );
 
@@ -368,7 +372,7 @@ const Page = React.memo(function Page({
   coverageFocus: CoverageFocus | null;
   reactFocus: DiagnosticsFocus | null;
   mainRef: React.RefObject<HTMLElement | null>;
-  go: (t: string, f?: string) => void;
+  go: Go;
   open: (row: Row, list: Row[], scenario?: InspectTarget['scenario']) => void;
   openReact: (part: 'compiler' | 'renders', all?: boolean, fn?: string) => void;
   setTarget: (t: InspectTarget) => void;

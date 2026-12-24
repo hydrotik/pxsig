@@ -162,8 +162,11 @@ export const DialogDescription = pick('DialogDescription');
 function since<K extends 'Switch' | 'Slider'>(name: K, min: string) {
   const own = pick(name);
   const fallback = fallbacks[name] as React.ComponentType<ComponentProps[K]>;
-  return (props: ComponentProps[K]) =>
+  const Since = (props: ComponentProps[K]) =>
     React.createElement(props.disabled && older(adapterContract, min) ? fallback : own, props);
+  // Named in React's tools and render counts, as `marked` names its components.
+  Since.displayName = `Since(${name})`;
+  return Since;
 }
 export const Slider = since('Slider', '1.2.0');
 export const Switch = since('Switch', '1.2.0');

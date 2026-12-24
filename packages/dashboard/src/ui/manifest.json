@@ -294,7 +294,7 @@
         "views/react/Compiler",
         "views/react/Renders",
         "views/react/RendersPanel",
-        "views/react/shared"
+        "views/react/model"
       ]
     },
     "Icon": {

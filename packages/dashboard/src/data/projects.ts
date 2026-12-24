@@ -3,7 +3,7 @@
  * project a bare `/report/` opens on when the server holds several.
  */
 import React from 'react';
-import { served, setCurrentProject } from './request';
+import { request, served, setCurrentProject } from './request';
 
 export interface ProjectInfo {
   name: string;
@@ -20,8 +20,7 @@ let known: ProjectInfo[] | null = null;
 /** The server's projects, in pxsig.workspace.json's order (empty for a static report, or on a failure). */
 export function projectList(): Promise<ProjectInfo[]> {
   if (!served) return Promise.resolve([]);
-  asked ??= fetch('/__pxsig/projects', { cache: 'no-store' })
-    .then((r) => r.json() as Promise<{ projects?: ProjectInfo[] }>)
+  asked ??= request<{ projects?: ProjectInfo[] }>('/__pxsig/projects')
     .then((b) => (known = b.projects ?? []))
     .catch(() => (known = []));
   return asked;

@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { UiRoot } from '@ui';
-import { App } from './App';
+import { App, Failsafe } from './App';
 import { Decide } from './views/Decide';
 import { preloadAll, preloadFor } from './lazy';
 
@@ -14,7 +14,9 @@ const decideWindow = new URLSearchParams(location.search).has('decide');
 void (decideWindow ? Promise.resolve() : preloadFor(location.search, location.hash)).then(() => {
   createRoot(document.getElementById('root')!).render(
     <React.StrictMode>
-      <UiRoot>{decideWindow ? <Decide /> : <App />}</UiRoot>
+      <UiRoot>
+        <Failsafe>{decideWindow ? <Decide /> : <App />}</Failsafe>
+      </UiRoot>
     </React.StrictMode>
   );
   if (decideWindow) return;

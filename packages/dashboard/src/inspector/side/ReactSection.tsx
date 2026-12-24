@@ -8,8 +8,8 @@ import { Badge, Button, KeyValueItem, KeyValueList } from '@ui';
 import { t } from '../../copy';
 import type { Data, Row } from '../../data';
 import * as s from '../../dashboard.css';
-import { sinceLast } from '../../views/react/Renders';
-import { ChangeBadge, num, pathOf, rulesOf } from '../../views/react/shared';
+import { ChangeBadge, num, pathOf, rulesOf, sinceLast } from '../../views/react/model';
+import type { Go } from '../../sections';
 
 /** Top components listed. */
 const TOP = 5;
@@ -22,7 +22,7 @@ export function ReactSection({
   data: Data;
   row: Row;
   /** Diagnostics › React on a function (`react`, its id). */
-  onGo?: (tab: string, filter?: string) => void;
+  onGo?: Go;
 }) {
   const c = row.renders;
   const report = data.react?.report ?? null;

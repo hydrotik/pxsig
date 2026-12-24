@@ -1,6 +1,6 @@
 /** Decisions and requests the page sends to the pxsig server (data.ts re-exports each one). */
 import { decide } from '../link';
-import { type Refusal, withProject } from './request';
+import { request, withProject } from './request';
 
 /**
  * A decision's answer (server.md): `notice` says what was not kept (a reject's reason, while the
@@ -51,7 +51,7 @@ export async function dismissRejection(id: string, kind: 'visual' | 'a11y'): Pro
 }
 
 /** `POST /__pxsig/check`'s answer, or a refusal (server.md). */
-type RecheckAnswer = Refusal & {
+type RecheckAnswer = {
   queued?: string[];
   registered?: string[];
   skipped?: { name: string; why: string }[];
@@ -61,14 +61,7 @@ type RecheckAnswer = Refusal & {
 export async function recheck(
   ids: string[]
 ): Promise<{ queued: string[]; registered?: string[]; skipped?: { name: string; why: string }[] }> {
-  const r = await fetch('/__pxsig/check', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: withProject({ ids }),
-  });
-  // The server's answer (server.md); a body that is not JSON reads as {}.
-  const body = await (r.json() as Promise<RecheckAnswer>).catch((): RecheckAnswer => ({}));
-  if (!r.ok) throw new Error(body.error || r.statusText);
+  const body = await request<RecheckAnswer>('/__pxsig/check', withProject({ ids }));
   return { queued: body.queued ?? [], registered: body.registered, skipped: body.skipped };
 }
 
@@ -86,24 +79,12 @@ export async function approveStory(
   };
 }
 
-/** `POST /__pxsig/repair`'s answer (server.md). */
+/** `POST /__pxsig/repair`'s answer (server.md); {} when it was not JSON. */
 type RepairAnswer = {
   applied?: { action: string; result: string }[];
-  plan: { steps: { action: string; ids: string[] }[] };
+  plan?: { steps: { action: string; ids: string[] }[] };
 };
 
 /** Run the safe repairs on the server (never writes signatures, never approves, never prunes). */
-export async function repairSafe(): Promise<RepairAnswer> {
-  const r = await fetch('/__pxsig/repair', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: withProject({ apply: true }),
-  });
-  // The repair's answer, or a refusal; a body that is not JSON reads as {} (returned as it is
-  // when the answer was ok).
-  const body = await (r.json() as Promise<RepairAnswer & Refusal>).catch(
-    () => ({}) as RepairAnswer & Refusal
-  );
-  if (!r.ok) throw new Error(body.error || r.statusText);
-  return body;
-}
+export const repairSafe = () =>
+  request<RepairAnswer>('/__pxsig/repair', withProject({ apply: true }));

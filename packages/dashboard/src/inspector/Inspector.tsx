@@ -28,6 +28,7 @@ import { RejectedNote } from './RejectedNote';
 import { InspectorSide } from './side/Side';
 import { useEntryLinks } from './entryLinks';
 import { useInspectorNav } from './useInspectorNav';
+import type { Go } from '../sections';
 
 export interface InspectTarget {
   row: Row;
@@ -62,7 +63,7 @@ export function Inspector({
   onNavigate: (t: InspectTarget) => void;
   onClose: () => void;
   /** Leave the inspector for a tab (and filter): the session summary's next steps. */
-  onGo?: (tab: string, filter?: string) => void;
+  onGo?: Go;
   embedded?: boolean;
 }) {
   const {

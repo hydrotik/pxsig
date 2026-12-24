@@ -61,7 +61,10 @@ function message(key: string, count: unknown): string {
   return (typeof count === 'number' ? m[plurals.select(count)] : undefined) ?? m.other;
 }
 
-const show = (v: Vars[string]) => (typeof v === 'number' ? numbers.format(v) : String(v ?? ''));
+/** A number as the copy formats it, for the locale ("1,046"). */
+export const formatNumber = (n: number) => numbers.format(n);
+
+const show = (v: Vars[string]) => (typeof v === 'number' ? formatNumber(v) : String(v ?? ''));
 
 /** A message as text. */
 export function t(key: CopyKey, vars: Vars = {}): string {
@@ -81,7 +84,7 @@ export function tx(key: CopyKey, vars: Record<string, React.ReactNode>): React.R
   return parts.map((p, i) =>
     i % 2 ? (
       <React.Fragment key={i}>
-        {p in vars ? (typeof vars[p] === 'number' ? numbers.format(vars[p]) : vars[p]) : `{${p}}`}
+        {p in vars ? (typeof vars[p] === 'number' ? formatNumber(vars[p]) : vars[p]) : `{${p}}`}
       </React.Fragment>
     ) : (
       p

@@ -179,10 +179,12 @@ export async function checkAll() {
   const ALLOWED = /^(\.{1,2}\/|@ui$|react$|react\/|react-dom$|react-dom\/|@vanilla-extract\/css$)/;
   for (const f of sourceFiles(srcDir, ['ui/adapters'])) {
     const text = readFileSync(path.join(srcDir, f), 'utf8');
+    // Static imports and re-exports, side-effect imports, and `import()` (a lazy part, a type).
+    // Read as text: an `import('…')` inside a comment or a string counts too.
     for (const m of text.matchAll(
-      /(?:^|\n)\s*(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]/g
+      /(?:^|\n)\s*(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|(?:^|\n)\s*import\s*['"]([^'"]+)['"]|\bimport\(\s*['"]([^'"]+)['"]/g
     )) {
-      const spec = m[1] ?? m[2];
+      const spec = m[1] ?? m[2] ?? m[3];
       if (spec === '@ui-adapter' && f === 'ui/index.ts') continue;
       if (!ALLOWED.test(spec))
         problems.push(
