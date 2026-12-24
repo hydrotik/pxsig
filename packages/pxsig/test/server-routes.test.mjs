@@ -6,7 +6,7 @@
  *   node --test packages/pxsig/test/server-routes.test.mjs
  *
  * These pin today's answers, quirks included (a GET of an unknown action is 405 "POST only"; an
- * unknown POST action is checked like a decision's id), so moving the server's code changes none
+ * unknown POST action is 404 without its body read), so moving the server's code changes none
  * of them. Needs the Rust binary; skipped without it.
  */
 import assert from 'node:assert/strict';
@@ -76,7 +76,7 @@ test(
 );
 
 test(
-  'an unknown POST action passes the origin check, needs no token, reads its body and is 400 "bad id", or 404 "unknown action" with a valid id',
+  'an unknown POST action passes the origin check and is 404 "unknown action", with or without a token, its body unread',
   { skip },
   async () => {
     const f = fixture();
@@ -87,16 +87,15 @@ test(
         raw(S.port, { method: 'POST', path: '/__pxsig/nope', headers, body });
       for (const headers of [{}, { 'x-pxsig-token': token }]) {
         const tag = Object.keys(headers).length ? 'with the token' : 'without a token';
-        for (const body of [{}, { id: 'Not An Id' }, { id: 42 }]) {
+        // Never reaches `decide`: only a decision does (lib/guard.mjs DECISIONS). The body is not
+        // read: a project it names is not looked up.
+        for (const body of [{}, { id: 'Not An Id' }, { id: f.ids.ok }, { project: 'zz' }]) {
           const r = await post(body, headers);
-          assert.equal(r.status, 400, `${tag}, ${JSON.stringify(body)}`);
-          assert.deepEqual(r.json(), { error: 'bad id' });
+          assert.equal(r.status, 404, `${tag}, ${JSON.stringify(body)}`);
+          assert.deepEqual(r.json(), { error: 'unknown action' });
         }
-        const r = await post({ id: f.ids.ok }, headers);
-        assert.equal(r.status, 404, tag);
-        assert.deepEqual(r.json(), { error: 'unknown action' });
       }
-      // The origin is checked before the body is read.
+      // The origin is checked first.
       const cross = await post({ id: f.ids.ok }, { origin: 'http://elsewhere.test' });
       assert.equal(cross.status, 403);
       assert.equal(cross.json().error, 'cross-origin');
@@ -104,10 +103,6 @@ test(
       const sb = await post({ id: f.ids.ok }, { origin: STORYBOOK });
       assert.equal(sb.status, 403);
       assert.equal(sb.json().error, 'cross-origin');
-      // The project is picked from the body before the id is read.
-      const other = await post({ project: 'zz' });
-      assert.equal(other.status, 404);
-      assert.deepEqual(other.json(), { error: 'no project "zz" (projects: fixture)' });
     } finally {
       await S.stop();
     }
@@ -115,7 +110,7 @@ test(
 );
 
 test(
-  'an unknown POST action with a valid id is 409 on a read-only server (another process holds the lock)',
+  'a decision with a valid id is 409 on a read-only server (another process holds the lock)',
   { skip },
   async () => {
     const f = fixture();
@@ -125,14 +120,60 @@ test(
     );
     const S = await serve(f);
     try {
+      const token = /** @type {string} */ (readToken(f.repo, S.url));
       const post = (/** @type {unknown} */ body) =>
-        raw(S.port, { method: 'POST', path: '/__pxsig/nope', body });
+        raw(S.port, {
+          method: 'POST',
+          path: '/__pxsig/reject',
+          headers: { 'x-pxsig-token': token },
+          body,
+        });
       const bad = await post({});
       assert.equal(bad.status, 400, 'the id is read before the lock');
       assert.deepEqual(bad.json(), { error: 'bad id' });
       const r = await post({ id: f.ids.ok });
       assert.equal(r.status, 409, r.text);
       assert.match(r.json().error, /: this project is read-only until it is free$/);
+    } finally {
+      await S.stop();
+    }
+  }
+);
+
+test(
+  'a GET from another site is refused before it starts anything; a Storybook reads its statuses and events',
+  { skip },
+  async () => {
+    const f = fixture();
+    const S = await serve(f);
+    try {
+      // What an <img> on another site sends: no Origin, Sec-Fetch-Site: cross-site.
+      for (const path of [
+        '/__pxsig/integrity?fresh=1',
+        '/api/integrity?fresh=1',
+        `/__pxsig/gate-report?id=${f.ids.ok}`,
+        '/__pxsig/data',
+        '/__pxsig/status',
+      ]) {
+        const r = await raw(S.port, { path, headers: { 'sec-fetch-site': 'cross-site' } });
+        assert.equal(r.status, 403, path);
+        assert.deepEqual(r.json(), { error: 'cross-site' }, path);
+      }
+      const data = await raw(S.port, {
+        path: '/__pxsig/data',
+        headers: { origin: STORYBOOK, 'sec-fetch-site': 'same-site' },
+      });
+      assert.equal(data.status, 403, 'a Storybook reads the statuses and events only');
+      const status = await raw(S.port, {
+        path: '/__pxsig/status',
+        headers: { origin: STORYBOOK, 'sec-fetch-site': 'same-site' },
+      });
+      assert.equal(status.status, 200, status.text.slice(0, 200));
+      const typed = await raw(S.port, {
+        path: '/__pxsig/data',
+        headers: { 'sec-fetch-site': 'none' },
+      });
+      assert.equal(typed.status, 200, 'a URL a person typed');
     } finally {
       await S.stop();
     }

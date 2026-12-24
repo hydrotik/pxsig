@@ -26,6 +26,8 @@ import {
   NEEDS_TERMINAL_PRUNE,
   pageHeaders,
   personVia,
+  refuseRead,
+  STORYBOOK_READS,
   STORYBOOK_WRITES,
   TICKET_MS,
 } from '../src/lib/guard.mjs';
@@ -42,6 +44,44 @@ import {
 /** @import { Refusal } from './guard-helpers.mjs' */
 
 // --- the rules ------------------------------------------------------------------------------------
+
+test("a read from another site is refused; the CLI, a typed URL, the own page and a Storybook's statuses are not", () => {
+  const read = (
+    /** @type {string} */ action,
+    /** @type {import("node:http").IncomingHttpHeaders} */ headers
+  ) => refuseRead({ action, headers, ownOrigin: own, allowedOrigins: storybook });
+  const [sb] = storybook;
+  for (const action of ['integrity', 'gate-report', 'data', 'status', 'events', 'projects']) {
+    // An <img> or a link on any web page: cross-site, no Origin.
+    assert.deepEqual(
+      read(action, { 'sec-fetch-site': 'cross-site' }),
+      { status: 403, error: 'cross-site' },
+      action
+    );
+    assert.deepEqual(
+      read(action, { 'sec-fetch-site': 'same-site' }),
+      { status: 403, error: 'cross-site' },
+      action
+    );
+    assert.deepEqual(
+      read(action, { origin: 'http://elsewhere.test', 'sec-fetch-site': 'cross-site' }),
+      { status: 403, error: 'cross-origin' },
+      action
+    );
+    // The CLI, the MCP and scripts; a person typing the URL; the server's own page.
+    for (const h of [
+      {},
+      { 'sec-fetch-site': 'none' },
+      { 'sec-fetch-site': 'same-origin' },
+      { origin: own, 'sec-fetch-site': 'same-origin' },
+    ])
+      assert.equal(read(action, h), null, `${action} ${JSON.stringify(h)}`);
+    // A project's Storybook reads the statuses and the events only.
+    const fromSb = read(action, { origin: sb, 'sec-fetch-site': 'same-site' });
+    if (STORYBOOK_READS.has(action)) assert.equal(fromSb, null, action);
+    else assert.deepEqual(fromSb, { status: 403, error: 'cross-origin' }, action);
+  }
+});
 
 test('a decision without the dashboard link or a token is refused, with the way a person does it', () => {
   for (const action of DECISIONS) {

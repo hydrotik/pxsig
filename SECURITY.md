@@ -71,7 +71,12 @@ Storybook.
   image. It is not a review: the entry stays unreviewed.
 - **Writes from another site are refused, and so are hosts that are not loopback.** A POST whose
   `Sec-Fetch-Site` is not `same-origin` is treated like a foreign `Origin`, and a request whose
-  `Host` is not 127.0.0.1, localhost or [::1] is refused (DNS rebinding).
+  `Host` is not 127.0.0.1, localhost or [::1] is refused (DNS rebinding). A GET from another site
+  is refused too (`Sec-Fetch-Site` other than `same-origin` or `none`, or a foreign `Origin`),
+  except a project's Storybook reading the statuses and the event stream.
+- **Store files are sandboxed.** Everything served under `/p/<project>/` (renders, diffs, the
+  engine's diff pages) carries `Content-Security-Policy: sandbox` with `default-src 'none'`, so an
+  HTML or SVG file in the store runs no script on the server's origin.
 - **Requests without an `Origin` header can check, and run the repairs that write no baseline
   file.** Any process on the same machine can start checks, as it could run them directly.
 - **Approvals need a person.** Bulk approval, `check --update` and `a11y --prune` are refused when output is

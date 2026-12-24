@@ -28,12 +28,13 @@
  *
  * Every write also refuses a request a browser sent from another origin (CSRF): an Origin that
  * is not the server's own (or, for a check only, a project's Storybook: STORYBOOK_WRITES), or a
- * `Sec-Fetch-Site` other than same-origin. The link's cookie counts on same-origin requests only. Every request refuses a Host that is not loopback
- * (DNS rebinding).
+ * `Sec-Fetch-Site` other than same-origin. The link's cookie counts on same-origin requests only.
+ * A read refuses a request from another site too (`refuseRead`), bar a Storybook's statuses and
+ * events. Every request refuses a Host that is not loopback (DNS rebinding).
  *
  * This is a guard, not authentication: a process running as the person can read the token file.
  * It stops an agent (or a script) from approving by posting to the server or by reading the page,
- * and a web page from posting to it at all.
+ * and a web page from posting to it, or starting work with a GET, at all.
  */
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -65,6 +66,8 @@ export const DECISIONS = new Set([
 
 /** The writes a project's Storybook may send from its own origin: the addon's check. */
 export const STORYBOOK_WRITES = new Set(['check']);
+/** What a project's Storybook may read from its own origin: the addon's statuses and events. */
+export const STORYBOOK_READS = new Set(['status', 'events']);
 
 /** Decisions only the CLI's token may make: the dashboard has no such action. */
 export const CLI_ONLY = new Set(['a11y-prune']);
@@ -341,6 +344,24 @@ function refuseWrite({ action, headers, ownOrigin, allowedOrigins }) {
     return { status: 403, error: decision ? `cross-origin: ${NEEDS_PERSON}` : 'cross-origin' };
   if (site && site !== 'same-origin' && !fromStorybook)
     return { status: 403, error: decision ? `cross-site: ${NEEDS_PERSON}` : 'cross-site' };
+  return null;
+}
+
+/**
+ * Why a read (a GET, or a route that answers any method) is refused on its origin alone, or null.
+ * A page on another site may not start one: some reads do work and write files. Let through: no
+ * browser headers (the CLI, the MCP, scripts), a person typing the URL (`Sec-Fetch-Site: none`),
+ * the server's own pages, and a project's Storybook reading `STORYBOOK_READS`.
+ * @param {{ action: string, headers: IncomingHttpHeaders, ownOrigin: string, allowedOrigins: Set<string> }} req
+ * @returns {{ status: number, error: string } | null}
+ */
+export function refuseRead({ action, headers, ownOrigin, allowedOrigins }) {
+  const origin = headers.origin;
+  const site = headers['sec-fetch-site'];
+  if (origin && allowedOrigins.has(origin) && STORYBOOK_READS.has(action)) return null;
+  if (origin && origin !== ownOrigin) return { status: 403, error: 'cross-origin' };
+  if (site && site !== 'same-origin' && site !== 'none')
+    return { status: 403, error: 'cross-site' };
   return null;
 }
 

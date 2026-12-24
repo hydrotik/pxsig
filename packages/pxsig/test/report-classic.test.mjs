@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { inlineData } from '../src/lib/dashboard-dir.mjs';
 import { dashboardDir, dashboardPageDir, pageWithData, useDashboard } from '../src/report.mjs';
 
 const page = (/** @type {string} */ script) =>
@@ -37,4 +38,21 @@ test('the page is the classic build; a folder without one as it is', () => {
     useDashboard(saved);
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('inlined data is the data, whatever its strings hold', () => {
+  const html = page('<script src="./assets/app.js"></script>');
+  for (const title of ["costs $' now", 'a $` b', 'x $& y', '$1', '</script><!-- z'])
+    for (const shell of [
+      html,
+      html.replace('<!--pxsig:data-->', '<script id="pxsig-data">old</script>'),
+    ]) {
+      const out = inlineData(shell, { title });
+      const m = out.match(/<script id="pxsig-data">window\.PXSIG=([\s\S]*?)<\/script>/);
+      assert.ok(m, title);
+      assert.deepEqual(JSON.parse(m[1]), { title }, title);
+      assert.equal(out.match(/<script/g)?.length, 2, `${title}: no script added or lost`);
+      assert.doesNotMatch(m[1], /<!--/, title);
+      assert.ok(out.endsWith('<body><div id="root"></div></body>'), title);
+    }
 });

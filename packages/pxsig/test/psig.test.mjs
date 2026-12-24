@@ -148,3 +148,24 @@ test('the JS reader applies reading rules 1-3 to the section it returns, and nev
     assert.equal(readImage(at(name)), null, `${name}: image`);
   }
 });
+
+test('a header length past the end of the file is refused before anything is allocated', (t) => {
+  const dir = tempDir('psig-len', t);
+  /** @param {number} len @param {string} [head] */
+  const file = (len, head = '{"encryption":"none"}') => {
+    const pre = Buffer.alloc(10);
+    pre.write('PSIG', 0, 'latin1');
+    pre.writeUInt16LE(1, 4);
+    pre.writeUInt32LE(len, 6);
+    const f = join(dir, `${len}.psig`);
+    writeFileSync(f, Buffer.concat([pre, Buffer.from(head), Buffer.alloc(54 - head.length)]));
+    return f;
+  };
+  assert.deepEqual(readHeader(file(21)), { encryption: 'none' }, 'a header inside the file');
+  const rss = process.memoryUsage().rss;
+  // A 64-byte file whose prefix claims a 512 MiB header.
+  assert.equal(readHeader(file(0x1fffffe0)), null);
+  assert.equal(hasImage(file(0x1fffffe0)), false);
+  assert.ok(process.memoryUsage().rss - rss < 64 * 1024 * 1024, 'nothing the size of the claim');
+  assert.equal(readHeader(file(55)), null, 'one byte past the end');
+});

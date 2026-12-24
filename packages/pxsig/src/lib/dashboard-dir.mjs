@@ -38,6 +38,22 @@ export const STAMP = 'pxsig-build.json';
 export const pageDir = (dir) =>
   existsSync(join(dir, 'classic', 'index.html')) ? join(dir, 'classic') : dir;
 
+/**
+ * A build's index.html with `data` inlined as `window.PXSIG`, in place of its data script or its
+ * `<!--pxsig:data-->` placeholder. Every `<` in the JSON is escaped, so no string in it can end the
+ * script or open a comment; the replacement is a function, so `$&`, `` $` `` and `$'` in a string
+ * stay as they are.
+ * @param {string} html
+ * @param {unknown} data
+ */
+export const inlineData = (html, data) => {
+  const json = JSON.stringify(data).replace(/</g, '\\u003c');
+  return html.replace(
+    /<script id="pxsig-data">[\s\S]*?<\/script>|<!--pxsig:data-->/,
+    () => `<script id="pxsig-data">window.PXSIG=${json}</script>`
+  );
+};
+
 const BUILTIN = /^[a-z0-9][a-z0-9-]*$/;
 
 /**
