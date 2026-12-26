@@ -275,7 +275,9 @@ export function buildPlan(
   { stale, modeOf, only = null, component = null, mode = null, cmd = 'pxsig' }
 ) {
   // a11y.json is pxsig's own: entry id → accepted rule ids.
-  const accepted = /** @type {Record<string, string[]>} */ (readStoreJson(P.store.a11y, {}));
+  const accepted = /** @type {Record<string, string[]>} */ (
+    readStoreJson(P.store.a11y, {}, P.workspaceRoot)
+  );
   const reports = readReports(P);
   const items = classify({
     accepted,
@@ -391,7 +393,9 @@ export function applyPrune(
       { status: 409 }
     );
   // a11y.json is pxsig's own: entry id → accepted rule ids.
-  const base = /** @type {Record<string, string[]>} */ (readStoreJson(P.store.a11y, {}));
+  const base = /** @type {Record<string, string[]>} */ (
+    readStoreJson(P.store.a11y, {}, P.workspaceRoot)
+  );
   const at = new Date().toISOString();
   /** @type {PruneLine[]} */
   const lines = [];

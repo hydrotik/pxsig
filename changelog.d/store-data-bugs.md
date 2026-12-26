@@ -14,10 +14,12 @@
 - **Damaged store files are refused instead of read as empty.** The server's decisions refuse an
   empty, unparsable or non-object `a11y.json`, `reports/review.json`, `reports/a11y-review.json` or
   `reports/rejections.json`, which used to read as `{}`. They answer 409 with a message that names
-  the file; a batch skips each entry it would decide, with that message. `pxsig check`, a server
-  check, `pxsig a11y --prune` and `pxsig snapshot` refuse such an `a11y.json`. A server check does
-  so before it renders. `pxsig check` already stopped on an `a11y.json` that does not parse, and now
-  also stops on one that holds something other than a JSON object.
+  the file relative to the workspace root (`app/.pxsig/a11y.json`), or by its folder and itself for
+  a store outside the workspace, never by an absolute path; a batch skips each entry it would
+  decide, with that message. `pxsig check`, a server check, `pxsig a11y --prune` and `pxsig
+  snapshot` refuse such an `a11y.json`. A server check does so before it renders. `pxsig check`
+  already stopped on an `a11y.json` that does not parse, and now also stops on one that holds
+  something other than a JSON object.
   To update: fix or delete the damaged file, then run the command or decide again.
 
 ### Fixed

@@ -258,8 +258,8 @@ export function keepOnDisk(at, entries, rows, { manifest = false } = {}) {
   try {
     // pxsig's own files.
     files = {
-      review: /** @type {ReviewFile} */ (readStoreJson(paths.review, {})),
-      a11yReview: /** @type {A11yReviewFile} */ (readStoreJson(paths.a11yReview, {})),
+      review: /** @type {ReviewFile} */ (readStoreJson(paths.review, {}, at.root)),
+      a11yReview: /** @type {A11yReviewFile} */ (readStoreJson(paths.a11yReview, {}, at.root)),
     };
   } catch (e) {
     return `the decisions were not updated after this check: ${/** @type {Error} */ (e).message}`;

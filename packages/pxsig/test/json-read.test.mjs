@@ -7,7 +7,7 @@
  * file changed too recently for its stat to show the next write (`keptKey`).
  */
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -23,6 +23,8 @@ import { tempDir } from './fixture.mjs';
 
 const VALUE = { version: 1, projects: { app: '.' } };
 const TEXT = JSON.stringify(VALUE);
+/** A workspace root the files below are outside of, as a store configured elsewhere can be. */
+const root = tempDir('json-read-ws');
 
 /**
  * @param {import('node:test').TestContext} t
@@ -81,18 +83,18 @@ test('a missing or broken file throws, or gives the fallback (null by default)',
 
 test('a store file read back whole: the fallback only when missing, else an object or 409', (t) => {
   const missing = join(tempDir('json-read', t), 'none.json');
-  assert.equal(readStoreJson(missing, 'fallback'), 'fallback');
-  assert.deepEqual(readStoreJson(file(t, TEXT), {}), VALUE);
+  assert.equal(readStoreJson(missing, 'fallback', root), 'fallback');
+  assert.deepEqual(readStoreJson(file(t, TEXT), {}, root), VALUE);
   /** @param {string | Buffer} body @param {string} why */
   const refused = (body, why) => {
     const p = file(t, body);
     assert.throws(
-      () => readStoreJson(p, {}),
+      () => readStoreJson(p, {}, root),
       (e) => {
         assert.equal(/** @type {{ status?: number }} */ (e).status, 409);
         assert.equal(
           /** @type {Error} */ (e).message,
-          // Outside the working folder: the folder's name and the file's, never the path.
+          // Outside the workspace: the folder's name and the file's, never the path.
           `cannot read ${basename(dirname(p))}/pxsig.workspace.json: ${why}; fix the file (a merge can leave conflict markers in it), then try again`
         );
         return true;
@@ -116,7 +118,7 @@ test(
     const p = file(t, TEXT);
     chmodSync(p, 0o000);
     assert.throws(
-      () => readStoreJson(p, {}),
+      () => readStoreJson(p, {}, root),
       (e) => {
         const { message } = /** @type {Error} */ (e);
         const name = `${basename(dirname(p))}/pxsig.workspace.json`;
@@ -164,25 +166,18 @@ test('keptKey: no key for a file changed within 2 s, as the next write in its ti
   assert.equal(keptKey(st, 99n * s), null, 'times ahead of the clock: no key');
 });
 
-test('a store file is named from the current folder when it holds the workspace file, else by its folder', (t) => {
-  const root = realpathSync(tempDir('json-read-cwd', t));
-  const p = join(root, 'app', '.pxsig', 'a11y.json');
+test('a store file in the workspace is named from its root, one outside it by its folder', (t) => {
+  const ws = tempDir('json-read-named', t);
+  const p = join(ws, 'app', '.pxsig', 'a11y.json');
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, '[]');
-  const was = process.cwd();
-  process.chdir(root);
-  t.after(() => process.chdir(was));
   const tail =
     'not a JSON object; fix the file (a merge can leave conflict markers in it), then try again';
-  // No pxsig.workspace.json here: the working folder is not the workspace's.
-  assert.throws(() => readStoreJson(p, {}), { message: `cannot read .pxsig/a11y.json: ${tail}` });
-  writeFileSync(join(root, 'pxsig.workspace.json'), TEXT);
-  assert.throws(() => readStoreJson(p, {}), {
+  assert.throws(() => readStoreJson(p, {}, ws), {
     message: `cannot read app/.pxsig/a11y.json: ${tail}`,
   });
-  // A store outside the current folder (store.dir may be `../…` or absolute): its folder and itself.
-  mkdirSync(join(root, 'app', 'ws'));
-  writeFileSync(join(root, 'app', 'ws', 'pxsig.workspace.json'), TEXT);
-  process.chdir(join(root, 'app', 'ws'));
-  assert.throws(() => readStoreJson(p, {}), { message: `cannot read .pxsig/a11y.json: ${tail}` });
+  // A store outside the workspace (store.dir may be `../…` or absolute): its folder and itself.
+  assert.throws(() => readStoreJson(p, {}, join(ws, 'other')), {
+    message: `cannot read .pxsig/a11y.json: ${tail}`,
+  });
 });

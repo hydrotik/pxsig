@@ -88,7 +88,7 @@ export async function runChecks(srv, S) {
       const entries = manifest.stories.filter((e) => asked.has(e.id));
       // An a11y.json that cannot be read fails the check before anything renders (read again after
       // the renders, for the decisions made meanwhile).
-      readStoreJson(P.store.a11y, null);
+      readStoreJson(P.store.a11y, null, P.workspaceRoot);
       // Guard: a broken Storybook index makes every render its error page. Refuse, record nothing.
       const idx = await fetchStoryIndex(manifest.baseUrl);
       if (!idx.healthy)
@@ -194,7 +194,9 @@ export async function runChecks(srv, S) {
       );
       const at = new Date().toISOString();
       const byRender = new Map(results.map((r) => [r.id, r]));
-      const a11yBase = /** @type {A11yBaseline | null} */ (readStoreJson(P.store.a11y, null));
+      const a11yBase = /** @type {A11yBaseline | null} */ (
+        readStoreJson(P.store.a11y, null, P.workspaceRoot)
+      );
       const envs = { ...res.baselineEnvs, ...byId(current) };
       const fresh = new Map(
         entries

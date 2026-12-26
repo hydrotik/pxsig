@@ -9,7 +9,7 @@ import { KeyValueItem, KeyValueList, Slider } from '@ui';
 import { t } from '../../copy';
 import * as s from '../../dashboard.css';
 import { fmt } from '../../data';
-import type { Analysis } from '../analyse';
+import { countsOnly, type Analysis } from '../analyse';
 import type { Loaded } from '../Inspector';
 
 export function ChangesSection({
@@ -107,9 +107,9 @@ export function ChangesSection({
         ) : (
           <li className={s.muted}>
             {analysis.changed
-              ? analysis.diff
-                ? ''
-                : t('inspector.changes.countsOnly')
+              ? countsOnly(analysis)
+                ? t('inspector.changes.countsOnly')
+                : ''
               : t(masksOnly ? 'inspector.changes.masksOnly' : 'inspector.changes.noneOver', {
                   tol,
                 })}

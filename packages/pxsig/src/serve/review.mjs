@@ -122,7 +122,7 @@ export async function approve(srv, S, id, meta = {}) {
     throw httpError(409, `${id} passes: nothing to approve`);
   // a11y.json (entry id → accepted rule ids), read before anything is written.
   const base = current?.a11y?.violations
-    ? /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {}))
+    ? /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {}, P.workspaceRoot))
     : null;
   const batch = meta.batch ?? newBatch(meta.via ?? 'dashboard');
   // The log line's HEAD, read beside the engine call instead of blocking the event loop.
@@ -199,7 +199,9 @@ export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
   const before = sha256(paths(P, e).sig);
   // Read before the baseline is restored, as in `approve`.
   const base =
-    'a11yBefore' in entry ? /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {})) : null;
+    'a11yBefore' in entry
+      ? /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {}, P.workspaceRoot))
+      : null;
   const res = undo(P, manifest, entry.batch, {
     git: false,
     ids: [id],
@@ -357,7 +359,7 @@ export async function decideInLock(srv, S, action, id, meta) {
   // Asked before anything is read, and only for a reject with a note: no spawn otherwise.
   const ignore = action === 'reject' && hasNote(meta) ? await reportsStateAsync(S.P) : null;
   // review.json is this server's own file; check.json too.
-  const rv = /** @type {ReviewFile} */ (readStoreJson(S.reviewPath, {}));
+  const rv = /** @type {ReviewFile} */ (readStoreJson(S.reviewPath, {}, S.P.workspaceRoot));
   refuseUnreadableRejections(S);
   const rows = /** @type {CheckReport} */ (readJsonKept(S.checkPath, { rows: [] })).rows;
   const row = rows.find((r) => r.id === id);

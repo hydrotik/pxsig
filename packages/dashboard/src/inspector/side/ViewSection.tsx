@@ -1,8 +1,7 @@
 /** The inspector's View section (Inspector.tsx), embedded only: view controls, change arrows. */
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { t } from '../../copy';
 import * as s from '../../dashboard.css';
-import type { Analysis } from '../analyse';
 import type { Loaded } from '../Inspector';
 import { ChangeNav } from '../controls';
 
@@ -17,14 +16,7 @@ export function ViewSection({
 }: {
   viewControls: ReactNode;
   pixels: Loaded | null;
-  regions: Analysis['regions'];
-  region: number;
-  stepRegion: (d: number) => unknown;
-  /** A masks-only change (masks.ts): said in place of "No changes". */
-  masksOnly: boolean;
-  /** Past the area bound (analyse.ts): changes are counted, not mapped. */
-  countsOnly: boolean;
-}) {
+} & Omit<ComponentProps<typeof ChangeNav>, 'size'>) {
   return (
     <section className={s.sideSection}>
       <h3 className={s.sectionTitle}>{t('inspector.sections.view')}</h3>
