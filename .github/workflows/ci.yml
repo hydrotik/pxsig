@@ -52,9 +52,9 @@ jobs:
       - run: node scripts/check-versions.mjs
       # Every relative link and #anchor in the tracked Markdown resolves.
       - run: node scripts/check-links.mjs
-      # Source and test files: at most 5,000 tokens, and one already over may not grow
-      # (scripts/file-size-baseline.json; the pre-commit hook checks the staged files).
-      - run: node scripts/check-file-size.mjs --all
+      # Source and test files over 5,000 tokens, as warnings on the run.
+      # Advisory: a large file never fails the run.
+      - run: node scripts/check-file-size.mjs
       # Every script's own tests (scripts/*.test.mjs), found by name so a new one cannot be left
       # out: the clean check's rules, the published package.json files, changelog fragments, the
       # release files and platform packages, the Windows runtime check, versions, links, the

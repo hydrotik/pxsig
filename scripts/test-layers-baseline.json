@@ -177,7 +177,6 @@
     "scripts/bundle-sbom.test.mjs": "process",
     "scripts/changelog.test.mjs": "process",
     "scripts/check-dashboard-build.test.mjs": "process",
-    "scripts/check-file-size.test.mjs": "process",
     "scripts/check-shots.test.mjs": "process",
     "scripts/dashboard-build.test.mjs": "process",
     "scripts/doc-links.test.mjs": "process",
