@@ -24,7 +24,7 @@ type P<T extends (props: never) => unknown> = Parameters<T>[0];
 
 /** What the sections take, from Inspector.tsx (`analysis` and `m` may be missing). */
 export type SideProps = P<typeof PixelSection> &
-  Omit<P<typeof ViewSection>, 'pixels' | 'masksOnly'> &
+  Omit<P<typeof ViewSection>, 'pixels' | 'masksOnly' | 'countsOnly'> &
   Omit<
     P<typeof ChangesSection>,
     'analysis' | 'loaded' | 'W' | 'H' | 'tol' | 'regions' | 'region' | 'masksOnly'
@@ -99,6 +99,7 @@ export function InspectorSide({
           region={region}
           stepRegion={stepRegion}
           masksOnly={onlyMasks}
+          countsOnly={!!analysis && !analysis.diff}
         />
       ) : null}
       <Pixel

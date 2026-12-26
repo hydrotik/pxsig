@@ -1523,7 +1523,8 @@
       "change": "Change {index} / {total}",
       "noChanges": "No changes",
       "position": "{index} / {total}",
-      "masksOnly": "Masks changed"
+      "masksOnly": "Masks changed",
+      "countsOnly": "Counts only"
     },
     "review": {
       "reject": "Reject",
@@ -1624,6 +1625,7 @@
       "maxDelta": "Max channel Δ",
       "size": "Size",
       "noneOver": "No pixel differs by more than {tol}.",
+      "countsOnly": "The two sizes are too far apart to map the changes: only the counts are shown.",
       "detailOnly": {
         "one": "{count} detail tile changed below the pixel tolerance of {tol}.",
         "other": "{count} detail tiles changed below the pixel tolerance of {tol}."

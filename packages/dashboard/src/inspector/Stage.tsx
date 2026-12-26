@@ -70,7 +70,7 @@ export function Stage(p: Props) {
           al,
           <>
             <DiffViewer.Layer kind="latest" />
-            {p.analysis && p.showHighlight && !p.originals ? (
+            {p.analysis?.highlight && p.showHighlight && !p.originals ? (
               <DiffViewer.Layer kind="highlight" source={p.analysis.highlight} />
             ) : null}
             {boxes}
@@ -98,7 +98,7 @@ export function Stage(p: Props) {
       </>
     );
   } else if (mode === 'diff') {
-    panes = p.analysis
+    panes = p.analysis?.diff
       ? pane(
           `changed pixels (Δ > ${p.tol})`,
           <>

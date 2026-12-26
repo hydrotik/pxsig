@@ -79,7 +79,11 @@ export function InspectorToolbar({
         {/* Last: Approve at the right edge (controls.tsx ReviewButtons). */}
         {embedded ? reviewButtons : null}
         {hasPixels && !embedded ? (
-          <ChangeNav {...{ regions, region, stepRegion }} masksOnly={masksOnly(row, analysis)} />
+          <ChangeNav
+            {...{ regions, region, stepRegion }}
+            masksOnly={masksOnly(row, analysis)}
+            countsOnly={!!analysis && !analysis.diff}
+          />
         ) : null}
       </ToolbarEnd>
     </Toolbar>

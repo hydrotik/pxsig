@@ -13,6 +13,7 @@ export function ViewSection({
   region,
   stepRegion,
   masksOnly,
+  countsOnly,
 }: {
   viewControls: ReactNode;
   pixels: Loaded | null;
@@ -21,6 +22,8 @@ export function ViewSection({
   stepRegion: (d: number) => unknown;
   /** A masks-only change (masks.ts): said in place of "No changes". */
   masksOnly: boolean;
+  /** Past the area bound (analyse.ts): changes are counted, not mapped. */
+  countsOnly: boolean;
 }) {
   return (
     <section className={s.sideSection}>
@@ -43,7 +46,13 @@ export function ViewSection({
                   index: region < 0 ? '–' : region + 1,
                   total: regions.length,
                 })
-              : t(masksOnly ? 'inspector.nav.masksOnly' : 'inspector.nav.noChanges')}
+              : t(
+                  countsOnly
+                    ? 'inspector.nav.countsOnly'
+                    : masksOnly
+                      ? 'inspector.nav.masksOnly'
+                      : 'inspector.nav.noChanges'
+                )}
           </span>
           <IconButton
             size="sm"

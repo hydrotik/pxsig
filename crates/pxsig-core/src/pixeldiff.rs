@@ -30,7 +30,8 @@ pub const REGION_TILE: usize = 8;
 
 /// How many times the larger image's own area the diff may cover. Two images of very different
 /// shapes (n×1 and 1×n) cover n² pixels together; past this, the diff counts the changed pixels
-/// but makes no mask and no regions.
+/// but makes no mask and no regions. The dashboard's inspector has the same bound
+/// (packages/dashboard/src/inspector/analyse.ts); its analyse.test.mjs checks the two agree.
 pub const MAX_AREA_RATIO: usize = 4;
 
 /// The largest channel difference of pixel (x, y), inside both images.
