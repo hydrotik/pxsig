@@ -7,6 +7,7 @@ import { Button, Link } from '@ui';
 import { t } from '../../copy';
 import * as s from '../../dashboard.css';
 import type { Data, pathsFor } from '../../data';
+import { storePath } from '../../data/layout';
 
 /** Copies a file's path in the repository; says so for a moment after. */
 function CopyPath({ value, label }: { value: string; label: string }) {
@@ -70,9 +71,6 @@ export function FilesSection({
   /** The open rejections' packets: [label, URL] (packetsOf). */
   packets?: [string, string][];
 }) {
-  // A served URL (/p/<project>/renders/…) or a static one (./renders/…) → the file in the store.
-  const repoPath = (u: string) =>
-    `${data.store ?? '.pxsig'}/${u.replace(/^\/p\/[^/]+\//, '').replace(/^\.\//, '')}`;
   return (
     <section className={s.sideSection}>
       <h3 className={s.sectionTitle}>{t('inspector.sections.files')}</h3>
@@ -100,7 +98,7 @@ export function FilesSection({
               </span>
             </Link>
             <span className={`${s.mono} ${s.muted}`}>{sizes[url] ?? ''}</span>
-            <CopyPath value={repoPath(url)} label={label} />
+            <CopyPath value={storePath(data.store, url)} label={label} />
           </li>
         ))}
         {sb ? (

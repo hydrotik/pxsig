@@ -19,7 +19,7 @@ import { openProject } from '../../pxsig/src/lib/workspace.mjs';
 import { projectFile } from '../../pxsig/src/serve/pages.mjs';
 import { data as fixtureData } from '../fixtures/scenarios.mjs';
 import { drifts } from '../src/data/drift.ts';
-import { storeFiles } from '../src/data/layout.ts';
+import { storeFiles, storePath } from '../src/data/layout.ts';
 
 /** A project folder with its config; removed after the test. @param {import('node:test').TestContext} t */
 function project(t) {
@@ -100,40 +100,62 @@ test('drift: the dashboard decides it as lib/drift.mjs does', () => {
     );
 });
 
-test("a verdict's file URLs are the ones the server answers from the store", async (t) => {
-  const { P } = project(t);
-  const id = 'ui-button--primary';
-  const files = {
-    after: join(P.store.latest, `${id}.png`),
-    heat: join(P.store.diffLatest, `${id}.diff.png`),
-    baseSig: join(P.store.diffLatest, `${id}.baseline.png`),
-    curSig: join(P.store.diffLatest, `${id}.current.png`),
-    page: join(P.store.diffLatest, `${id}.diff.html`),
-  };
-  for (const [k, f] of Object.entries(files)) {
-    mkdirSync(dirname(f), { recursive: true });
-    writeFileSync(f, k);
-  }
-  // The baseline image comes out of the entry's .psig: there is none here, so the route says so.
-  const S = { P, manifest: { stories: [{ id, sig: '.pxsig/baselines/none.psig' }] } };
-  const srv = /** @type {any} */ ({ states: new Map([[P.name, S]]) });
-  // As serve/create.mjs routes /p/<project>/<rest>.
-  const server = createServer((req, res) => {
-    const m = decodeURIComponent(new URL(String(req.url), 'http://x').pathname).match(
-      /^\/p\/([^/]+)\/(.+)$/
-    );
-    if (m) projectFile(srv, req, res, m[1], m[2]);
-    else res.writeHead(404).end();
+// The second id holds what a URL path segment must encode (a manifest id may: lib/entry-id.mjs).
+for (const id of ['ui-button--primary@dark', 'ui-button--a b#c%d@dark'])
+  test(`a verdict's file URLs are the ones the server answers from the store (${id})`, async (t) => {
+    const { P } = project(t);
+    const files = {
+      after: join(P.store.latest, `${id}.png`),
+      heat: join(P.store.diffLatest, `${id}.diff.png`),
+      baseSig: join(P.store.diffLatest, `${id}.baseline.png`),
+      curSig: join(P.store.diffLatest, `${id}.current.png`),
+      page: join(P.store.diffLatest, `${id}.diff.html`),
+    };
+    for (const [k, f] of Object.entries(files)) {
+      mkdirSync(dirname(f), { recursive: true });
+      writeFileSync(f, k);
+    }
+    // The baseline image comes out of the entry's .psig: there is none here, so the route says so.
+    const S = { P, manifest: { stories: [{ id, sig: '.pxsig/baselines/none.psig' }] } };
+    const srv = /** @type {any} */ ({ states: new Map([[P.name, S]]) });
+    // As serve/create.mjs routes /p/<project>/<rest>.
+    const server = createServer((req, res) => {
+      const m = decodeURIComponent(new URL(String(req.url), 'http://x').pathname).match(
+        /^\/p\/([^/]+)\/(.+)$/
+      );
+      if (m) projectFile(srv, req, res, m[1], m[2]);
+      else res.writeHead(404).end();
+    });
+    await new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(undefined)));
+    t.after(() => server.close());
+    const base = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
+    const urls = storeFiles(buildData(P).paths, id);
+    for (const [k, f] of Object.entries(files)) {
+      const r = await fetch(`${base}${urls[/** @type {keyof typeof urls} */ (k)]}`);
+      assert.equal(r.status, 200, `${k}: ${urls[/** @type {keyof typeof urls} */ (k)]}`);
+      assert.equal(await r.text(), readFileSync(f, 'utf8'), k);
+    }
+    const before = await fetch(`${base}${urls.before}`);
+    assert.deepEqual([before.status, await before.json()], [404, { error: 'no baseline image' }]);
   });
-  await new Promise((ok) => server.listen(0, '127.0.0.1', () => ok(undefined)));
-  t.after(() => server.close());
-  const base = `http://127.0.0.1:${/** @type {import('node:net').AddressInfo} */ (server.address()).port}`;
-  const urls = storeFiles(buildData(P).paths, id);
-  for (const [k, f] of Object.entries(files)) {
-    const r = await fetch(`${base}${urls[/** @type {keyof typeof urls} */ (k)]}`);
-    assert.equal(r.status, 200, `${k}: ${urls[/** @type {keyof typeof urls} */ (k)]}`);
-    assert.equal(await r.text(), readFileSync(f, 'utf8'), k);
-  }
-  const before = await fetch(`${base}${urls.before}`);
-  assert.deepEqual([before.status, await before.json()], [404, { error: 'no baseline image' }]);
+
+test("a scenario's file URLs encode the tag, the name and the id", () => {
+  const P = { diffRoot: '/d/', renders: '/r/', baselines: '/b/', rejected: '/x/' };
+  const f = storeFiles(P, 'a--b#1@dark', { tag: 't 1', name: 'n?2' });
+  assert.equal(f.before, '/r/t%201/control/a--b%231@dark.png');
+  assert.equal(f.after, '/r/t%201/n%3F2/a--b%231@dark.png');
+  assert.equal(f.page, '/d/t%201/n%3F2/a--b%231@dark.diff.html');
+});
+
+test('an id with a lone surrogate gets URLs instead of throwing', () => {
+  const P = { diffRoot: '/d/', renders: '/r/', baselines: '/b/', rejected: '/x/' };
+  assert.equal(storeFiles(P, 'a\uD800b').after, '/r/latest/a%EF%BF%BDb.png');
+  assert.equal(storeFiles(P, '\u{1F600}').after, '/r/latest/%F0%9F%98%80.png');
+});
+
+test('the copied store path is decoded, so it names the file on disk', () => {
+  const P = { diffRoot: '/p/x/diff/', renders: './renders/', baselines: '/b/', rejected: '/x/' };
+  const f = storeFiles(P, 'ui-button--a b#c%d@dark');
+  assert.equal(storePath(undefined, f.after), '.pxsig/renders/latest/ui-button--a b#c%d@dark.png');
+  assert.equal(storePath('store', f.heat), 'store/diff/latest/ui-button--a b#c%d@dark.diff.png');
 });
