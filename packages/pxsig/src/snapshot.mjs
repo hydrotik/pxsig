@@ -17,7 +17,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { readLog, traceLog } from './lib/approvals.mjs';
 import { readHeader } from './lib/psig.mjs';
-import { readStoreJson } from './lib/files.mjs';
+import { readA11yBaseline } from './lib/files.mjs';
 import { readManifest } from './lib/manifest-read.mjs';
 import { PXSIG_VERSION } from './lib/workspace.mjs';
 /** @import { ApprovalLine, Manifest, ManifestEntry, Project } from './types.js' */
@@ -86,9 +86,7 @@ export function envSummary(env) {
  */
 function a11yRules(P) {
   // a11y.json, as pxsig writes it: an object.
-  const a = /** @type {Record<string, unknown>} */ (
-    readStoreJson(P.store.a11y, {}, P.workspaceRoot)
-  );
+  const a = readA11yBaseline(P, {});
   /** @type {Record<string, string[]>} */
   const out = {};
   for (const [id, list] of Object.entries(a))
