@@ -344,7 +344,8 @@ function legacyPersonal(file) {
 /**
  * git's answers for the setup problems, asked side by side without blocking: conflicted store
  * files, pxsig's checkout, whether reports/ is ignored (fills `reportsState`'s cache) and whether
- * `sig`, the first baseline, is binary. `sameFeeds` (build-identity.mjs) still runs git in sync.
+ * `sig`, the first baseline, is binary. `sameFeeds` (build-identity.mjs) and, for a gate set to warn,
+ * `readinessTally` (`repoKey`, lib/machine.mjs) still run git in sync.
  * @param {IntegrityContext} ctx
  * @param {string} [sig] repository-relative, as the manifest names it
  */
