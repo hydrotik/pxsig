@@ -18,7 +18,7 @@ import { DiffViewer } from '../diff-viewer';
 import { StatusOf } from '../parts/StatusOf';
 import { t } from '../copy';
 import * as s from '../dashboard.css';
-import type { Analysis } from './analyse';
+import { countsOnly, type Analysis } from './analyse';
 import { ChangeNav, ModeChoice, ZoomButtons } from './controls';
 import { masksOnly } from './masks';
 
@@ -82,7 +82,7 @@ export function InspectorToolbar({
           <ChangeNav
             {...{ regions, region, stepRegion }}
             masksOnly={masksOnly(row, analysis)}
-            countsOnly={!!analysis && !analysis.diff}
+            countsOnly={countsOnly(analysis)}
           />
         ) : null}
       </ToolbarEnd>

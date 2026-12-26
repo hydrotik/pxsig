@@ -68,13 +68,14 @@ export const ZoomButtons = memo(function ZoomButtons({ z }: { z: ZoomState }) {
   );
 });
 
-/** The toolbar's previous and next change. */
+/** The previous and next change: in the toolbar, and in the embedded side panel's View section. */
 export const ChangeNav = memo(function ChangeNav({
   regions,
   region,
   stepRegion,
   masksOnly = false,
   countsOnly = false,
+  size,
 }: {
   regions: Analysis['regions'];
   region: number;
@@ -83,10 +84,13 @@ export const ChangeNav = memo(function ChangeNav({
   masksOnly?: boolean;
   /** Past the area bound (analyse.ts): changes are counted, not mapped, so none to step to. */
   countsOnly?: boolean;
+  /** Unset: the surrounding toolbar's size. */
+  size?: 'sm';
 }) {
   return (
     <span className={s.row}>
       <IconButton
+        size={size}
         emphasis="outline"
         disabled={!regions.length}
         label={t('inspector.nav.prevChange')}
@@ -109,6 +113,7 @@ export const ChangeNav = memo(function ChangeNav({
             )}
       </span>
       <IconButton
+        size={size}
         emphasis="outline"
         disabled={!regions.length}
         label={t('inspector.nav.nextChange')}

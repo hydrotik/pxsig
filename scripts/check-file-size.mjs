@@ -11,7 +11,8 @@
  *
  * Usage: node scripts/check-file-size.mjs (CI's clean job runs it). Under GitHub Actions each file
  * is also a warning annotation on the run.
- * Exit 0, with or without files over the limit; 2 outside a git repository.
+ * Exit 0, with or without files over the limit; 2 when `git rev-parse` fails (for example outside
+ * a git repository, or git not on PATH). A later git call that fails throws (exit 1).
  */
 import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
@@ -93,20 +94,32 @@ function tracked(cwd) {
   );
 }
 
+/**
+ * What to print when `git rev-parse` fails: git missing from PATH is told from a folder outside a
+ * repository, and git's own words are kept.
+ * @param {unknown} err
+ */
+export function gitFailure(err) {
+  const { code, stderr } = /** @type {{ code?: string, stderr?: string | Buffer }} */ (err ?? {});
+  if (code === 'ENOENT') return '[file-size] git is not installed or not on PATH';
+  const said = String(stderr ?? '').trim();
+  return `[file-size] not inside a git repository${said ? ` (git: ${said})` : ''}`;
+}
+
 // argv[1] is resolved like import.meta.url, which the loader gives with symlinks resolved.
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  /** @type {Array<{ path: string, bytes: number }>} */
-  let files;
+  /** @type {string} */
+  let root;
   try {
-    const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {
+    root = execFileSync('git', ['rev-parse', '--show-toplevel'], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     }).trim();
-    files = tracked(root);
-  } catch {
-    console.error('[file-size] not inside a git repository');
+  } catch (err) {
+    console.error(gitFailure(err));
     process.exit(2);
   }
+  const files = tracked(root);
   const actions = process.env.GITHUB_ACTIONS === 'true';
   for (const line of report(oversized(files), files.length, { actions })) console.log(line);
 }

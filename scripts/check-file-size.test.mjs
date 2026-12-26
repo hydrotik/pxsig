@@ -2,7 +2,15 @@
 // limit, and what it prints. It only reports; nothing here can fail a commit or a CI run.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { counted, EXEMPT, LIMIT, oversized, report, tokensOf } from './check-file-size.mjs';
+import {
+  counted,
+  EXEMPT,
+  gitFailure,
+  LIMIT,
+  oversized,
+  report,
+  tokensOf,
+} from './check-file-size.mjs';
 
 test('counted: source and test files by extension, not built, vendored or exempt files', () => {
   for (const p of ['src/a.mjs', 'b.ts', 'c/d.tsx', 'crates/x/src/main.rs', 'e.test.mjs', 'f.cjs'])
@@ -50,4 +58,17 @@ test('the report lists each file, then a summary; under GitHub Actions as warnin
   assert.deepEqual(report([], 3), [
     '[file-size] 3 tracked source file(s), 0 over 5,000 tokens (advisory)',
   ]);
+});
+
+test('a failed git call: git missing is told from a folder outside a repository', () => {
+  assert.equal(
+    gitFailure(Object.assign(new Error('spawnSync git ENOENT'), { code: 'ENOENT' })),
+    '[file-size] git is not installed or not on PATH'
+  );
+  assert.equal(
+    gitFailure(
+      Object.assign(new Error('Command failed'), { stderr: 'fatal: not a git repository\n' })
+    ),
+    '[file-size] not inside a git repository (git: fatal: not a git repository)'
+  );
 });
