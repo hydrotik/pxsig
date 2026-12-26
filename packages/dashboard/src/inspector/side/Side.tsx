@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import * as s from '../../dashboard.css';
-import type { Analysis } from '../analyse';
+import { countsOnly, type Analysis } from '../analyse';
 import { A11ySection } from './A11ySection';
 import { ChangesSection } from './ChangesSection';
 import { FilesSection, packetsOf } from './FilesSection';
@@ -99,7 +99,7 @@ export function InspectorSide({
           region={region}
           stepRegion={stepRegion}
           masksOnly={onlyMasks}
-          countsOnly={!!analysis && !analysis.diff}
+          countsOnly={countsOnly(analysis)}
         />
       ) : null}
       <Pixel

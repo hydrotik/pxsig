@@ -7,7 +7,7 @@ import { Button, Link } from '@ui';
 import { t } from '../../copy';
 import * as s from '../../dashboard.css';
 import type { Data, pathsFor } from '../../data';
-import { storePath } from '../../data/layout';
+import { packetUrl, storePath } from '../../data/layout';
 
 /** Copies a file's path in the repository; says so for a moment after. */
 function CopyPath({ value, label }: { value: string; label: string }) {
@@ -48,9 +48,7 @@ export function packetsOf(data: Data, id: string): [string, string][] {
     ] as const
   ).flatMap<[string, string]>(([kind, label]) => {
     const folder = data.rejections?.[kind]?.[id]?.packet;
-    return folder
-      ? [[t(label), `${base}${folder.replace(/^reports\/rejected\//, '')}rejection.md`]]
-      : [];
+    return folder ? [[t(label), packetUrl(base, folder)]] : [];
   });
 }
 

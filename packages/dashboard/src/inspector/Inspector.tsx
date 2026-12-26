@@ -1,7 +1,7 @@
 import React from 'react';
 import { CopyValue, Dialog, DialogDescription, DialogTitle, Progress } from '@ui';
 import { type Data, type Queue, type Row, decisionOf, fmt, served } from '../data';
-import { analyse, cellsLayer, loadImg, readPixels, type Analysis } from './analyse';
+import { analyse, cellsLayer, countsOnly, loadImg, readPixels, type Analysis } from './analyse';
 import { Stage } from './Stage';
 import { DiffViewer, type DiffViewerActions } from '../diff-viewer';
 import { t } from '../copy';
@@ -274,7 +274,7 @@ export function Inspector({
       pixels={pixels}
       showHighlight={showHighlight}
       setShowHighlight={setShowHighlight}
-      countsOnly={!!analysis && !analysis.diff}
+      countsOnly={countsOnly(analysis)}
       showBoxes={showBoxes}
       setShowBoxes={setShowBoxes}
       detail={detail}

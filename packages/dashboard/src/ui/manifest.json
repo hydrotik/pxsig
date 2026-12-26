@@ -94,7 +94,6 @@
       "usedBy": [
         "inspector/GateReport",
         "inspector/controls",
-        "inspector/side/ViewSection",
         "parts/TopBar"
       ]
     },

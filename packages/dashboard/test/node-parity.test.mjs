@@ -19,7 +19,7 @@ import { openProject } from '../../pxsig/src/lib/workspace.mjs';
 import { projectFile } from '../../pxsig/src/serve/pages.mjs';
 import { data as fixtureData } from '../fixtures/scenarios.mjs';
 import { drifts } from '../src/data/drift.ts';
-import { storeFiles, storePath } from '../src/data/layout.ts';
+import { packetUrl, storeFiles, storePath } from '../src/data/layout.ts';
 
 /** A project folder with its config; removed after the test. @param {import('node:test').TestContext} t */
 function project(t) {
@@ -158,4 +158,17 @@ test('the copied store path is decoded, so it names the file on disk', () => {
   const f = storeFiles(P, 'ui-button--a b#c%d@dark');
   assert.equal(storePath(undefined, f.after), '.pxsig/renders/latest/ui-button--a b#c%d@dark.png');
   assert.equal(storePath('store', f.heat), 'store/diff/latest/ui-button--a b#c%d@dark.diff.png');
+});
+
+test("a rejection packet's URL encodes its folder as an id is, and its copied path is decoded", () => {
+  const url = packetUrl('/p/x/reports/rejected/', 'reports/rejected/a%zz#b/');
+  assert.equal(url, '/p/x/reports/rejected/a%25zz%23b/rejection.md');
+  assert.equal(storePath(undefined, url), '.pxsig/reports/rejected/a%zz#b/rejection.md');
+});
+
+test('a URL with a % that starts no escape is copied as it is, not thrown on', () => {
+  assert.equal(
+    storePath('s', '/p/x/reports/rejected/a%zz/rejection.md'),
+    's/reports/rejected/a%zz/rejection.md'
+  );
 });

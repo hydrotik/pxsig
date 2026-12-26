@@ -25,6 +25,9 @@ export interface Analysis {
  */
 export const MAX_AREA_RATIO = 4;
 
+/** Whether an analysis is past the area bound: its changes are counted, not mapped. */
+export const countsOnly = (analysis: Analysis | null) => !!analysis && !analysis.diff;
+
 /** Whether the W x H grid of two sizes stays within the area bound. */
 export const withinBound = (a: Pixels, b: Pixels) =>
   Math.max(a.width, b.width) * Math.max(a.height, b.height) <=

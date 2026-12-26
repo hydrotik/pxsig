@@ -12,8 +12,10 @@
  */
 import type { Data } from './types.ts';
 
-// A lone surrogate (which isFileNameId lets through) would make encodeURIComponent throw; it is
-// replaced by U+FFFD first, as String#toWellFormed does, so storeFiles never throws.
+// A manifest's ids hold no lone surrogate (lib/manifest-read.mjs refuses one), but a scenario
+// report's tag and name, and an id in a hand-edited store file, are not checked. A lone surrogate
+// would make encodeURIComponent throw, so it is replaced by U+FFFD first, as String#toWellFormed
+// does.
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
 const seg = (s: string) =>
   encodeURIComponent(s.replace(LONE_SURROGATE, '\uFFFD')).replace(/%40/g, '@').replace(/%3A/g, ':');
@@ -24,8 +26,25 @@ const seg = (s: string) =>
  */
 export function storePath(store: string | undefined, url: string) {
   const rel = url.replace(/^\/p\/[^/]+\//, '').replace(/^\.\//, '');
-  return `${store ?? '.pxsig'}/${decodeURIComponent(rel)}`;
+  let path = rel;
+  try {
+    path = decodeURIComponent(rel);
+  } catch {
+    // Not one this module encoded (a `%` with no two hex digits after it, or escapes that are not UTF-8): shown as it is.
+  }
+  return `${store ?? '.pxsig'}/${path}`;
 }
+
+/**
+ * The URL of a rejection packet's rejection.md: its store-relative folder (`reports/rejected/<id>/`)
+ * under the server's `paths.rejected`, each folder name encoded as an id is.
+ */
+export const packetUrl = (rejected: string, folder: string) =>
+  `${rejected}${folder
+    .replace(/^reports\/rejected\//, '')
+    .split('/')
+    .map((name) => (name ? seg(name) : name))
+    .join('/')}rejection.md`;
 
 export function storeFiles(
   P: Data['paths'],

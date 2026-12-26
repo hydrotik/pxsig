@@ -1,10 +1,10 @@
 /** The inspector's View section (Inspector.tsx), embedded only: view controls, change arrows. */
 import type { ReactNode } from 'react';
-import { IconButton } from '@ui';
 import { t } from '../../copy';
 import * as s from '../../dashboard.css';
 import type { Analysis } from '../analyse';
 import type { Loaded } from '../Inspector';
+import { ChangeNav } from '../controls';
 
 export function ViewSection({
   viewControls,
@@ -30,40 +30,7 @@ export function ViewSection({
       <h3 className={s.sectionTitle}>{t('inspector.sections.view')}</h3>
       <div className={s.stack}>{viewControls}</div>
       {pixels ? (
-        <span className={s.row}>
-          <IconButton
-            size="sm"
-            emphasis="outline"
-            disabled={!regions.length}
-            label={t('inspector.nav.prevChange')}
-            onClick={() => stepRegion(-1)}
-          >
-            ‹
-          </IconButton>
-          <span className={s.micro}>
-            {regions.length
-              ? t('inspector.nav.change', {
-                  index: region < 0 ? '–' : region + 1,
-                  total: regions.length,
-                })
-              : t(
-                  countsOnly
-                    ? 'inspector.nav.countsOnly'
-                    : masksOnly
-                      ? 'inspector.nav.masksOnly'
-                      : 'inspector.nav.noChanges'
-                )}
-          </span>
-          <IconButton
-            size="sm"
-            emphasis="outline"
-            disabled={!regions.length}
-            label={t('inspector.nav.nextChange')}
-            onClick={() => stepRegion(1)}
-          >
-            ›
-          </IconButton>
-        </span>
+        <ChangeNav {...{ regions, region, stepRegion, masksOnly, countsOnly }} size="sm" />
       ) : null}
     </section>
   );

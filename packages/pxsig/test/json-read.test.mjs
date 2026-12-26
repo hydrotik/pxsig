@@ -7,7 +7,7 @@
  * file changed too recently for its stat to show the next write (`keptKey`).
  */
 import assert from 'node:assert/strict';
-import { chmodSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -92,7 +92,7 @@ test('a store file read back whole: the fallback only when missing, else an obje
         assert.equal(/** @type {{ status?: number }} */ (e).status, 409);
         assert.equal(
           /** @type {Error} */ (e).message,
-          // The folder's name and the file's, never the path.
+          // Outside the working folder: the folder's name and the file's, never the path.
           `cannot read ${basename(dirname(p))}/pxsig.workspace.json: ${why}; fix the file (a merge can leave conflict markers in it), then try again`
         );
         return true;
@@ -162,4 +162,27 @@ test('keptKey: no key for a file changed within 2 s, as the next write in its ti
   const touched = { ...st, ctimeNs: 101n * s };
   assert.equal(keptKey(touched, 102n * s), null, 'a newer ctime counts (an mtime set back)');
   assert.equal(keptKey(st, 99n * s), null, 'times ahead of the clock: no key');
+});
+
+test('a store file is named from the current folder when it holds the workspace file, else by its folder', (t) => {
+  const root = realpathSync(tempDir('json-read-cwd', t));
+  const p = join(root, 'app', '.pxsig', 'a11y.json');
+  mkdirSync(dirname(p), { recursive: true });
+  writeFileSync(p, '[]');
+  const was = process.cwd();
+  process.chdir(root);
+  t.after(() => process.chdir(was));
+  const tail =
+    'not a JSON object; fix the file (a merge can leave conflict markers in it), then try again';
+  // No pxsig.workspace.json here: the working folder is not the workspace's.
+  assert.throws(() => readStoreJson(p, {}), { message: `cannot read .pxsig/a11y.json: ${tail}` });
+  writeFileSync(join(root, 'pxsig.workspace.json'), TEXT);
+  assert.throws(() => readStoreJson(p, {}), {
+    message: `cannot read app/.pxsig/a11y.json: ${tail}`,
+  });
+  // A store outside the current folder (store.dir may be `../…` or absolute): its folder and itself.
+  mkdirSync(join(root, 'app', 'ws'));
+  writeFileSync(join(root, 'app', 'ws', 'pxsig.workspace.json'), TEXT);
+  process.chdir(join(root, 'app', 'ws'));
+  assert.throws(() => readStoreJson(p, {}), { message: `cannot read .pxsig/a11y.json: ${tail}` });
 });
