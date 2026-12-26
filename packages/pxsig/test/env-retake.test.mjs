@@ -80,9 +80,8 @@ test('an --update stops on an a11y.json it cannot read, before it asks or writes
   writeFileSync(a11yBaselinePath, '{\n<<<<<<< HEAD\n}\n');
   let closed = false;
   const S = /** @type {never} */ ({
-    P: { workspaceRoot: tempDir('update-ws', t) },
+    P: { workspaceRoot: tempDir('update-ws', t), store: { a11y: a11yBaselinePath } },
     kind: null,
-    a11yBaselinePath,
     die: (/** @type {string} */ m) => {
       throw new Error(`died: ${m}`);
     },
