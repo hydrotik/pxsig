@@ -82,7 +82,9 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   const { rustRes, rows, rc } = cmp;
   // --- 5. a11y: new violations against the a11y baseline ------------------------------------------
   // a11y.json, as pxsig writes it.
-  const a11yBase = /** @type {A11yBaseline | null} */ (readStoreJson(a11yBaselinePath, null));
+  const a11yBase = /** @type {A11yBaseline | null} */ (
+    readStoreJson(a11yBaselinePath, null, P.workspaceRoot)
+  );
 
   // --- 6. report -------------------------------------------------------------------------------------------
   // The last check.json this check (or the server) wrote.

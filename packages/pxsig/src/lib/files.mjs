@@ -32,12 +32,9 @@ import {
   writeSync,
 } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname } from 'node:path';
 import { insidePath } from './paths.mjs';
 /** @import { TornLine } from '../types.js' */
-
-/** The workspace's file, as lib/workspace/find.mjs names it (not imported: that module reads files with this one). */
-const WORKSPACE_FILE = 'pxsig.workspace.json';
 
 /**
  * Test-only: stop here as a crash would (exit 97), when PXSIG_FAULT names this point.
@@ -147,16 +144,17 @@ export const readJson = (path, fallback = null) => {
  * it is missing. Unlike `readJson`, a file that does not parse, is UTF-16 or holds something other
  * than a JSON object throws an error that names it: a caller that set one key on a fallback and
  * wrote it back would drop every other entry.
- * The error carries `status: 409`, so the server answers a conflict the person resolves. When the
- * current folder holds pxsig.workspace.json and the file is inside it, the file is named from there
- * (`app/.pxsig/a11y.json`), so one project's is told from another's; otherwise by its folder's name
- * and its own (`.pxsig/a11y.json`, `reports/review.json`). Never by an absolute path: the server
- * sends it to the dashboard, and that would name the user.
+ * The error carries `status: 409`, so the server answers a conflict the person resolves. It names
+ * the file relative to the workspace root (`app/.pxsig/a11y.json`), as a manifest's errors do, so
+ * one project's is told from another's; a file outside the workspace by its folder's name and its
+ * own (`.pxsig/a11y.json`). Never by an absolute path: the server sends it to the dashboard, and
+ * that would name the user.
  * @param {string} path
  * @param {unknown} fallback
+ * @param {string} root the workspace root, the file is named from
  * @returns {unknown}
  */
-export function readStoreJson(path, fallback) {
+export function readStoreJson(path, fallback, root) {
   if (!existsSync(path)) return fallback;
   /** @type {unknown} */
   let value;
@@ -171,10 +169,7 @@ export function readStoreJson(path, fallback) {
     why = message.startsWith(`${path} `) ? `it ${message.slice(path.length + 1)}` : message;
   }
   if (!why) return value;
-  const cwd = process.cwd();
-  const name =
-    (existsSync(join(cwd, WORKSPACE_FILE)) && insidePath(cwd, path)) ||
-    `${basename(dirname(path))}/${basename(path)}`;
+  const name = insidePath(root, path) ?? `${basename(dirname(path))}/${basename(path)}`;
   throw Object.assign(
     new Error(
       `cannot read ${name}: ${why.split(path).join(name)}; fix the file (a merge can leave conflict markers in it), then try again`

@@ -63,7 +63,7 @@ export async function compare(S, sel, run, react = null, current = {}) {
   const historyEnf = [];
   if (enf?.configured.length) {
     // a11y.json, as pxsig writes it.
-    const base = /** @type {A11yBaseline} */ (readStoreJson(a11yBaselinePath, {}));
+    const base = /** @type {A11yBaseline} */ (readStoreJson(a11yBaselinePath, {}, P.workspaceRoot));
     const a11yNew = results.filter((r) =>
       // renderStories gives every result its entry's id.
       r.a11y?.violations?.some((v) => !(base[/** @type {string} */ (r.id)] ?? []).includes(v.id))

@@ -43,7 +43,7 @@ export const packetUrl = (rejected: string, folder: string) =>
   `${rejected}${folder
     .replace(/^reports\/rejected\//, '')
     .split('/')
-    .map((name) => (name ? seg(name) : name))
+    .map(seg)
     .join('/')}rejection.md`;
 
 export function storeFiles(

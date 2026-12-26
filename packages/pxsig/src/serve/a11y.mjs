@@ -108,9 +108,9 @@ async function a11yDecide(srv, S, action, id, meta) {
   const ignore = ask ? await reportsStateAsync(P) : null;
   const ignored = ignore?.ignored ?? false;
   // a11y-review.json and a11y.json are pxsig's own files.
-  const av = /** @type {A11yReviewFile} */ (readStoreJson(S.a11yReviewPath, {}));
+  const av = /** @type {A11yReviewFile} */ (readStoreJson(S.a11yReviewPath, {}, P.workspaceRoot));
   refuseUnreadableRejections(S);
-  const base = /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {}));
+  const base = /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {}, P.workspaceRoot));
   const at = new Date().toISOString();
   const via = meta.via ?? 'dashboard';
   const ref = decisionRef();

@@ -86,7 +86,9 @@ export function envSummary(env) {
  */
 function a11yRules(P) {
   // a11y.json, as pxsig writes it: an object.
-  const a = /** @type {Record<string, unknown>} */ (readStoreJson(P.store.a11y, {}));
+  const a = /** @type {Record<string, unknown>} */ (
+    readStoreJson(P.store.a11y, {}, P.workspaceRoot)
+  );
   /** @type {Record<string, string[]>} */
   const out = {};
   for (const [id, list] of Object.entries(a))

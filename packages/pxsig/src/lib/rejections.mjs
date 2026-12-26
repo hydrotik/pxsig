@@ -75,12 +75,14 @@ export function readRejections(P) {
  * The open rejections, for a change written back: a file that cannot be read throws (lib/files.mjs
  * `readStoreJson`, status 409) instead of reading as none, which the write would put in its place.
  * Decisions call it before they write anything.
- * @param {{ store: { reports: string } }} P
+ * @param {{ store: { reports: string }, workspaceRoot: string }} P
  * @returns {RejectionsFile}
  */
 export function readRejectionsToWrite(P) {
   // rejections.json is pxsig's own file: an object.
-  const r = /** @type {Partial<RejectionsFile>} */ (readStoreJson(files(P).json, {}));
+  const r = /** @type {Partial<RejectionsFile>} */ (
+    readStoreJson(files(P).json, {}, P.workspaceRoot)
+  );
   return { visual: map(r.visual), a11y: map(r.a11y) };
 }
 
@@ -178,7 +180,7 @@ export function openRejection(
 /**
  * Close the open rejection of `id`, if there is one; the event keeps its reasons in the log.
  * `ref` and `via` are the closing decision's (none for `passed` and `removed`).
- * @param {{ store: { reports: string } }} P
+ * @param {{ store: { reports: string }, workspaceRoot: string }} P
  * @param {RejectionKind} kind
  * @param {string} id
  * @param {RejectionClose} as
@@ -242,7 +244,7 @@ function verdict(kind, row, at) {
  * `passed`. With `known` (the manifest's ids), rejections of entries no longer in it close as
  * `removed`. A rejections.json that cannot be read is left as it is: `notUpdated` says why, for the
  * check to print.
- * @param {{ store: { reports: string } }} P
+ * @param {{ store: { reports: string }, workspaceRoot: string }} P
  * @param {Iterable<CheckRow>} rows
  * @param {{ known?: ReadonlySet<string> | null, at?: string }} [opts]
  * @returns {AfterCheck}
@@ -332,7 +334,7 @@ export function removePacket(P, kind, id) {
 /**
  * Record where an open rejection's packet is (store-relative), or why there is none. Null when
  * the rejection closed meanwhile: the caller removes what it wrote.
- * @param {{ store: { reports: string } }} P
+ * @param {{ store: { reports: string }, workspaceRoot: string }} P
  * @param {RejectionKind} kind
  * @param {string} id
  * @param {{ packet: string | null, packetError?: string | null }} at
@@ -353,7 +355,7 @@ export function setPacket(P, kind, id, { packet, packetError = null }) {
  * Remove every packet whose rejection is no longer open (and any half-written one): the server
  * does this at start. Returns how many went: none while rejections.json cannot be read, since
  * every packet would look closed.
- * @param {{ store: { reports: string } }} P
+ * @param {{ store: { reports: string }, workspaceRoot: string }} P
  */
 export function sweepPackets(P) {
   const root = join(P.store.reports, 'rejected');

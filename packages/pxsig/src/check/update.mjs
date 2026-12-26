@@ -48,7 +48,7 @@ export async function update(S, sel, prep, run, cmp) {
   let a11yBase = null;
   if (!passed)
     try {
-      a11yBase = /** @type {A11yBaseline} */ (readStoreJson(a11yBaselinePath, {}));
+      a11yBase = /** @type {A11yBaseline} */ (readStoreJson(a11yBaselinePath, {}, P.workspaceRoot));
     } catch (e) {
       await pool.close();
       die(/** @type {Error} */ (e).message);
