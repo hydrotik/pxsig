@@ -274,6 +274,7 @@ export function Inspector({
       pixels={pixels}
       showHighlight={showHighlight}
       setShowHighlight={setShowHighlight}
+      countsOnly={!!analysis && !analysis.diff}
       showBoxes={showBoxes}
       setShowBoxes={setShowBoxes}
       detail={detail}

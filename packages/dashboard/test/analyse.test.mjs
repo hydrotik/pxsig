@@ -1,15 +1,23 @@
 /**
  * The inspector's pixel analysis (src/inspector/analyse.ts): `diffPixels` gives, pixel for pixel,
  * what the per-pixel definition below gives, on the sample pair the dashboard check serves and on
- * pairs of different sizes, at several tolerances.
+ * pairs of different sizes, at several tolerances; past the area bound, `countChanged` gives the
+ * definition's counts.
  */
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { sampleImages } from '../../pxsig/src/dashboard-check/server.mjs';
-import { diffPixels, regionsOf } from '../src/inspector/analyse.ts';
+import {
+  MAX_AREA_RATIO,
+  countChanged,
+  diffPixels,
+  regionsOf,
+  withinBound,
+} from '../src/inspector/analyse.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const { PNG } = createRequire(path.join(here, '../../pxsig/package.json'))('pngjs');
@@ -102,5 +110,41 @@ test('noise pairs, alpha and every channel varying: the same as the definition',
   for (const tol of [0, 64, 128, 200, 255]) {
     same(noise(64, 48, 1), noise(64, 48, 2), tol);
     same(noise(64, 48, 3), noise(50, 60, 4), tol);
+  }
+});
+
+test("the area bound is the engine's MAX_AREA_RATIO", () => {
+  const rs = readFileSync(
+    new URL('../../../crates/pxsig-core/src/pixeldiff.rs', import.meta.url),
+    'utf8'
+  );
+  const engine = rs.match(/pub const MAX_AREA_RATIO: usize = (\d+);/);
+  assert.ok(engine, 'pixeldiff.rs defines MAX_AREA_RATIO');
+  assert.equal(MAX_AREA_RATIO, Number(engine[1]));
+});
+
+test("the area bound: four times the larger image's area, the edge included", () => {
+  const px = (width, height) => ({ data: new Uint8ClampedArray(0), width, height });
+  assert.equal(withinBound(px(64, 48), px(50, 60)), true);
+  assert.equal(withinBound(px(100, 1), px(1, 4)), true, '100 x 4 is four times 100 x 1');
+  assert.equal(withinBound(px(100, 1), px(1, 5)), false);
+  assert.equal(withinBound(px(200, 1), px(1, 200)), false);
+});
+
+test('past the bound and within it: the counts of the definition', () => {
+  for (const tol of [0, 64, 255]) {
+    for (const [a, b] of [
+      [noise(200, 1, 5), noise(1, 200, 6)],
+      [noise(64, 48, 3), noise(50, 60, 4)],
+      [noise(64, 48, 1), noise(64, 48, 2)],
+    ]) {
+      const want = reference(a, b, tol);
+      assert.deepEqual(countChanged(a, b, tol), {
+        W: want.W,
+        H: want.H,
+        changed: want.changed,
+        maxD: want.maxD,
+      });
+    }
   }
 });

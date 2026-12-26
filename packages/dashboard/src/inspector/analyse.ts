@@ -2,7 +2,8 @@
  * In-browser pixel analysis for the inspector — the same algorithm as the Rust
  * `pixel_diff` (pxsig-core/src/pixeldiff.rs), live under the tolerance slider:
  * a changed-pixel mask, the dimmed "pixel diff" view, the highlight overlay, and
- * change regions (8px tiles holding a changed pixel, joined 8-way, largest first).
+ * change regions (8px tiles holding a changed pixel, joined 8-way, largest first). Past the
+ * engine's area bound (`MAX_AREA_RATIO`) it counts the changed pixels only, as the engine does.
  */
 import type { Region } from '../data';
 
@@ -11,9 +12,47 @@ export interface Analysis {
   H: number;
   changed: number;
   maxD: number;
-  diff: HTMLCanvasElement;
-  highlight: HTMLCanvasElement;
+  /** The dimmed pixel diff and the overlay; `null` past the area bound, with no regions. */
+  diff: HTMLCanvasElement | null;
+  highlight: HTMLCanvasElement | null;
   regions: Region[];
+}
+
+/**
+ * How many times the larger image's own area the W x H grid may cover. Kept in step with
+ * MAX_AREA_RATIO in crates/pxsig-core/src/pixeldiff.rs; test/analyse.test.mjs checks the two. Two
+ * images of very different shapes (n x 1 and 1 x n) cover n² pixels together.
+ */
+export const MAX_AREA_RATIO = 4;
+
+/** Whether the W x H grid of two sizes stays within the area bound. */
+export const withinBound = (a: Pixels, b: Pixels) =>
+  Math.max(a.width, b.width) * Math.max(a.height, b.height) <=
+  MAX_AREA_RATIO * Math.max(a.width * a.height, b.width * b.height);
+
+/**
+ * `diffPixels`' counts with no W x H buffers: the pixels both images cover are compared, every
+ * other pixel of the grid has a difference of 255. For sizes past the area bound.
+ */
+export function countChanged(a: Pixels, b: Pixels, tol: number) {
+  const W = Math.max(a.width, b.width);
+  const H = Math.max(a.height, b.height);
+  const ow = Math.min(a.width, b.width);
+  const oh = Math.min(a.height, b.height);
+  let changed = 255 > tol ? W * H - ow * oh : 0;
+  let maxD = W * H > ow * oh ? 255 : 0;
+  for (let y = 0; y < oh; y++)
+    for (let x = 0, i = y * a.width * 4, j = y * b.width * 4; x < ow; x++, i += 4, j += 4) {
+      let d = 0;
+      for (let c = 0; c < 4; c++) {
+        const v = a.data[i + c] - b.data[j + c];
+        if (v > d) d = v;
+        else if (-v > d) d = -v;
+      }
+      if (d > maxD) maxD = d;
+      if (d > tol) changed++;
+    }
+  return { W, H, changed, maxD };
 }
 
 export const canvasOf = (w: number, h: number) =>
@@ -103,6 +142,8 @@ export function diffPixels(
 }
 
 export function analyse(pa: ImageData, pb: ImageData, tol: number): Analysis {
+  if (!withinBound(pa, pb))
+    return { ...countChanged(pa, pb, tol), diff: null, highlight: null, regions: [] };
   const W = Math.max(pa.width, pb.width);
   const H = Math.max(pa.height, pb.height);
   const diff = canvasOf(W, H);

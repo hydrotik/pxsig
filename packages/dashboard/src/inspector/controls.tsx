@@ -74,12 +74,15 @@ export const ChangeNav = memo(function ChangeNav({
   region,
   stepRegion,
   masksOnly = false,
+  countsOnly = false,
 }: {
   regions: Analysis['regions'];
   region: number;
   stepRegion: (d: number) => unknown;
   /** A masks-only change (masks.ts): said in place of "No changes". */
   masksOnly?: boolean;
+  /** Past the area bound (analyse.ts): changes are counted, not mapped, so none to step to. */
+  countsOnly?: boolean;
 }) {
   return (
     <span className={s.row}>
@@ -97,7 +100,13 @@ export const ChangeNav = memo(function ChangeNav({
               index: region < 0 ? '–' : region + 1,
               total: regions.length,
             })
-          : t(masksOnly ? 'inspector.nav.masksOnly' : 'inspector.nav.noChanges')}
+          : t(
+              countsOnly
+                ? 'inspector.nav.countsOnly'
+                : masksOnly
+                  ? 'inspector.nav.masksOnly'
+                  : 'inspector.nav.noChanges'
+            )}
       </span>
       <IconButton
         emphasis="outline"
@@ -165,6 +174,7 @@ export const ViewControls = memo(function ViewControls({
   showTiles,
   setShowTiles,
   originals,
+  countsOnly,
   setOriginals,
   isNew,
 }: {
@@ -185,6 +195,8 @@ export const ViewControls = memo(function ViewControls({
   setShowTiles: (v: boolean) => void;
   /** Originals: the images with no analysis; the overlay switches show disabled. */
   originals: boolean;
+  /** Sizes past the area bound (analyse.ts): no highlight and no regions, the switches disabled. */
+  countsOnly: boolean;
   setOriginals: (v: boolean) => void;
   /** A new entry (no baseline) has nothing to hide, so no Originals switch. */
   isNew: boolean;
@@ -234,9 +246,9 @@ export const ViewControls = memo(function ViewControls({
       {pixels && mode === 'side' ? (
         <label className={s.ctl} data-control>
           <Switch
-            checked={showHighlight && !originals}
+            checked={showHighlight && !originals && !countsOnly}
             onCheckedChange={setShowHighlight}
-            disabled={originals}
+            disabled={originals || countsOnly}
             label={t('inspector.toggles.highlightLabel')}
           />{' '}
           {t('inspector.toggles.highlight')}
@@ -245,9 +257,9 @@ export const ViewControls = memo(function ViewControls({
       {pixels ? (
         <label className={s.ctl} data-control>
           <Switch
-            checked={showBoxes && !originals}
+            checked={showBoxes && !originals && !countsOnly}
             onCheckedChange={setShowBoxes}
-            disabled={originals}
+            disabled={originals || countsOnly}
             label={t('inspector.toggles.regionsLabel')}
           />{' '}
           {t('inspector.toggles.regions')}

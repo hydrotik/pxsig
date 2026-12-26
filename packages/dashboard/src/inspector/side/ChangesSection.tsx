@@ -2,7 +2,8 @@
  * The inspector's Changes section (Inspector.tsx): the Tolerance that decides which pixels count as
  * changed (disabled while Originals is on), changed pixels, the size, the regions. A detail-only
  * change (detailOnly.ts) lists its detail tiles in the regions' place and says why; a masks-only
- * change (masks.ts) says that only the masks changed.
+ * change (masks.ts) says that only the masks changed; sizes past the area bound (analyse.ts) give
+ * the counts only, and it says so.
  */
 import { KeyValueItem, KeyValueList, Slider } from '@ui';
 import { t } from '../../copy';
@@ -106,7 +107,9 @@ export function ChangesSection({
         ) : (
           <li className={s.muted}>
             {analysis.changed
-              ? ''
+              ? analysis.diff
+                ? ''
+                : t('inspector.changes.countsOnly')
               : t(masksOnly ? 'inspector.changes.masksOnly' : 'inspector.changes.noneOver', {
                   tol,
                 })}
