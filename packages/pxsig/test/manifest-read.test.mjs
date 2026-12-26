@@ -18,7 +18,13 @@ import { projectSnapshot } from '../src/snapshot.mjs';
 import { tempDir } from './fixture.mjs';
 
 test('isFileNameId takes any one file name, an entry id or not, and nothing that leaves it', () => {
-  for (const id of ['button--primary', 'button--primary__Open Menu@dark', 'a..b', '…'])
+  for (const id of [
+    'button--primary',
+    'button--primary__Open Menu@dark',
+    'a..b',
+    '…',
+    'a\u{1F600}',
+  ])
     assert.equal(isFileNameId(id), true, id);
   for (const id of [
     '',
@@ -32,6 +38,8 @@ test('isFileNameId takes any one file name, an entry id or not, and nothing that
     'a\nb',
     'a\u0085b',
     'a\u009fb',
+    'a\ud800b',
+    'a\udc00',
     1,
     null,
   ])
@@ -87,6 +95,15 @@ test('checkManifest and readManifest refuse the whole manifest, naming the entry
       e.message.includes('entry "a\\u009b2Jb"') &&
       !e.message.includes('\u009b'),
     'a C1 control character is escaped in the message'
+  );
+  assert.throws(
+    () => checkManifest(P, { stories: [{ id: 'a--b\ud800', sig: good.sig }] }, P.manifestPath()),
+    (e) =>
+      e instanceof SetupError &&
+      e.message.includes(
+        'entry "a--b\\ud800" has an id that is not valid Unicode (a lone surrogate)'
+      ),
+    'an id with a lone surrogate is refused, escaped in the message'
   );
   assert.equal(readManifest(P), null, 'no manifest: the fallback');
   mkdirSync(dirname(P.manifestPath()), { recursive: true });

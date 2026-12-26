@@ -10,7 +10,8 @@ export const STORY_ID = /^[a-z0-9-]+--[a-z0-9-]+$/;
 /**
  * An entry id. A request's id that fails it is refused. A manifest's id is held to `isFileNameId`
  * when the manifest is read (lib/manifest-read.mjs): a state or mode name not of this form is a
- * warning (lib/names.mjs), except one with `/`, `\` or a control character, which is refused.
+ * warning (lib/names.mjs), except one with `/`, `\`, a control character or a lone surrogate,
+ * which is refused.
  */
 export const ENTRY_ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
 
@@ -24,12 +25,18 @@ export const isEntryId = (id) => typeof id === 'string' && ENTRY_ID.test(id);
 /**
  * Whether a value is one file name, safe to join into a path as `<id>.png`: not empty, not `.` or
  * `..`, and with no `/`, `\` or control character (`\p{Cc}`: U+0000-001F and U+007F-009F, Rust's
- * `char::is_control`). Every entry id is one.
+ * `char::is_control`) and no lone surrogate (`\p{Cs}`: a surrogate left unpaired, which makes the
+ * string not well-formed Unicode: `encodeURIComponent` refuses it and a Rust `String` cannot hold
+ * it). Every entry id is one.
  * @param {unknown} id
  * @returns {id is string}
  */
 export const isFileNameId = (id) =>
-  typeof id === 'string' && id !== '' && id !== '.' && id !== '..' && !/[/\\\p{Cc}]/u.test(id);
+  typeof id === 'string' &&
+  id !== '' &&
+  id !== '.' &&
+  id !== '..' &&
+  !/[/\\\p{Cc}\p{Cs}]/u.test(id);
 
 /**
  * Whether a value is a Storybook story id.

@@ -134,7 +134,8 @@ pub fn check_ids(m: &Manifest) -> Result<()> {
 
 /// Whether an entry id is one file name, safe to join into a path as `<id>.png`: not empty, not
 /// `.` or `..`, and with no `/`, `\` or control character (U+0000-001F, U+007F-009F), the
-/// JS side's `isFileNameId`.
+/// JS side's `isFileNameId`. A `&str` holds no lone surrogate, which `isFileNameId` also refuses:
+/// serde_json refuses one in the manifest (`load_manifest`).
 pub fn is_file_name_id(id: &str) -> bool {
     !id.is_empty()
         && id != "."

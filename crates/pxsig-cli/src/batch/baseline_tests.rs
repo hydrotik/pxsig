@@ -367,6 +367,20 @@ fn an_id_is_a_file_name_only_when_it_has_no_separator_dot_dot_or_control() {
 }
 
 #[test]
+fn a_manifest_id_with_a_lone_surrogate_is_refused() {
+    let d = scratch("lone-surrogate");
+    let p = d.join("manifest.json");
+    fs::write(
+        &p,
+        r#"{"version":1,"stories":[{"id":"a--b\ud800","sig":"a--b.psig"}]}"#,
+    )
+    .unwrap();
+    let err = format!("{:#}", load_manifest(&p).err().unwrap());
+    assert!(err.starts_with("manifest is not valid JSON: "), "{err}");
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
 fn trim_only_refuses_an_id_that_leaves_its_folder() {
     let d = scratch("trim-only");
     let outside = d.join("outside/victim.png");

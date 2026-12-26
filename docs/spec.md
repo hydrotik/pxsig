@@ -397,9 +397,9 @@ The server and the MCP server accept ids that match
 letters, digits and hyphens.
 
 pxsig refuses a manifest, naming the entry, when an entry's `id` is not one file name (it is
-empty, `.` or `..`, or holds a `/`, a `\` or a control character), or its `sig` is not a `.psig` or
-`.pxsig.json` file inside the workspace, the store or `srcRoot`, both as written and with symbolic
-links followed.
+empty, `.` or `..`, or holds a `/`, a `\`, a control character or a lone surrogate), or its `sig`
+is not a `.psig` or `.pxsig.json` file inside the workspace, the store or `srcRoot`, both as
+written and with symbolic links followed.
 
 ### Entry keys
 
