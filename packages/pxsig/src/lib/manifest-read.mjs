@@ -94,6 +94,8 @@ const inside = (path, root, abs) => {
  * @returns {string | null}
  */
 export function entryPathProblem(P, e, io = fsPathIo()) {
+  if (typeof e.id === 'string' && /\p{Cs}/u.test(e.id))
+    return 'has an id that is not valid Unicode (a lone surrogate)';
   if (!isFileNameId(e.id)) return 'has an id that is not a single file name';
   const sig = e.sig;
   if (typeof sig !== 'string' || !/\.(psig|pxsig\.json)$/i.test(sig))
