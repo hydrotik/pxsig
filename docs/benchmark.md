@@ -21,11 +21,10 @@ node scripts/bench/generate-store.mjs DIR  # only the store (the same for the sa
 ## What it times
 
 What users install: the commit packed the way a release packs it and installed into an empty
-project in a temporary folder (`scripts/bench/pack.mjs`). pxsig's prepack step
-(`scripts/sync-dashboard-source.mjs`) runs, `scripts/pack-manifest.mjs` prepares a copy of
-`packages/pxsig`, and `npm pack --ignore-scripts` packs it; the engine from `cargo build --release`
-is packed as the host's platform package (`scripts/make-platform-packages.mjs --only`), where an
-installed pxsig looks for its engine, and both tarballs are installed with `npm install`. A
+project in a temporary folder (`scripts/bench/pack.mjs`). `scripts/pack-release.mjs`, the release's
+own pack, packs copies of the packages; the engine from `cargo build --release` is packed as the
+host's platform package (`scripts/make-platform-packages.mjs --only`), where an installed pxsig
+looks for its engine, and pxsig's tarball and that one are installed with `npm install`. A
 checkout without a built dashboard packs the placeholder a release dry run packs; no step serves
 it.
 

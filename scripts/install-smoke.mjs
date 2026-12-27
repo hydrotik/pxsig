@@ -5,11 +5,10 @@
  *
  *   node scripts/install-smoke.mjs [--engine <pxsig binary>] [--keep]
  *
- * 1. The release's own scripts build what it ships, for this machine only: make-platform-packages
- *    (`@pxsig/cli-<platform>-<arch>`, version 0.0.0-ci, from the engine), sync-dashboard-source,
- *    pack-manifest, then `npm pack --ignore-scripts` (release.yml, pack job). pxsig and the
- *    Storybook addon are packed from copies, so the package.json edits the release makes in its
- *    checkout never touch these.
+ * 1. The release's pack (scripts/pack-release.mjs, as release.yml's pack job runs it), for this
+ *    machine only: `@pxsig/cli-<platform>-<arch>` at version 0.0.0-ci from the engine, pxsig and
+ *    the Storybook addon, publint included. pxsig and the addon are packed from copies, so the
+ *    package.json edits the release makes in its checkout never touch these.
  * 2. In an empty folder whose path has a space: `npm install <pxsig.tgz> <cli-*.tgz> <addon.tgz>`
  *    (Playwright at the version this checkout tests with, so the installed Chromium matches);
  *    React analysis's packages (babel-plugin-react-compiler, @babel/core) are not installed. Each
@@ -30,7 +29,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
@@ -40,8 +38,8 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rustBinary } from '../packages/pxsig/src/lib/workspace/peers.mjs';
-import { copyTree } from './lib/copy-tree.mjs';
 import { png as pngOf } from './lib/png.mjs';
+import { npmCli, packRelease } from './pack-release.mjs';
 
 /** @import { SpawnSyncReturns } from 'node:child_process' */
 /** @typedef {{ cwd?: string, env?: NodeJS.ProcessEnv, must?: boolean }} RunOpts */
@@ -77,21 +75,23 @@ for (let i = 0; i < argv.length; i++) {
 }
 if (!existsSync(engine)) fail(`no engine at ${engine} (cargo build --release, or --engine)`);
 
-/**
- * npm's own entry point, run with this Node: `npm` is a .cmd shim on Windows, which Node starts
- * only through a shell, and the smoke starts none of its own.
- * @returns {string}
- */
-function npmCli() {
-  const here = dirname(process.execPath);
-  const found = [
-    process.env.npm_execpath,
-    join(here, 'node_modules', 'npm', 'bin', 'npm-cli.js'), // Windows
-    join(here, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js'), // macOS, Linux
-  ].find((f) => f && basename(f) === 'npm-cli.js' && existsSync(f));
-  return found ?? fail(`npm-cli.js not found next to ${process.execPath}`);
+let npm = '';
+try {
+  npm = npmCli();
+} catch (e) {
+  fail(/** @type {Error} */ (e).message);
 }
-const npm = npmCli();
+/** publint's CLI, from this checkout's dev dependencies: the release runs it on its tarballs. */
+function publintCli() {
+  const dir = join(repo, 'node_modules', 'publint');
+  if (!existsSync(join(dir, 'package.json')))
+    fail(`publint is not installed (${dir}): pnpm install`);
+  // publint's package.json: `bin` maps its command to its CLI file.
+  const { bin } = /** @type {{ bin: Record<string, string> }} */ (
+    JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+  );
+  return join(dir, bin.publint);
+}
 
 /**
  * Run a program without a shell; fail on a non-zero exit unless `must` is false.
@@ -112,13 +112,6 @@ function run(cmd, args, { cwd = repo, env = process.env, must = true } = {}) {
  * @param {RunOpts} [opts]
  */
 const runNpm = (args, opts) => run(process.execPath, [npm, ...args], opts);
-/**
- * @param {string} script
- * @param {string[]} args
- * @param {RunOpts} [opts]
- */
-const runScript = (script, args, opts) =>
-  run(process.execPath, [join(repo, 'scripts', script), ...args], opts);
 
 // On the runner's work drive on Windows (as examples-test.mjs), with a space in every path below.
 const tmp = mkdtempSync(join(process.env.RUNNER_TEMP || tmpdir(), 'pxsig smoke-'));
@@ -128,49 +121,23 @@ try {
   const artifacts = join(tmp, 'artifacts');
   mkdirSync(join(artifacts, `pxsig-${id}`), { recursive: true });
   copyFileSync(engine, join(artifacts, `pxsig-${id}`, exe));
-  const stage = join(tmp, 'stage');
-  runScript('sync-dashboard-source.mjs', []);
-  copyTree(join(repo, 'packages', 'pxsig'), join(stage, 'pxsig'), {
-    filter: (p) => !p.split(/[\\/]/).includes('node_modules'),
-  });
-  runScript('make-platform-packages.mjs', [
-    '--version',
-    VERSION,
-    '--artifacts',
-    artifacts,
-    '--out',
-    join(stage, 'cli-dist'),
-    '--only',
-    id,
-    '--write-optional-deps',
-    join(stage, 'pxsig', 'package.json'),
-  ]);
-  // The addon at its own version, as the release packs it.
-  copyTree(join(repo, 'packages', 'storybook-addon'), join(stage, 'storybook-addon'), {
-    filter: (p) => !p.split(/[\\/]/).includes('node_modules'),
-  });
-  const addonVersion = /** @type {{ version: string }} */ (
-    JSON.parse(readFileSync(join(stage, 'storybook-addon', 'package.json'), 'utf8'))
-  ).version;
-  runScript('pack-manifest.mjs', [join(stage, 'pxsig'), join(stage, 'storybook-addon')]);
   const packed = join(tmp, 'packed');
-  mkdirSync(packed);
-  for (const dir of [
-    join(stage, 'cli-dist', `cli-${id}`),
-    join(stage, 'pxsig'),
-    join(stage, 'storybook-addon'),
-  ])
-    runNpm(['pack', '--ignore-scripts', '--pack-destination', packed], { cwd: dir });
-  const tarballs = readdirSync(packed).filter((f) => f.endsWith('.tgz'));
-  const expected = [
-    `pxsig-${VERSION}.tgz`,
-    `pxsig-cli-${id}-${VERSION}.tgz`,
-    `pxsig-storybook-addon-${addonVersion}.tgz`,
-  ];
-  for (const f of expected)
-    if (!tarballs.includes(f)) fail(`npm pack did not write ${f} (wrote ${tarballs.join(', ')})`);
-  // Relative names: GNU tar (Git for Windows) reads "C:\…" as a remote host.
-  runScript('pack-manifest.mjs', ['--check', ...expected], { cwd: packed });
+  /** @type {string[]} */
+  let expected = [];
+  try {
+    const r = packRelease({
+      version: VERSION,
+      artifacts,
+      cliDist: join(tmp, 'stage', 'cli-dist'),
+      out: packed,
+      stage: join(tmp, 'stage'),
+      only: id,
+      publint: publintCli(),
+    });
+    expected = [r.pxsig, ...r.cli, r.addon].map((f) => basename(f));
+  } catch (e) {
+    fail(/** @type {Error} */ (e).message);
+  }
   log(`packed ${expected.join(', ')}`);
 
   // --- 2. Install into an empty project ----------------------------------------------------------

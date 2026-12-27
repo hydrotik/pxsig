@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { copyTree } from './lib/copy-tree.mjs';
 import { devOnlyKeys, publishedManifest, readmeSource } from './pack-manifest.mjs';
+import { stageFilter } from './pack-release.mjs';
 
 const script = fileURLToPath(new URL('./pack-manifest.mjs', import.meta.url));
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -122,13 +123,7 @@ test(
         const pkg = join(dir, name);
         const src = join(repo, 'packages', name);
         // The package's own tests stay behind, except the self-test it ships (test/installed/).
-        copyTree(src, pkg, {
-          filter: (p) => {
-            const segs = relative(src, p).split(/[\\/]/);
-            if (segs.includes('node_modules')) return false;
-            return segs[0] !== 'test' || segs.length === 1 || segs[1] === 'installed';
-          },
-        });
+        copyTree(src, pkg, { filter: stageFilter(src) });
         assert.equal(spawnSync(process.execPath, [script, pkg]).status, 0, name);
         const r = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
           cwd: pkg,
