@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { rustBinary } from '../../packages/pxsig/src/lib/workspace.mjs';
 import { generateStore } from './generate-store.mjs';
-import { judge, RELEASE_FLOOR_MS, RELEASE_RATIO, SLACK_MS } from './run.mjs';
+import { judge, once, RELEASE_FLOOR_MS, RELEASE_RATIO, SLACK_MS } from './run.mjs';
 
 test('a step fails over its fixed budget; more than 50% over the last release only warns', () => {
   const v = Object.fromEntries(
@@ -115,6 +115,15 @@ test(
       assert.equal(
         readFileSync(join(a, '.pxsig/approvals.ndjson'), 'utf8').trim().split('\n').length,
         2742 + 293 + 1
+      );
+      // The compare step runs the engine's check on both manifests (it throws when one compares
+      // no entries) and leaves the store as it was.
+      const manifest = readFileSync(join(a, '.pxsig/manifest.json'), 'utf8');
+      assert.ok(once('compare', a, process.env) > 0);
+      assert.equal(readFileSync(join(a, '.pxsig/manifest.json'), 'utf8'), manifest);
+      assert.ok(
+        !existsSync(join(a, '.pxsig/reports/.run')),
+        'the run manifests go to the step folder'
       );
     } finally {
       rmSync(a, { recursive: true, force: true, maxRetries: 5 });

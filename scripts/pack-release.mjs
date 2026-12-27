@@ -96,8 +96,8 @@ const versionOf = (dir) =>
  * @param {string | null} [o.only] the platforms, `make-platform-packages.mjs --only`
  * @param {string | null} [o.publint] publint's CLI (a .js file run with this Node)
  * @param {boolean} [o.placeholder] with `stage`, a pxsig with no built dashboard gets a
- *   placeholder dist/dashboard/classic/index.html, as a release dry run without a dashboard source
- *   packs
+ *   placeholder dist/dashboard/classic/ (an index.html, as a release dry run without a dashboard
+ *   source packs, and an assets/ folder with one stylesheet)
  * @returns {{ pxsig: string, cli: string[], addon: string, dirs: { pxsig: string, addon: string } }}
  *   the tarballs' paths and the package folders packed
  */
@@ -129,6 +129,9 @@ export function packRelease({
       join(classic, 'index.html'),
       '<!doctype html><title>pxsig</title><p>Placeholder dashboard: no dashboard was built.</p>\n'
     );
+    // `pxsig report` copies the build's assets/ folder.
+    mkdirSync(join(classic, 'assets'));
+    writeFileSync(join(classic, 'assets', 'placeholder.css'), '/* placeholder dashboard */\n');
   }
   script('make-platform-packages.mjs', [
     '--version',

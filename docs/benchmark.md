@@ -25,8 +25,8 @@ project in a temporary folder (`scripts/bench/pack.mjs`). `scripts/pack-release.
 own pack, packs copies of the packages; the engine from `cargo build --release` is packed as the
 host's platform package (`scripts/make-platform-packages.mjs --only`), where an installed pxsig
 looks for its engine, and pxsig's tarball and that one are installed with `npm install`. A
-checkout without a built dashboard packs the placeholder a release dry run packs; no step serves
-it.
+checkout without a built dashboard packs a placeholder like a release dry run's, with an `assets/`
+folder for `pxsig report`.
 
 Not the git checkout: run from a clone, pxsig does work an installed copy never does. `doctor`
 asks git about the dashboard source (`pxsigSource` in `packages/pxsig/src/lib/build-identity.mjs`,
@@ -38,17 +38,22 @@ profile the code you are editing without packing, not to compare with a release.
 Each step is a fresh `node` process, start-up included, as a person runs it. One warm-up run, then
 the median of `--runs` (5).
 
-| Step     | Command                                                                                                                        | Budget |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| affected | `pxsig affected --since HEAD~1` (an edited component, an edited shared module, one re-baselined entry, one log line)           | 2 s    |
-| list     | `pxsig list`                                                                                                                   | 3 s    |
-| doctor   | `pxsig doctor --offline`                                                                                                       | 3 s    |
-| plan     | `pxsig approve plan --all-changed` (12 changed entries)                                                                        | 3 s    |
-| data     | the dashboard's data, as `GET /__pxsig/data` builds and serialises it                                                          | 2 s    |
-| ledger   | the integrity ledger as `pxsig serve` computes it, twice in one process: on start, and again, as after each decision and check | none   |
+| Step     | Command                                                                                                                                                                 | Budget |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| affected | `pxsig affected --since HEAD~1` (an edited component, an edited shared module, one re-baselined entry, one log line)                                                    | 2 s    |
+| list     | `pxsig list`                                                                                                                                                            | 3 s    |
+| doctor   | `pxsig doctor --offline`                                                                                                                                                | 3 s    |
+| plan     | `pxsig approve plan --all-changed` (12 changed entries)                                                                                                                 | 3 s    |
+| data     | the dashboard's data, as `GET /__pxsig/data` builds and serialises it                                                                                                   | 2 s    |
+| ledger   | the integrity ledger as `pxsig serve` computes it, twice in one process: on start, and again, as after each decision and check                                          | none   |
+| compare  | the engine's `check` over every entry of each run manifest (the main manifest and the matrix suite, 2,742), without the content cache, environment plan or history line | none   |
+| report   | `pxsig report`: the static report, with its data and a copy of every render and baseline image                                                                          | none   |
 
-A step with no budget (`ledger`) is held to the last release, and to `scripts/bench/baseline.json`
-once a release records a time for it. A step fails when its median is over its budget, or, with
+A step with no budget (`ledger`, `compare`, `report`) is held to the last release, and to
+`scripts/bench/baseline.json` once a release records a time for it. `report` copies the dashboard
+build too: the placeholder for this commit when no dashboard is built (the nightly run builds
+none), the published dashboard for the last release, a few files more. `--checkout` leaves
+`report` out when `packages/pxsig` has no built dashboard. A step fails when its median is over its budget, or, with
 `--against`, when it is more than 30% slower than the last release's median from the same run
 ([below](#against-the-last-release)). More than 50% over the time `scripts/bench/baseline.json`
 records for the same OS is a warning: the table says `warn`, and on GitHub the run carries an

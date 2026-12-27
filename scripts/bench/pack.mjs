@@ -7,7 +7,7 @@
  * platform package installed with `npm install --ignore-scripts` into `<dir>/app`.
  *
  * A checkout without a built dashboard (packages/pxsig/dist/dashboard, which needs the design
- * system) packs the placeholder a release dry run packs. The install fetches pxsig's dependencies
+ * system) packs a placeholder like a release dry run's, with an assets/ folder for `pxsig report`. The install fetches pxsig's dependencies
  * from the registry.
  */
 import { spawnSync } from 'node:child_process';

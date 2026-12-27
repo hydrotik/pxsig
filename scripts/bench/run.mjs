@@ -19,6 +19,10 @@
  *   data      the dashboard's data: `buildData()` and its JSON, what GET /__pxsig/data answers
  *   ledger    the integrity ledger twice in one process, as `pxsig serve` computes it on start and
  *             again after each decision and check (the second pass reuses what the first read)
+ *   compare   the engine's `check` over every entry of each run manifest (the main manifest and
+ *             the matrix suite), without the content cache, environment plan or history line
+ *   report    `pxsig report`: the static report, its data and every image (skipped with --checkout
+ *             when packages/pxsig has no built dashboard)
  * One warm-up run, then the median of --runs. With --against, the same steps also run on that
  * pxsig (the last release, installed from npm), on the same store and runner, alternating with
  * this commit run by run so that a slower stretch of the runner hits both. Prints a table,
@@ -67,6 +71,8 @@ export const BUDGETS = {
   plan: 3000,
   data: 2000,
   ledger: null,
+  compare: null,
+  report: null,
 };
 /**
  * Against baseline.json (another night, a warning only): under this, a rise is the runner, not a
@@ -86,6 +92,8 @@ export const RELEASE_RATIO = 1.3;
  */
 export const RELEASE_FLOOR_MS = 25;
 
+/** In a step's arguments: the empty folder the step writes into, made for each run. */
+const OUT = '{out}';
 /** @type {Record<Step, string[] | null>} */
 const STEPS = {
   affected: ['affected', '--since', 'HEAD~1', '--json'],
@@ -101,10 +109,21 @@ const STEPS = {
   ],
   data: null,
   ledger: null,
+  compare: null,
+  report: ['report', '--out', OUT],
 };
 // Exit codes that are a result, not a failure: doctor 1 = findings (the synthetic edit makes some).
 /** @type {Record<Step, (number | null)[]>} */
-const OK = { affected: [0], list: [0], doctor: [0, 1], plan: [0, 1], data: [0], ledger: [0] };
+const OK = {
+  affected: [0],
+  list: [0],
+  doctor: [0, 1],
+  plan: [0, 1],
+  data: [0],
+  ledger: [0],
+  compare: [0],
+  report: [0],
+};
 
 /**
  * The data step's script for one pxsig package folder.
@@ -130,8 +149,29 @@ const index = await loadStoryIndex(ctx, { offline: true });
 for (let i = 0; i < 2; i++) await reconcile(ctx, { index });
 `;
 
+/**
+ * The compare step's script: each manifest's run manifest (writeRunManifest), then the engine's
+ * `check` over every entry of it, without the content cache (so every entry is compared), the
+ * environment plan or the history line that check/compare.mjs passes. Diffs go to the step's own folder (PXSIG_BENCH_OUT).
+ * @param {{ workspace: string }} pkg
+ */
+const compareScript = (pkg) => `
+const { spawnSync } = await import('node:child_process');
+const { join } = await import('node:path');
+const { openProject, writeRunManifest } = await import(${JSON.stringify(pathToFileURL(pkg.workspace).href)});
+const P = openProject({ cwd: process.cwd() });
+const out = process.env.PXSIG_BENCH_OUT;
+for (const suite of [null, 'matrix']) {
+  const run = writeRunManifest(P, P.manifestPath(suite), { dir: out });
+  const r = spawnSync(P.rustBin, ['check', '--manifest', run.path, '--png-dir', P.store.latest, '--root', P.workspaceRoot, '--out-dir', join(out, 'diffs'), '--json'], { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024 });
+  // 1: some entries failed their gate (the synthetic edit changes some).
+  if (r.status !== 0 && r.status !== 1) throw new Error(\`check: exit \${r.status} \${r.stderr || r.error?.message}\`);
+  if (!JSON.parse(r.stdout).results.length) throw new Error(\`check compared no entries of \${run.path}\`);
+}
+`;
+
 /** The script of each step that is not a command. */
-const SCRIPTS = { data: dataScript, ledger: ledgerScript };
+const SCRIPTS = { data: dataScript, ledger: ledgerScript, compare: compareScript };
 
 /**
  * The files a step runs, in a pxsig package folder (this checkout's packages/pxsig, or an
@@ -145,23 +185,28 @@ export const packageFiles = (dir) => ({
 });
 
 /**
+ * One run of a step in the store `dir`, in milliseconds; throws when it exits with a code not in
+ * OK.
  * @param {Step} step
  * @param {string} dir
  * @param {NodeJS.ProcessEnv} env
  * @param {{ cli: string, report: string, workspace: string }} [pkg]
  */
-function once(step, dir, env, pkg = { cli, report, workspace }) {
+export function once(step, dir, env, pkg = { cli, report, workspace }) {
+  const out = mkdtempSync(join(tmpdir(), `pxsig-bench-${step}-`));
   const args = STEPS[step]
-    ? [pkg.cli, ...STEPS[step]]
+    ? [pkg.cli, ...STEPS[step].map((a) => (a === OUT ? out : a))]
     : ['--input-type=module', '-e', SCRIPTS[/** @type {keyof typeof SCRIPTS} */ (step)](pkg)];
   const t0 = process.hrtime.bigint();
   const r = spawnSync(process.execPath, args, {
     cwd: dir,
-    env,
+    env: { ...env, PXSIG_BENCH_OUT: out },
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
   });
   const ms = Number(process.hrtime.bigint() - t0) / 1e6;
+  // Outside the time: what the step wrote (the report holds a copy of every image).
+  rmSync(out, { recursive: true, force: true, maxRetries: 5 });
   if (!OK[step].includes(r.status))
     throw new Error(
       `${step}: exit ${r.status}\n${(r.stderr || r.stdout || r.error?.message || '').slice(0, 2000)}`
@@ -273,8 +318,14 @@ async function main() {
     const release = {};
     /** @type {string[]} */
     const notCompared = [];
+    // `pxsig report` copies the built dashboard: a checkout without one cannot run it.
+    const noDashboard =
+      checkout && !existsSync(join(root, 'packages', 'pxsig', 'dist', 'dashboard'));
+    if (noDashboard)
+      console.log('[bench] report: packages/pxsig has no built dashboard, not timed');
     // STEPS' own keys: the steps.
     for (const step of /** @type {Step[]} */ (Object.keys(STEPS))) {
+      if (step === 'report' && noDashboard) continue;
       // A step the release cannot run (a store it does not read) is reported, not compared.
       const rel = () => {
         if (!against || notCompared.includes(step)) return null;
