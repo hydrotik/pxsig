@@ -1,12 +1,12 @@
 /** The inspector's header (Inspector.tsx): the entry's context, id and reasons, and its actions. */
 import type { ReactNode, RefObject } from 'react';
-import { Badge, Button, type DialogDescription, type DialogTitle } from '@ui';
+import { Badge, Button, DialogDescription, DialogTitle } from '@ui';
 import { type Data, type Row, served, statusOf } from '../data';
 import { t } from '../copy';
 import * as s from '../dashboard.css';
 import { MaskBadges } from '../parts/MaskBadges';
 import { StatusOf } from '../parts/StatusOf';
-import type { storybookLink } from '../storybook-link.mjs';
+import type { storybookLink } from '../storybook-link';
 import type { InspectTarget } from './Inspector';
 import { GateReportButton } from './GateReport';
 import { textBadge, textSummary } from './textSay';
@@ -15,11 +15,7 @@ export function Header({
   data,
   row,
   target,
-  embedded,
   sbLink,
-  desc,
-  Title,
-  Desc,
   titleRef,
   siblingToggle,
   storyNav,
@@ -30,11 +26,7 @@ export function Header({
   data: Data;
   row: Row;
   target: InspectTarget | null;
-  embedded: boolean;
   sbLink: ReturnType<typeof storybookLink>;
-  desc: string;
-  Title: 'h2' | typeof DialogTitle;
-  Desc: 'p' | typeof DialogDescription;
   titleRef: RefObject<HTMLHeadingElement | null>;
   siblingToggle: ReactNode;
   storyNav: ReactNode;
@@ -42,6 +34,11 @@ export function Header({
   recheckButton: ReactNode;
   onClose: () => void;
 }) {
+  const desc = row.reasons?.length
+    ? row.reasons.join(' · ')
+    : row.pass
+      ? t('inspector.withinGate')
+      : (row.error ?? '');
   return (
     <div className={s.insHead}>
       <div className={s.insInfo}>
@@ -81,35 +78,18 @@ export function Header({
             ) : null}
           </span>
         </div>
-        {/* Embedded (no dialog): the dashboard's own heading and line, drawn as the dialog's are. */}
-        {embedded ? (
-          <h2 ref={titleRef} tabIndex={-1} className={s.insTitle} title={row.id}>
-            {row.id}
-          </h2>
-        ) : (
-          <Title
-            ref={titleRef}
-            tabIndex={-1}
-            mono
-            className={s.dialogTitleFocusTarget}
-            title={row.id}
-          >
-            {row.id}
-          </Title>
-        )}
-        {embedded ? (
-          <p
-            className={`${s.micro} ${s.clip} ${s.insDesc}`}
-            style={{ margin: 0 }}
-            title={desc || undefined}
-          >
-            {desc || '\u00a0'}
-          </p>
-        ) : (
-          <Desc micro title={desc || undefined}>
-            {desc || '\u00a0'}
-          </Desc>
-        )}
+        <DialogTitle
+          ref={titleRef}
+          tabIndex={-1}
+          mono
+          className={s.dialogTitleFocusTarget}
+          title={row.id}
+        >
+          {row.id}
+        </DialogTitle>
+        <DialogDescription micro title={desc || undefined}>
+          {desc || '\u00a0'}
+        </DialogDescription>
       </div>
       <div className={s.insActions}>
         {storyNav}
@@ -124,11 +104,9 @@ export function Header({
         {/* Re-check's label changes while it runs: left of the review buttons, so they stay put. */}
         {recheckButton}
         {reviewButtons}
-        {embedded ? null : (
-          <Button size="sm" emphasis="outline" onClick={onClose}>
-            {t('inspector.close')}
-          </Button>
-        )}
+        <Button size="sm" emphasis="outline" onClick={onClose}>
+          {t('inspector.close')}
+        </Button>
       </div>
     </div>
   );

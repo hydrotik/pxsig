@@ -1,7 +1,7 @@
 // The dashboard's "Open in Storybook" link: story id plus the entry's globals. No server.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { storybookLink } from '../../dashboard/src/storybook-link.mjs';
+import { storybookLink } from '../../dashboard/src/storybook-link.ts';
 
 const base = 'http://localhost:6006/';
 const modes = {

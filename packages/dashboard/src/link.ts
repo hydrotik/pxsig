@@ -107,7 +107,7 @@ type Result = Awaited<ReturnType<typeof answer>>;
  * the source window (the one they opened, or their opener) first (`fromPeer`), so it is one pxsig
  * posted.
  */
-export type DecideMessage =
+type DecideMessage =
   | { type?: string; id?: string; path?: string; body?: string; result?: Result }
   | null
   | undefined;

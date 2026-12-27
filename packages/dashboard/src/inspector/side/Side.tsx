@@ -23,7 +23,7 @@ import { ViewSection } from './ViewSection';
 type P<T extends (props: never) => unknown> = Parameters<T>[0];
 
 /** What the sections take, from Inspector.tsx (`analysis` and `m` may be missing). */
-export type SideProps = P<typeof PixelSection> &
+type SideProps = P<typeof PixelSection> &
   Omit<P<typeof ViewSection>, 'pixels' | 'masksOnly' | 'countsOnly'> &
   Omit<
     P<typeof ChangesSection>,

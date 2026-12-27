@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { type Data, type Row, pathsFor } from '../data';
-import { storybookLink } from '../storybook-link.mjs';
+import { storybookLink } from '../storybook-link';
 import type { InspectTarget } from './Inspector';
 
 export function useEntryLinks(data: Data, row: Row | null, scenario: InspectTarget['scenario']) {

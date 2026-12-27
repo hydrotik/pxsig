@@ -72,7 +72,7 @@ export interface Section {
   keep?: boolean;
 }
 
-export interface TopBarProps {
+interface TopBarProps {
   data: Data;
   live: boolean;
   /** The application under review (`pxsig • <scope>`), or null. */

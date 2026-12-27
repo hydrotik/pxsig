@@ -6,7 +6,7 @@
 import { Icon } from '@ui';
 import * as s from '../dashboard.css';
 
-export type AffordanceKind = 'filter' | 'navigate';
+type AffordanceKind = 'filter' | 'navigate';
 
 const ICON = { filter: 'arrow-down-left', navigate: 'arrow-up-right' } as const;
 

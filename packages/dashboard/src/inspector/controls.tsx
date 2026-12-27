@@ -129,11 +129,9 @@ export const ChangeNav = memo(function ChangeNav({
 export const KeyHelp = memo(function KeyHelp({
   canReview,
   a11yMode,
-  embedded,
 }: {
   canReview: boolean;
   a11yMode: boolean;
-  embedded: boolean;
 }) {
   return (
     <div className={s.insHelp}>
@@ -151,7 +149,7 @@ export const KeyHelp = memo(function KeyHelp({
               ['R', t('inspector.keys.reject')],
             ]
           : []),
-        ...(embedded ? [] : [['Esc', t('inspector.keys.close')]]),
+        ['Esc', t('inspector.keys.close')],
       ].map(([k, v]) => (
         <span key={k}>
           <Kbd>{k}</Kbd> {v}

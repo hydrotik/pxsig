@@ -10,7 +10,7 @@ import type * as DS from '@hydrotik/design-system';
 import type * as C from '../../contract';
 
 /** The design-system parts the mapping uses. */
-export interface PanelParts {
+interface PanelParts {
   Layout: typeof DS.ContentLayout;
   Main: typeof DS.ContentLayoutMain;
   Panel: typeof DS.SidePanel;

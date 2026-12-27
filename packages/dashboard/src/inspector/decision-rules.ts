@@ -9,7 +9,7 @@ import type { Data, Row } from '../data';
 type Review = Data['review'][string] | NonNullable<Data['a11yReview']>[string] | undefined;
 
 /** Rows from older reports may lack `changed`: a failed verdict is a change; an error is none. */
-export const changedOf = (row: Row) => !row.error && (row.changed ?? !row.pass);
+const changedOf = (row: Row) => !row.error && (row.changed ?? !row.pass);
 
 /**
  * Nothing to decide: in an accessibility session no new violation and no decision; else no change

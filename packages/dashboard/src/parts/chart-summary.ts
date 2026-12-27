@@ -9,7 +9,7 @@ import type { SeriesDef } from '@ui';
 import { t } from '../copy';
 
 /** What a chart's summary copy gets: the number of points (rows) and the data as text. */
-export type SummaryVars = { count: number; data: string };
+type SummaryVars = { count: number; data: string };
 /** A chart's summary copy: the words around the data, and the line for no data. */
 export type SummaryCopy = { summary: (vars: SummaryVars) => string; noData: string };
 

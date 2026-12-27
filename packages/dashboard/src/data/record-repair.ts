@@ -8,7 +8,7 @@ import { recheck } from './actions';
 import { request, scope, withProject } from './request';
 
 /** One mismatched entry of the plan: `file` is its baseline's sha256 when listed. */
-export interface RecordRepairItem {
+interface RecordRepairItem {
   id: string;
   file: string | null;
   record: string;
@@ -27,14 +27,14 @@ export interface RecordRepairPlan {
 }
 
 /** The repair's answer. */
-export interface RecordRepairAnswer {
+interface RecordRepairAnswer {
   batch: string | null;
   repaired: string[];
   notWritten: { id: string; why: string }[];
 }
 
 /** The plan, read now (reads only). */
-export async function recordRepairPlan(): Promise<RecordRepairPlan> {
+async function recordRepairPlan(): Promise<RecordRepairPlan> {
   const body = await request<{ plan: RecordRepairPlan }>(
     `/__pxsig/record-repair-plan${scope()}`,
     undefined,
@@ -47,7 +47,7 @@ export async function recordRepairPlan(): Promise<RecordRepairPlan> {
  * Repair the listed eligible entries: a decision, with the dashboard link's cookie. The server
  * writes only those still eligible with the bytes they had when listed.
  */
-export async function repairRecords(items: RecordRepairItem[]): Promise<RecordRepairAnswer> {
+async function repairRecords(items: RecordRepairItem[]): Promise<RecordRepairAnswer> {
   return (await decide(
     '/__pxsig/record-repair',
     withProject({ items: items.map((x) => ({ id: x.id, file: x.file })) })

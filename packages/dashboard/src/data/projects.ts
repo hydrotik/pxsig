@@ -18,7 +18,7 @@ let asked: Promise<ProjectInfo[]> | null = null;
 /** The answer once it is in: the picker then renders with the page's first data, in one layout. */
 let known: ProjectInfo[] | null = null;
 /** The server's projects, in pxsig.workspace.json's order (empty for a static report, or on a failure). */
-export function projectList(): Promise<ProjectInfo[]> {
+function projectList(): Promise<ProjectInfo[]> {
   if (!served) return Promise.resolve([]);
   asked ??= request<{ projects?: ProjectInfo[] }>('/__pxsig/projects')
     .then((b) => (known = b.projects ?? []))

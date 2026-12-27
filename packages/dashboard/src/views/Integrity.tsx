@@ -47,7 +47,7 @@ const TONE: Record<Severity, Tone> = { error: 'danger', warn: 'warning', info: '
 const order: Record<Severity, number> = { error: 0, warn: 1, info: 2 };
 
 /** One integrity status → one badge, coloured by severity. */
-export function IntegrityStatus({ code, severity }: { code: string; severity: Severity }) {
+function IntegrityStatus({ code, severity }: { code: string; severity: Severity }) {
   const c = codeCopy(code);
   return (
     <StatusBadge

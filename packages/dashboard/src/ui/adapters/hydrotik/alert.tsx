@@ -9,7 +9,7 @@ import type * as DS from '@hydrotik/design-system';
 import type * as C from '../../contract';
 
 /** The design-system parts the mapping uses. */
-export interface AlertParts {
+interface AlertParts {
   Alert: typeof DS.Alert;
   Title: typeof DS.AlertTitle;
   Description: typeof DS.AlertDescription;

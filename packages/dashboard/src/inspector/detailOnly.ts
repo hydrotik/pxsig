@@ -15,14 +15,14 @@ const TILE = 16;
  * channel's (the engine words it `detail {n} tiles changed …`; the signature gate's reasons name
  * their metric), with tiles to show.
  */
-export const detailDecided = (row: Row) =>
+const detailDecided = (row: Row) =>
   !row.pass &&
   !!row.reasons?.length &&
   row.reasons.every((r) => r.startsWith('detail ')) &&
   !!row.detail?.tripped?.length;
 
 /** The tiles as regions, in row-major order, clipped at the image's edge. */
-export function tileRegions(tripped: number[], W: number, H: number): Region[] {
+function tileRegions(tripped: number[], W: number, H: number): Region[] {
   const cols = Math.ceil(W / TILE);
   return tripped.map((i) => {
     const x = (i % cols) * TILE;

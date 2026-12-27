@@ -74,7 +74,7 @@ export function effectiveGate(
 }
 
 /** One clause of the whole-image rule: its copy key under `help.gate` and its values. */
-export type WholeImageClause =
+type WholeImageClause =
   | ['wholeImageSsim', { minSsim: number }]
   | ['wholeImageShare', { maxChangedPct: number; threshold: number }]
   | ['wholeImageCells', { minCells: number; threshold: number }]
@@ -93,7 +93,7 @@ export function wholeImageClauses(e: EffectiveGate): WholeImageClause[] {
 }
 
 /** One clause of the color rule: its copy key under `help.gate` and its values. */
-export type ColorClause =
+type ColorClause =
   | ['colorArea', { minArea: number; deltaE: number }]
   | ['colorCells', { minCells: number; cellDeltaE: number }];
 
@@ -108,7 +108,7 @@ export function colorClauses(e: EffectiveGate): ColorClause[] {
 }
 
 /** What Help says of the detail rule: its copy key under `help.gate` and, when on, its values. */
-export type DetailClause = ['detailOff'] | ['detailNotCaptured'] | ['detailValue', Detail];
+type DetailClause = ['detailOff'] | ['detailNotCaptured'] | ['detailValue', Detail];
 
 /**
  * The detail rule's clause. The gate's `detail: false` wins: the engine then checks no detail at
