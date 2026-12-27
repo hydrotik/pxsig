@@ -325,7 +325,7 @@
       "role": "the dialog's accessible name",
       "usedBy": [
         "inspector/GateReport",
-        "inspector/Inspector",
+        "inspector/Header",
         "inspector/SessionSummary"
       ]
     },
@@ -335,7 +335,7 @@
       "role": "the dialog's description",
       "usedBy": [
         "inspector/GateReport",
-        "inspector/Inspector"
+        "inspector/Header"
       ]
     },
     "Slider": {
@@ -439,9 +439,9 @@
       "required": false,
       "role": "a command with a copy button",
       "usedBy": [
-        "inspector/Inspector",
         "inspector/RejectedNote",
         "inspector/SessionSummary",
+        "inspector/notes",
         "views/RepairLinkNote",
         "views/react/CompilerPanel"
       ]
@@ -478,7 +478,7 @@
       "required": false,
       "role": "a completion bar",
       "usedBy": [
-        "inspector/Inspector",
+        "inspector/SessionSummary",
         "parts/ReactStrip",
         "views/Scenarios",
         "views/react/Compiler",

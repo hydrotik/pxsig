@@ -96,7 +96,7 @@
       "target": {
         "component": "Progress",
         "where": [
-          "inspector/Inspector.tsx",
+          "inspector/SessionSummary.tsx",
           "parts/ReactStrip.tsx",
           "views/react/Compiler.tsx",
           "views/react/Renders.tsx"

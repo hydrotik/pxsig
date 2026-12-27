@@ -1,7 +1,7 @@
 import React from 'react';
-import { CopyValue, Dialog, Progress } from '@ui';
-import { type Data, type Queue, type Row, decisionOf, fmt, served } from '../data';
-import { analyse, cellsLayer, countsOnly, loadImg, readPixels, type Analysis } from './analyse';
+import { Dialog } from '@ui';
+import { type Data, type Queue, type Row, decisionOf, served } from '../data';
+import { countsOnly } from './analyse';
 import { Stage } from './Stage';
 import { DiffViewer, type DiffViewerActions } from '../diff-viewer';
 import { t } from '../copy';
@@ -22,11 +22,13 @@ import {
 import { InspectorToolbar } from './Toolbar';
 import { Header } from './Header';
 import { useApproving } from '../link';
-import { SessionSummary } from './SessionSummary';
+import { SessionSummary, sessionProgress } from './SessionSummary';
+import { actionNote, readOnlyNote } from './notes';
 import { RejectNoteRow, useRejectNote } from './RejectNote';
 import { RejectedNote } from './RejectedNote';
 import { InspectorSide } from './side/Side';
 import { useEntryLinks } from './entryLinks';
+import { useEntryImages, useFitOnOpen } from './useEntryImages';
 import { useInspectorNav } from './useInspectorNav';
 import type { Go } from '../sections';
 
@@ -87,14 +89,11 @@ export function Inspector({
     setOriginals,
   } = useInspectorPrefs();
 
-  // The images with the entry they belong to: after a move, the last entry's are not this one's.
-  const [held, setLoaded] = React.useState<[string, Loaded | 'missing'] | null>(null);
   // The highlighted change with the entry it belongs to: another entry starts with none.
   const [regionHeld, setRegionHeld] = React.useState<[string, number]>(['', -1]);
   const [busy, setBusy] = React.useState(false);
   // Embedded in Storybook's short panel the image gets the room; details open on demand.
   const [showSide, setShowSide] = React.useState<boolean>(!embedded);
-  const [sizes, setSizes] = React.useState<Record<string, string>>({});
   // Keep browsing after the session summary appears (to undo or look back).
   const [stay, setStay] = React.useState(false);
   const stage = React.useRef<DiffViewerActions>(null);
@@ -102,89 +101,25 @@ export function Inspector({
   const row = target?.row ?? null;
   const { p, sbLink } = useEntryLinks(data, row, target?.scenario ?? null);
   const key = `${row?.id}|${target?.scenario?.name ?? ''}`;
-  const loaded = held?.[0] === key ? held[1] : null;
   const region = regionHeld[0] === key ? regionHeld[1] : -1;
   const setRegion = React.useCallback((i: number) => setRegionHeld([key, i]), [key]);
 
-  // Loads the entry's images (and sizes) when the entry changes, not when its data refreshes.
-  const loadEntry = React.useEffectEvent(() => {
-    if (!p) return;
-    let alive = true;
-    void Promise.all([loadImg(p.before), loadImg(p.after), loadImg(p.heat)]).then(([a, b, h]) => {
-      if (!alive) return;
-      // A new entry has only its latest render; anything else needs both.
-      if (!b || (!a && !row?.new)) return setLoaded([key, 'missing']);
-      setLoaded([
-        key,
-        {
-          a,
-          b,
-          heat: h,
-          pa: a ? readPixels(a) : null,
-          pb: readPixels(b),
-          cells: h ? cellsLayer(h) : null,
-        },
-      ]);
-    });
-    if (served) {
-      const files = [p.before, p.after, p.baseSig, p.curSig, p.heat, p.page, p.record].filter(
-        Boolean
-      ) as string[];
-      void Promise.all(
-        files.map((f) =>
-          fetch(f, { method: 'HEAD' })
-            .then(
-              (r) =>
-                [f, r.ok ? fmt.kb(Number(r.headers.get('content-length'))) : 'missing'] as const
-            )
-            .catch(() => [f, ''] as const)
-        )
-      ).then((entries) => alive && setSizes(Object.fromEntries(entries)));
-    }
-    return () => {
-      alive = false;
-    };
-  });
-  React.useEffect(() => loadEntry(), [row?.id, target?.scenario?.name]);
-
-  const pixels = loaded && loaded !== 'missing' && loaded.pa && loaded.pb ? loaded : null;
-  // The analysis with the images it was made from: other images (another entry) have none yet.
-  const [analysed, setAnalysed] = React.useState<[Loaded, Analysis] | null>(null);
-  const analysis = pixels && analysed?.[0] === pixels ? analysed[1] : null;
-  // A first analysis at once, a re-analysis (tolerance moved) after a pause.
-  const delay = React.useEffectEvent(() => (analysis ? 120 : 0));
-  React.useEffect(() => {
-    if (!pixels) return;
-    const t = setTimeout(
-      () => setAnalysed([pixels, analyse(pixels.pa!, pixels.pb!, tol)]),
-      delay()
-    );
-    return () => clearTimeout(t);
-  }, [pixels, tol]);
+  const { loaded, sizes, pixels, analysis, W, H } = useEntryImages({ p, row, key, tol });
   // A detail-only change: the detail tiles are the changes (detailOnly.ts).
   const only = useDetailOnly({ row, analysis, key, showTiles, setShowTiles });
   const regions = only.regions;
 
-  // Fit on open, then land on the biggest change of a failing story.
-  const fittedFor = React.useRef<string | null>(null);
-  // The entry whose images are drawn, analysed and fitted: until then the stage is aria-busy.
-  const [settledFor, setSettledFor] = React.useState<string | null>(null);
-  React.useEffect(() => {
-    if (!loaded || !row) return;
-    if (loaded === 'missing') return;
-    if (fittedFor.current === key || (pixels && !analysis)) return;
-    fittedFor.current = key;
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        stage.current?.fit();
-        if (regions.length && !row.pass && !originals) {
-          setRegion(0);
-          stage.current?.focus(regions[0]);
-        }
-        setSettledFor(key);
-      })
-    );
-  }, [loaded, analysis, regions, row, pixels, key, originals, setRegion]);
+  const settledFor = useFitOnOpen({
+    loaded,
+    pixels,
+    analysis,
+    regions,
+    row,
+    key,
+    originals,
+    setRegion,
+    stage,
+  });
 
   const list = target?.list ?? [];
   const index = row ? list.findIndex((r) => r.id === row.id) : -1;
@@ -250,14 +185,6 @@ export function Inspector({
     ? sizes[p.heat] !== 'missing'
     : !!target?.scenario || !row.pass;
   const detail = row.detail;
-  const W =
-    loaded && loaded !== 'missing'
-      ? Math.max(loaded.a?.naturalWidth ?? 0, loaded.b.naturalWidth)
-      : 0;
-  const H =
-    loaded && loaded !== 'missing'
-      ? Math.max(loaded.a?.naturalHeight ?? 0, loaded.b.naturalHeight)
-      : 0;
   // pxsig's own screens come from its dashboard build: no story to open.
   const screens = data.source === 'dashboard-screens';
   const sb = screens ? null : sbLink.url;
@@ -329,53 +256,8 @@ export function Inspector({
       recheckOne={recheckOne}
     />
   );
-  const readOnlyNote =
-    readOnly && approving ? (
-      <div className={s.note}>
-        <span>{t('inspector.review.readOnly', { folder: approving.folder })}</span>
-        <CopyValue value={approving.command} />
-        <span>{t('inspector.review.linkTiming')}</span>
-      </div>
-    ) : null;
-  // The read-only note already says what a refused decision's note would.
-  const shown = [
-    note && !(readOnly && note === t('inspector.review.needsLink')) ? note : null,
-    notice,
-  ];
-  const actionNote = shown.some(Boolean) ? (
-    <output className={s.note}>{shown.map((x) => (x ? <span key={x}>{x}</span> : null))}</output>
-  ) : null;
-  const desc = row.reasons?.length
-    ? row.reasons.join(' · ')
-    : row.pass
-      ? t('inspector.withinGate')
-      : (row.error ?? '');
 
-  const approvedRows = session
-    ? list.filter((r) =>
-        ['approved', 'accepted'].includes(decisionOf(data, session, r.id)?.state ?? '')
-      )
-    : [];
-  const rejectedRows = session
-    ? list.filter((r) => decisionOf(data, session, r.id)?.state === 'rejected')
-    : [];
-  const progress = session ? (
-    <div className={s.sessionBar}>
-      <strong>{t(`inspector.session.${session}`)}</strong>
-      <Progress
-        className={s.progressGrow}
-        value={Math.round((decided / (list.length || 1)) * 100)}
-        label={t('inspector.session.label')}
-      />
-      <span className={s.micro}>
-        {t('inspector.session.progress', {
-          done: decided,
-          total: list.length,
-          left: list.length - decided,
-        })}
-      </span>
-    </div>
-  ) : null;
+  const progress = session ? sessionProgress(session, decided, list.length) : null;
   // In the rejected note's place while it is open: the reason's row.
   const rejectedNote = asking ? (
     <RejectNoteRow {...{ asking, setAsking, submit }} busy={busy} />
@@ -395,8 +277,8 @@ export function Inspector({
         progress={progress}
         data={data}
         a11yMode={a11yMode}
-        approvedRows={approvedRows}
-        rejectedRows={rejectedRows}
+        session={session}
+        list={list}
         onClose={onClose}
         onGo={onGo}
         setStay={setStay}
@@ -427,7 +309,6 @@ export function Inspector({
             row={row}
             target={target}
             sbLink={sbLink}
-            desc={desc}
             titleRef={titleRef}
             siblingToggle={siblingToggle}
             storyNav={storyNav}
@@ -437,9 +318,9 @@ export function Inspector({
           />
         )}
 
-        {readOnlyNote}
+        {readOnlyNote(readOnly, approving)}
         {rejectedNote}
-        {actionNote}
+        {actionNote(readOnly, note, notice)}
         <InspectorToolbar
           {...{ data, row, embedded, analysis, regions, region, stepRegion, showSide, setShowSide }}
           {...{ viewControls, siblingToggle, reviewButtons }}

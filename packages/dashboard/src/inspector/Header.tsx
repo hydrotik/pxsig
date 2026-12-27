@@ -16,7 +16,6 @@ export function Header({
   row,
   target,
   sbLink,
-  desc,
   titleRef,
   siblingToggle,
   storyNav,
@@ -28,7 +27,6 @@ export function Header({
   row: Row;
   target: InspectTarget | null;
   sbLink: ReturnType<typeof storybookLink>;
-  desc: string;
   titleRef: RefObject<HTMLHeadingElement | null>;
   siblingToggle: ReactNode;
   storyNav: ReactNode;
@@ -36,6 +34,11 @@ export function Header({
   recheckButton: ReactNode;
   onClose: () => void;
 }) {
+  const desc = row.reasons?.length
+    ? row.reasons.join(' · ')
+    : row.pass
+      ? t('inspector.withinGate')
+      : (row.error ?? '');
   return (
     <div className={s.insHead}>
       <div className={s.insInfo}>
