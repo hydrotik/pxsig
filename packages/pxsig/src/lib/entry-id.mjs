@@ -9,9 +9,9 @@ export const STORY_ID = /^[a-z0-9-]+--[a-z0-9-]+$/;
 
 /**
  * An entry id. A request's id that fails it is refused. A manifest's id is held to `isFileNameId`
- * when the manifest is read (lib/manifest-read.mjs): a state or mode name not of this form is a
- * warning (lib/names.mjs), except one with `/`, `\`, a control character or a lone surrogate,
- * which is refused.
+ * when the manifest is read (lib/manifest-read.mjs). A state or mode name not of this form is
+ * refused when stories are expanded (lib/names.mjs `refuseInvalidNames`), and one with `/`, `\`, a
+ * control character or a lone surrogate is refused when the manifest is read.
  */
 export const ENTRY_ID = /^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$/;
 

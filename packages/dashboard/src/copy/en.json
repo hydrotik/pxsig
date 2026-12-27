@@ -579,7 +579,7 @@
       },
       "name-invalid": {
         "title": "Names not of their form",
-        "help": "A state name or mode name is not lower-case letters, digits and hyphens, or a state's action is not one pxsig performs (hover, focus, click, rightclick, press). Such an entry id is refused by the tools that check ids, and an unknown action captures with no interaction."
+        "help": "A state name or mode name is not lower-case letters, digits and hyphens, or a state's action is not one pxsig performs (hover, focus, click, rightclick, press). Such an entry id is refused by the tools that check ids, and an unknown action would capture the state with no interaction. pxsig manifest refuses these names: rename such states and modes, fix such actions, then run pxsig manifest."
       },
       "gate-color-off": {
         "title": "Color rule off",

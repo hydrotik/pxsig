@@ -269,11 +269,9 @@ A mode named there (or in `modesByDefault`) that `modes` does not define is left
 warning; a suite that names one is a setup error.
 
 A mode's name is lower-case letters, digits and hyphens (it becomes `@<mode>` in entry ids); another
-name, for a mode some entry renders in, is the `name-invalid` warning (see [Story
-parameters](#story-parameters)). The default mode is in an entry id only in a width suite
-([responsive](#responsive)), so elsewhere its name is not checked. The name of a mode that is in an
-entry id, with `/`, `\` or a control character, is an error instead: its entry id is not a file
-name, and `pxsig manifest` writes nothing ([spec.md](spec.md#entry-id)).
+name, for a mode some entry renders in, is an error: `pxsig manifest` names it and writes nothing
+(see [Story parameters](#story-parameters)). The default mode is in an entry id only in a width
+suite ([responsive](#responsive)), so elsewhere its name is not checked.
 
 ### `suites`
 
@@ -828,27 +826,32 @@ export const Menu = {
 
 Each item in `states`:
 
-| Key        | Meaning                                                                                                     |
-| ---------- | ----------------------------------------------------------------------------------------------------------- |
-| `name`     | State name; the entry id gets `__<name>`. Lowercase letters, digits and hyphens.                            |
-| `action`   | `hover`, `focus`, `click`, `rightclick` or `press`. Any other value captures the state with no interaction. |
-| `target`   | Selector of the element to act on. Default: the first element inside `capture.target`.                      |
-| `key`      | For `press`: a key name or an array of them. Default `Tab`.                                                 |
-| `waitFor`  | Selector to wait for after the action.                                                                      |
-| `fullPage` | Capture the viewport instead of the target, for popups rendered outside the story root.                     |
+| Key        | Meaning                                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| `name`     | State name; the entry id gets `__<name>`. Lower-case letters, digits and hyphens.             |
+| `action`   | `hover`, `focus`, `click`, `rightclick` or `press`. Any other value is a setup error (below). |
+| `target`   | Selector of the element to act on. Default: the first element inside `capture.target`.        |
+| `key`      | For `press`: a key name or an array of them. Default `Tab`.                                   |
+| `waitFor`  | Selector to wait for after the action.                                                        |
+| `fullPage` | Capture the viewport instead of the target, for popups rendered outside the story root.       |
 
 A key above with a value of the wrong type (`grid: '96'`, `ignore: '.live'`, a state with no `name`)
-is a setup error (exit 2) that names the story and the key, in `pxsig manifest` and when a repair
-registers the story.
+is a setup error that names the story and the key.
 
-A state name, or the name of a mode some entry renders in other than the default mode (which is
-never in an entry id), that is not lower-case letters, digits and hyphens, or an `action` not in the
-list above, is a warning: `pxsig manifest` prints one line for each (`warning: …`, in `warnings`
-with `--json`) and still writes the manifest, and `pxsig doctor` reports them as the setup problem
-`name-invalid` ([integrity.md](integrity.md#setup-problems)). Such a name makes entry ids that
-`pxsig_entry`, `pxsig_review` and rejection packets refuse (the form is in
-[spec.md](spec.md#entry-id)). A name with `/`, `\` or a control character is an error instead: its
-entry id is not a file name, and `pxsig manifest` writes nothing ([spec.md](spec.md#entry-id)).
+A state name, or the name of a mode in an entry id (any mode some entry renders in other than the
+default mode, and the default mode too in a width suite, [responsive](#responsive)), that is not
+lower-case letters, digits and hyphens, or an `action` not in the list above, is a setup error that
+names each with its story. Such a name makes entry ids that `pxsig_entry`, `pxsig_review` and
+rejection packets refuse (the form is in [spec.md](spec.md#entry-id)), and an unknown action would
+capture the state with no interaction.
+
+Either error stops `pxsig manifest` (exit 2), which writes nothing. Where a story is registered on
+its own, the story with the error is left out and the others are registered: `pxsig doctor --repair
+--apply` counts it as failed and logs why in `repairs.ndjson`, `pxsig check` given a name the
+manifest does not have prints it as not checked, with why, and the server's `POST /__pxsig/check`
+lists it in `skipped`, with why.
+`pxsig doctor` reports a manifest that holds such a name (written before 0.8.0, or edited by hand)
+as the setup error `name-invalid` ([integrity.md](integrity.md#setup-problems)).
 
 ## Renders
 

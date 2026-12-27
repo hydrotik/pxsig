@@ -1,7 +1,7 @@
 /**
  * names.test.mjs — state names, mode names and actions not of their form (lib/names.mjs): what is
- * flagged and the line that names it, and `name-invalid` in the ledger `pxsig doctor` reports.
- * A warning only: nothing is refused.
+ * flagged and the line that names it, the SetupError that refuses them, and `name-invalid` in the
+ * ledger `pxsig doctor` reports for a manifest that holds one (an error at least).
  *
  *   node --test packages/pxsig/test/names.test.mjs
  */
@@ -12,8 +12,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { reconcile } from '../src/lib/integrity.mjs';
-import { nameProblems } from '../src/lib/integrity/problems.mjs';
-import { ACTIONS, badNameLines, invalidNames } from '../src/lib/names.mjs';
+import { nameProblems } from '../src/lib/integrity/names.mjs';
+import { ACTIONS, badNameLines, invalidNames, refuseInvalidNames } from '../src/lib/names.mjs';
+import { SetupError } from '../src/lib/workspace.mjs';
 import { fixture } from './fixture.mjs';
 
 test('invalidNames: each bad state name, mode name and action once, with a story that uses it', () => {
@@ -41,9 +42,43 @@ test('invalidNames: each bad state name, mode name and action once, with a story
   );
   assert.equal(
     lines[1],
-    `action "dblclick" (c--d) is not one pxsig performs, so the state is captured with no interaction: use ${ACTIONS.join(', ')}`
+    `action "dblclick" (c--d) is not one pxsig performs, so the state would be captured with no interaction: use ${ACTIONS.join(', ')}`
   );
   assert.deepEqual(invalidNames({ entries: entries.slice(0, 2), defaultMode: 'dark' }), []);
+});
+
+test('refuseInvalidNames: a SetupError naming every bad name, singular for one; nothing for good names', () => {
+  /** @param {Parameters<typeof refuseInvalidNames>[0]['entries']} entries */
+  const thrown = (entries) => {
+    try {
+      refuseInvalidNames({ entries });
+    } catch (e) {
+      return e;
+    }
+    return null;
+  };
+  const good = [
+    { id: 'a--b__hover', story: 'a--b', state: 'hover', interaction: { action: 'hover' } },
+  ];
+  assert.equal(thrown(good), null);
+  const one = [{ id: 'a--b__Open', story: 'a--b', state: 'Open' }];
+  const e1 = thrown(one);
+  assert.ok(e1 instanceof SetupError);
+  assert.match(
+    e1.message,
+    /^1 name is not of the form pxsig expects, so no entry is written: state name "Open" \(a--b\) /
+  );
+  const e4 = thrown([
+    ...one,
+    { id: 'c--d__dbl', story: 'c--d', state: 'dbl', interaction: { action: 'dblclick' } },
+    { id: 'c--d@Light', story: 'c--d', mode: 'Light' },
+    { id: 'e--f@High_Contrast', story: 'e--f', mode: 'High_Contrast' },
+  ]);
+  assert.ok(e4 instanceof SetupError);
+  assert.match(e4.message, /^4 names are not of the form/);
+  // Every name, not the first three only: each one is to be renamed.
+  assert.match(e4.message, /mode name "High_Contrast" \(e--f\)/);
+  assert.match(e4.message, /action "dblclick" \(c--d\)/);
 });
 
 test('invalidNames: the default mode is not flagged, whatever its name', () => {
@@ -64,7 +99,7 @@ test('invalidNames: a width entry names its mode, the default mode too, so it is
   ]);
 });
 
-test('name-invalid: a warning in the ledger naming the first three, singular for one; integrity.severity overrides it', async (t) => {
+test('name-invalid: an error in the ledger naming the first three, singular for one; integrity.severity cannot lower it', async (t) => {
   const f = fixture({ withSigs: false, t });
   assert.deepEqual(nameProblems(f.ctx), [], 'the fixture names are of their form');
   const path = join(f.px, 'manifest.json');
@@ -78,9 +113,12 @@ test('name-invalid: a warning in the ledger naming the first three, singular for
   writeFileSync(path, JSON.stringify(m));
   const [p] = nameProblems(f.ctx);
   assert.equal(p.code, 'name-invalid');
-  assert.equal(p.severity, 'warn');
+  assert.equal(p.severity, 'error');
   assert.equal(p.count, 2);
-  assert.match(p.reason, /^2 names are not of the form pxsig expects: state name "Big Hover" \(/);
+  assert.match(
+    p.reason,
+    /^2 names are not of the form pxsig expects \(rename such states and modes, fix such actions, then run pxsig manifest\): state name "Big Hover" \(/
+  );
   assert.match(p.reason, /; action "wiggle" \(/);
   assert.doesNotMatch(p.reason, /…/, 'two names: no ellipsis');
   // A third and a fourth: the reason names the first three, then "; …".
@@ -93,10 +131,15 @@ test('name-invalid: a warning in the ledger naming the first three, singular for
   assert.match(four.reason, /state name "Third State" \(/);
   assert.doesNotMatch(four.reason, /Fourth State/);
   assert.match(four.reason, /; …$/);
-  const raised = nameProblems(
-    /** @type {any} */ ({ ...f.ctx, integrity: { severity: { 'name-invalid': 'error' } } })
+  assert.doesNotMatch(four.reason, /not applied/);
+  const lowered = nameProblems(
+    /** @type {any} */ ({ ...f.ctx, integrity: { severity: { 'name-invalid': 'warn' } } })
   );
-  assert.equal(raised[0].severity, 'error');
+  assert.equal(lowered[0].severity, 'error');
+  assert.match(
+    lowered[0].reason,
+    /integrity\.severity sets name-invalid to "warn", which is not applied: it is an error$/
+  );
   // One name: singular.
   m.stories = m.stories.filter((/** @type {{ state?: string }} */ e) => e.state !== 'Big Hover');
   m.stories = m.stories.filter(
@@ -104,8 +147,8 @@ test('name-invalid: a warning in the ledger naming the first three, singular for
   );
   m.stories.push({ ...m.stories[0], id: `${m.stories[0].id}__Solo State`, state: 'Solo State' });
   writeFileSync(path, JSON.stringify(m));
-  assert.match(nameProblems(f.ctx)[0].reason, /^1 name is not of the form pxsig expects: /);
+  assert.match(nameProblems(f.ctx)[0].reason, /^1 name is not of the form pxsig expects \(/);
   // The ledger `pxsig doctor` reports carries it among the setup problems.
   const led = await reconcile(f.ctx, { index: f.index, affected: f.affected });
-  assert.equal(led.setup.find((x) => x.code === 'name-invalid')?.severity, 'warn');
+  assert.equal(led.setup.find((x) => x.code === 'name-invalid')?.severity, 'error');
 });

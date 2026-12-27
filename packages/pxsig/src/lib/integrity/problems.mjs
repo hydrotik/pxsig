@@ -9,11 +9,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { gitBinaryAsync } from '../portability.mjs';
 import { toPosix } from '../paths.mjs';
-import { iso, manifestOf } from './context.mjs';
+import { iso } from './context.mjs';
 import { driftProblems } from '../drift.mjs';
 import { dashboardProblems } from './dashboard.mjs';
 import { SCREENS } from '../source.mjs';
-import { badNameLines, invalidNames } from '../names.mjs';
+import { nameProblems } from './names.mjs';
 /** @import { EnvSummary, Project, StoryIndex, TornLine } from '../../types.js' */
 /** @import { IntegrityReport, IntegrityRow, LedgerSetup } from '../../types/t3.js' */
 /** @import { IntegrityContext } from './context.mjs' */
@@ -260,34 +260,6 @@ export function decisionProblems(ctx) {
       n + m
     );
   return out;
-}
-
-/**
- * `name-invalid`: state names, the names of modes in entry ids (any mode an entry uses, except the
- * default mode) and actions not of their form (lib/names.mjs). A warning; `integrity.severity` overrides it.
- * @param {IntegrityContext} ctx
- * @returns {LedgerSetup[]}
- */
-export function nameProblems(ctx) {
-  const m = /** @type {{ stories?: Parameters<typeof invalidNames>[0]['entries'] } | null} */ (
-    manifestOf(ctx)
-  );
-  const bad = invalidNames({
-    entries: m?.stories ?? [],
-    // The project's default mode now: the manifest records none, so one written before
-    // `defaultMode` changed is judged by the new one until the next `pxsig manifest` rewrites it.
-    defaultMode: ctx.project?.defaultMode ?? null,
-  });
-  if (!bad.length) return [];
-  const lines = badNameLines(bad);
-  return [
-    {
-      code: 'name-invalid',
-      severity: ctx.integrity?.severity?.['name-invalid'] ?? 'warn',
-      count: bad.length,
-      reason: `${bad.length} ${bad.length === 1 ? 'name is' : 'names are'} not of the form pxsig expects: ${lines.slice(0, 3).join('; ')}${bad.length > 3 ? '; …' : ''}`,
-    },
-  ];
 }
 
 /**
