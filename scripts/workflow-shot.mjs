@@ -18,7 +18,6 @@
  *
  * Needs the design system (`pnpm ds:fetch`; PXSIG_DS_DIR as there) and Playwright's Chromium.
  */
-import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -32,6 +31,7 @@ import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { compressPng } from './lib/png.mjs';
 import { colours, ICONS, page, px, token, WORKFLOW_SHOTS } from './lib/workflow-graphic.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -150,7 +150,7 @@ try {
     failed ||= problems.length > 0;
     const file = join(tmp, WORKFLOW_SHOTS[i]);
     writeFileSync(file, await p.locator('#frame').screenshot());
-    compress(file);
+    if (!argv.includes('--raw')) compressPng(file);
     await ctx.close();
   }
   if (!failed)
@@ -168,13 +168,4 @@ try {
 if (failed) {
   console.error('[workflow] nothing written: the images in place are unchanged');
   process.exit(1);
-}
-
-/** @param {string} file */
-function compress(file) {
-  const has = (/** @type {string} */ t) =>
-    spawnSync(t, ['--help'], { stdio: 'ignore' }).error === undefined;
-  if (argv.includes('--raw')) return;
-  if (has('oxipng')) spawnSync('oxipng', ['-o', '4', '--strip', 'safe', file], { stdio: 'ignore' });
-  else if (has('zopflipng')) spawnSync('zopflipng', ['-y', file, file], { stdio: 'ignore' });
 }
