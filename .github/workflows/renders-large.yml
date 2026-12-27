@@ -1,0 +1,47 @@
+# The dashboard on large stores (packages/dashboard/test/renders-large.test.mjs): the demo project
+# at 1,000 and 5,000 entries, each step's time, main-thread busy time, longest task and React
+# renders, printed as the test's diagnostics in the log. The test is skipped unless
+# PXSIG_RENDERS_LARGE names the sizes, so no pull request runs it. A measurement, not a gate: weekly
+# and by hand, never a required check. It fails only when a step does not complete or the page logs
+# an error.
+name: renders large
+
+on:
+  schedule:
+    - cron: '0 4 * * 1'
+  workflow_dispatch:
+    inputs:
+      sizes:
+        description: Store sizes, a comma list
+        required: false
+        default: '1000,5000'
+
+permissions:
+  contents: read
+
+jobs:
+  renders:
+    name: Large-store renders
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/node-setup
+        with:
+          chromium: 'true'
+      # PXSIG_TEST_STRICT: no Chromium fails the run instead of skipping it.
+      - name: Renders on large stores
+        shell: bash
+        env:
+          PXSIG_RENDERS_LARGE: ${{ inputs.sizes || '1000,5000' }}
+          PXSIG_TEST_STRICT: '1'
+        run: |
+          set -euo pipefail
+          cd packages/dashboard
+          node --test test/renders-large.test.mjs | tee "$RUNNER_TEMP/renders-large.txt"
+          {
+            echo '### Large-store renders'
+            echo '```'
+            grep -E '^# [0-9]+ ' "$RUNNER_TEMP/renders-large.txt" | sed 's/^# //'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
