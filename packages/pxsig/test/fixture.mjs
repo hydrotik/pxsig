@@ -260,6 +260,58 @@ function fakePsig(id, { image }) {
   return Buffer.concat([pre, header]);
 }
 
+/** @type {Map<string, [string, Buffer][]> | undefined} */
+let signedFiles;
+/**
+ * The engine's baselines for the fixture's entries, with the files it made them from
+ * (`.tmp/<id>.png`, `.tmp/<id>.pxsig.json`), by entry: each a path in the fixture and its bytes.
+ * Every fixture's are the same render, so the engine makes them once per process, in a folder of
+ * their own, and each fixture writes copies; their `record.createdAt` is the first fixture's time.
+ * A test that needs a newer one captures and packs its own.
+ * @param {{ id: string, sig: string, image: boolean, legacy: boolean }[]} wanted
+ */
+function signatures(wanted) {
+  if (signedFiles) return signedFiles;
+  const dir = tempDir('sigs');
+  mkdirSync(join(dir, '.tmp'));
+  /** @type {Map<string, [string, Buffer][]>} */
+  const files = new Map();
+  for (const { id, sig, image, legacy } of wanted) {
+    const png = `.tmp/${id}.png`;
+    const json = `.tmp/${id}.pxsig.json`;
+    writeFileSync(join(dir, png), CHECKER);
+    let r = spawnSync(
+      rustBin,
+      ['capture', join(dir, png), '--out', join(dir, json), '--grid', '16'],
+      {
+        encoding: 'utf8',
+      }
+    );
+    assert.equal(r.status, 0, r.stderr);
+    mkdirSync(dirname(join(dir, sig)), { recursive: true });
+    if (legacy) copyFileSync(join(dir, json), join(dir, sig));
+    else {
+      const args = [
+        'pack',
+        join(dir, json),
+        '--out',
+        join(dir, sig),
+        '--entry',
+        JSON.stringify({ id }),
+      ];
+      if (image) args.push('--image', join(dir, png));
+      r = spawnSync(rustBin, args, { encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+    }
+    files.set(
+      id,
+      [png, json, sig].map((p) => /** @type {[string, Buffer]} */ ([p, readFileSync(join(dir, p))]))
+    );
+  }
+  signedFiles = files;
+  return files;
+}
+
 /**
  * repo/  (a single-package project: the workspace is the project; its path has a space and an `é`)
  *   pxsig.config.json
@@ -372,26 +424,22 @@ export function fixture({ withSigs = hasRust, t: context } = {}) {
   /** @param {string} id */
   const sig = (id) => join(repo, entry(id, folder(id)).sig);
   const noImage = [ids.restorable, ids.unrecoverable, ids.never];
+  const signed = withSigs
+    ? signatures(
+        manifestIds
+          .filter((id) => id !== ids.unbaselined)
+          .map((id) => ({
+            id,
+            sig: entry(id, folder(id)).sig,
+            image: !noImage.includes(id),
+            legacy: id === ids.legacy,
+          }))
+      )
+    : null;
   for (const id of manifestIds) {
     if (id !== ids.unbaselined) {
-      if (withSigs) {
-        w(join(repo, '.tmp', `${id}.png`), CHECKER);
-        const json = join(repo, '.tmp', `${id}.pxsig.json`);
-        let r = spawnSync(
-          rustBin,
-          ['capture', join(repo, '.tmp', `${id}.png`), '--out', json, '--grid', '16'],
-          { encoding: 'utf8' }
-        );
-        assert.equal(r.status, 0, r.stderr);
-        mkdirSync(dirname(sig(id)), { recursive: true });
-        if (id === ids.legacy) copyFileSync(json, sig(id));
-        else {
-          const args = ['pack', json, '--out', sig(id), '--entry', JSON.stringify({ id })];
-          if (!noImage.includes(id)) args.push('--image', join(repo, '.tmp', `${id}.png`));
-          r = spawnSync(rustBin, args, { encoding: 'utf8' });
-          assert.equal(r.status, 0, r.stderr);
-        }
-      } else if (id === ids.legacy) w(sig(id), JSON.stringify({ version: 1, legacy: true }));
+      if (signed) for (const [p, data] of signed.get(id) ?? []) w(join(repo, p), data);
+      else if (id === ids.legacy) w(sig(id), JSON.stringify({ version: 1, legacy: true }));
       else w(sig(id), fakePsig(id, { image: !noImage.includes(id) }));
     }
     if (id !== ids.noRender) w(latest(id), id === ids.unrecoverable ? BROKEN : CHECKER);
