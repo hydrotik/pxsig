@@ -2,8 +2,7 @@
 // repository's default branch, which of the adapter's files changed, the warning past the
 // thresholds, and the source never printed.
 import { strict as assert } from 'node:assert';
-import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -15,35 +14,10 @@ import {
   describe,
   usedPaths,
 } from './lib/ds-behind.mjs';
+import { ENV, gitIn as git, tmp } from './lib/test-git.mjs';
 
 const DAY = 86400;
 const T0 = 1_800_000_000;
-const ENV = {
-  ...process.env,
-  PXSIG_DS_SOURCE: '',
-  GITHUB_ACTIONS: '',
-  GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_AUTHOR_NAME: 'test',
-  GIT_AUTHOR_EMAIL: 'test@example.invalid',
-  GIT_COMMITTER_NAME: 'test',
-  GIT_COMMITTER_EMAIL: 'test@example.invalid',
-};
-
-/** @param {import('node:test').TestContext} t @param {string} name */
-const tmp = (t, name) => {
-  const dir = mkdtempSync(join(tmpdir(), `pxsig-behind-${name}-`));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-};
-
-/** @param {string} dir @param {string[]} args @param {NodeJS.ProcessEnv} [env] */
-const git = (dir, args, env = ENV) => {
-  const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env });
-  assert.equal(r.status, 0, r.stderr);
-  return r.stdout.trim();
-};
-
 /** @param {string} root @param {Record<string, string>} files */
 const write = (root, files) => {
   for (const [f, text] of Object.entries(files)) {

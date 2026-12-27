@@ -18,53 +18,13 @@ import {
   redact,
   stampFile,
 } from './ds-fetch.mjs';
+import { checkout, ENV, git, tmp, twoCommits } from './lib/test-git.mjs';
 
 const script = fileURLToPath(new URL('./ds-fetch.mjs', import.meta.url));
-// No machine's own git settings: no global or system config (a pxsig.dsSource there included).
-const ENV = {
-  ...process.env,
-  PXSIG_DS_SOURCE: '',
-  GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_AUTHOR_NAME: 'test',
-  GIT_AUTHOR_EMAIL: 'test@example.invalid',
-  GIT_COMMITTER_NAME: 'test',
-  GIT_COMMITTER_EMAIL: 'test@example.invalid',
-};
-
-/** @param {import('node:test').TestContext} t @param {string} name */
-const tmp = (t, name) => {
-  const dir = mkdtempSync(join(tmpdir(), `pxsig-ds-${name}-`));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-};
-
-/** @param {string} dir @param {...string} args */
-const git = (dir, ...args) => {
-  const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: ENV });
-  assert.equal(r.status, 0, r.stderr);
-  return r.stdout.trim();
-};
-
-/** A checkout with design-system.json pinning `commit`, as a git repository of its own. */
-const checkout = (/** @type {import('node:test').TestContext} */ t, commit = 'a'.repeat(40)) => {
-  const dir = tmp(t, 'repo');
-  git(dir, 'init', '-q');
-  writeFileSync(join(dir, 'design-system.json'), JSON.stringify({ commit }));
-  return dir;
-};
-
 /** A throwaway design-system repository with two commits; returns it and their SHAs. */
 const source = (/** @type {import('node:test').TestContext} */ t) => {
   const dir = tmp(t, 'source');
-  git(dir, 'init', '-q');
-  writeFileSync(join(dir, 'README.md'), 'one\n');
-  git(dir, 'add', '.');
-  git(dir, 'commit', '-q', '-m', 'one');
-  const one = git(dir, 'rev-parse', 'HEAD');
-  writeFileSync(join(dir, 'README.md'), 'two\n');
-  git(dir, 'commit', '-q', '-am', 'two');
-  return { dir, one, two: git(dir, 'rev-parse', 'HEAD') };
+  return { dir, ...twoCommits(dir) };
 };
 
 /** @param {string} repo @param {string[]} [args] @param {NodeJS.ProcessEnv} [env] */

@@ -3,40 +3,13 @@
 // PXSIG_DS_DIR puts the checkout outside the repository (CI: the runner's temp folder).
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { dsDir, ensureDesignSystem, reportBehind, stampFile } from './ds-fetch.mjs';
+import { checkout, ENV, git, tmp, twoCommits } from './lib/test-git.mjs';
 
 const MARKER = 'PXSIGMARKER7Q3Z';
-const ENV = {
-  ...process.env,
-  PXSIG_DS_SOURCE: '',
-  PXSIG_DS_DIR: '',
-  GITHUB_ACTIONS: '',
-  GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_AUTHOR_NAME: 'test',
-  GIT_AUTHOR_EMAIL: 'test@example.invalid',
-  GIT_COMMITTER_NAME: 'test',
-  GIT_COMMITTER_EMAIL: 'test@example.invalid',
-};
-
-/** @param {import('node:test').TestContext} t @param {string} name */
-const tmp = (t, name) => {
-  const dir = mkdtempSync(join(tmpdir(), `pxsig-scrub-${name}-`));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  return dir;
-};
-
-/** @param {string} dir @param {...string} args */
-const git = (dir, ...args) => {
-  const r = spawnSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: ENV });
-  assert.equal(r.status, 0, r.stderr);
-  return r.stdout.trim();
-};
-
 /** Every file under `dir` whose bytes contain `text`. @param {string} dir @param {string} text */
 function filesWith(dir, text) {
   /** @type {string[]} */
@@ -53,17 +26,8 @@ function filesWith(dir, text) {
 /** A source repository whose path holds the marker, two commits; a checkout pinned to the first. */
 const setup = (/** @type {import('node:test').TestContext} */ t) => {
   const source = join(tmp(t, 'src'), `ds-${MARKER}`);
-  spawnSync('git', ['init', '-q', source], { env: ENV });
-  writeFileSync(join(source, 'README.md'), 'one\n');
-  git(source, 'add', '.');
-  git(source, 'commit', '-q', '-m', 'one');
-  const pin = git(source, 'rev-parse', 'HEAD');
-  writeFileSync(join(source, 'README.md'), 'two\n');
-  git(source, 'commit', '-q', '-am', 'two');
-  const repo = tmp(t, 'repo');
-  git(repo, 'init', '-q');
-  writeFileSync(join(repo, 'design-system.json'), JSON.stringify({ commit: pin }));
-  return { source, repo, pin };
+  const pin = twoCommits(source).one;
+  return { source, repo: checkout(t, pin), pin };
 };
 
 test('a fetch and the pin-age check leave the source in no file, and no remote', (t) => {
