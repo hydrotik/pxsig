@@ -3,10 +3,19 @@
  * screenshot, where a label's capitals and its dot or icon are drawn, to sub-pixel edges by
  * coverage, and the finding when they are not centred on each other. Runs in Node (pngjs).
  */
-import { ALIGN_TOLERANCE, MEASURE_PRECISION } from './alignment.mjs';
 /** @import { PNG } from 'pngjs' */
 /** @import { LayoutFinding } from '../types/t4.js' */
 /** @import { AlignmentTargets, InkBand, InkOffset } from '../types/parity.js' */
+
+/** A dot or icon further than this from its label's capitals' centre is a finding (CSS px). */
+export const ALIGN_TOLERANCE = 0.5;
+/**
+ * How finely the ink measure reads an edge (CSS px): sub-pixel edges come from anti-aliasing,
+ * whose coverage is good to about a tenth of a pixel. An offset is a finding only beyond the
+ * tolerance by more than this, so a row the layout centres exactly, whose text the browser snaps
+ * half a pixel to its baseline, is not one.
+ */
+export const MEASURE_PRECISION = 0.1;
 
 /**
  * The background of a box: its most common colour (quantised to 4 bits a channel).

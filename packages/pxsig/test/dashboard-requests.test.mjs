@@ -1,6 +1,6 @@
 /**
  * dashboard-requests.test.mjs — `pxsig dashboard check`'s screens and the requests their pages make
- * (dashboard-check/requests.mjs). A page's state comes from requests it makes once; one that never
+ * (lib/capture/requests.mjs). A page's state comes from requests it makes once; one that never
  * reaches the server leaves the page without that state, so the screen is taken again once when the
  * error is Windows' ERR_NO_BUFFER_SPACE, and a screen that still fails names the requests.
  * Real Chromium; skipped without one.
@@ -13,10 +13,10 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { capture, NO_BUFFER_SPACE } from '../src/dashboard-check/capture.mjs';
-import { failedWith, saidFailed, watchRequests } from '../src/dashboard-check/requests.mjs';
+import { failedWith, saidFailed, watchRequests } from '../src/lib/capture/requests.mjs';
 import { tempDir } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
-/** @import { FailedRequest } from '../src/dashboard-check/requests.mjs' */
+/** @import { FailedRequest } from '../src/lib/capture/requests.mjs' */
 
 const require = createRequire(import.meta.url);
 const pw = await (async () => {

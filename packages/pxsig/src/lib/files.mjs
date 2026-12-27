@@ -31,7 +31,7 @@ import {
   statSync,
   writeSync,
 } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { basename, dirname } from 'node:path';
 import { insidePath } from './paths.mjs';
 /** @import { TornLine } from '../types.js' */
@@ -44,6 +44,13 @@ import { insidePath } from './paths.mjs';
 export function fault(point) {
   if (process.env.NODE_ENV === 'test' && process.env.PXSIG_FAULT === point) process.exit(97);
 }
+
+/**
+ * A file's sha256 (hex), or null when it does not exist.
+ * @param {string} path
+ */
+export const sha256File = (path) =>
+  existsSync(path) ? createHash('sha256').update(readFileSync(path)).digest('hex') : null;
 
 /** @param {number} ms */
 export const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);

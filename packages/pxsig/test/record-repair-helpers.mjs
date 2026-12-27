@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sha256 } from '../src/lib/approvals.mjs';
+import { sha256File } from '../src/lib/approvals.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
 import { CHECKER, fixture, png, rustBin } from './fixture.mjs';
 
@@ -63,10 +63,10 @@ export function store(t, entries) {
       batch: 'migrate-2026-11-01T00-00-00-000Z',
       kind: null,
       before: null,
-      after: sha256(f.sig(id)),
+      after: sha256File(f.sig(id)),
       pxsig: '0.7.6',
     });
-    for (const l of x.also ?? []) lines.push({ id, after: sha256(f.sig(id)), ...l });
+    for (const l of x.also ?? []) lines.push({ id, after: sha256File(f.sig(id)), ...l });
   }
   writeFileSync(P.store.approvals, lines.map((l) => `${JSON.stringify(l)}\n`).join(''));
   /** @type {Manifest} */

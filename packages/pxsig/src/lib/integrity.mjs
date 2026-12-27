@@ -37,8 +37,6 @@ export {
 export {
   DEFAULT_INTEGRITY,
   readJson,
-  sha256File,
-  writeJsonAtomic,
   resolveContext,
   ledgerPath,
   repairLogPath,

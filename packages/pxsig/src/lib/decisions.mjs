@@ -11,7 +11,7 @@ import { existsSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { execFile, spawnSync } from './spawn.mjs';
 import { appendLine, readLines } from './files.mjs';
-import { stamp } from './approvals/core.mjs';
+import { stamp } from './approvals/stamp.mjs';
 import { shortPath, toPosix } from './paths.mjs';
 
 /** An approve or prune reason's limit, in characters. */

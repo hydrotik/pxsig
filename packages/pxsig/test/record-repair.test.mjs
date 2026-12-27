@@ -21,7 +21,7 @@ import {
   planRecordRepair,
   stillEligible,
 } from '../src/lib/approvals/record-repair.mjs';
-import { readLog, sha256 } from '../src/lib/approvals.mjs';
+import { readLog, sha256File } from '../src/lib/approvals.mjs';
 import { DECISIONS } from '../src/lib/guard.mjs';
 import { pairProblems } from '../src/lib/integrity/pairs.mjs';
 import { reviewState } from '../src/lib/integrity/unreviewed.mjs';
@@ -78,7 +78,10 @@ test(
     assert.equal(plan.mismatched, 4);
     // Bytes written outside the trail after migrate's line.
     const lines = readFileSync(P.store.approvals, 'utf8');
-    writeFileSync(P.store.approvals, lines.replace(sha256(f.sig(ids.ok)) ?? '', '0'.repeat(64)));
+    writeFileSync(
+      P.store.approvals,
+      lines.replace(sha256File(f.sig(ids.ok)) ?? '', '0'.repeat(64))
+    );
     assert.deepEqual(
       planRecordRepair(P, manifest).ineligible.find((x) => x.id === ids.ok)?.reasons,
       ['its bytes are not the ones pxsig migrate logged']
@@ -93,7 +96,7 @@ test(
     const { f, P, manifest } = store(t, { [f0('ok')]: { record: DOT } });
     const id = f.ids.ok;
     const image = readImage(f.sig(id));
-    const before = sha256(f.sig(id));
+    const before = sha256File(f.sig(id));
     const plan = planRecordRepair(P, manifest);
     const { go, dropped } = stillEligible(plan, plan.eligible);
     assert.deepEqual([go.length, dropped.length], [1, 0]);
@@ -119,7 +122,7 @@ test(
     assert.equal(line?.kind, 'record-repair');
     assert.equal(line?.via, 'cli');
     assert.equal(line?.before, before);
-    assert.equal(line?.after, sha256(f.sig(id)));
+    assert.equal(line?.after, sha256File(f.sig(id)));
     assert.equal(line?.recordBefore, plan.eligible[0].record);
     assert.equal(line?.recordAfter, plan.eligible[0].image, 'the new record is the image');
     // The pair matches now; nothing else is listed.
@@ -129,7 +132,7 @@ test(
     // A repair is no review: the entry keeps migrate's state.
     const state = reviewState(
       readLog(P).filter((l) => l.id === id),
-      String(sha256(f.sig(id)))
+      String(sha256File(f.sig(id)))
     );
     assert.deepEqual(state, { reviewed: false, new: false, by: 'migrate' });
     // Applying the same listed plan again: the bytes changed since it was listed.
@@ -153,8 +156,8 @@ test(
       via: 'cli',
       batch: 'x-cli',
       kind: 'record-repair',
-      before: sha256(f.sig(id)),
-      after: sha256(f.sig(id)),
+      before: sha256File(f.sig(id)),
+      after: sha256File(f.sig(id)),
     };
     writeFileSync(
       P.store.approvals,

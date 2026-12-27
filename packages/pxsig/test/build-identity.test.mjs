@@ -16,7 +16,7 @@ import {
   sourceFields,
   sourceMismatch,
 } from '../src/lib/build-identity.mjs';
-import { buildData, dashboardDir, useDashboard } from '../src/report.mjs';
+import { buildData } from '../src/report.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
 import { tempDir } from './fixture.mjs';
 
@@ -273,23 +273,21 @@ test("the dashboard data (GET /__pxsig/data) carries the served build's identity
       builtAt: 0,
     })
   );
-  const was = dashboardDir;
-  useDashboard(dash);
-  try {
-    const d = buildData(openProject({ cwd: root }));
-    assert.deepEqual(d.build, {
-      pxsig: '0.7.7',
-      commit: A,
-      dirty: false,
-      changes: null,
-      designSystem: null,
-      adapter: 'ui',
-      builtAt: '1970-01-01T00:00:00.000Z',
-    });
-    assert.equal(JSON.stringify(d.build).includes(dash), false);
-    useDashboard(tempDir('unbuilt'));
-    assert.equal(buildData(openProject({ cwd: root })).build, null, 'no stamp: null');
-  } finally {
-    useDashboard(was);
-  }
+  const d = buildData(openProject({ cwd: root }), { dashboard: dash });
+  assert.deepEqual(d.build, {
+    pxsig: '0.7.7',
+    commit: A,
+    dirty: false,
+    changes: null,
+    designSystem: null,
+    adapter: 'ui',
+    builtAt: '1970-01-01T00:00:00.000Z',
+  });
+  assert.equal(JSON.stringify(d.build).includes(dash), false);
+  const unbuilt = tempDir('unbuilt');
+  assert.equal(
+    buildData(openProject({ cwd: root }), { dashboard: unbuilt }).build,
+    null,
+    'no stamp: null'
+  );
 });

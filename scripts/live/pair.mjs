@@ -17,10 +17,9 @@ import {
   decisionRef,
   migrateBatch,
   paths,
-  sha256,
   stamp,
 } from '../../packages/pxsig/src/lib/approvals.mjs';
-import { writeAtomic } from '../../packages/pxsig/src/lib/files.mjs';
+import { sha256File, writeAtomic } from '../../packages/pxsig/src/lib/files.mjs';
 import { readHeader } from '../../packages/pxsig/src/lib/psig.mjs';
 import { openProject } from '../../packages/pxsig/src/lib/workspace.mjs';
 import { repo } from './stage.mjs';
@@ -103,7 +102,7 @@ export function stagePair(dir, id, env = process.env) {
         kind: null,
         gitHead: null,
         before: null,
-        after: sha256(p.sig),
+        after: sha256File(p.sig),
       },
       // No assistant's marker: the earlier migrate ran in a person's terminal.
       {}

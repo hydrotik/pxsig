@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { axeScript } from './page.mjs';
 import { navErrorCode, retryOnce } from '../retry.mjs';
-import { watchRequests } from '../../dashboard-check/requests.mjs';
+import { watchRequests } from './requests.mjs';
 import { countingAsked, reactSettings } from '../react/config.mjs';
 import { RESET_RENDERS, reactHook } from './react-hook.mjs';
 import { reactProbe } from './react-probe.mjs';
@@ -16,7 +16,7 @@ import { contextOf, planGroups, steal } from './plan.mjs';
 import { installSeededRandom, RANDOM_SEED } from './seeded-random.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
 /** @import { RenderResult } from '../../types.js' */
-/** @import { FailedRequest } from '../../dashboard-check/requests.mjs' */
+/** @import { FailedRequest } from './requests.mjs' */
 /** @import { BrowserSource, PxsigBrowser, RenderEntry, RenderOptions, RenderOutput, StorybookPreview } from '../../types/t4.js' */
 /** @import { PlannedEntry } from './plan.mjs' */
 

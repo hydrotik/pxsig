@@ -32,7 +32,16 @@ import { mismatched, pairsOf } from '../pairs.mjs';
 import { reviewLines } from '../integrity/unreviewed.mjs';
 import { spawnSync } from '../spawn.mjs';
 import { runManifest } from '../workspace/run-manifest.mjs';
-import { decisionRef, newBatch, paths, readLog, sha256, snapshot, stamp } from './core.mjs';
+import {
+  decisionRef,
+  newBatch,
+  paths,
+  readLog,
+  sha256File,
+  shortHead,
+  snapshot,
+  stamp,
+} from './core.mjs';
 /** @import { ApprovalLine, Manifest, ManifestEntry, Project } from '../../types.js' */
 
 export const REPAIR_KIND = 'record-repair';
@@ -148,7 +157,7 @@ export function planRecordRepair(P, manifest) {
     const e = byId.get(x.id);
     if (!e) continue;
     const p = paths(P, e);
-    const file = sha256(p.sig);
+    const file = sha256File(p.sig);
     /** @type {string[]} */
     const reasons = [];
     const rendered = existsSync(p.latestPng);
@@ -225,13 +234,6 @@ export function stillEligible(fresh, planned) {
   return { go, dropped };
 }
 
-/** @param {string} root */
-const gitHead = (root) =>
-  String(
-    spawnSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).stdout ??
-      ''
-  ).trim();
-
 /**
  * Write the records of `items` again from their own images (the engine's `rerecord`), each
  * snapshotted first and logged after: a `record-repair` line, a person's (`via` is the dashboard
@@ -267,7 +269,7 @@ export function applyRecordRepair(P, manifest, items, { via, check = () => {} })
     );
   if (!out?.results) throw new Error(`the engine's rerecord failed: ${String(r.stderr).trim()}`);
   const at = new Date().toISOString();
-  const head = gitHead(P.workspaceRoot);
+  const head = shortHead(P.workspaceRoot);
   /** @type {ApprovalLine[]} */
   const repaired = [];
   for (const x of out.results.filter((x) => !x.error)) {

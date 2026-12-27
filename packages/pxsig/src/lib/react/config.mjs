@@ -15,6 +15,7 @@
  * `perf.probe` is the React probe (lib/capture/react-probe.mjs), which counts renders too: on by
  * default. `react.renders` is its older name: an explicit `false` in either key turns both off.
  */
+import { isObj } from '../workspace/layers.mjs';
 /** @import { Project } from '../../types.js' */
 /** @import { ReactConfig, ReactSettings } from '../../types/react.js' */
 
@@ -63,12 +64,6 @@ export function perfProbe(perf) {
   if (v !== undefined && typeof v !== 'boolean') return { probe: false, problem: PROBE_BAD };
   return { probe: v !== false, problem: null };
 }
-
-/**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /**
  * The `react` value, read: why everything is off (an off switch, `react: false` / "off" or

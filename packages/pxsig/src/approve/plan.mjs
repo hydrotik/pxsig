@@ -5,7 +5,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { blockedSay, maskChange } from '../lib/mask-words.mjs';
-import { newBatch, paths, sha256 } from '../lib/approvals.mjs';
+import { newBatch, paths, sha256File } from '../lib/approvals.mjs';
 import { notKept, reportsState } from '../lib/decisions.mjs';
 import { readToken, TOKEN_HEADER } from '../lib/guard.mjs';
 import { readImage } from '../lib/psig.mjs';
@@ -99,7 +99,7 @@ export async function planCommand(cx) {
     }
     const p = paths(P, e);
     const baseImg = readImage(p.sig);
-    const base = { id, state: st, latestSha: sha256(p.latestPng), baseSha: sha256(p.sig) };
+    const base = { id, state: st, latestSha: sha256File(p.latestPng), baseSha: sha256File(p.sig) };
     const fresh = isNew(id) && !base.baseSha;
     if (blocked.has(id))
       entries.push({ ...base, status: 'blocked', why: /** @type {string} */ (blocked.get(id)) });
@@ -304,7 +304,7 @@ export async function applyCommand(cx) {
   const drifted = ok.filter((e) => {
     // Every id is in the manifest: checked just above.
     const p = paths(P, /** @type {ManifestEntry} */ (byId.get(e.id)));
-    return sha256(p.latestPng) !== e.latestSha || sha256(p.sig) !== e.baseSha;
+    return sha256File(p.latestPng) !== e.latestSha || sha256File(p.sig) !== e.baseSha;
   });
   if (drifted.length)
     fail(

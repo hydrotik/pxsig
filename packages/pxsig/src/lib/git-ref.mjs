@@ -27,6 +27,16 @@ const unsafe = (s, space) => {
 };
 
 /**
+ * Whether `ref` names a commit in `dir`'s repository (`git rev-parse --verify`).
+ * @param {string} dir
+ * @param {string} ref
+ */
+export const isCommit = (dir, ref) =>
+  spawnSync('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
+    encoding: 'utf8',
+  }).status === 0;
+
+/**
  * Why `ref` cannot be compared with, or null when it is a commit in `dir`'s repository.
  * @param {string} dir the workspace
  * @param {unknown} ref
@@ -36,10 +46,7 @@ export function refFault(dir, ref) {
   if (typeof ref !== 'string' || !ref) return 'since: a git ref is needed';
   if (ref.length > LONGEST || ref.startsWith('-') || unsafe(ref, true))
     return 'since: not a git ref';
-  const ok = spawnSync('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
-    encoding: 'utf8',
-  });
-  return ok.status === 0
+  return isCommit(dir, ref)
     ? null
     : `git: \`${ref}\` is not a commit here (fetch it, or pass another --since)`;
 }

@@ -7,7 +7,15 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { detectAgent } from '../src/lib/agents.mjs';
-import { paths, readLog, record, sha256, snapshot, undo, verify } from '../src/lib/approvals.mjs';
+import {
+  paths,
+  readLog,
+  record,
+  sha256File,
+  snapshot,
+  undo,
+  verify,
+} from '../src/lib/approvals.mjs';
 import { classify } from '../src/lib/shape.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
 import { fixture, hashTree, hasRust, png, rustBin, testEnv, testHome } from './fixture.mjs';
@@ -151,7 +159,7 @@ test(
     const r = undo(P, manifest, 'c1');
     assert.deepEqual(r.restored, []);
     assert.match(r.refused[0]?.why ?? '', /approved again in batch c2 after this one/);
-    assert.equal(sha256(sig(id)), readLog(P).at(-1)?.after);
+    assert.equal(sha256File(sig(id)), readLog(P).at(-1)?.after);
     // Once c2 is undone (and logged), c1 can be.
     assert.deepEqual(undo(P, manifest, 'c2').restored, [id]);
     record(P, entry, { batch: 'c2-undo', via: 'test', before: readLog(P).at(-1)?.after });
@@ -215,8 +223,8 @@ test('approve apply refuses a plan naming an entry the manifest no longer has, w
         status: 'ok',
         why: '',
         kind: 'colour',
-        latestSha: sha256(p.latestPng),
-        baseSha: sha256(p.sig),
+        latestSha: sha256File(p.latestPng),
+        baseSha: sha256File(p.sig),
       },
       {
         id: 'components-gone--default',

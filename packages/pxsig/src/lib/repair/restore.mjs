@@ -3,7 +3,7 @@ import { spawnSync } from '../spawn.mjs';
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { writeRunManifest } from '../workspace.mjs';
-import { sha256File, writeJsonAtomic } from '../integrity.mjs';
+import { sha256File, writeJson } from '../files.mjs';
 import { manifestOf } from '../integrity/context.mjs';
 import { guardWrite, logRepair } from './core.mjs';
 /** @import { IntegrityContext } from '../integrity.mjs' */
@@ -267,7 +267,7 @@ export function convertLegacy(ctx, ledger, ids, { via }) {
         join(backupDir, `manifest.${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
       )
     );
-    writeJsonAtomic(
+    writeJson(
       guardWrite(ctx, ctx.manifestPath),
       {
         ...manifest,

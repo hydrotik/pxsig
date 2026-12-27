@@ -6,7 +6,7 @@ import {
   paths,
   readLog,
   record,
-  sha256,
+  sha256File,
   traceLog,
   undo as undoBatch,
   undoEntries,
@@ -167,7 +167,7 @@ export async function undoCommand(cx) {
   // A width group's batch approved a suite's entries (serve/approve-batch.mjs): those count too.
   const every = undoEntries(P, manifest);
   const byId = new Map(every.stories.map((e) => [e.id, /** @type {ManifestEntry} */ (e)]));
-  const before = new Map(every.stories.map((e) => [e.id, sha256(paths(P, e).sig)]));
+  const before = new Map(every.stories.map((e) => [e.id, sha256File(paths(P, e).sig)]));
   /** @type {UndoResult} */
   let res;
   try {

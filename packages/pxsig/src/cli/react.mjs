@@ -9,37 +9,15 @@ import { emit } from '../lib/term.mjs';
 import { relPath } from '../lib/paths.mjs';
 import { compilerName } from '../lib/react/backend.mjs';
 import { analyse } from '../lib/react/index.mjs';
+import { summaryLine } from '../lib/react/summary.mjs';
 import { writeReactSarif } from '../lib/sarif-react.mjs';
 import { PXSIG_VERSION } from '../lib/workspace.mjs';
 
 /** @import { Block } from '../types/t6.js' */
-/** @import { ReactReport } from '../types/react.js' */
 /** @import { CliContext } from './context.mjs' */
 
 /** Alerts printed before "… n more". */
 const SHOWN = 10;
-
-/**
- * The one-line summary of a run.
- * @param {ReactReport} r
- * @param {number} cached
- */
-export function summaryLine(r, cached) {
-  const s = r.summary;
-  const head = `react: ${s.files} files, ${s.functions} functions`;
-  const secs = `${((s.ms ?? 0) / 1000).toFixed(1)} s${cached ? ` (${cached} cached)` : ''}`;
-  /** @type {string[]} */
-  const parts = [];
-  if (!r.base) {
-    parts.push(`${s.compiled} compiled`, `${s.bailouts} skipped by the React Compiler`);
-    if (s.optedOut) parts.push(`${s.optedOut} opted out`);
-  } else {
-    parts.push(`${s.newBailouts} newly skipped by the React Compiler`);
-    if (s.newFindings) parts.push(`${s.newFindings} new findings`);
-    if (s.fixed) parts.push(`${s.fixed} fixed`);
-  }
-  return [head, ...parts, secs].join(' · ');
-}
 
 /** @param {CliContext} cli */
 export function reactCommands(cli) {

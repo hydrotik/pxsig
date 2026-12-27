@@ -18,7 +18,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir, hostname, userInfo } from 'node:os';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
-import { sha256 } from '../src/lib/approvals.mjs';
+import { sha256File } from '../src/lib/approvals.mjs';
 import { decisionsFile } from '../src/lib/decisions.mjs';
 import { STORE_GITIGNORE } from '../src/lib/setup/shared.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
@@ -80,7 +80,7 @@ test(
         assert.equal(r.status, 200, `${action}: ${JSON.stringify(r.body)}`);
       }
       writeFileSync(P.store.a11y, JSON.stringify({ [id]: ['color-contrast', 'region'] }));
-      const plan = { a11ySha: sha256(P.store.a11y), prune: [{ id, rules: ['region'] }] };
+      const plan = { a11ySha: sha256File(P.store.a11y), prune: [{ id, rules: ['region'] }] };
       const r = await S.post('a11y-prune', { plan, reason: `${REASON}\nsecond line` });
       assert.equal(r.status, 200, JSON.stringify(r.body));
     } finally {

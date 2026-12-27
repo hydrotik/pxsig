@@ -26,7 +26,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { readLines } from './files.mjs';
 import { PXSIG_VERSION } from './workspace.mjs';
-import { batchTime, paths, sha256 } from './approvals/core.mjs';
+import { batchTime, paths, sha256File } from './approvals/core.mjs';
 /** @import { ApprovalLine, TornLine } from '../types.js' */
 /** @import { ApprovalProject, EntryPaths, Interrupted, Mismatch, VerifyResult } from '../types/t2.js' */
 
@@ -41,7 +41,7 @@ export {
   PERSON_VIA,
   readLog,
   record,
-  sha256,
+  sha256File,
   snapshot,
   stamp,
   tornLines,
@@ -66,7 +66,7 @@ function interruptedBatch(P, id, last, batchesWithLine) {
     const t = batchTime(batch);
     if (t == null || !(t >= Date.parse(last.at))) continue;
     const snap = join(P.store.history, batch, `${id}.psig`);
-    if (existsSync(snap) && sha256(snap) === logged) return batch;
+    if (existsSync(snap) && sha256File(snap) === logged) return batch;
   }
   return null;
 }
@@ -115,7 +115,7 @@ export function verify(P, manifest) {
       if (existsSync(paths(P, e).sig)) untracked.push(e.id);
       continue;
     }
-    const now = sha256(paths(P, e).sig);
+    const now = sha256File(paths(P, e).sig);
     if (now === l.after) continue;
     const batch = interruptedBatch(P, e.id, l, batchesWithLine);
     // The pxsig that wrote the line (lines before 0.4.0 carry none): an older one beside this one

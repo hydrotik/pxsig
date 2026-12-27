@@ -23,7 +23,7 @@
  */
 import { existsSync, readdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { sha256 } from './approvals.mjs';
+import { sha256File } from './approvals.mjs';
 import { readJson, readJsonKept, readStoreJson, writeJson } from './files.mjs';
 /** @import { CheckRow } from '../types.js' */
 /** @import { A11yBaseline } from '../types/t5.js' */
@@ -271,7 +271,7 @@ export function keepOnDisk(at, entries, rows, { manifest = false } = {}) {
   afterCheckDecisions(files, rows, {
     sha: (id) => {
       const path = sig.get(id);
-      return path ? sha256(path) : null;
+      return path ? sha256File(path) : null;
     },
     accepted: /** @type {A11yBaseline | null} */ (readJson(at.a11y, null)),
   });

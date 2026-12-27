@@ -11,12 +11,12 @@ import { join, resolve } from 'node:path';
 import {
   decisionRef,
   headOf,
-  readLog,
   newBatch,
-  PERSON_VIA,
   paths,
+  PERSON_VIA,
+  readLog,
   record,
-  sha256,
+  sha256File,
   snapshot,
   undo,
 } from '../lib/approvals.mjs';
@@ -194,7 +194,7 @@ export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
   const { P, manifest } = S;
   const e = manifest.stories.find((s) => s.id === id);
   if (!e) throw httpError(404, `unknown entry ${id}`);
-  const before = sha256(paths(P, e).sig);
+  const before = sha256File(paths(P, e).sig);
   // Read before the baseline is restored, as in `approve`.
   const base = 'a11yBefore' in entry ? readA11yBaseline(P, {}) : null;
   const res = undo(P, manifest, entry.batch, {
@@ -246,7 +246,7 @@ async function markReviewed(S, id, meta) {
   // First: no write by this server (a repair) lands between the bytes checked and the line.
   const gitHead = await headOf(P.workspaceRoot);
   refuseChecking(S, id, 'mark');
-  const hash = sha256(paths(P, e).sig);
+  const hash = sha256File(paths(P, e).sig);
   if (!hash) throw httpError(409, `${id} has no baseline: approve its first render instead`);
   if (meta.sha256 !== hash)
     throw httpError(409, `${id}: its baseline changed since it was shown; look at it again`);
@@ -302,7 +302,7 @@ function unmarkReviewed(S, id, batch, via) {
     via: 'undo',
     kind: 'review',
     undo: { in: 'dashboard', from: 'none' },
-    before: sha256(paths(S.P, e).sig),
+    before: sha256File(paths(S.P, e).sig),
     person: PERSON_VIA.has(via),
   });
 }

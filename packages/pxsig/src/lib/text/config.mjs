@@ -16,6 +16,7 @@
  * this version does not know is a warning and ignored.
  */
 import { warnOnce } from '../react/config.mjs';
+import { isObj } from '../workspace/layers.mjs';
 /** @import { Project } from '../../types.js' */
 /** @import { TextSettings } from '../../types/text.js' */
 
@@ -25,12 +26,6 @@ export const TEXT_DEFAULT = true;
 export const TEXT_TOLERANCES = Object.freeze({ movePx: 0.5, edgePx: 2, noisePx: 0 });
 const KEYS = ['ignore', ...Object.keys(TEXT_TOLERANCES)];
 const OFF = 'text capture is off for this run';
-
-/**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /**
  * The `text` value, read.

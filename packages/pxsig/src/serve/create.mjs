@@ -28,6 +28,7 @@ import { cors, forOtherOrigin, json, otherOrigin } from './http.mjs';
 import { runIntegrity } from './integrity.mjs';
 import { startReact } from './react.mjs';
 import { projectFile, reportFile } from './pages.mjs';
+import { dashboardDir as defaultDashboardDir } from '../report.mjs';
 import { openState, takeLock } from './projects.mjs';
 import { sweepPackets } from '../lib/rejections.mjs';
 import { packetsSettled } from './rejections.mjs';
@@ -45,8 +46,9 @@ export class StartError extends Error {}
 
 /**
  * @param {{ ws: Workspace, flags: Flags, only?: string[] | null, port: number, watch?: boolean,
- *   tab?: string | boolean | null, open?: boolean }} opts `port` 0: any free port; `watch`,
- *   `tab` and `open` are `--watch`, `--tab` and not `--no-open`
+ *   tab?: string | boolean | null, open?: boolean, dashboardDir?: string }} opts `port` 0: any
+ *   free port; `watch`, `tab` and `open` are `--watch`, `--tab` and not `--no-open`;
+ *   `dashboardDir`, the dashboard it serves (report.mjs `dashboardDir` when not given)
  */
 export function createPxsigServer({
   ws,
@@ -56,6 +58,7 @@ export function createPxsigServer({
   watch = false,
   tab = null,
   open = true,
+  dashboardDir = defaultDashboardDir,
 }) {
   /**
    * Decisions need one of these (lib/guard.mjs): the dashboard page's, the CLI's, or the MCP's
@@ -130,6 +133,7 @@ export function createPxsigServer({
     allowedOrigins,
     tokens: TOKENS,
     links,
+    dashboardDir,
     rust,
     trace: tracer.rust,
     kill,

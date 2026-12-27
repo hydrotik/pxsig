@@ -3,8 +3,8 @@ import { spawn } from '../spawn.mjs';
 import { copyFileSync, existsSync, mkdirSync, renameSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { reconcile, readJson, writeJsonAtomic } from '../integrity.mjs';
-import { dropTorn } from '../files.mjs';
+import { reconcile, readJson } from '../integrity.mjs';
+import { dropTorn, writeJson } from '../files.mjs';
 import { manifestOf } from '../integrity/context.mjs';
 import { relPath } from '../paths.mjs';
 import { foreignServer } from '../workspace/peers.mjs';
@@ -56,7 +56,7 @@ export function pruneOrphans(ctx, ledger, ids, { via }) {
     const manifest = /** @type {IntegrityManifest} */ (manifestOf(ctx));
     mkdirSync(join(trash, 'manifest'), { recursive: true });
     copyFileSync(ctx.manifestPath, join(trash, 'manifest', 'manifest.json'));
-    writeJsonAtomic(
+    writeJson(
       guardWrite(ctx, ctx.manifestPath),
       { ...manifest, stories: manifest.stories.filter((e) => !dropEntries.has(e.id)) },
       { pretty: true }

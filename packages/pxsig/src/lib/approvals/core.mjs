@@ -1,12 +1,14 @@
 /** The approval trail (approvals.mjs): hashes, the snapshot before a write, the log line. */
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { execFile, spawnSync } from '../spawn.mjs';
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { appendLine, fault, readLines } from '../files.mjs';
-import { agentName } from '../agents.mjs';
+import { appendLine, fault, readLines, sha256File } from '../files.mjs';
 import { keepReason } from '../decisions.mjs';
-import { PXSIG_VERSION } from '../workspace.mjs';
+import { PERSON_VIA, stamp } from './stamp.mjs';
+
+export { sha256File };
+export { PERSON_VIA, stamp } from './stamp.mjs';
 
 /**
  * A masks change as an approval line keeps it: each kind's selectors, every kind present.
@@ -24,13 +26,6 @@ export const maskDiff = (ch) => ({
 /** @import { ApprovalProject, EntryPaths, RecordOptions } from '../../types/t2.js' */
 
 /**
- * A file's sha256, or null when it does not exist.
- * @param {string} path
- */
-export const sha256 = (path) =>
-  existsSync(path) ? createHash('sha256').update(readFileSync(path)).digest('hex') : null;
-
-/**
  * @param {ApprovalProject} P
  * @param {EntryPaths} entry
  * @returns {{ latestPng: string, sig: string, log: string, history: string }}
@@ -45,14 +40,17 @@ export function paths(P, entry) {
 }
 
 /**
+ * The one synchronous short-HEAD reader: the HEAD a log line keeps as `gitHead` ('' outside a
+ * repository). `headOf` reads the same without blocking.
  * @param {string} root
- * @param {string[]} args
  */
-const git = (root, ...args) =>
-  spawnSync('git', ['-C', root, ...args], { encoding: 'utf8' }).stdout?.trim() ?? '';
+export const shortHead = (root) =>
+  spawnSync('git', ['-C', root, 'rev-parse', '--short', 'HEAD'], {
+    encoding: 'utf8',
+  }).stdout?.trim() ?? '';
 /**
- * The short HEAD `record` logs as `gitHead`, read without blocking: the server starts it before
- * the engine call and passes it in. The same string as `record` reads ('' outside a repository).
+ * `shortHead`, read without blocking: the server starts it before the engine call and passes it
+ * to `record`.
  * @param {string} root
  * @returns {Promise<string>}
  */
@@ -62,28 +60,6 @@ export const headOf = (root) =>
       ok(String(out ?? '').trim())
     );
   });
-/**
- * A log line with the pxsig version that wrote it, never a `by` (no log names a person: the commit
- * and the pull request that add a line say who), and `agent` when this process carries an
- * assistant's marker (lib/agents.mjs; docs/agents.md#what-a-marker-changes): the assistant's name,
- * never a person's. A decision a
- * person made through the dashboard link or the CLI carries none: the CLI refuses under a marker,
- * so a server started under an assistant would otherwise mark a person's decisions with the
- * assistant that started it.
- * @type {ReadonlySet<string | undefined>}
- */
-export const PERSON_VIA = new Set(['dashboard', 'cli']);
-/**
- * @template {{ via?: string, by?: unknown }} L
- * @param {L} line
- * @param {NodeJS.ProcessEnv} [env]
- * @param {{ person?: boolean }} [options]
- */
-export const stamp = (line, env = process.env, { person = PERSON_VIA.has(line.via) } = {}) => {
-  const { by: _by, ...rest } = line;
-  const agent = person ? null : agentName(env);
-  return { ...rest, ...(agent ? { agent } : {}), pxsig: PXSIG_VERSION };
-};
 /**
  * A decision's reference: opaque and random (12 bytes), unique, with nothing derivable in it (no
  * time, host, user or entry). Every decision carries one: the approval and a11y logs keep it, and
@@ -135,7 +111,7 @@ export function snapshot(P, entry, batch) {
   mkdirSync(dir, { recursive: true });
   if (existsSync(p.sig)) copyFileSync(p.sig, join(dir, `${entry.id}.psig`));
   fault('after-snapshot');
-  return { before: sha256(p.sig) };
+  return { before: sha256File(p.sig) };
 }
 
 /**
@@ -176,9 +152,9 @@ export function record(
       ref: decisionRef(),
       kind,
       ...(passed ? { passed: true } : {}),
-      gitHead: gitHead ?? git(P.workspaceRoot, 'rev-parse', '--short', 'HEAD'),
+      gitHead: gitHead ?? shortHead(P.workspaceRoot),
       before,
-      after: after ?? sha256(p.sig),
+      after: after ?? sha256File(p.sig),
       // An approval of a masks change: its own kind, and what changed (selectors only).
       ...(masks ? { kind: 'masks', masks: maskDiff(masks) } : {}),
       ...(undo ? { undo } : {}),

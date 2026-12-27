@@ -10,12 +10,11 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import { decisionRef, migrateBatch, sha256, stamp } from '../approvals.mjs';
+import { decisionRef, migrateBatch, sha256File, stamp } from '../approvals.mjs';
 import { forgetIgnored, keepReason, reportsIgnored } from '../decisions.mjs';
-import { writeJsonAtomic } from '../integrity.mjs';
 import { SetupError, runManifest } from '../workspace.mjs';
 import { shortPath, toPosix } from '../paths.mjs';
-import { appendLine } from '../files.mjs';
+import { appendLine, writeJson } from '../files.mjs';
 import { entryPathProblem, fsPathIo, quoted } from '../manifest-read.mjs';
 /** @import { ManifestEntry, Project } from '../../types.js' */
 /** @import { EngineVerdict, LegacyManifest, MigrateManifest, MigrateVerify } from '../../types/t6.js' */
@@ -202,7 +201,7 @@ export function migrateLegacy(P, { from, apply = false, verify = true, log = () 
   if (r.status !== 0) throw new SetupError(`pxsig pack failed: ${r.stderr || r.stdout}`);
   // the engine's `pack --json` report
   plan.packed = /** @type {{ summary?: unknown }} */ (JSON.parse(r.stdout)).summary;
-  for (const m of plan.manifests) writeJsonAtomic(m.to, m.manifest, { pretty: true });
+  for (const m of plan.manifests) writeJson(m.to, m.manifest, { pretty: true });
   for (const c of plan.copies) {
     mkdirSync(dirname(c.to), { recursive: true });
     copyFileSync(c.from, c.to);
@@ -235,8 +234,8 @@ export function migrateLegacy(P, { from, apply = false, verify = true, log = () 
         ref: decisionRef(),
         kind: null,
         gitHead: null,
-        before: sha256(x.sig),
-        after: sha256(x.out),
+        before: sha256File(x.sig),
+        after: sha256File(x.out),
       })
     );
   if (P.store.layout === 'colocated') plan.gitattributes = ensureGitattributes(P.workspaceRoot);

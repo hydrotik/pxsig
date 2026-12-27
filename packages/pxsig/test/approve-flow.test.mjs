@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { detectAgent } from '../src/lib/agents.mjs';
-import { paths, readLog, record, sha256 } from '../src/lib/approvals.mjs';
+import { paths, readLog, record, sha256File } from '../src/lib/approvals.mjs';
 import { readReasons } from '../src/lib/decisions.mjs';
 import { lockPath, readLock } from '../src/lib/lock.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
@@ -116,7 +116,7 @@ const state = (P) => ({ store: hashTree(P.store.root), log: readLog(P).length })
  * @param {Awaited<ReturnType<typeof planned>>} at
  */
 async function applied({ f, P, id, p }) {
-  const old = sha256(p.sig);
+  const old = sha256File(p.sig);
   const S = await serve(f);
   let r;
   try {
@@ -201,7 +201,7 @@ test(
     assert.match(out(r), /Approved/);
     const plan = JSON.parse(readFileSync(join(P.store.reports, 'approval-plan.json'), 'utf8'));
     assert.ok(plan.appliedAt && plan.batch, 'the plan records when and which batch');
-    assert.notEqual(sha256(p.sig), old, 'the baseline was rewritten from the new render');
+    assert.notEqual(sha256File(p.sig), old, 'the baseline was rewritten from the new render');
     assert.deepEqual(
       readFileSync(join(P.store.history, plan.batch, `${id}.psig`)),
       original,
@@ -214,7 +214,7 @@ test(
     assert.ok(!('reason' in line), 'the committed line carries no reason');
     assert.equal(readReasons(P).get(String(line.ref)), REASON);
     assert.equal(line.before, old);
-    assert.equal(line.after, sha256(p.sig));
+    assert.equal(line.after, sha256File(p.sig));
   }
 );
 
@@ -226,11 +226,11 @@ test(
     const { f, P, id, p } = at;
     const original = readFileSync(p.sig);
     const { line } = await applied(at);
-    const approved = sha256(p.sig);
+    const approved = sha256File(p.sig);
     const no = await person(f, ['undo', line.batch], { input: 'no\n' });
     assert.equal(no.status, 1, out(no));
     assert.match(no.stderr, /not confirmed: nothing was restored/);
-    assert.equal(sha256(p.sig), approved, 'not confirmed: the approved baseline stays');
+    assert.equal(sha256File(p.sig), approved, 'not confirmed: the approved baseline stays');
     assert.equal(readLog(P).length, 1);
     const r = await person(f, ['undo', line.batch], { input: 'UNDO\n' });
     assert.equal(r.status, 0, out(r));
@@ -241,7 +241,7 @@ test(
     assert.equal(undone[0].id, id);
     assert.equal(undone[0].via, 'undo');
     assert.equal(undone[0].before, approved, 'before: the baseline the undo replaced');
-    assert.equal(undone[0].after, sha256(p.sig));
+    assert.equal(undone[0].after, sha256File(p.sig));
     assert.ok(!existsSync(lockPath(P)), 'the store lock is released');
   }
 );
@@ -303,7 +303,7 @@ test(
     const other = f.ids.drift;
     const entry = /** @type {ManifestEntry} */ (f.manifest.stories.find((e) => e.id === id));
     const sig = readFileSync(f.sig(id));
-    const hash = String(sha256(f.sig(id)));
+    const hash = String(sha256File(f.sig(id)));
     const batch = '2026-12-06T00-00-00-000Z-dashboard';
     // What the dashboard's Mark reviewed left: the log line and the record (serve/review.mjs).
     record(P, entry, { batch, via: 'dashboard', kind: 'review', before: hash, gitHead: 'abc1234' });

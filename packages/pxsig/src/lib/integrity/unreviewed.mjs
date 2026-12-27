@@ -28,7 +28,7 @@
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { PERSON_VIA } from '../approvals/core.mjs';
+import { PERSON_VIA } from '../approvals/stamp.mjs';
 import { hashOf } from './sig-read.mjs';
 import { readLines } from '../files.mjs';
 import { componentOf } from './stories.mjs';

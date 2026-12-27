@@ -4,7 +4,7 @@
  */
 import { doctor } from '../tools/index.mjs';
 import { CODES } from '../lib/integrity.mjs';
-import { describeLock, readLock, takeLock } from '../lib/lock.mjs';
+import { describeLock, serverHolds, takeLock } from '../lib/lock.mjs';
 import { ask, humanAtTerminal, progress, stateCell } from '../lib/term.mjs';
 import { readToken, TOKEN_HEADER } from '../lib/guard.mjs';
 import { WRITES_BASELINES } from '../lib/repair.mjs';
@@ -112,8 +112,8 @@ export function doctorParts(cli) {
     let viaServer = null;
     if (repair === 'apply') {
       const P = ctx().P;
-      const held = readLock(P);
-      if (held && !held.stale && held.holder === 'serve' && !held.foreign) {
+      const held = serverHolds(P);
+      if (held) {
         if (flags.prune)
           fail(
             `${describeLock(P, held)}: --prune moves files, so it cannot run beside the server; stop it first`

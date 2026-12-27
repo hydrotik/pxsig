@@ -15,7 +15,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { paths, sha256 } from '../src/lib/approvals.mjs';
+import { paths, sha256File } from '../src/lib/approvals.mjs';
 import { findWorkspace } from '../src/lib/workspace.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { readCurrentReview } from '../src/lib/kept-decisions.mjs';
@@ -72,7 +72,7 @@ async function approvedThenBroughtIn(t) {
     changed: true,
     approved: undefined,
     renderSha256: 'd'.repeat(64),
-    baselineSha256: sha256(sig),
+    baselineSha256: sha256File(sig),
     checkedAt: new Date(Date.now() + 60_000).toISOString(),
   });
   return { app, srv, S, id, sig, approval };
@@ -107,9 +107,9 @@ test(
 test('undoing a stale approval clears it and restores nothing', { skip }, async (t) => {
   const { app, srv, S, id, sig } = await approvedThenBroughtIn(t);
   try {
-    const now = sha256(sig);
+    const now = sha256File(sig);
     assert.equal(await review(srv, S, 'unreview', id, { via: 'dashboard' }), null);
-    assert.equal(sha256(sig), now, 'the baseline taken stays');
+    assert.equal(sha256File(sig), now, 'the baseline taken stays');
   } finally {
     await app.stop();
   }

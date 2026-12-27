@@ -3,6 +3,7 @@ import { spawnSync } from '../spawn.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { gitShow } from './core.mjs';
+import { isCommit } from '../git-ref.mjs';
 /** @import { ApprovalLine } from '../../types.js' */
 /** @import { Appended, MergeBase, Route, RouteCounts, TraceRow } from '../../types/t2.js' */
 
@@ -14,10 +15,7 @@ import { gitShow } from './core.mjs';
  * @returns {MergeBase}
  */
 export function mergeBase(dir, ref) {
-  const ok = spawnSync('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
-    encoding: 'utf8',
-  });
-  if (ok.status !== 0)
+  if (!isCommit(dir, ref))
     return { error: `\`${ref}\` is not a commit here (fetch it, or pass another --since)` };
   const r = spawnSync('git', ['-C', dir, 'merge-base', ref, 'HEAD'], { encoding: 'utf8' });
   if (r.status === 0) return { base: r.stdout.trim() };

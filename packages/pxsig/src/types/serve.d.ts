@@ -19,6 +19,8 @@ export interface ServeContext {
   allowedOrigins: Set<string>;
   tokens: Tokens;
   links: Links;
+  /** The dashboard folder `/report/` serves and `/__pxsig/data` names the build of. */
+  dashboardDir: string;
   /** One call to the engine (serve/engine.mjs). */
   rust<M extends EngineMethod>(
     method: M,

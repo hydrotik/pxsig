@@ -8,8 +8,7 @@ import { encodeBody, sendAsIs } from '../lib/encode.mjs';
 import { pageHeaders } from '../lib/guard.mjs';
 import { machinePath } from '../lib/machine.mjs';
 import { readHeader, readImage } from '../lib/psig.mjs';
-// A live binding: report.mjs `useDashboard` sets it to the folder serve.mjs chose.
-import { dashboardDir, dashboardPageDir } from '../report.mjs';
+import { dashboardPageDir } from '../report.mjs';
 import { inside, json, sendFile, TYPES } from './http.mjs';
 import { entryIn } from './suites.mjs';
 /** @import { IncomingMessage, ServerResponse } from 'node:http' */
@@ -102,15 +101,15 @@ function sameOrigin(req, res) {
  */
 export function reportFile(srv, req, res, path) {
   // The build's page folder: its classic build (classic/), else the folder itself.
-  const root = dashboardPageDir();
+  const root = dashboardPageDir(srv.dashboardDir);
   let file = resolve(root, `.${path.slice('/report'.length) || '/'}`);
   if (!inside(root, file)) return json(res, 403, { error: 'outside root' });
   if (existsSync(file) && statSync(file).isDirectory()) file = join(file, 'index.html');
   if (!existsSync(file))
     return json(res, 404, {
-      error: existsSync(dashboardDir)
+      error: existsSync(srv.dashboardDir)
         ? 'not found'
-        : `the dashboard is not built (${machinePath(dashboardDir, { root: srv.ws.root })})`,
+        : `the dashboard is not built (${machinePath(srv.dashboardDir, { root: srv.ws.root })})`,
     });
   if (file === join(root, 'index.html')) {
     // Served pages fetch live data: drop whatever a static build inlined.
