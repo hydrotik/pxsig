@@ -6,7 +6,7 @@
  */
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readStoreJson } from '../lib/files.mjs';
+import { readA11yBaseline } from '../lib/files.mjs';
 import { historyExtra } from './react.mjs';
 import { compared } from './steps.mjs';
 import { envPlan } from '../lib/text/env-plan.mjs';
@@ -14,7 +14,7 @@ import { blockedFixes, blockedReasons, LARGE_SHARE, maskChange } from '../lib/ma
 /** @import { CheckSetup } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
 /** @import { Rendered } from './render.mjs' */
-/** @import { A11yBaseline, EngineCheckOutput, EngineCheckRow } from '../types/t4.js' */
+/** @import { EngineCheckOutput, EngineCheckRow } from '../types/t4.js' */
 /** @import { ReactRun } from '../types/react.js' */
 /** @import { EnvRecord } from '../types.js' */
 
@@ -28,7 +28,7 @@ import { blockedFixes, blockedReasons, LARGE_SHARE, maskChange } from '../lib/ma
  * @param {Record<string, EnvRecord>} [current] the run's env per browser (check/prepare.mjs)
  */
 export async function compare(S, sel, run, react = null, current = {}) {
-  const { runPath, P, reports, enf, a11yBaselinePath, rust, pngDir, diffDir } = S;
+  const { runPath, P, reports, enf, rust, pngDir, diffDir } = S;
   const { entries } = sel;
   const { results, onlyFile } = run;
   const step = S.steps.step('Comparing with baselines');
@@ -63,7 +63,7 @@ export async function compare(S, sel, run, react = null, current = {}) {
   const historyEnf = [];
   if (enf?.configured.length) {
     // a11y.json, as pxsig writes it.
-    const base = /** @type {A11yBaseline} */ (readStoreJson(a11yBaselinePath, {}, P.workspaceRoot));
+    const base = readA11yBaseline(P, {});
     const a11yNew = results.filter((r) =>
       // renderStories gives every result its entry's id.
       r.a11y?.violations?.some((v) => !(base[/** @type {string} */ (r.id)] ?? []).includes(v.id))

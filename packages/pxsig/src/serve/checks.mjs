@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { browserPool, renderStories, STORYBOOK_ERROR } from '../lib/capture.mjs';
 import { fontsOf } from '../lib/fonts-used.mjs';
 import { annotateRow, byId, envConfig } from '../lib/env.mjs';
-import { readJson, readStoreJson } from '../lib/files.mjs';
+import { readA11yBaseline, readJson } from '../lib/files.mjs';
 import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { envPlan } from '../lib/text/env-plan.mjs';
 import { fetchStoryIndex, loadStoryIndex } from '../lib/integrity.mjs';
@@ -27,7 +27,7 @@ import { updateCheckRows } from './report-rows.mjs';
 import { compareKeys, queueBatch, startCompare, takeBatch } from './check-compare.mjs';
 import { historyExtra } from '../check/react.mjs';
 /**
- * @import { A11yBaseline, CheckReport, Enqueued, RequestBody, SetupError } from '../types/t5.js'
+ * @import { CheckReport, Enqueued, RequestBody, SetupError } from '../types/t5.js'
  */
 /** @import { CheckRow } from '../types.js' */
 /** @import { ServeContext } from '../types/serve.js' */
@@ -88,7 +88,7 @@ export async function runChecks(srv, S) {
       const entries = manifest.stories.filter((e) => asked.has(e.id));
       // An a11y.json that cannot be read fails the check before anything renders (read again after
       // the renders, for the decisions made meanwhile).
-      readStoreJson(P.store.a11y, null, P.workspaceRoot);
+      readA11yBaseline(P, null);
       // Guard: a broken Storybook index makes every render its error page. Refuse, record nothing.
       const idx = await fetchStoryIndex(manifest.baseUrl);
       if (!idx.healthy)
@@ -194,9 +194,7 @@ export async function runChecks(srv, S) {
       );
       const at = new Date().toISOString();
       const byRender = new Map(results.map((r) => [r.id, r]));
-      const a11yBase = /** @type {A11yBaseline | null} */ (
-        readStoreJson(P.store.a11y, null, P.workspaceRoot)
-      );
+      const a11yBase = readA11yBaseline(P, null);
       const envs = { ...res.baselineEnvs, ...byId(current) };
       const fresh = new Map(
         entries

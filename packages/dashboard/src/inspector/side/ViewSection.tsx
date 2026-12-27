@@ -8,11 +8,7 @@ import { ChangeNav } from '../controls';
 export function ViewSection({
   viewControls,
   pixels,
-  regions,
-  region,
-  stepRegion,
-  masksOnly,
-  countsOnly,
+  ...nav
 }: {
   viewControls: ReactNode;
   pixels: Loaded | null;
@@ -21,9 +17,7 @@ export function ViewSection({
     <section className={s.sideSection}>
       <h3 className={s.sectionTitle}>{t('inspector.sections.view')}</h3>
       <div className={s.stack}>{viewControls}</div>
-      {pixels ? (
-        <ChangeNav {...{ regions, region, stepRegion, masksOnly, countsOnly }} size="sm" />
-      ) : null}
+      {pixels ? <ChangeNav {...nav} size="sm" /> : null}
     </section>
   );
 }

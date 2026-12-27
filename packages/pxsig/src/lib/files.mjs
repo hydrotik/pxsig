@@ -179,6 +179,19 @@ export function readStoreJson(path, fallback, root) {
 }
 
 /**
+ * A project's a11y.json, read as `readStoreJson` reads it: entry id → the rule ids accepted for it
+ * (snapshot.mjs also takes `{ id }` objects in a list), or `fallback` when the file is missing.
+ * @template {Record<string, string[]> | null} T
+ * @param {{ store: { a11y: string }, workspaceRoot: string }} P
+ * @param {T} fallback
+ * @returns {Record<string, string[]> | (T extends null ? null : never)}
+ */
+export const readA11yBaseline = (P, fallback) =>
+  /** @type {Record<string, string[]> | (T extends null ? null : never)} */ (
+    readStoreJson(P.store.a11y, fallback, P.workspaceRoot)
+  );
+
+/**
  * How long after a file last changed its stat may not tell that change from the next one. File
  * times move in ticks (about 16 ms on Windows, whose clock sets them; 1 s on HFS+; 2 s on FAT), so
  * two writes in place in one tick that leave the size alike leave size, mtime, ctime and inode alike.

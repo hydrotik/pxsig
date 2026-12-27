@@ -24,7 +24,7 @@ import { dirname, join } from 'node:path';
 import { decisionRef, readLog, sha256, stamp } from './approvals.mjs';
 import { keepReason } from './decisions.mjs';
 import { ENTRY_ID } from './entry-id.mjs';
-import { appendLine, readJson, readLines, readStoreJson, writeJson } from './files.mjs';
+import { appendLine, readA11yBaseline, readJson, readLines, writeJson } from './files.mjs';
 import { relPath } from './paths.mjs';
 /** @import { A11yResult, A11yViolation, CheckRow, Project } from '../types.js' */
 /** @import { ApplyPruneOptions, BuildPlanOptions, CheckedPruneEntry, ClassifyOptions, CoverCommand, PlanInput, PruneClass, PruneEntry, PruneEvidence, PruneItem, PruneLine, PrunePlan, PruneReport, PruneReportRef, PruneResult, PruneStale, TimedLine } from '../types/t2.js' */
@@ -275,9 +275,7 @@ export function buildPlan(
   { stale, modeOf, only = null, component = null, mode = null, cmd = 'pxsig' }
 ) {
   // a11y.json is pxsig's own: entry id → accepted rule ids.
-  const accepted = /** @type {Record<string, string[]>} */ (
-    readStoreJson(P.store.a11y, {}, P.workspaceRoot)
-  );
+  const accepted = readA11yBaseline(P, {});
   const reports = readReports(P);
   const items = classify({
     accepted,
@@ -393,9 +391,7 @@ export function applyPrune(
       { status: 409 }
     );
   // a11y.json is pxsig's own: entry id → accepted rule ids.
-  const base = /** @type {Record<string, string[]>} */ (
-    readStoreJson(P.store.a11y, {}, P.workspaceRoot)
-  );
+  const base = readA11yBaseline(P, {});
   const at = new Date().toISOString();
   /** @type {PruneLine[]} */
   const lines = [];

@@ -22,7 +22,7 @@ import {
 } from '../lib/approvals.mjs';
 import { reportsIgnoredAsync, reportsStateAsync } from '../lib/decisions.mjs';
 import { reviewState } from '../lib/integrity/unreviewed.mjs';
-import { readJsonKept, readStoreJson, writeJson } from '../lib/files.mjs';
+import { readA11yBaseline, readJsonKept, readStoreJson, writeJson } from '../lib/files.mjs';
 import { blockedSay } from '../lib/mask-words.mjs';
 import { boxesFile } from '../lib/capture/boxes.mjs';
 import { textSettings } from '../lib/text/config.mjs';
@@ -44,7 +44,7 @@ import { checkPatch, updateCheckRows } from './report-rows.mjs';
 import { serialise } from './serialise.mjs';
 import { queuedAnywhere, refuseOtherRender, suiteTag } from './suites.mjs';
 /**
- * @import { A11yBaseline, CheckReport, DecisionMeta, ReviewEntry, ReviewFile } from '../types/t5.js'
+ * @import { CheckReport, DecisionMeta, ReviewEntry, ReviewFile } from '../types/t5.js'
  */
 /** @import { ServeContext } from '../types/serve.js' */
 /** @import { ProjectState } from './projects.mjs' */
@@ -121,9 +121,7 @@ export async function approve(srv, S, id, meta = {}) {
   if (current?.pass && !current.new && !current.changed)
     throw httpError(409, `${id} passes: nothing to approve`);
   // a11y.json (entry id → accepted rule ids), read before anything is written.
-  const base = current?.a11y?.violations
-    ? /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {}, P.workspaceRoot))
-    : null;
+  const base = current?.a11y?.violations ? readA11yBaseline(P, {}) : null;
   const batch = meta.batch ?? newBatch(meta.via ?? 'dashboard');
   // The log line's HEAD, read beside the engine call instead of blocking the event loop.
   const head = headOf(P.workspaceRoot);
@@ -198,10 +196,7 @@ export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
   if (!e) throw httpError(404, `unknown entry ${id}`);
   const before = sha256(paths(P, e).sig);
   // Read before the baseline is restored, as in `approve`.
-  const base =
-    'a11yBefore' in entry
-      ? /** @type {A11yBaseline} */ (readStoreJson(P.store.a11y, {}, P.workspaceRoot))
-      : null;
+  const base = 'a11yBefore' in entry ? readA11yBaseline(P, {}) : null;
   const res = undo(P, manifest, entry.batch, {
     git: false,
     ids: [id],

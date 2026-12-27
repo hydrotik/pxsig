@@ -25,7 +25,7 @@ import {
   summarize,
   withGate,
 } from '../lib/rows.mjs';
-import { readStoreJson, writeJson } from '../lib/files.mjs';
+import { readA11yBaseline, writeJson } from '../lib/files.mjs';
 import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { FONTS_USED, fontsOf, NEW_TEXT_FALLBACK } from '../lib/fonts-used.mjs';
 import { annotateRow, byId, envLine, envSummary } from '../lib/env.mjs';
@@ -49,7 +49,7 @@ import { reactBlock, reactLines, reactSarif } from './react.mjs';
 /** @import { Rendered } from './render.mjs' */
 /** @import { Compared } from './compare.mjs' */
 /** @import { CheckRow } from '../types.js' */
-/** @import { A11yBaseline, CheckReport } from '../types/t4.js' */
+/** @import { CheckReport } from '../types/t4.js' */
 /** @import { ReactRun } from '../types/react.js' */
 
 /**
@@ -62,19 +62,7 @@ import { reactBlock, reactLines, reactSarif } from './react.mjs';
  * @returns {Promise<never>}
  */
 export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null }) {
-  const {
-    P,
-    reports,
-    outName,
-    a11yBaselinePath,
-    manifest,
-    concurrency,
-    enf,
-    suite,
-    str,
-    rust,
-    rel,
-  } = S;
+  const { P, reports, outName, manifest, concurrency, enf, suite, str, rust, rel } = S;
   const written = S.steps.step('Writing the report');
   const { modes, selected, affectedIds, only, affected } = sel;
   const { current, envCfg, envRefused, strictEnv, fence, sbIndex, lock } = prep;
@@ -82,9 +70,7 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   const { rustRes, rows, rc } = cmp;
   // --- 5. a11y: new violations against the a11y baseline ------------------------------------------
   // a11y.json, as pxsig writes it.
-  const a11yBase = /** @type {A11yBaseline | null} */ (
-    readStoreJson(a11yBaselinePath, null, P.workspaceRoot)
-  );
+  const a11yBase = readA11yBaseline(P, null);
 
   // --- 6. report -------------------------------------------------------------------------------------------
   // The last check.json this check (or the server) wrote.

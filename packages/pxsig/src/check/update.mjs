@@ -11,7 +11,7 @@
  */
 import { notKept } from '../lib/decisions.mjs';
 import { ask } from '../lib/term.mjs';
-import { readStoreJson, writeJson } from '../lib/files.mjs';
+import { readA11yBaseline, writeJson } from '../lib/files.mjs';
 import { maskChange } from '../lib/mask-words.mjs';
 import { annotateRow, byId } from '../lib/env.mjs';
 import { buildRow } from '../lib/rows.mjs';
@@ -35,7 +35,7 @@ import { wrote } from './steps.mjs';
  * @returns {Promise<never>}
  */
 export async function update(S, sel, prep, run, cmp) {
-  const { P, rust, runPath, pngDir, str, kind, a11yBaselinePath, flags } = S;
+  const { P, rust, runPath, pngDir, str, kind, flags } = S;
   const { entries } = sel;
   const { pool, fence, current } = prep;
   const { results, renderErrors, onlyFile } = run;
@@ -48,7 +48,7 @@ export async function update(S, sel, prep, run, cmp) {
   let a11yBase = null;
   if (!passed)
     try {
-      a11yBase = /** @type {A11yBaseline} */ (readStoreJson(a11yBaselinePath, {}, P.workspaceRoot));
+      a11yBase = readA11yBaseline(P, {});
     } catch (e) {
       await pool.close();
       die(/** @type {Error} */ (e).message);
@@ -130,7 +130,7 @@ export async function update(S, sel, prep, run, cmp) {
         if (r.a11y?.violations)
           // renderStories gives every result its entry's id.
           a11yBase[/** @type {string} */ (r.id)] = r.a11y.violations.map((v) => v.id).sort();
-      writeJson(a11yBaselinePath, a11yBase, { pretty: true });
+      writeJson(P.store.a11y, a11yBase, { pretty: true });
     }
   } finally {
     await pool.close();

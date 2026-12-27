@@ -82,7 +82,6 @@ export function openCheck(argv) {
   const manifest = run.manifest;
   const pngDir = P.store.latest;
   const diffDir = P.store.diffLatest;
-  const a11yBaselinePath = P.store.a11y;
   const rel = (/** @type {string} */ p) => relPath(P.workspaceRoot, p);
   // A suite run keeps its own report, so the main report stays intact.
   const outName = str('out') ?? (suite ? `check-${suite}` : 'check');
@@ -163,7 +162,6 @@ export function openCheck(argv) {
     manifest,
     pngDir,
     diffDir,
-    a11yBaselinePath,
     rel,
     outName,
     kind,
