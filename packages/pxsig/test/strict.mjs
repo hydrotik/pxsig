@@ -10,7 +10,7 @@ export const strict = process.env.PXSIG_TEST_STRICT === '1';
 /**
  * A node:test `skip` value: `false` when `ok`, else `why`. Under `PXSIG_TEST_STRICT`, a missing
  * requirement throws instead, which fails the test file with `why` in the message.
- * @param {unknown} ok the requirement holds (the engine is built, Chromium launches, git runs)
+ * @param {unknown} ok the requirement holds (the engine is built, Chromium is installed, git runs)
  * @param {string} why what is missing
  * @returns {string | false}
  */

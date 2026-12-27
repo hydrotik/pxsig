@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readToken } from '../src/lib/guard.mjs';
 import { errorCode } from '../src/lib/retry.mjs';
+import { hasChromium } from './chromium.mjs';
 import { hasRust, rustBin } from './fixture.mjs';
 import { startServer } from './server-proc.mjs';
 export { freePort } from './server-proc.mjs';
@@ -32,17 +33,8 @@ import { skipUnless } from './strict.mjs';
 
 export const src = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
-let chromium = null;
-try {
-  const pw = await import('playwright');
-  const b = await pw.chromium.launch();
-  await b.close();
-  chromium = true;
-} catch {
-  chromium = null;
-}
 export const needs =
-  skipUnless(hasRust, 'Rust binary not built') || skipUnless(chromium, 'no Chromium');
+  skipUnless(hasRust, 'Rust binary not built') || skipUnless(hasChromium, 'no Chromium');
 
 /**
  * Reset (TCP RST) the first `n` connections `server` accepts, as a loaded machine's socket layer

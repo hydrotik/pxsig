@@ -8,19 +8,11 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { manifestWarnings } from '../src/lib/setup.mjs';
+import { hasChromium } from './chromium.mjs';
 import { fakeStorybook } from './server-helpers.mjs';
 import { src, tree } from './features-helpers.mjs';
 import { rustBin, testEnv, testHome } from './fixture.mjs';
 /** @import { Project } from '../src/types.js' */
-
-let chromium = false;
-try {
-  const pw = await import('playwright');
-  await (await pw.chromium.launch()).close();
-  chromium = true;
-} catch {
-  // no browser: the end-to-end tests skip
-}
 
 /**
  * The CLI, without blocking this process: the stand-in Storybook answers from it.
@@ -67,7 +59,7 @@ test('manifestWarnings: a missing srcRoot, and stories none of which is under th
 
 test(
   'manifest names the Storybook it read, in Markdown and in JSON',
-  { skip: !chromium && 'no Chromium' },
+  { skip: !hasChromium && 'no Chromium' },
   async () => {
     const sb = await fakeStorybook([story]);
     try {
@@ -101,7 +93,7 @@ test(
 
 test(
   'manifest from a static build names the folder it served',
-  { skip: !chromium && 'no Chromium' },
+  { skip: !hasChromium && 'no Chromium' },
   async () => {
     const preview = `<!doctype html><html><body><div id="storybook-root"></div><script>window.__STORYBOOK_PREVIEW__ = { storeInitializationPromise: Promise.resolve(), storyStoreValue: { loadStory: async () => ({ parameters: { pxsig: {} }, tags: [], playFunction: null }) } };</script></body></html>`;
     const root = tree({
@@ -149,7 +141,7 @@ test('manifest takes the store lock: beside a server holding it, it refuses and 
 
 test(
   'manifest stops before it writes when its lock was taken over while it read the stories',
-  { skip: !chromium && 'no Chromium' },
+  { skip: !hasChromium && 'no Chromium' },
   async () => {
     /** @type {string} */
     let root = '';

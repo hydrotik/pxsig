@@ -10,19 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { PNG } from 'pngjs';
 import { browserPool, CHROMIUM_ARGS, chromiumArgs, launchBrowser } from '../src/lib/capture.mjs';
 import { DEFAULTS } from '../src/lib/workspace/layers.mjs';
+import { hasChromium } from './chromium.mjs';
 import { skipUnless } from './strict.mjs';
 /** @import { Project } from '../src/types.js' */
 
-const require = createRequire(import.meta.url);
-// A Chromium Playwright can launch (CI installs the browser after this suite runs).
-const chromium = await (async () => {
-  try {
-    await (await require('playwright').chromium.launch()).close();
-    return true;
-  } catch {
-    return false;
-  }
-})();
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 test('pxsig draws text in grayscale with unhinted advances', () => {
@@ -83,7 +74,7 @@ test('every launch passes the arguments, on each channel it falls back to', asyn
 
 test(
   'the launched Chromium draws text in grayscale, and its environment records the arguments',
-  { skip: skipUnless(chromium, 'no Chromium') },
+  { skip: skipUnless(hasChromium, 'no Chromium') },
   async () => {
     const project = /** @type {Project} */ ({ root, workspaceRoot: root });
     const pool = browserPool(project, {}, { endpoint: null });
