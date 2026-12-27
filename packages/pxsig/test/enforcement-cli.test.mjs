@@ -2,13 +2,13 @@
 // in git repositories (approve verify, --warn, no enforcement key, doctor and stale).
 import { spawnSync } from 'node:child_process';
 import { strict as assert } from 'node:assert';
-import { readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { readinessPath } from '../src/lib/enforcement.mjs';
 import { record } from '../src/lib/approvals.mjs';
-import { openProject } from '../src/lib/workspace.mjs';
-import { fixture, hasRust, rustBin, tempDir, testEnv, testHome } from './fixture.mjs';
+import { hasRust, rustBin, tempDir, testEnv, testHome } from './fixture.mjs';
+import { gitFixture } from './git-fixture.mjs';
 import { src } from './enforcement-helpers.mjs';
 import { skipUnless } from './strict.mjs';
 
@@ -16,44 +16,12 @@ import { skipUnless } from './strict.mjs';
 
 // --- the gated commands, end to end ---------------------------------------------------------------------
 
-const AUTHOR = {
-  GIT_AUTHOR_NAME: 'Secret Person',
-  GIT_AUTHOR_EMAIL: 'secret@example.com',
-  GIT_COMMITTER_NAME: 'Secret Person',
-  GIT_COMMITTER_EMAIL: 'secret@example.com',
-};
-/**
- * @param {string} cwd
- * @param {...string} args
- */
-const must = (cwd, ...args) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...AUTHOR } });
-  assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
-  return r.stdout.trim();
-};
-
 /**
  * The fixture as a git repository, its baselines logged unless `log` is false, with `enforcement`.
  * @param {{ log?: boolean, enforcement?: Record<string, unknown> }} [opts]
  */
 function repoFixture({ log = true, enforcement } = {}) {
-  const f = fixture({ withSigs: true });
-  rmSync(join(f.repo, '.git'), { recursive: true, force: true });
-  must(f.repo, 'init', '-q', '-b', 'main');
-  must(f.repo, 'config', 'commit.gpgsign', 'false');
-  if (enforcement) {
-    const p = join(f.repo, 'pxsig.config.json');
-    writeFileSync(
-      p,
-      JSON.stringify({ ...JSON.parse(readFileSync(p, 'utf8')), enforcement }, null, 2)
-    );
-  }
-  const P = openProject({ cwd: f.repo, env: { PXSIG_BIN: rustBin } });
-  if (log)
-    for (const e of f.manifest.stories)
-      record(P, e, { batch: 'b0-cli', via: 'cli', reason: 'first baselines', before: null });
-  must(f.repo, 'add', '-A');
-  must(f.repo, 'commit', '-q', '-m', 'base');
+  const f = gitFixture({ log, enforcement });
   const home = tempDir('home');
   /**
    * @param {string[]} args
@@ -80,7 +48,7 @@ function repoFixture({ log = true, enforcement } = {}) {
         ...env,
       },
     });
-  return { ...f, P, cli, home };
+  return { ...f, cli, home };
 }
 
 test(
