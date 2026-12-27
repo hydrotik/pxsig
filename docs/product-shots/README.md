@@ -46,10 +46,6 @@ or label crosses a card. It is not a dashboard shot: re-shoot it when the workfl
 changes. `showcase-shots.mjs` keeps both images listed in `shots.json`, whose `by` names the script
 that makes each.
 
-`scripts/product-shots.mjs` shoots a real run instead: the `examples/single-package` project checked,
-changed and checked again (`--approve-manually` waits for a person to approve its first renders
-through the dashboard link, so the approval log is real too).
-
 ## Files
 
 | File                                      | What it shows                                                                                                                                                                                          |
