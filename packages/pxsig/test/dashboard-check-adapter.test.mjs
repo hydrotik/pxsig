@@ -12,7 +12,7 @@ import { dashboardSource } from '../src/dashboard.mjs';
 import { checkAdapter } from '../src/dashboard-check/adapter.mjs';
 import { tempDir } from './fixture.mjs';
 
-const src = /** @type {string} */ (dashboardSource());
+const src = dashboardSource();
 const load = (/** @type {string} */ f) => import(pathToFileURL(join(src, f)).href);
 /** @type {import('../src/types/t4.js').DashboardBuildConfig} */
 const { resolveAdapter } = await load('build-config.mjs');
