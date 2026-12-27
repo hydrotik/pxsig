@@ -10,10 +10,10 @@ import type { Analysis } from './analyse';
 import { CAUSES, causesOf } from './blocked-causes';
 
 /** How a mask compares with the baseline's. */
-export type MaskState = 'added' | 'removed' | 'grew' | 'count' | 'moved' | 'same';
+type MaskState = 'added' | 'removed' | 'grew' | 'count' | 'moved' | 'same';
 
 /** One mask as the Masks section lists it: its area before (the baseline) and after (the render). */
-export interface MaskLine {
+interface MaskLine {
   selector: string;
   source: MaskRecord['source'];
   reason?: string;
@@ -33,7 +33,7 @@ export const LARGE_SHARE = 0.25;
 export const masksLarge = (row: Row) => (row.masksCoverage ?? 0) > LARGE_SHARE;
 
 /** The masks decided the verdict: a failed entry whose every reason is the masks' own. */
-export const masksDecided = (row: Row) =>
+const masksDecided = (row: Row) =>
   !row.pass &&
   !!row.masksChanged &&
   !!row.reasons?.length &&

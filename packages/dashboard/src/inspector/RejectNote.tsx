@@ -16,14 +16,14 @@ import * as s from '../dashboard.css';
 export const NOTE_MAX = 280;
 
 /** The inspector's decision, with a reject's reason (useInspectorActions.ts `act`). */
-export type Act = (
+type Act = (
   action: 'approve' | 'reject' | 'unreview',
   a11y?: boolean,
   o?: { note?: string; stay?: boolean }
 ) => Promise<void>;
 
 /** The row while it is open: the decision it is for, the text so far, and whether it edits one. */
-export interface Asking {
+interface Asking {
   a11y: boolean;
   value: string;
   edit: boolean;

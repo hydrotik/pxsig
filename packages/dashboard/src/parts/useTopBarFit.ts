@@ -32,9 +32,9 @@ const shown = (el: Element) => {
 };
 
 /** The project picker's width in rem, and its narrowest. */
-export const PICKER = { full: 14, min: 5 };
+const PICKER = { full: 14, min: 5 };
 
-export interface BarParts {
+interface BarParts {
   bar: HTMLElement;
   list: HTMLElement;
   end: HTMLElement;
@@ -120,7 +120,7 @@ export function measureBar(
 }
 
 /** Write a state on the bar's root. */
-export function applyBar(bar: HTMLElement, s: BarState) {
+function applyBar(bar: HTMLElement, s: BarState) {
   const shed = DETAILS.slice(0, s.shed) as string[];
   if (s.scope !== 'full') shed.push('scope');
   bar.dataset.collapse = shed.join(' ');

@@ -13,7 +13,7 @@ import type * as C from '../../contract';
 type BadgeVariant = 'default' | 'secondary' | 'outline' | 'success' | 'warning' | 'destructive';
 
 /** Tone (and emphasis, for `neutral`) → the design system's badge variant. */
-export const badgeVariant = (tone: C.Tone, emphasis: C.BadgeProps['emphasis']): BadgeVariant =>
+const badgeVariant = (tone: C.Tone, emphasis: C.BadgeProps['emphasis']): BadgeVariant =>
   tone === 'success'
     ? 'success'
     : tone === 'warning'

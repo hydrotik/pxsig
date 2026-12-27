@@ -5,7 +5,7 @@ import { t } from '../copy';
 import * as s from '../dashboard.css';
 
 /** Why the page cannot repair: another process holds the store, or it has no dashboard link. */
-export type ReadOnly = { store: true } | { store: false; approving: NonNullable<Approving> };
+type ReadOnly = { store: true } | { store: false; approving: NonNullable<Approving> };
 
 /**
  * In place of "Run safe repairs" where the server would refuse the repair: the store held by

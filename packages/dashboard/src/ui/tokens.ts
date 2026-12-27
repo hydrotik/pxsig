@@ -69,7 +69,7 @@ export const TOKEN_DEFAULTS = {} as const satisfies Partial<Record<TokenName, st
 export type TokenMap = Record<Exclude<TokenName, keyof typeof TOKEN_DEFAULTS>, string> & Partial<Record<TokenName, string>>;
 
 /** `color.textMuted` → `--pxsig-color-textMuted`. */
-export const cssVarName = (name: TokenName) => `--pxsig-${name.replace('.', '-')}`;
+const cssVarName = (name: TokenName) => `--pxsig-${name.replace('.', '-')}`;
 
 const v = (name: TokenName) => `var(${cssVarName(name)})`;
 

@@ -57,7 +57,7 @@ export interface BarMeasure {
 }
 
 /** Below this bar width the label is capped whatever else fits. */
-export const CAP_BELOW = 1024;
+const CAP_BELOW = 1024;
 
 export const FULL: BarState = { shed: 0, scope: 'full', compact: 0, picker: 0, spare: 0 };
 

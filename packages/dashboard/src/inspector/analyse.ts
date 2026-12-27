@@ -58,7 +58,7 @@ export function countChanged(a: Pixels, b: Pixels, tol: number) {
   return { W, H, changed, maxD };
 }
 
-export const canvasOf = (w: number, h: number) =>
+const canvasOf = (w: number, h: number) =>
   Object.assign(document.createElement('canvas'), { width: w, height: h });
 
 export function readPixels(img: HTMLImageElement): ImageData | null {

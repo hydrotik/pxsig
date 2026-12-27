@@ -7,7 +7,7 @@
 import type { Data, IntegrityLedger } from '../data/types';
 
 /** Entry codes that are review work (the changed, new and accessibility queues). */
-export const REVIEW_CODES: ReadonlySet<string> = new Set(['changed', 'unbaselined', 'a11y-new']);
+const REVIEW_CODES: ReadonlySet<string> = new Set(['changed', 'unbaselined', 'a11y-new']);
 
 type Counted = 'error' | 'warn';
 export interface Findings {

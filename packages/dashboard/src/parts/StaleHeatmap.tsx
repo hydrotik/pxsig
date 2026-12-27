@@ -9,14 +9,14 @@ import type { Data } from '../data';
 import { t } from '../copy';
 import * as s from '../dashboard.css';
 
-export interface StaleComponent {
+interface StaleComponent {
   component: string;
   stale: number;
   entries: number;
 }
 
 /** Components with at least one stale entry, the highest share first (then the most stale, then by name). */
-export function staleByComponent(L: Data['integrity']): StaleComponent[] {
+function staleByComponent(L: Data['integrity']): StaleComponent[] {
   if (!L) return [];
   const stale = new Map<string, number>();
   for (const x of L.entries)

@@ -46,7 +46,7 @@ type Measured = Row & { renders: RenderCounts | null };
 
 const still = (r: Measured) => r.renders?.settled === false;
 /** The top component: "Button ×14 · not compiled". */
-export const topOf = (c: RenderCounts | null) => {
+const topOf = (c: RenderCounts | null) => {
   const top = c?.top[0];
   return top
     ? t('diagnostics.react.renders.top', {

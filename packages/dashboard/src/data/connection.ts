@@ -15,7 +15,7 @@ import type { ReactEvent } from './react.ts';
 import type { Data } from './types.ts';
 
 /** What the connection needs of an EventSource. */
-export interface EventStream {
+interface EventStream {
   addEventListener(type: string, listener: (e: MessageEvent<string>) => void): void;
   onerror: ((e: Event) => void) | null;
   close(): void;
