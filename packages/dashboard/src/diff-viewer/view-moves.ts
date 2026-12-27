@@ -1,5 +1,5 @@
 /**
- * The view changes the Viewport makes (DiffViewer.tsx): register its element, pan, drag, and run
+ * The view changes the Viewport makes (Viewport.tsx): register its element, pan, drag, and run
  * a fit or focus that waited for the first pane's size. They live in the Root, which owns the
  * view's refs, so the Viewport holds no ref of its own and passes only these functions to a
  * render prop.
