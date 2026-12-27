@@ -35,6 +35,7 @@ import { randomBytes } from 'node:crypto';
 import { basename, dirname } from 'node:path';
 import { insidePath } from './paths.mjs';
 /** @import { TornLine } from '../types.js' */
+/** @import { A11yBaseline } from '../types/t5.js' */
 
 /**
  * Test-only: stop here as a crash would (exit 97), when PXSIG_FAULT names this point.
@@ -181,13 +182,13 @@ export function readStoreJson(path, fallback, root) {
 /**
  * A project's a11y.json, read as `readStoreJson` reads it: entry id → the rule ids accepted for it
  * (snapshot.mjs also takes `{ id }` objects in a list), or `fallback` when the file is missing.
- * @template {Record<string, string[]> | null} T
+ * @template {A11yBaseline | null} T
  * @param {{ store: { a11y: string }, workspaceRoot: string }} P
  * @param {T} fallback
- * @returns {Record<string, string[]> | (T extends null ? null : never)}
+ * @returns {A11yBaseline | (T extends null ? null : never)}
  */
 export const readA11yBaseline = (P, fallback) =>
-  /** @type {Record<string, string[]> | (T extends null ? null : never)} */ (
+  /** @type {A11yBaseline | (T extends null ? null : never)} */ (
     readStoreJson(P.store.a11y, fallback, P.workspaceRoot)
   );
 

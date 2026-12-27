@@ -610,9 +610,6 @@ export interface CheckReport {
   [key: string]: unknown;
 }
 
-/** `<store>/a11y.json`: entry id → its accepted axe rule ids. */
-export type A11yBaseline = Record<string, string[]>;
-
 /** The answer to `POST /__pxsig/check` (docs/server.md). */
 export interface QueuedCheck {
   queued?: string[];
