@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { dashboardSource } from '../src/dashboard.mjs';
+import { dashboardSource } from '../src/lib/dashboard-source.mjs';
 import { checkAdapter } from '../src/dashboard-check/adapter.mjs';
 import { tempDir } from './fixture.mjs';
 
