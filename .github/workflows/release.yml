@@ -428,7 +428,7 @@ jobs:
           mkdir -p "$tmp" && cd "$tmp"
           npm init -y >/dev/null && npm pkg set name="pxsig-${VERSION}-install"
           npm install --ignore-scripts --omit=optional --no-audit --no-fund "$GITHUB_WORKSPACE/release-files/pxsig-${VERSION}.tgz"
-          "$GITHUB_WORKSPACE/.github/release-tools/node_modules/.bin/cyclonedx-npm" --omit dev --output-format JSON --output-file "$GITHUB_WORKSPACE/release-files/pxsig-npm.cdx.json"
+          "$GITHUB_WORKSPACE/.github/release-tools/node_modules/.bin/cyclonedx-npm" --omit dev --spec-version 1.6 --output-format JSON --output-file "$GITHUB_WORKSPACE/release-files/pxsig-npm.cdx.json"
       # The dashboard bundle inlines packages npm never installs: add them to the npm SBOM.
       - name: SBOM (dashboard bundle)
         run: node scripts/bundle-sbom.mjs --dashboard packages/pxsig/dist/dashboard --sbom release-files/pxsig-npm.cdx.json
