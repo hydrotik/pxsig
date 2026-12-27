@@ -24,7 +24,7 @@ import { wrote } from './steps.mjs';
 /** @import { Rendered } from './render.mjs' */
 /** @import { Compared } from './compare.mjs' */
 /** @import { EnvRecord, ManifestEntry } from '../types.js' */
-/** @import { A11yBaseline } from '../types/t4.js' */
+/** @import { A11yBaseline } from '../types/t5.js' */
 
 /**
  * @param {CheckSetup} S
