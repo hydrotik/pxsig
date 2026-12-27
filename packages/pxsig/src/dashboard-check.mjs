@@ -35,9 +35,10 @@ import { dashboardSource } from './dashboard.mjs';
 import { axeScript, axeVersion, launchBrowser } from './lib/capture.mjs';
 /** @import { Browser } from 'playwright' */
 /** @import { Flags } from './types.js' */
-/** @import { CheckPost, DashboardBuildConfig, DashboardCheckReport, DashboardFixtures, DashboardUiTools, ScenarioServer, Screen, ScreenCatalogue, ScreenFeature, ScreenResult, UiAdapter } from './types/t4.js' */
+/** @import { CheckPost, DashboardBuildConfig, DashboardCheckReport, DashboardFixtures, DashboardUiTools, ScenarioServer, Screen, ScreenCatalogue, ScreenFeature, ScreenResult } from './types/t4.js' */
 import { buildDirFor, pageDir, STAMP } from './lib/dashboard-dir.mjs';
 import { stampedAdapter } from './lib/stamp-adapter.mjs';
+import { checkAdapter } from './dashboard-check/adapter.mjs';
 import { PXSIG_VERSION } from './lib/workspace.mjs';
 import { readJson } from './lib/files.mjs';
 import { shortPath } from './lib/paths.mjs';
@@ -173,26 +174,16 @@ export async function dashboardCheck(
   );
   const { contractStatus, gapsOf, buildManifest, readConformance } =
     /** @type {DashboardUiTools} */ (await load(src, 'ui-tools.mjs'));
-  // --ui, else the adapter the build's stamp names (`pxsig dashboard build` records it), else the
-  // project's dashboard.ui. Without any of them the fallbacks column stays empty.
+  // The adapter (--ui, else the build's stamp, PXSIG_UI_ADAPTER or dashboard.ui) and its contract:
+  // dashboard-check/adapter.mjs.
   // pxsig-build.json, as `pxsig dashboard build` writes it.
   const stamp = /** @type {{ adapter?: string, adapterContract?: string } | null} */ (
     readJson(join(build, STAMP))
   );
-  /** @type {UiAdapter | null} */
-  let ui = null;
-  try {
-    const spec = typeof flags.ui === 'string' ? flags.ui : stampedAdapter(stamp?.adapter, cwd);
-    const { from } = /** @type {DashboardBuildConfig} */ (
-      await load(src, 'build-config.mjs')
-    ).adapterSpec({ adapter: spec, cwd });
-    if (!from.startsWith('default')) ui = resolveAdapter({ adapter: spec, cwd });
-  } catch {
-    ui = null;
-  }
-  const contract = contractStatus(
-    (ui ? readConformance(ui.dir)?.contract : null) ?? stamp?.adapterContract ?? '1.0.0'
-  );
+  const spec = typeof flags.ui === 'string' ? flags.ui : stampedAdapter(stamp?.adapter, cwd);
+  const adapter = checkAdapter({ spec, cwd, stamp, resolveAdapter, readConformance });
+  const { ui } = adapter;
+  const contract = contractStatus(adapter.contract);
   if (contract.status === 'older-major')
     throw new CheckSetupError(
       [`the adapter is ${contract.line}.`, ...(contract.notes ?? [])].join('\n\n')

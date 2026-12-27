@@ -30,7 +30,7 @@ function build(dir, pxsig) {
 test('PXSIG_DASHBOARD_DIR: another version or none is stale, with the build command; this version or no build is not', () => {
   const f = fixture({ withSigs: false });
   const at = (/** @type {Record<string, string>} */ env) =>
-    dashboardProblems(f.ctx, { env, version: V, cwd: f.repo });
+    dashboardProblems(f.ctx, { env, version: V, cwd: f.repo, checkout: null });
   build(join(f.repo, 'old'), '0.0.1');
   assert.deepEqual(at({ PXSIG_DASHBOARD_DIR: 'old' }), [
     {
@@ -56,7 +56,7 @@ test("the project's dashboard.ui build: stale for another version, its severity 
   const cfgPath = join(f.repo, 'pxsig.config.json');
   const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
   writeFileSync(cfgPath, JSON.stringify({ ...cfg, dashboard: { ui: './pxsig-ui' } }));
-  const at = () => dashboardProblems(f.ctx, { env: {}, version: V, cwd: f.repo });
+  const at = () => dashboardProblems(f.ctx, { env: {}, version: V, cwd: f.repo, checkout: null });
   assert.deepEqual(at(), [], 'no build yet: serve says so itself');
   build(buildDirFor(f.repo), '0.0.1');
   assert.deepEqual(at(), [
@@ -72,8 +72,12 @@ test("the project's dashboard.ui build: stale for another version, its severity 
     integrity: { ...f.ctx.integrity, severity: { 'dashboard-stale': 'info' } },
   };
   assert.equal(
-    dashboardProblems(/** @type {typeof f.ctx} */ (quiet), { env: {}, version: V, cwd: f.repo })[0]
-      .severity,
+    dashboardProblems(/** @type {typeof f.ctx} */ (quiet), {
+      env: {},
+      version: V,
+      cwd: f.repo,
+      checkout: null,
+    })[0].severity,
     'info'
   );
   build(buildDirFor(f.repo), V);
@@ -99,7 +103,11 @@ test(
           env: { ...testEnv(testHome), PXSIG_FORMAT: 'text', PXSIG_BIN: rustBin, ...env },
         }
       );
-      return { out: r.stdout.replace(/\d+(\.\d+)?\s?(ms|s)\b/g, '<t>'), status: r.status };
+      // The checkout's own prebuilt dashboard is stale when it was built from a commit with other
+      // dashboard sources, or with other uncommitted changes (dashboard-source.test.mjs covers that
+      // problem): drop its line, so only the builds named here count.
+      const out = r.stdout.replace(/^setup: dashboard-stale — the prebuilt dashboard .*\n\n/m, '');
+      return { out: out.replace(/\d+(\.\d+)?\s?(ms|s)\b/g, '<t>'), status: r.status };
     };
     const plain = doctor({});
     assert.deepEqual(doctor({ PXSIG_DASHBOARD_DIR: 'current' }), plain);
