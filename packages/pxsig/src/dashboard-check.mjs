@@ -30,8 +30,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { dashboardSource } from './dashboard.mjs';
+import { dashboardSource, load } from './lib/dashboard-source.mjs';
 import { axeScript, axeVersion, launchBrowser } from './lib/capture.mjs';
 /** @import { Browser } from 'playwright' */
 /** @import { Flags } from './types.js' */
@@ -60,8 +59,6 @@ export class CheckSetupError extends Error {}
 
 const THEMES = ['dark', 'light'];
 
-/** @type {(dir: string, file: string) => Promise<unknown>} */
-const load = (dir, file) => import(pathToFileURL(join(dir, file)).href);
 /** A path for messages: relative to `cwd` when it is inside it, else absolute. */
 const shown = (/** @type {string} */ cwd, /** @type {string} */ p) => {
   const r = relative(cwd, p);

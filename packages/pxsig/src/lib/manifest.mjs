@@ -38,6 +38,7 @@
 // The browser alone, not capture.mjs: its render pipeline is for `check`, not every command.
 import { launchBrowser } from './capture/browser.mjs';
 import { SetupError } from './workspace.mjs';
+import { isObj } from './workspace/layers.mjs';
 import { widthEntryId } from './entry-id.mjs';
 import { isWidthList, widthModes, WIDTHS_ARE } from './responsive.mjs';
 /** @import { Browser } from 'playwright' */
@@ -107,11 +108,6 @@ export async function harvestParameters(project, baseUrl, ids, { browser: given 
 const keyOf = (id, state, mode, defaultMode) =>
   `${id}${state ? `__${state}` : ''}${mode && mode !== defaultMode ? `@${mode}` : ''}`;
 
-/**
- * @param {unknown} v
- * @returns {v is Record<string, unknown>}
- */
-const isObj = (v) => v != null && typeof v === 'object' && !Array.isArray(v);
 /** @param {unknown} v */
 const isStrings = (v) => Array.isArray(v) && v.every((x) => typeof x === 'string');
 /** @param {unknown} v */

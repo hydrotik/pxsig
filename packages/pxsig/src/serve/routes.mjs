@@ -260,9 +260,9 @@ const table = [
       project: 'query',
       // `repair`: the dashboard plan's summary, from the server's current ledger (its button);
       // `storeHeld`: whether this server holds the store lock (without it, writes are refused).
-      run: ({ res, S }) =>
+      run: ({ srv, res, S }) =>
         json(res, 200, {
-          ...buildData(S.P, { live: liveOf(S) }),
+          ...buildData(S.P, { live: liveOf(S), dashboard: srv.dashboardDir }),
           repair: S.integrity ? repairSummary(S.integrity) : null,
           storeHeld: !!S.lock,
           // Each suite's brief, report and width groups (serve/suites.mjs).

@@ -1,8 +1,7 @@
 /** Where integrity reads and writes (integrity.mjs): settings, paths, files on disk, staleness. */
 import { spawn } from '../spawn.mjs';
 import { handled, onEngineGone } from '../engine-run.mjs';
-import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { shortPath, toPosix } from '../paths.mjs';
@@ -43,18 +42,7 @@ export const mtime = (p) => {
 /** @param {number | null | undefined} ms */
 export const iso = (ms) => (ms == null ? null : new Date(ms).toISOString());
 /** @param {string} p */
-export const sha256File = (p) =>
-  existsSync(p) ? createHash('sha256').update(readFileSync(p)).digest('hex') : null;
-/** @param {string} p */
 export const isPsig = (p) => p.endsWith('.psig');
-
-/**
- * Atomic JSON write (tmp + rename): a reader never sees half a file.
- * @param {string} path
- * @param {unknown} value
- * @param {{ pretty?: boolean }} [opts]
- */
-export const writeJsonAtomic = (path, value, opts) => writeJson(path, value, opts);
 
 // --- context: every path comes from config, nothing hard-coded --------------------------------------
 
@@ -365,6 +353,6 @@ export function firstBaseline(ctx, manifest) {
  */
 export function writeLedger(ctx, ledger) {
   const p = ledgerPath(ctx);
-  writeJsonAtomic(p, ledger);
+  writeJson(p, ledger);
   return p;
 }

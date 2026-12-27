@@ -42,6 +42,14 @@
   ],
   "overrides": [
     {
+      // pxsig's own modules form no static import cycle (a cycle works only while neither module
+      // uses the other's exports as it loads). Type-only imports (`@import`) and `import()` are not followed.
+      "files": ["packages/pxsig/src/**"],
+      "rules": {
+        "import/no-cycle": "error"
+      }
+    },
+    {
       "files": [
         "**/*.test.ts",
         "**/*.test.tsx",

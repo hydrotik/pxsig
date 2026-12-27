@@ -15,7 +15,7 @@
  */
 import { existsSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
-import { componentOf, loadStoryIndex, resolveContext, writeJsonAtomic } from './integrity.mjs';
+import { componentOf, loadStoryIndex, resolveContext } from './integrity.mjs';
 import { expandEntries, harvestParameters } from './manifest.mjs';
 import { CONFIG_FILE, entryConfig, SetupError, WORKSPACE_FILE } from './workspace.mjs';
 import { shortPath, toPosix } from './paths.mjs';
@@ -289,7 +289,7 @@ export async function buildManifest(P, { suite = null, write = true, beforeWrite
   checkManifest(P, manifest, ctx.manifestPath, io);
   if (write) {
     beforeWrite?.();
-    writeJsonAtomic(ctx.manifestPath, manifest, { pretty: true });
+    writeJson(ctx.manifestPath, manifest, { pretty: true });
   }
   // State and mode names and actions not of their form: warned, written all the same (lib/names.mjs).
   warnings.push(...badNameLines(invalidNames({ entries, defaultMode: P.defaultMode })));

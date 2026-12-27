@@ -3,7 +3,7 @@
  */
 import { dirname, join } from 'node:path';
 import { prunePlan } from '../tools/index.mjs';
-import { readLock, takeLock } from '../lib/lock.mjs';
+import { serverHolds, takeLock } from '../lib/lock.mjs';
 import { readToken, TOKEN_HEADER } from '../lib/guard.mjs';
 import { ask, emit, humanAtTerminal, progress, whyNotPerson } from '../lib/term.mjs';
 import { relPath } from '../lib/paths.mjs';
@@ -114,10 +114,10 @@ export function a11yPruneParts(cli) {
     // Asked only with a reason; the server asks again for its own write.
     const state = reason ? reportsState(P) : null;
     const ignored = state?.ignored ?? false;
-    const held = readLock(P);
+    const held = serverHolds(P);
     /** @type {{ rules: number, entries: number } | undefined} */
     let r;
-    if (held && !held.stale && held.holder === 'serve' && !held.foreign) {
+    if (held) {
       // The server holds the store: it writes, and the dashboard hears of it.
       const url = held.url ?? ctx().serverUrl;
       const token = readToken(P.workspaceRoot, url);

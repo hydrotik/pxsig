@@ -4,7 +4,7 @@ import { spawnSync } from '../spawn.mjs';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { writeAtomic } from '../files.mjs';
-import { batchTime, gitShow, paths, readLog, sha256 } from './core.mjs';
+import { batchTime, gitShow, paths, readLog, sha256File } from './core.mjs';
 import { checkManifest } from '../manifest-read.mjs';
 /** @import { ManifestRoots } from '../manifest-read.mjs' */
 /** @import { ApprovalLine, Project } from '../../types.js' */
@@ -130,7 +130,7 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
   const approvedLater = (id, file) => {
     const l = first.get(id);
     if (!l || !existsSync(file)) return null;
-    const now = sha256(file);
+    const now = sha256File(file);
     if (now === l.after) return null;
     const later = log.slice(log.indexOf(l) + 1);
     return later.find((x) => x.id === id && x.after === now && x.batch !== `${batch}-undo`) ?? null;
@@ -169,7 +169,7 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
     // A baseline written since the logged approval, outside pxsig (an edit, a checkout): refused.
     // Still the batch's bytes, or already the old ones (undone before): restored.
     if (l?.after && l.before != null && existsSync(file)) {
-      const now = sha256(file);
+      const now = sha256File(file);
       if (now !== l.after && now !== l.before) {
         out.refused.push({ id, why: 'the baseline changed after this batch: not restoring it' });
         continue;
@@ -186,7 +186,7 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
         !last?.after ||
         t == null ||
         !(t >= Date.parse(last.at)) ||
-        sha256(join(dir, `${id}.psig`)) !== last.after
+        sha256File(join(dir, `${id}.psig`)) !== last.after
       ) {
         out.refused.push({
           id,
@@ -194,7 +194,7 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
         });
         continue;
       }
-      if (sha256(file) === last.after) {
+      if (sha256File(file) === last.after) {
         // Already the bytes the log last approved: nothing to write, nothing to log.
         out.unchanged.push(id);
         continue;
@@ -209,7 +209,7 @@ export function undo(P, manifest, batch, { git = true, ids: only = null } = {}) 
     if (l.before == null) {
       // A first baseline: undoing it removes the file, if it is still the one approved.
       if (!existsSync(file)) continue;
-      if (l.after && sha256(file) !== l.after)
+      if (l.after && sha256File(file) !== l.after)
         out.refused.push({ id, why: 'the baseline changed after this batch: not removing it' });
       else toTrash(file, id);
       continue;

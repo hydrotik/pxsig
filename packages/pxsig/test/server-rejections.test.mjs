@@ -18,7 +18,7 @@ import { test } from 'node:test';
 import { readToken } from '../src/lib/guard.mjs';
 import { openRejection, readRejections } from '../src/lib/rejections.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
-import { prebuiltDashboardDir, useDashboard, writeStaticReport } from '../src/report.mjs';
+import { writeStaticReport } from '../src/report.mjs';
 import { fixture, markChanged, hasRust, rustBin, tempDir } from './fixture.mjs';
 import { fakeStorybook, needs, serve, src } from './server-helpers.mjs';
 import { skipUnless } from './strict.mjs';
@@ -338,10 +338,8 @@ test('a static report carries no reasons and no open rejections', { skip: rust }
     join(dash, 'index.html'),
     '<!doctype html><html><body><!--pxsig:data--></body></html>'
   );
-  useDashboard(dash);
-  t.after(() => useDashboard(prebuiltDashboardDir));
   const out = tempDir('site', t);
-  const { data } = writeStaticReport(P, out);
+  const { data } = writeStaticReport(P, out, dash);
   assert.ok(!('rejections' in data));
   assert.deepEqual(data.review, { [id]: { state: 'rejected', at, via: 'dashboard' } });
   const html = readFileSync(join(out, 'index.html'), 'utf8');

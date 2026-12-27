@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { recheckRestored } from '../src/approve/log.mjs';
-import { readLog, record, sha256, undo } from '../src/lib/approvals.mjs';
+import { readLog, record, sha256File, undo } from '../src/lib/approvals.mjs';
 import { reviewState } from '../src/lib/integrity/unreviewed.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
 import { fixture, tempDir } from './fixture.mjs';
@@ -27,7 +27,7 @@ test('undoing a review batch restores nothing and voids the review', (t) => {
   const entry = /** @type {Manifest['stories'][number]} */ (
     manifest.stories.find((e) => e.id === id)
   );
-  const hash = String(sha256(f.sig(id)));
+  const hash = String(sha256File(f.sig(id)));
   const bytes = readFileSync(f.sig(id));
   const batch = '2026-12-06T00-00-00-000Z-dashboard';
   record(P, entry, { batch, via: 'dashboard', kind: 'review', before: hash, gitHead: 'abc1234' });

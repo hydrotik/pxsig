@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { appendFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { sha256 } from '../src/lib/approvals/core.mjs';
+import { sha256File } from '../src/lib/approvals/core.mjs';
 import { reconcile } from '../src/lib/integrity.mjs';
 import { atLeast, reviewOrder, reviewState } from '../src/lib/integrity/unreviewed.mjs';
 import { fixture } from './fixture.mjs';
@@ -252,8 +252,8 @@ test('the ledger flags each unreviewed baseline, keeps every status, and counts 
   // A person approves one; `check --update` writes another (from the ratchet on): growth.
   appendFileSync(
     ctx.files.approvals,
-    `${JSON.stringify(line({ id: ids.ok, after: sha256(sig(ids.ok)) }))}\n${JSON.stringify(
-      line({ id: ids.drift, after: sha256(sig(ids.drift)), via: 'check-update' })
+    `${JSON.stringify(line({ id: ids.ok, after: sha256File(sig(ids.ok)) }))}\n${JSON.stringify(
+      line({ id: ids.drift, after: sha256File(sig(ids.drift)), via: 'check-update' })
     )}\n`
   );
   const after = await reconcile(ctx, offline);
@@ -262,7 +262,7 @@ test('the ledger flags each unreviewed baseline, keeps every status, and counts 
   assert.deepEqual(after.entries.find((e) => e.id === ids.drift)?.unreviewed, {
     new: true,
     by: 'check-update',
-    sha256: sha256(sig(ids.drift)),
+    sha256: sha256File(sig(ids.drift)),
   });
   assert.equal(after.summary.unreviewed?.queue, flagged.length - 2);
   assert.equal(after.summary.unreviewed?.new, 1);

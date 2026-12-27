@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 import { test } from 'node:test';
 import { applyRecordRepair, planRecordRepair } from '../src/lib/approvals/record-repair.mjs';
-import { readLog, record, sha256, undo } from '../src/lib/approvals.mjs';
+import { readLog, record, sha256File, undo } from '../src/lib/approvals.mjs';
 import { reviewState } from '../src/lib/integrity/unreviewed.mjs';
 import { hasRust } from './fixture.mjs';
 import { DOT, f0, store } from './record-repair-helpers.mjs';
@@ -23,12 +23,12 @@ test(
   (t) => {
     const { f, P, manifest } = store(t, { [f0('ok')]: { record: DOT } });
     const id = f.ids.ok;
-    const migrated = sha256(f.sig(id));
+    const migrated = sha256File(f.sig(id));
     const { batch } = applyRecordRepair(P, manifest, planRecordRepair(P, manifest).eligible, {
       via: 'cli',
     });
     const entry = manifest.stories.find((e) => e.id === id);
-    const before = sha256(f.sig(id));
+    const before = sha256File(f.sig(id));
     const res = undo(P, manifest, String(batch));
     assert.deepEqual(res.restored, [id]);
     // The line `pxsig approve undo` writes (approve/log.mjs).
@@ -38,7 +38,7 @@ test(
       undo: { in: 'terminal', from: 'snapshot' },
       before,
     });
-    assert.equal(sha256(f.sig(id)), migrated, 'the migrated bytes are back');
+    assert.equal(sha256File(f.sig(id)), migrated, 'the migrated bytes are back');
     const lines = readLog(P).filter((l) => l.id === id);
     assert.deepEqual(reviewState(lines, String(migrated)), {
       reviewed: false,

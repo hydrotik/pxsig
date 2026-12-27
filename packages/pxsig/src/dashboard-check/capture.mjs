@@ -8,12 +8,12 @@ import { injectAxe } from '../lib/capture.mjs';
 import { boxesFile, writeBoxes } from '../lib/capture/boxes.mjs';
 import { navErrorCode, retryOnce } from '../lib/retry.mjs';
 import { measureAlignment } from './alignment.mjs';
-import { failedWith, saidFailed, watchRequests } from './requests.mjs';
+import { failedWith, saidFailed, watchRequests } from '../lib/capture/requests.mjs';
 import { inspectFidelity } from './fidelity.mjs';
 import { inspectLayout, MAX_PER_RULE, NARROW_WIDTH, pageOverflow } from './layout.mjs';
 /** @import { Browser, Page } from 'playwright' */
 /** @import { LayoutFinding, Screen, ScreenCapture, ScreenTarget, ScreenViolation } from '../types/t4.js' */
-/** @import { FailedRequest } from './requests.mjs' */
+/** @import { FailedRequest } from '../lib/capture/requests.mjs' */
 /** @typedef {{ url: string, screen: Screen, shot: string, axe: string, initScript?: string | null, layout?: boolean, copy?: string[] | null, aria?: boolean, anchors?: { name: string, target: ScreenTarget }[], text?: { ignore: string[] } | null }} CaptureOpts */
 
 export const VIEWPORT = { width: 1280, height: 900 };
@@ -327,7 +327,7 @@ export async function snap(
  * accessibility snapshot (Playwright's `ariaSnapshot`), the structure scripts/screens-check.mjs locks.
  * `anchors`: measure these elements' boxes, the geometry it locks.
  * A screen one of whose requests failed with NO_BUFFER_SPACE is taken again once, after RETRY_MS,
- * and says `retried` (requests.mjs).
+ * and says `retried` (lib/capture/requests.mjs).
  * @param {Browser} browser
  * @param {CaptureOpts} opts
  * @returns {Promise<ScreenCapture>}

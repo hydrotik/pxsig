@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
-import { record, sha256 } from '../src/lib/approvals.mjs';
+import { record, sha256File } from '../src/lib/approvals.mjs';
 import { decisionsFile, forgetIgnored, readReasons } from '../src/lib/decisions.mjs';
 import { reconcile, resolveContext } from '../src/lib/integrity.mjs';
 import { applyPrune } from '../src/lib/prune.mjs';
@@ -87,7 +87,7 @@ test(
       await S.stop();
     }
     writeFileSync(P.store.a11y, JSON.stringify({ [id]: ['color-contrast', 'region'] }));
-    const plan = { a11ySha: sha256(P.store.a11y), prune: [{ id, rules: ['region'] }] };
+    const plan = { a11ySha: sha256File(P.store.a11y), prune: [{ id, rules: ['region'] }] };
     applyPrune(P, plan, { batch: 'b-prune', reason: 'fixed in #12', ignored: true, via: 'cli' });
     const log = ndjson(join(dirname(P.store.a11y), 'a11y-decisions.ndjson'));
     // PR 3: no `reason` on any line; accept's and prune's stay local, beside the line's ref.

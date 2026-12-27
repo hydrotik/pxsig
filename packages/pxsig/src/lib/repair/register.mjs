@@ -1,7 +1,8 @@
 /** Register (repair.mjs): sync the manifest from the story index; new entries are unbaselined. */
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { componentOf, writeJsonAtomic } from '../integrity.mjs';
+import { componentOf } from '../integrity.mjs';
+import { writeJson } from '../files.mjs';
 import { storyOf } from '../entry-id.mjs';
 import { manifestOf } from '../integrity/context.mjs';
 import { guardWrite, logRepair } from './core.mjs';
@@ -66,7 +67,7 @@ export async function registerStories(ctx, stories, { harvest }) {
     skipped: [...(manifest.skipped ?? []), ...newSkips],
     stories: stories2,
   };
-  writeJsonAtomic(guardWrite(ctx, ctx.manifestPath), next, { pretty: true });
+  writeJson(guardWrite(ctx, ctx.manifestPath), next, { pretty: true });
   return {
     added: fresh.map((e) => e.id),
     skipped,

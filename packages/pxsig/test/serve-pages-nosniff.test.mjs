@@ -10,13 +10,11 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { dashboardDir, useDashboard } from '../src/report.mjs';
 import { projectFile, reportFile, STORE_CSP } from '../src/serve/pages.mjs';
 /** @import { ServeContext } from '../src/types/serve.js' */
 
 const dir = mkdtempSync(join(tmpdir(), 'pxsig-pages-'));
 const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
-const before0 = dashboardDir;
 /** @type {import('node:http').Server} */
 let server;
 let base = '';
@@ -55,10 +53,10 @@ before(async () => {
   mkdirSync(dash);
   writeFileSync(join(dash, 'index.html'), '<!doctype html><title>pxsig</title>');
   writeFileSync(join(dash, 'app.js'), 'console.log(1);\n');
-  useDashboard(dash);
   const srv = /** @type {ServeContext} */ (
     /** @type {unknown} */ ({
       ws: { root: dir },
+      dashboardDir: dash,
       allowedOrigins: new Set(),
       states: new Map([
         [
@@ -85,7 +83,6 @@ before(async () => {
 });
 after(() => {
   server.close();
-  useDashboard(before0);
   rmSync(dir, { recursive: true, force: true });
 });
 

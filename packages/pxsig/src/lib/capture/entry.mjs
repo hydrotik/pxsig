@@ -14,7 +14,7 @@ import {
   waitLayoutStable,
   waitMarkupStable,
 } from './page.mjs';
-import { saidFailed } from '../../dashboard-check/requests.mjs';
+import { saidFailed } from './requests.mjs';
 import { RESET_RENDERS, STAYED_QUIET, readRenders, rowRenders } from './react-hook.mjs';
 import { PROBE_MARK, measuredFields, readProbe, writePerf } from './react-probe.mjs';
 import { DRAWN, remountIfDrawn } from './seeded-random.mjs';
@@ -26,7 +26,7 @@ import { overflowMasks } from './mask-overflow.mjs';
 import { paintMasks, unmarkMasks, unpaintMasks } from './mask-paint.mjs';
 /** @import { Page, PageScreenshotOptions } from 'playwright' */
 /** @import { RenderResult } from '../../types.js' */
-/** @import { FailedRequest } from '../../dashboard-check/requests.mjs' */
+/** @import { FailedRequest } from './requests.mjs' */
 /** @import { RenderEntry, RenderOptions } from '../../types/t4.js' */
 /** @typedef {NonNullable<Window['axe']>} Axe */
 

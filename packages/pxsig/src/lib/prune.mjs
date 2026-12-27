@@ -21,7 +21,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { decisionRef, readLog, sha256, stamp } from './approvals.mjs';
+import { decisionRef, readLog, sha256File, stamp } from './approvals.mjs';
 import { keepReason } from './decisions.mjs';
 import { ENTRY_ID } from './entry-id.mjs';
 import { appendLine, readA11yBaseline, readJson, readLines, writeJson } from './files.mjs';
@@ -313,7 +313,7 @@ export function buildPlan(
     createdAt: new Date().toISOString(),
     project: P.name,
     a11y: relPath(P.workspaceRoot, P.store.a11y),
-    a11ySha: sha256(P.store.a11y),
+    a11ySha: sha256File(P.store.a11y),
     reports: reports.map((r) => ({ file: r.file, suite: r.suite, rows: r.check.rows.length })),
     counts,
     entries: new Set(items.map((i) => i.id)).size,
@@ -383,7 +383,7 @@ export function applyPrune(
   const bad = checkPlan(plan);
   if (bad) throw Object.assign(new Error(`a11y --prune: ${bad}`), { status: 400 });
   // `checkPlan` passed: an object.
-  if (sha256(P.store.a11y) !== /** @type {PlanInput} */ (plan).a11ySha)
+  if (sha256File(P.store.a11y) !== /** @type {PlanInput} */ (plan).a11ySha)
     throw Object.assign(
       new Error(
         `${relPath(P.workspaceRoot, P.store.a11y)} changed since this plan (a decision was made): run the prune again`

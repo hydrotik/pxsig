@@ -1,7 +1,7 @@
 /**
  * react-config.test.mjs — the `react` config key (lib/react/config.mjs): defaults, spellings, the
  * off switches and their sources, and that a bad value turns the analysis off instead of failing;
- * the CLI's summary line (cli/react.mjs).
+ * the CLI's summary line (lib/react/summary.mjs).
  *
  *   node --test packages/pxsig/test/react-config.test.mjs
  */
@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { DEFAULT_EXCLUDE, configWarning, reactConfig } from '../src/lib/react/config.mjs';
 import { autoTarget } from '../src/lib/react/peers.mjs';
-import { summaryLine } from '../src/cli/react.mjs';
+import { summaryLine } from '../src/lib/react/summary.mjs';
 
 /** @import { Project } from '../src/types.js' */
 /** @import { ReactReport } from '../src/types/react.js' */

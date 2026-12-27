@@ -59,23 +59,21 @@ const here = dirname(fileURLToPath(import.meta.url));
  * `pxsig dashboard build`).
  */
 export const prebuiltDashboardDir = resolve(here, '..', 'dist', 'dashboard');
-export let dashboardDir = process.env.PXSIG_DASHBOARD_DIR
+/**
+ * The dashboard a static report is made from, and a server's unless it is given another
+ * (`pxsig serve` picks one: lib/dashboard-dir.mjs; serve/create.mjs `dashboardDir`).
+ */
+export const dashboardDir = process.env.PXSIG_DASHBOARD_DIR
   ? resolve(process.env.PXSIG_DASHBOARD_DIR)
   : prebuiltDashboardDir;
-/**
- * Serve or write another dashboard folder (`pxsig serve` picks one: lib/dashboard-dir.mjs).
- * @param {string} dir
- */
-export function useDashboard(dir) {
-  dashboardDir = dir;
-}
 
 /**
- * The folder of the dashboard's page, which serve serves and a static report is made from: the
+ * The folder of a dashboard's page, which serve serves and a static report is made from: the
  * build's classic script (`classic/`, one file that also runs from disk), else the folder as it is
  * (one made by hand). lib/dashboard-dir.mjs `pageDir`.
+ * @param {string} [dir] the dashboard folder
  */
-export const dashboardPageDir = () => pageDir(dashboardDir);
+export const dashboardPageDir = (dir = dashboardDir) => pageDir(dir);
 
 /** @typedef {{ at?: string, summary?: unknown, failedIds: string[] }} HistoryRun */
 
@@ -204,11 +202,15 @@ export function uiContractVersion() {
 
 /**
  * One project's dashboard data. `base` is the URL prefix of the project's files: `/p/<name>/`
- * when served, `./` for a static report; `live`, the server's React state (serve/react.mjs).
+ * when served, `./` for a static report; `live`, the server's React state (serve/react.mjs);
+ * `dashboard`, the dashboard folder the page comes from.
  * @param {Project} P
- * @param {{ base?: string, live?: ReactLive | null }} [opts]
+ * @param {{ base?: string, live?: ReactLive | null, dashboard?: string }} [opts]
  */
-export function buildData(P, { base = `/p/${encodeURIComponent(P.name)}/`, live = null } = {}) {
+export function buildData(
+  P,
+  { base = `/p/${encodeURIComponent(P.name)}/`, live = null, dashboard = dashboardDir } = {}
+) {
   // The manifest pxsig wrote (docs/spec.md section 6).
   const manifest = /** @type {Manifest | null} */ (readManifest(P)) ?? {
     stories: [],
@@ -231,7 +233,7 @@ export function buildData(P, { base = `/p/${encodeURIComponent(P.name)}/`, live 
       contract: uiContractVersion(),
     },
     /** Which build of the dashboard this is (lib/build-identity.mjs): no path. */
-    build: buildIdentity(dashboardDir),
+    build: buildIdentity(dashboard),
     store: relative(P.workspaceRoot, P.store.root),
     check,
     ...(react ? { react } : {}),
@@ -311,9 +313,10 @@ function withPrompts(P, open) {
 /**
  * index.html with the data inlined (static) or with the placeholder left for the server.
  * @param {Omit<ReturnType<typeof buildData>, 'rejections'>} data
+ * @param {string} [dashboard] the dashboard folder
  */
-export function pageWithData(data) {
-  return inlineData(readFileSync(join(dashboardPageDir(), 'index.html'), 'utf8'), {
+export function pageWithData(data, dashboard = dashboardDir) {
+  return inlineData(readFileSync(join(dashboardPageDir(dashboard), 'index.html'), 'utf8'), {
     ...data,
     static: true,
   });
@@ -323,23 +326,24 @@ export function pageWithData(data) {
  * Write a static report for one project into `out`: the app, the data and the images it shows.
  * @param {Project} P
  * @param {string} out
+ * @param {string} [dashboard] the dashboard folder
  */
-export function writeStaticReport(P, out) {
-  const dir = dashboardPageDir();
+export function writeStaticReport(P, out, dashboard = dashboardDir) {
+  const dir = dashboardPageDir(dashboard);
   if (!existsSync(join(dir, 'index.html')))
-    throw new Error(`the dashboard is not built (${shortPath(P.workspaceRoot, dashboardDir)})`);
+    throw new Error(`the dashboard is not built (${shortPath(P.workspaceRoot, dashboard)})`);
   mkdirSync(join(out, 'assets'), { recursive: true });
   for (const f of readdirSync(join(dir, 'assets')))
     copyFileSync(join(dir, 'assets', f), join(out, 'assets', f));
   // A static report is made to be shared: the reasons belong to the live session.
-  const { rejections: _open, ...shared } = buildData(P, { base: './' });
+  const { rejections: _open, ...shared } = buildData(P, { base: './', dashboard });
   const data = {
     ...shared,
     // review.json and a11y-review.json are pxsig's own files: entry id → decision.
     review: withoutNotes(/** @type {Record<string, { note?: string }>} */ (shared.review)),
     a11yReview: withoutNotes(/** @type {Record<string, { note?: string }>} */ (shared.a11yReview)),
   };
-  writeFileSync(join(out, 'index.html'), pageWithData(data));
+  writeFileSync(join(out, 'index.html'), pageWithData(data, dashboard));
   // Images: latest renders and diffs as they are; baseline images out of their .psig files.
   const copyDir = (/** @type {string} */ from, /** @type {string} */ to) => {
     if (!existsSync(from)) return;

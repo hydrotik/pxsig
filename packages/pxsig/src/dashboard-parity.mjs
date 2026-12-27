@@ -22,8 +22,7 @@
  */
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { adapterOf, dashboardSource, projectVite } from './dashboard.mjs';
+import { adapterOf, dashboardSource, load, projectVite } from './lib/dashboard-source.mjs';
 import { launchBrowser } from './lib/capture.mjs';
 import { PXSIG_VERSION } from './lib/workspace.mjs';
 import { parityPairs, paritySummary, runParity } from './dashboard-check/parity.mjs';
@@ -37,9 +36,6 @@ export class ParitySetupError extends Error {}
 /** How many differences a pair prints; summary.md and report.json have them all. */
 const SHOWN = 6;
 const DOC = 'docs/ui/build-adapter.md, "Source parity"';
-
-/** @type {(dir: string, file: string) => Promise<unknown>} */
-const load = (dir, file) => import(pathToFileURL(join(dir, file)).href);
 
 /**
  * @param {Flags} flags

@@ -11,7 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
-import { paths, sha256 } from '../src/lib/approvals.mjs';
+import { paths, sha256File } from '../src/lib/approvals.mjs';
 import { findWorkspace } from '../src/lib/workspace.mjs';
 import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
@@ -46,7 +46,7 @@ test(
       const e = /** @type {import('../src/types.js').ManifestEntry} */ (
         S.manifest.stories.find((x) => x.id === id)
       );
-      const hash = /** @type {string} */ (sha256(paths(S.P, e).sig));
+      const hash = /** @type {string} */ (sha256File(paths(S.P, e).sig));
       // The last check compared these bytes (the engine's `baselineSha256`; the fixture's rows
       // predate it): Mark reviewed needs it.
       const report = JSON.parse(readFileSync(S.checkPath, 'utf8'));

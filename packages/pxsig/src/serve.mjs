@@ -26,7 +26,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs, strFlag } from './lib/args.mjs';
 import { chooseDashboard } from './lib/dashboard-dir.mjs';
 import { findWorkspace, PXSIG_VERSION } from './lib/workspace.mjs';
-import { prebuiltDashboardDir, uiContractVersion, useDashboard } from './report.mjs';
+import { prebuiltDashboardDir, uiContractVersion } from './report.mjs';
 import { createPxsigServer, StartError } from './serve/create.mjs';
 /** @import { Workspace } from './types.js' */
 
@@ -54,7 +54,7 @@ async function main(argv) {
 
   // The dashboard: PXSIG_DASHBOARD_DIR, else a project's own build for its UI adapter (dashboard.ui)
   // when it is current, else the prebuilt one. Serve never builds: it says which command does.
-  {
+  const dashboardDir = (() => {
     /** @param {string} name */
     const builtinDir = (name) => {
       for (const d of [join(here, '..', 'dashboard'), join(here, '..', '..', 'dashboard')])
@@ -72,10 +72,9 @@ async function main(argv) {
       root: ws.root,
       builtinDir,
     });
-    // oxlint-disable-next-line react-hooks/rules-of-hooks -- not a React hook: it selects the dashboard folder to serve.
-    useDashboard(dash.dir);
     for (const line of dash.note?.split('\n') ?? []) console.log(`[serve] ${line}`);
-  }
+    return dash.dir;
+  })();
 
   /** @type {ReturnType<typeof createPxsigServer>} */
   let app;
@@ -98,6 +97,7 @@ async function main(argv) {
       watch: !!flags.watch,
       tab: flags.tab ?? null,
       open: !flags['no-open'],
+      dashboardDir,
     });
   } catch (e) {
     cannotStart(e);

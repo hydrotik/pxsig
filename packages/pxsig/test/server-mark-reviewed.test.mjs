@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { paths, readLog, sha256 } from '../src/lib/approvals.mjs';
+import { paths, readLog, sha256File } from '../src/lib/approvals.mjs';
 import { AGENT_DECISIONS, DECISIONS, linkCookie } from '../src/lib/guard.mjs';
 import { reviewState } from '../src/lib/integrity/unreviewed.mjs';
 import { findWorkspace } from '../src/lib/workspace.mjs';
@@ -48,7 +48,7 @@ function compared(S, ids) {
   for (const r of report.rows)
     if (ids.includes(r.id)) {
       const e = S.manifest.stories.find((x) => x.id === r.id);
-      r.baselineSha256 = sha256(
+      r.baselineSha256 = sha256File(
         paths(S.P, /** @type {import('../src/types.js').ManifestEntry} */ (e)).sig
       );
     }
@@ -80,7 +80,7 @@ test('mark reviewed: one log line over the bytes shown, nothing written; refusal
       );
     const id = f.ids.ok;
     const sig = paths(P, entry(id)).sig;
-    const hash = /** @type {string} */ (sha256(sig));
+    const hash = /** @type {string} */ (sha256File(sig));
     const bytes = readFileSync(sig);
     const meta = { via: 'dashboard', sha256: hash };
     const ofId = () => readLog(P).filter((l) => l.id === id);
@@ -101,7 +101,7 @@ test('mark reviewed: one log line over the bytes shown, nothing written; refusal
     await refused(
       review(srv, S, 'mark-reviewed', changed, {
         via: 'dashboard',
-        sha256: /** @type {string} */ (sha256(paths(P, entry(changed)).sig)),
+        sha256: /** @type {string} */ (sha256File(paths(P, entry(changed)).sig)),
       }),
       409,
       /does not pass its last check/
@@ -193,7 +193,7 @@ async function started(t) {
   compared(S, [f.ids.ok, f.ids.drift]);
   const hash = (/** @type {string} */ id) =>
     /** @type {string} */ (
-      sha256(
+      sha256File(
         paths(
           S.P,
           /** @type {import('../src/types.js').ManifestEntry} */ (

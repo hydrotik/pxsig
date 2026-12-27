@@ -13,7 +13,7 @@ import { analyse } from '../lib/react/index.mjs';
 import { warnOnce } from '../lib/react/config.mjs';
 import { dependsOnReact } from '../lib/react/peers.mjs';
 import { writeReactSarif } from '../lib/sarif-react.mjs';
-import { summaryLine } from '../cli/react.mjs';
+import { summaryLine } from '../lib/react/summary.mjs';
 import { PXSIG_VERSION } from '../lib/workspace.mjs';
 /** @import { CheckSetup } from './setup.mjs' */
 /** @import { CheckRow, ManifestEntry, Project } from '../types.js' */

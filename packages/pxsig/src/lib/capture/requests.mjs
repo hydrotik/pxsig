@@ -1,11 +1,14 @@
 /**
- * dashboard-check/requests.mjs — the requests a screen's page made that failed (capture.mjs).
+ * lib/capture/requests.mjs — the requests a page made that failed: a story's page in a capture
+ * (entry.mjs, render.mjs) and a screen's page in `pxsig dashboard check`
+ * (dashboard-check/capture.mjs).
  *
- * The page's state comes from requests it makes once, after it loads: the data, whether it can
- * approve (`/__pxsig/status`) and the live connection (`/__pxsig/events`). A request that never
- * reaches the server (Windows' ERR_NO_BUFFER_SPACE while several screens load at once) leaves the
- * page without that state for good: no wait brings it back. Such a screen is taken again once, as
- * a failed page load is (capture.mjs `load`), and a screen that still fails names the requests.
+ * A dashboard screen's state comes from requests it makes once, after it loads: the data, whether
+ * it can approve (`/__pxsig/status`) and the live connection (`/__pxsig/events`). A request that
+ * never reaches the server (Windows' ERR_NO_BUFFER_SPACE while several screens load at once)
+ * leaves the page without that state for good: no wait brings it back. Such a screen is taken
+ * again once, as a failed page load is (dashboard-check/capture.mjs `load`), and a screen that
+ * still fails names the requests.
  */
 /** @import { Page } from 'playwright' */
 

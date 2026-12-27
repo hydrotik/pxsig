@@ -21,6 +21,21 @@ import { renderVsRow } from './suites.mjs';
 /** @import { ProjectState } from './projects.mjs' */
 
 /**
+ * The suite's check rows by id, and its current decisions (lib/kept-decisions.mjs): one its row no
+ * longer bears out skips nothing.
+ * @param {ProjectState} S
+ * @param {CheckReport} [report] the suite's check report, read when not given
+ */
+function rowsAndReview(
+  S,
+  report = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] }))
+) {
+  const rows = new Map(report.rows.map((r) => [r.id, r]));
+  const rv = readCurrentReview(S.P.store.reports, { suite: S.suite ?? null, rows: rows.values() });
+  return { rows, rv };
+}
+
+/**
  * Approve every entry of one story that waits for a decision (each mode and state), in one batch:
  * a person's single click in the dashboard, with `approvals.byStory` on. Entries that passed, did not render, were rejected or
  * are already approved are left out, with why. Each approval is logged and undone like any other.
@@ -45,11 +60,7 @@ async function approveEach(srv, S, story, meta) {
   if (!S.running) S.reload();
   const entries = S.manifest.stories.filter((e) => (e.story ?? e.id) === story);
   if (!entries.length) throw httpError(404, `unknown story ${story}`);
-  const rows = new Map(
-    /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.map((r) => [r.id, r])
-  );
-  // Its current decisions (lib/kept-decisions.mjs): one its row no longer bears out skips nothing.
-  const rv = readCurrentReview(S.P.store.reports, { suite: S.suite ?? null, rows: rows.values() });
+  const { rows, rv } = rowsAndReview(S);
   const batch = meta.batch ?? newBatch(meta.via ?? 'dashboard');
   /** @type {string[]} */
   const approved = [];
@@ -183,7 +194,7 @@ async function approveMembers(srv, S, { group, viewed, generatedAt }, meta) {
   const report = /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] }));
   if (generatedAt != null && generatedAt !== report.generatedAt)
     throw httpError(409, `${g} was checked again since it was shown; look at it again`);
-  const rows = new Map(report.rows.map((r) => [r.id, r]));
+  const { rows, rv } = rowsAndReview(S, report);
   if (S.P.config.responsive?.reviewEveryWidth === true) {
     if (generatedAt == null)
       throw httpError(
@@ -199,8 +210,6 @@ async function approveMembers(srv, S, { group, viewed, generatedAt }, meta) {
         `${g}: view every changed width before approving the group (not viewed: ${missing.join(', ')})`
       );
   }
-  // Its current decisions (lib/kept-decisions.mjs): one its row no longer bears out skips nothing.
-  const rv = readCurrentReview(S.P.store.reports, { suite: S.suite ?? null, rows: rows.values() });
   const batch = newBatch(meta.via ?? 'dashboard');
   /** @type {string[]} */
   const approved = [];
@@ -253,14 +262,7 @@ export const rejectGroup = (srv, S, group, meta = {}) =>
     needLock(srv, S);
     if (!S.running) S.reload();
     const members = groupMembers(S, group);
-    const rows = new Map(
-      /** @type {CheckReport} */ (readJson(S.checkPath, { rows: [] })).rows.map((r) => [r.id, r])
-    );
-    // Its current decisions (lib/kept-decisions.mjs): one its row no longer bears out skips nothing.
-    const rv = readCurrentReview(S.P.store.reports, {
-      suite: S.suite ?? null,
-      rows: rows.values(),
-    });
+    const { rows, rv } = rowsAndReview(S);
     /** @type {string[]} */
     const rejected = [];
     /** @type {{ id: string, width: number, why: string }[]} */

@@ -1,6 +1,15 @@
-/** The readiness tally (enforcement.mjs): one line per configured-warn run, outside the repository. */
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+/**
+ * The readiness tally (enforcement.mjs): one line per configured-warn run, outside the repository.
+ *
+ * Every worktree of a clone shares the file (lib/machine.mjs `repoStateDir`), and no store lock
+ * covers it. Each line starts on a line of its own (lib/files.mjs `appendLine`), so a line cut short
+ * by a crash never swallows the next one; a trim replaces the file in one rename (`writeAtomic`), so
+ * a crash during it never leaves the file empty or cut.
+ * What is left: a line another process appends between a trim's read and its rename is lost. A
+ * tally line is advisory, so that is accepted rather than locked against.
+ */
 import { join } from 'node:path';
+import { appendLine, readLines, writeAtomic } from '../files.mjs';
 import { repoStateDir } from '../machine.mjs';
 import { spawnSync } from '../spawn.mjs';
 import { DAY } from './resolve.mjs';
@@ -66,8 +75,7 @@ export function appendReadiness(
   };
   try {
     const path = readinessPath(P, opts);
-    mkdirSync(join(path, '..'), { recursive: true });
-    appendFileSync(path, `${JSON.stringify(line)}\n`);
+    appendLine(path, line);
     trimReadiness(path, now);
     return line;
   } catch (e) {
@@ -79,25 +87,15 @@ export function appendReadiness(
 }
 
 /**
- * The readiness lines, a line that does not parse left out. The file is pxsig's own
- * (`appendReadiness`), so every line that parses is a ReadinessLine.
+ * The readiness lines, a line that is cut or does not parse left out. The file is pxsig's own
+ * (`appendReadiness`), so every line that parses to an object is a ReadinessLine.
  * @param {string} path
  * @returns {ReadinessLine[]}
  */
 function readReadiness(path) {
   try {
     return /** @type {ReadinessLine[]} */ (
-      readFileSync(path, 'utf8')
-        .split('\n')
-        .filter(Boolean)
-        .map((l) => {
-          try {
-            return /** @type {ReadinessLine} */ (JSON.parse(l));
-          } catch {
-            return null;
-          }
-        })
-        .filter(Boolean)
+      readLines(path).lines.filter((l) => l && typeof l === 'object')
     );
   } catch {
     return [];
@@ -124,7 +122,7 @@ function trimReadiness(path, now) {
     keep.push(fresh[i]);
   }
   if (keep.length !== lines.length)
-    writeFileSync(
+    writeAtomic(
       path,
       keep
         .reverse()

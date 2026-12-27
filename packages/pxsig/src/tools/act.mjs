@@ -12,7 +12,7 @@ import {
   TOKEN_HEADER,
 } from '../lib/guard.mjs';
 import { WRITES_BASELINES } from '../lib/repair.mjs';
-import { acquireLock, describeLock, handoffEnv, readLock } from '../lib/lock.mjs';
+import { acquireLock, describeLock, handoffEnv, serverHolds } from '../lib/lock.mjs';
 import { ctxOf, here, http, ID_RE, load, PROJECT, server } from './context.mjs';
 import { affected } from './staleness.mjs';
 import { doctor, summarizeIds } from './doctor.mjs';
@@ -356,8 +356,8 @@ export const actTools = /** @type {const} */ ([
         });
       // Repairs write the store: through the server that holds its lock, or under the lock here.
       const C = ctxOf(project);
-      const held = readLock(C.P);
-      if (held && !held.stale && held.holder === 'serve' && !held.foreign) {
+      const held = serverHolds(C.P);
+      if (held) {
         /** @type {{ plan?: unknown, applied?: unknown }} */
         const body = await http({ ...C, serverUrl: held.url ?? C.serverUrl }, '/__pxsig/repair', {
           method: 'POST',
