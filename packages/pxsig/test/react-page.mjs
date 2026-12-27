@@ -10,7 +10,10 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-/** The script for a build, or null when the dashboard's React is not installed. */
+/**
+ * The script for a build, or null when the dashboard's React is not installed. The build and the
+ * module names written into it are the fixed strings below, none with a quote in it.
+ */
 export const reactBundle = (() => {
   try {
     const dash = createRequire(join(here, '..', '..', 'dashboard', 'package.json'));
@@ -29,13 +32,10 @@ export const reactBundle = (() => {
     });
     /** @param {'development' | 'production'} build */
     return (build) =>
-      `(() => { const process = { env: { NODE_ENV: ${JSON.stringify(build)} } }; const defs = {}; const cache = {};
+      `(() => { const process = { env: { NODE_ENV: '${build}' } }; const defs = {}; const cache = {};
 const require = (n) => { if (cache[n]) return cache[n].exports; const m = { exports: {} }; cache[n] = m; defs[n](m, m.exports); return m.exports; };
 ${Object.entries(files(build))
-  .map(
-    ([n, f]) =>
-      `defs[${JSON.stringify(n)}] = function (module, exports) {\n${readFileSync(f, 'utf8')}\n};`
-  )
+  .map(([n, f]) => `defs['${n}'] = function (module, exports) {\n${readFileSync(f, 'utf8')}\n};`)
   .join('\n')}
 window.__require = require; })();`;
   } catch {
