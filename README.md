@@ -212,7 +212,7 @@ include it, and `pnpm build:dashboard` builds it on the design system pinned in
 | `examples`                           | A single-package and a monorepo example, and a plain UI adapter (`custom-ui`), run end to end by `scripts/examples-test.mjs`                                                                                                                  |
 | `scripts/check-clean.mjs`            | Fails the build if images, baselines, run output or private paths are committed                                                                                                                                                               |
 | `scripts/make-platform-packages.mjs` | Builds the `@pxsig/cli-<platform>-<arch>` packages at release time                                                                                                                                                                            |
-| `.github/workflows`                  | CI (`ci.yml`), the tag-driven release (`release.yml`), the container image (`image.yml`), the dashboard's own baselines (`screens.yml`), the nightly benchmark (`bench.yml`), and two measurements (`gate-noise.yml`, `text-determinism.yml`) |
+| `.github/workflows`                  | CI (`ci.yml`), the tag's release (`release.yml`), the image (`image.yml`), the dashboard's baselines (`screens.yml`), the nightly benchmark (`bench.yml`), three measurements (`gate-noise.yml`, `text-determinism.yml`, `renders-large.yml`) |
 
 This repository holds source, schemas, tests and documentation only. Baselines, renders and
 reports belong to the projects under test.

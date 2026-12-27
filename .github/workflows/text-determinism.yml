@@ -13,6 +13,7 @@ on:
       - packages/pxsig/src/lib/capture/boxes.mjs
       - scripts/text-determinism.mjs
       - .github/workflows/text-determinism.yml
+      - .github/actions/**
   workflow_dispatch:
 
 permissions:
@@ -33,41 +34,15 @@ jobs:
     name: Text record inputs
     timeout-minutes: 15
     runs-on: ubuntu-latest
-    env:
-      # Whether the PXSIG_DS_SOURCE secret is set; the secret itself reaches only the fetch step.
-      HAS_DS: ${{ secrets.PXSIG_DS_SOURCE != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node-setup
+      # The dashboard: this repository's build, on the hydrotik design system at the pinned commit;
+      # without the PXSIG_DS_SOURCE secret (a fork, Dependabot) the plain adapter, and the run says so.
+      - uses: ./.github/actions/dashboard-build
         with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # The dashboard: this repository's build, the hydrotik design system at the commit
-      # design-system.json pins (scripts/ds-fetch.mjs; the source is never printed). Without the
-      # PXSIG_DS_SOURCE secret (a fork, Dependabot) the plain adapter, named, and the run says so.
-      # PXSIG_DS_DIR: the checkout in the runner's temp folder, outside anything cached or uploaded.
-      - name: Fetch the design system
-        if: env.HAS_DS == 'true'
-        shell: bash
-        env:
-          PXSIG_DS_SOURCE: ${{ secrets.PXSIG_DS_SOURCE }}
-          PXSIG_DS_DIR: ${{ runner.temp }}/design-system
-        run: node scripts/ds-fetch.mjs
-      - name: Build the dashboard
-        shell: bash
-        env:
-          PXSIG_DS_DIR: ${{ runner.temp }}/design-system
-        run: |
-          set -euo pipefail
-          if [ "${HAS_DS}" = true ]; then
-            pnpm --filter @pxsig/dashboard build
-          else
-            echo "::notice::no PXSIG_DS_SOURCE secret in this run: the dashboard is built on the plain adapter"
-            PXSIG_UI_ADAPTER=plain pnpm --filter @pxsig/dashboard build
-          fi
-          node -p "'dashboard adapter: ' + require('./packages/pxsig/dist/dashboard/BUILD.json').adapter" >> "$GITHUB_STEP_SUMMARY"
+          ds-source: ${{ secrets.PXSIG_DS_SOURCE }}
+          plain-without-source: 'true'
       - name: Fetch the web font
         shell: bash
         run: |
@@ -107,12 +82,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node-setup
         with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          chromium: ${{ matrix.where != 'container' }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: text-inputs
@@ -129,8 +101,6 @@ jobs:
             -v "$PWD:$PWD" -w "$PWD" "$image" \
             node scripts/text-determinism.mjs render --out "text-${{ matrix.where }}" \
               --build text-inputs/dashboard --font text-inputs/face.woff2
-      - if: matrix.where != 'container'
-        run: pnpm --filter pxsig exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
       - if: matrix.where != 'container'
         run: node scripts/text-determinism.mjs render --out text-${{ matrix.where }} --build text-inputs/dashboard --font text-inputs/face.woff2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

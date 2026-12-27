@@ -346,16 +346,19 @@ that every baseline matches its approval.
 
 1. **verify**: checks the versions as above, and the product shots (`scripts/check-shots.mjs`,
    [Product shots](#product-shots)). On a tag (not a dry run) it also checks that the tagged commit
-   is on `main` and that every required check passed on it: the 14 checks of `ci.yml`'s six jobs
-   (each matrix leg is a check of its own) and `Dashboard screens` (`screens.yml`, the dashboard's
-   fixture and live screens), 15 in all, listed once in `scripts/required-checks.mjs`, whose test
-   compares the list with both workflows. It reads each check's latest run once and does not wait:
-   a check queued or in progress fails it. Then it runs the benchmark gate
-   (`scripts/bench/release-gate.mjs`, [benchmark.md](benchmark.md#in-a-release)). The Main ruleset,
-   which a pull request into `main` must pass, requires the same 15 checks. The release's own
+   is on `main` and that every required check passed on it: the 14 checks of six of `ci.yml`'s jobs
+   (each matrix leg is a check of its own; the engine build the other jobs download is not one)
+   and `Dashboard screens` (`screens.yml`, the dashboard's fixture and live screens), 15 in all,
+   listed once in `scripts/required-checks.mjs`, whose test compares the list with both workflows.
+   It reads each check's latest run once and does not wait: a check queued or in progress fails it.
+   Then it runs the benchmark gate (`scripts/bench/release-gate.mjs`,
+   [benchmark.md](benchmark.md#in-a-release)). The Main ruleset, which a pull request into `main`
+   must pass, requires the same 15 checks. The release's own
    screens step later runs with `--no-live`: the live screens reach the tag through
    `Dashboard screens`.
-2. **test**: `cargo test --workspace --all-features --locked` on linux-x64.
+2. **test**: `cargo test --workspace --all-features --locked` on linux-x64, in a dry run or a run
+   on a branch. On a tag, outside a dry run, the job runs with its steps skipped: verify has just
+   required `Rust (ubuntu-latest)`, the same command, to have passed on the tagged commit.
 3. **build**: `cargo build --release --locked --target <target> -p pxsig-cli --features react-oxc`
    for each platform, uploaded as the artifact `pxsig-<platform>-<arch>`:
 

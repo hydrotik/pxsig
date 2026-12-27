@@ -17,10 +17,12 @@ on:
         description: 'A runner label with a GPU (a larger runner); empty: none'
         required: false
         default: ''
-  # On each push to a pull request that edits this file, so the pull request shows the numbers.
+  # On each push to a pull request that edits this file or the local actions it uses, so the pull
+  # request shows the numbers.
   pull_request:
     paths:
       - .github/workflows/gate-noise.yml
+      - .github/actions/**
 
 permissions:
   contents: read
@@ -44,6 +46,8 @@ jobs:
         with:
           toolchain: 1.99.0 # rust-toolchain.toml
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: noise-engine
       - run: cargo build --release --locked -p pxsig-cli
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -56,41 +60,15 @@ jobs:
     name: Noise dashboard
     timeout-minutes: 20
     runs-on: ubuntu-latest
-    env:
-      # Whether the PXSIG_DS_SOURCE secret is set; the secret itself reaches only the fetch step.
-      HAS_DS: ${{ secrets.PXSIG_DS_SOURCE != '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node-setup
+      # The dashboard: this repository's build, on the hydrotik design system at the pinned commit;
+      # without the PXSIG_DS_SOURCE secret (a fork, Dependabot) the plain adapter, and the run says so.
+      - uses: ./.github/actions/dashboard-build
         with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      # The dashboard: this repository's build, the hydrotik design system at the commit
-      # design-system.json pins (scripts/ds-fetch.mjs; the source is never printed). Without the
-      # PXSIG_DS_SOURCE secret (a fork, Dependabot) the plain adapter, named, and the run says so.
-      # PXSIG_DS_DIR: the checkout in the runner's temp folder, outside anything cached or uploaded.
-      - name: Fetch the design system
-        if: env.HAS_DS == 'true'
-        shell: bash
-        env:
-          PXSIG_DS_SOURCE: ${{ secrets.PXSIG_DS_SOURCE }}
-          PXSIG_DS_DIR: ${{ runner.temp }}/design-system
-        run: node scripts/ds-fetch.mjs
-      - name: Build the dashboard
-        shell: bash
-        env:
-          PXSIG_DS_DIR: ${{ runner.temp }}/design-system
-        run: |
-          set -euo pipefail
-          if [ "${HAS_DS}" = true ]; then
-            pnpm --filter @pxsig/dashboard build
-          else
-            echo "::notice::no PXSIG_DS_SOURCE secret in this run: the dashboard is built on the plain adapter"
-            PXSIG_UI_ADAPTER=plain pnpm --filter @pxsig/dashboard build
-          fi
-          node -p "'dashboard adapter: ' + require('./packages/pxsig/dist/dashboard/BUILD.json').adapter" >> "$GITHUB_STEP_SUMMARY"
+          ds-source: ${{ secrets.PXSIG_DS_SOURCE }}
+          plain-without-source: 'true'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: noise-dashboard
@@ -110,23 +88,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node-setup
         with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: noise-engine-${{ matrix.os }}
-          path: target/release
-      - if: runner.os != 'Windows'
-        run: chmod +x target/release/pxsig
+          engine: noise-engine-${{ matrix.os }}
+          chromium: 'true'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: noise-dashboard
           path: noise-dashboard
-      - run: pnpm --filter pxsig exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium
       - shell: bash
         run: |
           label="$(echo '${{ runner.os }}-${{ matrix.instance }}' | tr '[:upper:]' '[:lower:]')"
@@ -152,22 +121,14 @@ jobs:
     runs-on: ${{ inputs.gpu-runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node-setup
         with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: noise-engine-ubuntu-latest
-          path: target/release
-      - run: chmod +x target/release/pxsig
+          engine: noise-engine-ubuntu-latest
+          chromium: 'true'
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: noise-dashboard
           path: noise-dashboard
-      - run: pnpm --filter pxsig exec playwright install --with-deps chromium
       - run: node tools/gate-noise.mjs render --label gpu-${{ matrix.instance }} --out noise/gpu-${{ matrix.instance }} --runs 2 --build noise-dashboard
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

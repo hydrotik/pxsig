@@ -1,0 +1,55 @@
+# The preamble of every job that runs pxsig's Node code, after actions/checkout (a local action is
+# read from the checkout): pnpm, Node with pnpm's store cached, the workspace installed, and when
+# asked, this run's engine and Chromium. Every action it uses is pinned to a commit
+# (scripts/workflow-pins.test.mjs reads this file too).
+name: Node setup
+description: pnpm, Node and the workspace install; optionally the engine artifact and Chromium
+inputs:
+  node-version:
+    description: The Node version for actions/setup-node
+    default: '22'
+  cache-dependency-path:
+    description: The lockfiles pnpm's store cache is keyed on
+    default: pnpm-lock.yaml
+  engine:
+    description: An engine artifact of this run to download into target/release; empty for none
+    default: ''
+  chromium:
+    description: "'true': install Playwright's Chromium (and on Linux its system libraries)"
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        cache: pnpm
+        cache-dependency-path: ${{ inputs.cache-dependency-path }}
+    - shell: bash
+      run: pnpm install --frozen-lockfile
+    - if: inputs.engine != ''
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ inputs.engine }}
+        path: target/release
+    - if: inputs.engine != '' && runner.os != 'Windows'
+      shell: bash
+      run: chmod +x target/release/pxsig
+    # Chromium, from a cache of Playwright's browser folder (its default, which the tests also
+    # read) keyed on the OS, the architecture and the installed Playwright version.
+    # `playwright install` runs either way: on a cache hit it finds the browser in place, and on
+    # Linux --with-deps still installs the system libraries, which are not cached. macOS and
+    # Windows runners need only the browser.
+    - if: inputs.chromium == 'true'
+      id: playwright
+      shell: bash
+      run: echo "version=$(pnpm --filter pxsig exec playwright --version | tr -cd '0-9.')" >> "$GITHUB_OUTPUT"
+    - if: inputs.chromium == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ runner.os == 'Windows' && '~\AppData\Local\ms-playwright' || runner.os == 'macOS' && '~/Library/Caches/ms-playwright' || '~/.cache/ms-playwright' }}
+        key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}
+    - if: inputs.chromium == 'true'
+      shell: bash
+      run: pnpm --filter pxsig exec playwright install ${{ runner.os == 'Linux' && '--with-deps' || '' }} chromium

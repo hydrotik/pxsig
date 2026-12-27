@@ -33,11 +33,47 @@ function ciCheckNames(text) {
 const workflow = (file) =>
   readFileSync(new URL(`../.github/workflows/${file}`, import.meta.url), 'utf8');
 
-test('CI_CHECKS is every job and matrix leg of ci.yml, by the name GitHub shows', () => {
-  const names = ciCheckNames(workflow('ci.yml'));
+/** ci.yml's jobs that are not required checks: the engine build, which every Node-side job downloads. */
+const NOT_REQUIRED = ['Engine (ubuntu-latest)', 'Engine (macos-latest)', 'Engine (windows-latest)'];
+
+test('CI_CHECKS is every other job and matrix leg of ci.yml, by the name GitHub shows', () => {
+  const all = ciCheckNames(workflow('ci.yml'));
+  assert.deepEqual(
+    all.filter((n) => NOT_REQUIRED.includes(n)),
+    NOT_REQUIRED
+  );
+  const names = all.filter((n) => !NOT_REQUIRED.includes(n));
   assert.equal(names.length, 14);
   assert.deepEqual([...CI_CHECKS].sort(), [...names].sort());
   assert.ok(CI_CHECKS.includes('Examples (end to end) (windows-latest)'));
+});
+
+/**
+ * Each job of a workflow, as its lines up to the next job (two-space keys under `jobs:`).
+ * @param {string} text
+ */
+function jobBlocks(text) {
+  const lines = text.split(/\r?\n/);
+  /** @type {string[][]} */
+  const jobs = [];
+  for (const line of lines.slice(lines.indexOf('jobs:') + 1)) {
+    if (/^ {2}[\w-]+:\s*$/.test(line)) jobs.push([]);
+    jobs.at(-1)?.push(line);
+  }
+  return jobs.map((j) => j.join('\n'));
+}
+
+test('a required check that needs another job runs whatever that job did, so it is never skipped', () => {
+  // A job whose `needs` failed is skipped unless its `if` says otherwise, and the ruleset counts a
+  // skipped check as passed: these jobs run, and fail without the artifact they download.
+  for (const file of ['ci.yml', 'screens.yml']) {
+    const required = jobBlocks(workflow(file)).filter((j) =>
+      ciCheckNames(`jobs:\n${j}`).some((n) => REQUIRED.includes(n))
+    );
+    assert.ok(required.length > 0, file);
+    for (const job of required.filter((j) => /^ {4}needs:/m.test(j)))
+      assert.match(job, /^ {4}if: \$\{\{ !cancelled\(\) \}\}$/m, job.split('\n', 2).join(' '));
+  }
 });
 
 test("REQUIRED is ci.yml's checks plus screens.yml's live screens job, each once", () => {
