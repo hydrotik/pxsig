@@ -393,8 +393,12 @@ detail come from the resolved config at run time. Re-run `pxsig manifest` after 
   segment, so the pattern below takes it.
 
 The server and the MCP server accept ids that match
-`^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$`. Name states and modes with lowercase
-letters, digits and hyphens.
+`^[a-z0-9-]+--[a-z0-9-]+(__[a-z0-9-]+)?(@[a-z0-9-]+)?$`. A state name, and the name of a mode in
+an entry id, is lower-case letters, digits and hyphens, and a state's `action` is one pxsig
+performs ([configuration.md](configuration.md#story-parameters)): `pxsig manifest` stops at any
+other, naming each with its story, and writes nothing; a story registered on its own (a repair,
+`pxsig check` given a new name, the server) is left out with why; and `pxsig doctor` reports a
+manifest that holds one as the error `name-invalid` ([integrity.md](integrity.md#setup-problems)).
 
 pxsig refuses a manifest, naming the entry, when an entry's `id` is not one file name (it is
 empty, `.` or `..`, or holds a `/`, a `\`, a control character or a lone surrogate), or its `sig`

@@ -40,6 +40,7 @@ import { launchBrowser } from './capture/browser.mjs';
 import { SetupError } from './workspace.mjs';
 import { isObj } from './workspace/layers.mjs';
 import { widthEntryId } from './entry-id.mjs';
+import { refuseInvalidNames } from './names.mjs';
 import { isWidthList, widthModes, WIDTHS_ARE } from './responsive.mjs';
 /** @import { Browser } from 'playwright' */
 /** @import { EntryConfig, ManifestEntry, Mode, ManifestSkipped, Project, StoryParameters, StoryPxsigParameters, StorybookPreviewWindow, StoryRef } from '../types.js' */
@@ -175,7 +176,8 @@ function checkParameters(id, px) {
  * story at each width (its own `widths` replace the list; false or [] skips it), in the default
  * mode, or in `widthModes` (its own `widthModes` replace them), with `width` and `group`, at the
  * story's or mode's height. A story's `parameters.pxsig` field of the wrong type, or a width whose
- * id is a mode's, throws a SetupError naming the story and the field.
+ * id is a mode's, throws a SetupError naming the story and the field; a state or mode name in an
+ * entry id, or an action, not of its form throws one naming each (lib/names.mjs).
  * @param {EntryConfig} config
  * @param {StoryRef[]} stories
  * @param {Record<string, StoryParameters>} params
@@ -261,5 +263,6 @@ export function expandEntries(config, stories, params, opts = {}) {
         }
     }
   }
+  refuseInvalidNames({ entries, defaultMode });
   return { entries, skipped, defaultMode };
 }

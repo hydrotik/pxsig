@@ -3,11 +3,12 @@
  * `name` (`__<state>`), a mode's name (`@<mode>`) and a state's `action`. The id form is
  * docs/spec.md's (section 6, "Entry id"): the MCP tools that check ids (pxsig_entry, pxsig_review,
  * pxsig_rejected, pxsig_gate_report) refuse any other, and a rejection packet is not written for
- * one; an action pxsig does not know captures with no interaction. Each is a warning (`pxsig
- * manifest`, and `name-invalid` in `pxsig doctor`), except a state or mode name with `/`, `\` or a
- * control character: its entry id is no file name, so `pxsig manifest` refuses it
- * (lib/manifest-read.mjs).
+ * one; an action pxsig does not know would capture the state with no interaction. Each is an
+ * error: expanding stories into entries refuses it (`refuseInvalidNames`), so `pxsig manifest`
+ * writes nothing, and a story registered on its own (`registerStories`) is left out, in `failed`;
+ * `pxsig doctor` reports a committed manifest that holds one as `name-invalid`.
  */
+import { SetupError } from './workspace/core.mjs';
 
 /** A state or mode name: lower-case letters, digits and hyphens. */
 export const NAME_RE = /^[a-z0-9-]+$/;
@@ -55,6 +56,18 @@ export const badNameLines = (bad) =>
   bad.map((b) => {
     const at = ` (${b.story})`;
     return b.what === 'action'
-      ? `action "${b.name}"${at} is not one pxsig performs, so the state is captured with no interaction: use ${ACTIONS.join(', ')}`
+      ? `action "${b.name}"${at} is not one pxsig performs, so the state would be captured with no interaction: use ${ACTIONS.join(', ')}`
       : `${b.what} name "${b.name}"${at} is not lower-case letters, digits and hyphens, so its entry ids are not of the form pxsig_entry, pxsig_review and rejection packets take`;
   });
+
+/**
+ * A SetupError naming every bad name among `entries` (`invalidNames`), so nothing is written.
+ * @param {Parameters<typeof invalidNames>[0]} input
+ */
+export function refuseInvalidNames(input) {
+  const bad = invalidNames(input);
+  if (!bad.length) return;
+  throw new SetupError(
+    `${bad.length} ${bad.length === 1 ? 'name is' : 'names are'} not of the form pxsig expects, so no entry is written: ${badNameLines(bad).join('; ')}. Rename such states and modes (a renamed entry arrives new, for a person to approve), and fix such actions`
+  );
+}

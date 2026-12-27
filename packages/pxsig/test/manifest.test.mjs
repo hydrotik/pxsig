@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { expandEntries } from '../src/lib/manifest.mjs';
+import { SetupError } from '../src/lib/workspace.mjs';
 /** @import { StoryParameters } from '../src/types.js' */
 
 const stories = [{ id: 'a-b--c', importPath: 'src/a.stories.tsx', sigFor: () => 'x.psig' }];
@@ -40,6 +41,29 @@ test('a state with no action is still an entry (it waits and captures)', () => {
   assert.deepEqual(
     entries.map((e) => e.id),
     ['a-b--c', 'a-b--c__loaded']
+  );
+});
+
+test('a state name, a mode name in an entry id or an action not of its form is a setup error, and no entry is made', () => {
+  for (const [pxsig, named] of /** @type {[unknown, RegExp][]} */ ([
+    [{ states: [{ name: 'Open Menu', action: 'click' }] }, /state name "Open Menu" \(a-b--c\)/],
+    [{ states: [{ name: 'open', action: 'dblclick' }] }, /action "dblclick" \(a-b--c\)/],
+    [{ states: [{ name: 'a/b' }] }, /state name "a\/b" \(a-b--c\)/],
+  ]))
+    assert.throws(
+      () => expand(pxsig),
+      (/** @type {Error} */ e) => e instanceof SetupError && named.test(e.message),
+      JSON.stringify(pxsig)
+    );
+  // A mode other than the default mode is in its entries' ids; the default mode is in none.
+  const modes = { Dark: { globals: '' }, High_Contrast: { globals: '' } };
+  const config = { modes, modesByDefault: ['Dark', 'High_Contrast'] };
+  assert.throws(
+    () => expandEntries(config, stories, params({})),
+    /mode name "High_Contrast" \(a-b--c\)/
+  );
+  assert.doesNotThrow(() =>
+    expandEntries({ modes, modesByDefault: ['Dark'] }, stories, params({}))
   );
 });
 

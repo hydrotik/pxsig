@@ -244,6 +244,75 @@ test('register survives a story whose parameters cannot be read, and logs an ado
   );
 });
 
+test('register leaves out only the story whose parameters are refused (a name, a wrong type); the others register', async () => {
+  const f = fixture({ withSigs: false });
+  // Three new stories; registerStories reads their parameters from `harvest` alone.
+  const back = 'components-gamma--back';
+  const typed = 'components-gamma--typed';
+  /** @type {Harvest} */
+  const harvest = async (ids) =>
+    Object.fromEntries(
+      ids.map((id) => [
+        id,
+        id === f.ids.unregistered
+          ? { pxsig: { states: [{ name: 'Open Menu', action: 'click' }] }, tags: [] }
+          : id === typed
+            ? {
+                // A string where a number goes: user data, so the type does not hold it.
+                pxsig: { grid: /** @type {number} */ (/** @type {unknown} */ ('96')) },
+                tags: [],
+              }
+            : { pxsig: {}, tags: [] },
+      ])
+    );
+  const stories = [f.ids.unregistered, typed, back].map((id) => ({
+    id,
+    importPath: 'src/components/Gamma/Gamma.stories.tsx',
+  }));
+  const r = await registerStories(f.ctx, stories, { harvest });
+  assert.deepEqual(r.added, [back]);
+  assert.deepEqual(
+    r.failed.map((x) => x.id),
+    [f.ids.unregistered, typed]
+  );
+  assert.match(r.failed[0].why, /state name "Open Menu" \(components-gamma--new-one\)/);
+  assert.match(r.failed[1].why, /story "components-gamma--typed": parameters\.pxsig\.grid must be/);
+  const m = JSON.parse(readFileSync(f.ctx.manifestPath, 'utf8'));
+  const inManifest = (/** @type {string} */ story) =>
+    m.stories.some((/** @type {ManifestEntry} */ e) => e.story === story);
+  assert.ok(inManifest(back), 'the readable story is written');
+  assert.ok(!inManifest(f.ids.unregistered) && !inManifest(typed));
+  // An error that is not a setup error is not a story's fault: it still stops the registration.
+  const broken = {
+    ...f.ctx,
+    project: {
+      ...f.ctx.project,
+      sigFor: () => {
+        throw new TypeError('boom');
+      },
+    },
+  };
+  await assert.rejects(
+    registerStories(
+      broken,
+      [{ id: 'components-gamma--other', importPath: stories[0].importPath }],
+      {
+        harvest,
+      }
+    ),
+    /boom/
+  );
+  // Named by a check or the server: the story is skipped, with the reason.
+  const f2 = fixture({ withSigs: false });
+  const named = await registerNamed(f2.ctx, [f2.ids.unregistered], {
+    index: f2.index,
+    harvest,
+    via: 'test',
+  });
+  assert.deepEqual(named.added, []);
+  assert.match(named.skipped[0].why, /^1 name is not of the form pxsig expects/);
+});
+
 test('registerNamed registers a named story that is not in the manifest, or says why not', async () => {
   const f = fixture({ withSigs: false });
   const harvest = async (/** @type {string[]} */ ids) =>

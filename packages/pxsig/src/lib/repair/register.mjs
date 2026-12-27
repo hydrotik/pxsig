@@ -7,7 +7,7 @@ import { storyOf } from '../entry-id.mjs';
 import { manifestOf } from '../integrity/context.mjs';
 import { guardWrite, logRepair } from './core.mjs';
 /** @import { IntegrityContext } from '../integrity.mjs' */
-/** @import { IndexStory, StoryRef } from '../../types.js' */
+/** @import { IndexStory, ManifestEntry, ManifestSkipped, StoryRef } from '../../types.js' */
 /** @import { NamedIndex, Harvest, IntegrityManifest, RegisterResult, RepairActor, StoryToRegister } from '../../types/t3.js' */
 
 // --- register: sync the manifest from the story index ------------------------------------------------------
@@ -16,6 +16,8 @@ import { guardWrite, logRepair } from './core.mjs';
  * Add stories to the manifest. Existing entries are untouched (same objects, same order); new
  * entries go after the last entry of their story file. The previous manifest is kept in
  * `<store>/reports/manifest-history/`. Baselines are never created: new entries are unbaselined.
+ * A story whose parameters cannot be read, or that expandEntries refuses (a value of the wrong
+ * type, a name not of its form), is in `failed` with why; the others are registered.
  * @param {IntegrityContext} ctx
  * @param {StoryToRegister[]} stories
  * @param {{ harvest: Harvest }} hooks
@@ -36,13 +38,28 @@ export async function registerStories(ctx, stories, { harvest }) {
     .map((s) => ({ id: s.id, why: `could not read parameters: ${params[s.id].error}` }));
   const todo = asked.filter((s) => !params[s.id]?.error);
   if (!todo.length) return { added: [], skipped: [], failed, adoptedSignatures: [] };
-  /** @type {StoryRef[]} */
-  const list = todo.map((s) => ({
-    id: s.id,
-    importPath: s.importPath,
-    sigFor: (key) => ctx.project.sigFor(key, s.importPath),
-  }));
-  const { entries, skipped } = expandEntries(entryConfig(ctx.project), list, params);
+  const config = entryConfig(ctx.project);
+  /** @type {ManifestEntry[]} */
+  const entries = [];
+  /** @type {ManifestSkipped[]} */
+  const skipped = [];
+  // Each story on its own: one whose parameters or names are refused (a SetupError) fails alone.
+  for (const s of todo) {
+    /** @type {StoryRef} */
+    const ref = {
+      id: s.id,
+      importPath: s.importPath,
+      sigFor: (key) => ctx.project.sigFor(key, s.importPath),
+    };
+    try {
+      const got = expandEntries(config, [ref], params);
+      entries.push(...got.entries);
+      skipped.push(...got.skipped);
+    } catch (e) {
+      if (!(/** @type {{ setup?: boolean }} */ (e).setup)) throw e;
+      failed.push({ id: s.id, why: /** @type {Error} */ (e).message });
+    }
+  }
   const ids = new Set(manifest.stories.map((e) => e.id));
   const fresh = entries.filter((e) => !ids.has(e.id));
   // An old signature at a new entry's path (a story renamed back) is adopted, not trusted blindly: logged.

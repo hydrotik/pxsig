@@ -6,8 +6,7 @@
   those characters. `pxsig manifest` stops at such an entry and writes nothing. Every command that
   reads a committed manifest (main or suite) to use its ids or `sig` paths refuses one that holds
   such an entry, or a `sig` outside the workspace, the store and `srcRoot` (as written or through a
-  symbolic link), naming the entry. A state or mode name that is a file name but not lower-case
-  letters, digits and hyphens is still only a warning.
+  symbolic link), naming the entry.
   To update: rename any state or mode whose name holds `/`, `\` or a control character, and fix or
   remove any hand-edited `sig` that points outside those folders, then run `pxsig manifest` again
   (it replaces an earlier `sig` that fails the check with the default path).
