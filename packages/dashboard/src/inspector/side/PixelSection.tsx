@@ -3,7 +3,7 @@ import { Badge, Button, Icon } from '@ui';
 import { Cmd, t, tx } from '../../copy';
 import * as s from '../../dashboard.css';
 import { DiffViewer } from '../../diff-viewer';
-import type { storybookLink } from '../../storybook-link.mjs';
+import type { storybookLink } from '../../storybook-link';
 import type { Row } from '../../data';
 import { hex } from '../analyse';
 import type { Loaded } from '../Inspector';

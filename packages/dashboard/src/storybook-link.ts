@@ -1,19 +1,25 @@
 /**
- * storybook-link.mjs — the Storybook URL for one check entry: its story, in its mode's globals
- * (theme, colorway, preset, typeface…), so an `@light` entry opens in the light theme. Plain JS so
- * the pxsig tests can import it without a build.
+ * The Storybook URL for one check entry: its story, in its mode's globals (theme, colorway,
+ * preset, typeface…), so an `@light` entry opens in the light theme.
  *
  * Globals come from the entry (the row's `globals`, written from the manifest entry), else from the
  * report's mode table. They go in Storybook's `key:value;key:value` form, each key and value
  * URL-encoded and the separators kept. An interaction state (`__cleared`, `__open`) is driven by
  * the check and cannot be reached by URL: it is returned as `state` for the caller to note.
  *
- * @param {string} baseUrl Storybook's base URL.
- * @param {{ id: string, story?: string, mode?: string | null, state?: string | null, globals?: string | null }} row
- * @param {Record<string, { globals?: string }> | null} [modes] the report's `manifest.modes`
- * @returns {{ url: string, globals: string, state: string | null }}
+ * `baseUrl` is Storybook's base URL; `modes` is the report's `manifest.modes`.
  */
-export function storybookLink(baseUrl, row, modes) {
+export function storybookLink(
+  baseUrl: string,
+  row: {
+    id: string;
+    story?: string;
+    mode?: string | null;
+    state?: string | null;
+    globals?: string | null;
+  },
+  modes?: Record<string, { globals?: string }> | null
+): { url: string; globals: string; state: string | null } {
   const raw = row.globals ?? (row.mode ? modes?.[row.mode]?.globals : undefined) ?? '';
   const globals = String(raw)
     .split(';')

@@ -6,7 +6,7 @@ import { t } from '../copy';
 import * as s from '../dashboard.css';
 import { MaskBadges } from '../parts/MaskBadges';
 import { StatusOf } from '../parts/StatusOf';
-import type { storybookLink } from '../storybook-link.mjs';
+import type { storybookLink } from '../storybook-link';
 import type { InspectTarget } from './Inspector';
 import { GateReportButton } from './GateReport';
 import { textBadge, textSummary } from './textSay';
