@@ -69,36 +69,10 @@ pub struct CompareResult {
 }
 
 /// Diff a current render (decoded RGBA + dims) against a baseline signature and
-/// its committed hashes. `base_sig` is the raw `grid*grid*3` bytes.
+/// its committed hashes. `base_sig` is the raw `grid*grid*3` bytes. The detail channel is
+/// compared too when `base_detail` and `gate.detail` are both set.
 #[allow(clippy::too_many_arguments)]
 pub fn compare(
-    base_sig: &[u8],
-    base_ahash: &str,
-    base_dhash: &str,
-    base_sha256: &str,
-    grid: usize,
-    cur_data: &[u8],
-    cur_w: usize,
-    cur_h: usize,
-    gate: &GateThresholds,
-) -> CompareResult {
-    compare_with_detail(
-        base_sig,
-        base_ahash,
-        base_dhash,
-        base_sha256,
-        grid,
-        None,
-        cur_data,
-        cur_w,
-        cur_h,
-        gate,
-    )
-}
-
-/// [`compare`] plus the detail channel when `base_detail` and `gate.detail` are both set.
-#[allow(clippy::too_many_arguments)]
-pub fn compare_with_detail(
     base_sig: &[u8],
     base_ahash: &str,
     base_dhash: &str,
@@ -276,7 +250,9 @@ mod golden {
 
     fn run(cur: &[u8], w: usize, h: usize, gate: &GateThresholds) -> CompareResult {
         let b = signature_of(&scene(160, 100, 40, 30, DARK), 160, 100, GRID);
-        compare(&b.sig, &b.ahash, &b.dhash, &b.sha256, GRID, cur, w, h, gate)
+        compare(
+            &b.sig, &b.ahash, &b.dhash, &b.sha256, GRID, None, cur, w, h, gate,
+        )
     }
 
     /// What a pair gives: raw SSIM and edge delta (to 1e-9), then the rounded metrics and verdict
@@ -486,6 +462,15 @@ mod golden {
         assert!(at(6.161));
         assert!(at(6.162));
         assert!(!at(6.160));
+        let edge = GateThresholds {
+            max_edge_pct: 6.160,
+            ..open()
+        };
+        let reasons = run(&d, w, h, &edge).reasons;
+        assert!(
+            reasons.len() == 1 && reasons[0].starts_with("edgeDiffPct"),
+            "{reasons:?}"
+        );
         // max_changed_pct fails above it: colour-shift's changedCellsPct is 5.27.
         let (d, w, h) = pair("colour-shift");
         let at = |max_changed_pct| {

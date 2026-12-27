@@ -7,7 +7,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
-use pxsig_core::{compare_with_detail, CompareResult, GateThresholds};
+use pxsig_core::{compare, CompareResult, GateThresholds};
 
 use super::Baseline;
 use crate::io;
@@ -51,7 +51,7 @@ impl Judged {
 }
 
 /// The verdict on the render `png` against its baseline `b` under `gate`: the signature and detail
-/// rules (`pxsig_core::compare_with_detail`), then the color rule (`super::color`) when they pass, then the masks, which fail a row whatever its
+/// rules (`pxsig_core::compare`), then the color rule (`super::color`) when they pass, then the masks, which fail a row whatever its
 /// pixels. `base_image` is the baseline image the masks read for a baseline that records none.
 /// `check`, `compare` and `pxsig serve`'s `compare` all call it, so nothing they decide from a
 /// verdict (artifacts, the cache, `note`) sees one that a later rule could still change.
@@ -85,7 +85,7 @@ fn compare_rgba(
     gate: &GateThresholds,
 ) -> CompareResult {
     let r = &b.record;
-    compare_with_detail(
+    compare(
         &b.sig,
         &r.ahash,
         &r.dhash,
