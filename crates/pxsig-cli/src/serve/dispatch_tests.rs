@@ -1,5 +1,5 @@
 //! `pxsig serve`'s methods through `dispatch`, as the dashboard server and the addon call them:
-//! capture → compare (a pass, a fail, artifacts on demand), diff, trim, baseline → check, and
+//! capture → compare (a pass, a fail, artifacts on demand), diff, trim, check, and
 //! affected; plus the errors a bad param gives.
 
 use super::*;
@@ -132,7 +132,7 @@ fn diff_of_two_shapes_far_apart_counts_without_a_mask() {
 }
 
 #[test]
-fn baseline_then_check_through_the_engine() {
+fn check_through_the_engine() {
     let d = scratch("batch");
     png(&d.join("png/a.png"), 10);
     png(&d.join("png/b.png"), 20);
@@ -143,7 +143,16 @@ fn baseline_then_check_through_the_engine() {
     )
     .unwrap();
     let common = json!({ "manifest": p(&d, "m.json"), "pngDir": p(&d, "png"), "root": p(&d, "") });
-    let b = dispatch("baseline", &common).unwrap();
+    let b = batch::baseline(&batch::BaselineOpts {
+        manifest: d.join("m.json"),
+        png_dir: d.join("png"),
+        root: d.clone(),
+        only: None,
+        no_detail: false,
+        env: None,
+        allow_masks: None,
+    })
+    .unwrap();
     assert_eq!(b["summary"]["failed"], 0, "{b}");
     assert!(d.join("s/a.psig").is_file() && d.join("s/b.psig").is_file());
 

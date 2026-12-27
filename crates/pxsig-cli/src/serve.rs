@@ -5,9 +5,7 @@
 //!   → {"id":1,"method":"compare","params":{"png":"a.png","sig":"a.pxsig.json"}}
 //!   ← {"id":1,"result":{"pass":true,"metrics":{…}}}
 //!
-//! Methods: ping · capture · compare (+ outDir: write artifacts) · check · baseline · trim · diff ·
-//! affected · react-plan · react-diff (the commands' parameters, `react.rs`) · perf (the
-//! performance signature's statistics, `pxsig_core::perf`).
+//! Methods: ping · capture · compare (+ outDir: write artifacts) · check · trim · diff · affected.
 //! Paths are resolved against the process cwd (or `root` where a method takes one).
 
 use std::io::{BufRead, Write};
@@ -16,7 +14,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, Context, Result};
 use serde_json::{json, Value};
 
-use crate::batch::{self, BaselineOpts, CheckOpts};
+use crate::batch::{self, CheckOpts};
 use crate::gate::{self, GateSpec};
 use crate::{affected, io};
 
@@ -78,7 +76,7 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
                 &PathBuf::from(s(p, "out")?),
                 grid,
                 min_cell,
-                // On unless asked off, as `baseline` writes an entry's baseline (the server's
+                // On unless asked off, as `pxsig baseline` writes an entry's baseline (the server's
                 // approvals write through here); `pxsig capture` writes a plain spec v1 record
                 // unless `--detail`.
                 p["detail"].as_bool().unwrap_or(true),
@@ -101,7 +99,7 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
                 &g,
                 b.image.as_deref(),
             )?;
-            // On-demand artifacts: the dashboard asks for a passing entry's diff images.
+            // `outDir`: also write the diff artifacts (as `compare --out-dir`).
             if let Some(out) = p["outDir"].as_str() {
                 io::write_diff_artifacts(
                     &PathBuf::from(out),
@@ -135,24 +133,6 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
                 Some(serde_json::from_value(p["env"].clone())?)
             } else {
                 None
-            },
-        }),
-        "baseline" => batch::baseline(&BaselineOpts {
-            manifest: s(p, "manifest")?.into(),
-            png_dir: s(p, "pngDir")?.into(),
-            root: p["root"].as_str().unwrap_or(".").into(),
-            only: only(p),
-            no_detail: p["detail"] == json!(false),
-            env: if p["env"].is_object() {
-                Some(serde_json::from_value(p["env"].clone())?)
-            } else {
-                None
-            },
-            // `allowMasks`: true, every entry; ids, those (as `pxsig baseline --allow-masks`).
-            allow_masks: match &p["allowMasks"] {
-                Value::Bool(true) => Some(None),
-                Value::Array(_) => only(&json!({ "only": p["allowMasks"] })).map(Some),
-                _ => None,
             },
         }),
         "diff" => {
@@ -192,57 +172,8 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
             };
             affected::affected(&root, &m, &ch)
         }
-        "react-plan" => crate::react::serve_plan(p),
-        "react-diff" => crate::react::serve_diff(p),
-        "perf" => perf_answer(p),
         other => Err(anyhow!("unknown method `{other}`")),
     }
-}
-
-/// `perf`: `timings` (each a `pxsig_core::perf::TimingInput`) and `counts` (each
-/// `{ anchor, current }`, maps of count metrics) → `{ timings, counts }`, one answer per item in
-/// order: its verdict (counts: the metrics that changed), or `{ error }` for that item alone.
-fn perf_answer(p: &Value) -> Result<Value> {
-    use pxsig_core::perf;
-    fn items(p: &Value, key: &str) -> Result<Vec<Value>> {
-        match &p[key] {
-            Value::Null => Ok(vec![]),
-            Value::Array(a) => Ok(a.clone()),
-            _ => Err(anyhow!("`{key}` must be an array")),
-        }
-    }
-    fn answer<T: serde::Serialize>(r: Result<T, String>) -> Value {
-        match r.and_then(|v| serde_json::to_value(v).map_err(|e| e.to_string())) {
-            Ok(v) => v,
-            Err(e) => json!({ "error": e }),
-        }
-    }
-    #[derive(serde::Deserialize)]
-    struct Counts {
-        anchor: std::collections::BTreeMap<String, f64>,
-        current: std::collections::BTreeMap<String, f64>,
-    }
-    let timings = items(p, "timings")?
-        .into_iter()
-        .map(|t| {
-            answer(
-                serde_json::from_value::<perf::TimingInput>(t)
-                    .map_err(|e| e.to_string())
-                    .and_then(|t| perf::evaluate(&t)),
-            )
-        })
-        .collect::<Vec<_>>();
-    let counts = items(p, "counts")?
-        .into_iter()
-        .map(|c| {
-            answer(
-                serde_json::from_value::<Counts>(c)
-                    .map_err(|e| e.to_string())
-                    .and_then(|c| perf::counts(&c.anchor, &c.current)),
-            )
-        })
-        .collect::<Vec<_>>();
-    Ok(json!({ "timings": timings, "counts": counts }))
 }
 
 pub fn run() -> Result<u8> {
@@ -281,10 +212,6 @@ fn serve_lines(input: impl BufRead, out: &mut impl Write) -> Result<()> {
 
 #[cfg(test)]
 mod dispatch_tests;
-#[cfg(test)]
-mod perf_tests;
-#[cfg(test)]
-mod react_tests;
 
 #[cfg(test)]
 mod tests {

@@ -3,8 +3,7 @@
 //! `react-plan` picks the changed module files, hashes each side and looks it up in the cache;
 //! Node compiles the misses with the project's React Compiler; `react-diff` compares each
 //! function's result at the merge base and now, writes the cache and `reports/react.json`. The
-//! plan and the results pass as files, so long lists never hit a command-line limit. `pxsig serve`
-//! answers the same two methods with the same parameters.
+//! plan and the results pass as files, so long lists never hit a command-line limit.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -109,41 +108,4 @@ pub fn select(since: Option<String>, files: Option<Vec<String>>, all: bool) -> R
         (s, None, false) => Ok(Select::Since(s.unwrap_or_else(|| "main".into()))),
         _ => Err(anyhow!("pass one of since, files, all")),
     }
-}
-
-fn param<'a>(p: &'a Value, k: &str) -> Result<&'a str> {
-    p[k].as_str()
-        .ok_or_else(|| anyhow!("missing string param `{k}`"))
-}
-
-/// The daemon's `react-plan`: `{ manifest, root?, since? | files? | all?, cache, options, out? }`.
-pub fn serve_plan(p: &Value) -> Result<Value> {
-    let files = p["files"].as_array().map(|a| {
-        a.iter()
-            .filter_map(|x| x.as_str().map(String::from))
-            .collect()
-    });
-    let o = PlanOpts {
-        manifest: param(p, "manifest")?.into(),
-        root: p["root"].as_str().unwrap_or(".").into(),
-        select: select(
-            p["since"].as_str().map(String::from),
-            files,
-            p["all"] == true,
-        )?,
-        cache: param(p, "cache")?.into(),
-        options: p["options"].clone(),
-    };
-    plan_answer(plan::plan(&o)?, p["out"].as_str().map(Path::new))
-}
-
-/// The daemon's `react-diff`: `{ plan, results, cache, out, readOnly? }` (paths).
-pub fn serve_diff(p: &Value) -> Result<Value> {
-    diff_answer(
-        Path::new(param(p, "plan")?),
-        Path::new(param(p, "results")?),
-        Path::new(param(p, "cache")?),
-        Path::new(param(p, "out")?),
-        p["readOnly"] == true,
-    )
 }
