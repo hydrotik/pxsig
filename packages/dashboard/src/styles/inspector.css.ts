@@ -303,6 +303,9 @@ export const swipeHandle = style({
   selectors: { '&:focus-visible': twoToneFocus },
 });
 export const insHelp = style({
+  // At the stage column's foot whatever is above it: under the loading note it sat high and jumped
+  // down when the stage arrived, a layout shift on a slow first load.
+  marginBlockStart: 'auto',
   display: 'flex',
   flexWrap: 'wrap',
   gap: `${v.space['1']} ${v.space['3']}`,

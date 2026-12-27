@@ -54,3 +54,32 @@ test('the next entry opens fitted for its own image size', async (t) => {
     await page.close();
   }
 });
+
+test('the key help stays where it is when the images arrive', async (t) => {
+  if (skip) return t.skip(skip);
+  // Slow images: the stage shows its loading note first, as on a slow first load.
+  const images = async (/** @type {string} */ u) => {
+    await new Promise((ok) => setTimeout(ok, 300));
+    return u.includes(`/${small}.`) ? SIZES[small] : null;
+  };
+  const { page, errors } = await open(d, { hash: `#inspect=${small}`, images });
+  try {
+    // The stage's column, busy until the images are drawn; the key help is its last row.
+    const wrap = await page.waitForSelector('[aria-busy="true"]');
+    await page.locator('[aria-busy="true"]').getByText('Loading').waitFor();
+    // From the key help's foot to the column's: 0 once the stage fills the column. Measured within
+    // the column, so the dialog's opening motion does not count.
+    const gap = () =>
+      wrap.evaluate((w) => {
+        const help = /** @type {Element} */ (w.lastElementChild);
+        return Math.round(w.getBoundingClientRect().bottom - help.getBoundingClientRect().bottom);
+      });
+    const loading = await gap();
+    await settled(page);
+    assert.equal(await gap(), 0);
+    assert.equal(loading, 0, 'the key help sits at the foot while the images load');
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+});
