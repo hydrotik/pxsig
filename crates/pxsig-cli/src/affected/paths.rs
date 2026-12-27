@@ -2,23 +2,11 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
+
+pub(super) use crate::resolve::normalize;
 
 use super::MODULES;
-
-pub(super) fn normalize(p: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for c in p.components() {
-        match c {
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::CurDir => {}
-            other => out.push(other),
-        }
-    }
-    out
-}
 
 pub(super) fn norm_str(p: &str) -> String {
     let s = crate::io::to_slash(&normalize(Path::new(&p.replace('\\', "/"))));

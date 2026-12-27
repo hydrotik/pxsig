@@ -119,16 +119,16 @@ pub fn compare(
     let edge_pct = edge_diff_pct(&base_gray, &cur.gray, grid);
 
     let metrics = Metrics {
-        ssim: round(ssim_score, 4),
-        color_diff_pct: round(color_diff_pct, 3),
-        edge_diff_pct: round(edge_pct, 3),
+        ssim: round_dp(ssim_score, 4),
+        color_diff_pct: round_dp(color_diff_pct, 3),
+        edge_diff_pct: round_dp(edge_pct, 3),
         max_cell_diff: max_cell.round() as u32,
         changed_cells: changed,
-        changed_cells_pct: round((changed as f64 / cells as f64) * 100.0, 2),
+        changed_cells_pct: round_dp((changed as f64 / cells as f64) * 100.0, 2),
         psnr: if psnr.is_infinite() {
             psnr
         } else {
-            round(psnr, 2)
+            round_dp(psnr, 2)
         },
         ahash_hamming: hamming(base_ahash, &cur.ahash),
         dhash_hamming: hamming(base_dhash, &cur.dhash),
@@ -187,8 +187,9 @@ pub fn compare(
     }
 }
 
-/// Round to `dp` decimal places (spec v1 reports metrics rounded like `toFixed`).
-fn round(v: f64, dp: i32) -> f64 {
+/// Round to `dp` decimal places (spec v1 reports metrics rounded like `toFixed`). The comparator's
+/// metrics and the color, text and mask numbers go through this.
+pub fn round_dp(v: f64, dp: i32) -> f64 {
     let f = 10f64.powi(dp);
     (v * f).round() / f
 }
@@ -523,5 +524,25 @@ mod golden {
         assert_eq!(cells(off), 0, "at the line: not counted");
         assert_eq!(cells(off - 1e-9), 54, "just below: counted");
         assert_eq!(cells(off + 1e-9), 0);
+    }
+
+    #[test]
+    fn round_dp_gives_the_same_bits_as_scaling_by_a_literal_power_of_ten() {
+        let scales = [(1, 10.0), (2, 100.0), (3, 1000.0), (4, 10_000.0)];
+        for (dp, f) in scales {
+            assert_eq!(10f64.powi(dp).to_bits(), f64::to_bits(f), "10^{dp}");
+        }
+        let mut v = -3.0f64;
+        while v < 103.0 {
+            for (dp, f) in scales {
+                let by_literal = (v * f).round() / f;
+                assert_eq!(
+                    round_dp(v, dp).to_bits(),
+                    by_literal.to_bits(),
+                    "{v} to {dp}"
+                );
+            }
+            v += 0.000_123_7;
+        }
     }
 }

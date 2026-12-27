@@ -27,7 +27,8 @@ mod scan;
 #[cfg(test)]
 mod tests;
 
-use config::{normalize, parse_jsonc, Ts};
+pub use config::normalize;
+use config::{parse_jsonc, Ts};
 pub use scan::{scan_code, scan_style, scanner};
 
 /// Tried after a specifier with no extension, in this order.

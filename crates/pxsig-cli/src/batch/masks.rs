@@ -105,7 +105,7 @@ fn rects(m: &Value) -> Option<Vec<[f64; 4]>> {
 
 /// A share of the capture, 0..1 to 4 decimals.
 fn share(px: f64, total: f64) -> f64 {
-    ((px / total).min(1.0) * 10_000.0).round() / 10_000.0
+    pxsig_core::compare::round_dp((px / total).min(1.0), 4)
 }
 
 /// The render's masks as a baseline header keeps them, `{ v: 1, masks: [{ selector, source,

@@ -52,16 +52,11 @@ pub fn sections_for(boxes: Option<&Path>) -> Result<Vec<Section>> {
 mod tests {
     use super::*;
 
-    fn scratch(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("pxsig-boxes-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&d);
-        fs::create_dir_all(&d).unwrap();
-        d
-    }
+    use crate::test_fixtures::scratch;
 
     #[test]
     fn a_text_record_becomes_a_deflated_boxes_section_with_its_run_count() {
-        let d = scratch("ok");
+        let d = scratch("ok", &[]);
         let rec = json!({ "v": 1, "frame": { "w": 10, "h": 10 }, "styles": [],
             "runs": [{ "path": "0/#0", "s": "1 ", "st": 0, "boxes": [[0, 0, 5, 9]] }],
             "elements": [], "skipped": {}, "truncated": false });
@@ -81,7 +76,7 @@ mod tests {
 
     #[test]
     fn anything_else_is_an_error() {
-        let d = scratch("bad");
+        let d = scratch("bad", &[]);
         for (name, body) in [
             ("a", "not json"),
             ("b", "[1, 2]"),

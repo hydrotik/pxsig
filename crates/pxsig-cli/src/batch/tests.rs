@@ -1,22 +1,14 @@
 use super::baseline::EnvPlan;
 use super::check::flag_identical_renders;
 use super::*;
-use crate::io;
 use serde_json::json;
 use std::path::PathBuf;
 
-pub(super) fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("pxsig-batch-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(d.join("png")).unwrap();
-    d
-}
+pub(super) use crate::test_fixtures::png as write_png;
 
-pub(super) fn write_png(path: &Path, shade: u8) {
-    let px: Vec<u8> = (0..32 * 32)
-        .flat_map(|i| [shade, (i % 251) as u8, 40, 255])
-        .collect();
-    io::encode_png(path, 32, 32, &px).unwrap();
+/// A scratch folder with an empty `png/`.
+pub(super) fn scratch(name: &str) -> PathBuf {
+    crate::test_fixtures::scratch(name, &["png"])
 }
 
 #[test]

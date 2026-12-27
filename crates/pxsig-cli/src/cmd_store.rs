@@ -318,9 +318,7 @@ mod tests {
     #[test]
     fn attach_keeps_a_boxes_section_and_one_it_does_not_know() {
         use pxsig_core::psig::Section;
-        let d = std::env::temp_dir().join(format!("pxsig-attach-sec-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::test_fixtures::scratch("attach-sec", &[]);
         let png = d.join("a.png");
         let px: Vec<u8> = (0..16 * 16)
             .flat_map(|i| [(i % 251) as u8, 9, 9, 255])
@@ -367,9 +365,7 @@ mod tests {
 
     #[test]
     fn attach_keeps_every_header_key_it_does_not_own() {
-        let d = std::env::temp_dir().join(format!("pxsig-attach-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::test_fixtures::scratch("attach", &[]);
         let png = d.join("a.png");
         let px: Vec<u8> = (0..16 * 16)
             .flat_map(|i| [(i % 251) as u8, 30, 90, 255])
@@ -406,9 +402,7 @@ mod tests {
 
     #[test]
     fn pack_and_attach_keep_record_keys_a_later_version_added() {
-        let d = std::env::temp_dir().join(format!("pxsig-attach-rec-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::test_fixtures::scratch("attach-rec", &[]);
         let png = d.join("a.png");
         let px: Vec<u8> = (0..64 * 64)
             .flat_map(|i| [((i * 7) % 251) as u8, (i % 64) as u8, 90, 255])
@@ -460,9 +454,7 @@ mod tests {
 
     #[test]
     fn attach_takes_a_null_detail_and_leaves_the_file_when_a_check_fails() {
-        let d = std::env::temp_dir().join(format!("pxsig-attach-null-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(&d).unwrap();
+        let d = crate::test_fixtures::scratch("attach-null", &[]);
         let png = d.join("a.png");
         let px: Vec<u8> = (0..256)
             .flat_map(|i| [(i % 251) as u8, 40, 70, 255])

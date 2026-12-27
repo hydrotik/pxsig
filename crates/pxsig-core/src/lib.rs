@@ -15,6 +15,7 @@
 pub mod color;
 pub mod compare;
 pub mod detail;
+mod grid;
 pub mod hash;
 pub mod metrics;
 pub mod pixeldiff;

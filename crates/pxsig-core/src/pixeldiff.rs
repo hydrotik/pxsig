@@ -134,53 +134,38 @@ pub fn regions_of(mask: &[u8], w: usize, h: usize, t: usize) -> Vec<Region> {
             }
         }
     }
-    let mut seen = vec![false; tw * th];
     let mut out = Vec::new();
-    let mut stack = Vec::new();
-    for start in 0..tiles.len() {
-        if !tiles[start] || seen[start] {
-            continue;
-        }
-        seen[start] = true;
-        stack.push(start);
-        let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
-        while let Some(u) = stack.pop() {
-            let (ux, uy) = (u % tw, u / tw);
-            x0 = x0.min(ux);
-            y0 = y0.min(uy);
-            x1 = x1.max(ux);
-            y1 = y1.max(uy);
-            for dy in -1i64..=1 {
-                for dx in -1i64..=1 {
-                    let (vx, vy) = (ux as i64 + dx, uy as i64 + dy);
-                    if vx < 0 || vy < 0 || vx >= tw as i64 || vy >= th as i64 {
-                        continue;
-                    }
-                    let v = vy as usize * tw + vx as usize;
-                    if tiles[v] && !seen[v] {
-                        seen[v] = true;
-                        stack.push(v);
-                    }
-                }
+    crate::grid::components(
+        tw,
+        th,
+        |u| tiles[u],
+        |cells| {
+            let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
+            for &u in cells {
+                let (ux, uy) = (u % tw, u / tw);
+                x0 = x0.min(ux);
+                y0 = y0.min(uy);
+                x1 = x1.max(ux);
+                y1 = y1.max(uy);
             }
-        }
-        let (x, y) = (x0 * t, y0 * t);
-        let (rw, rh) = (((x1 + 1) * t).min(w) - x, ((y1 + 1) * t).min(h) - y);
-        let mut px = 0;
-        for yy in y..y + rh {
-            px += mask[yy * w + x..yy * w + x + rw]
-                .iter()
-                .filter(|&&m| m != 0)
-                .count();
-        }
-        out.push(Region {
-            x,
-            y,
-            w: rw,
-            h: rh,
-            px,
-        });
-    }
+            let (x, y) = (x0 * t, y0 * t);
+            let (rw, rh) = (((x1 + 1) * t).min(w) - x, ((y1 + 1) * t).min(h) - y);
+            let mut px = 0;
+            for yy in y..y + rh {
+                px += mask[yy * w + x..yy * w + x + rw]
+                    .iter()
+                    .filter(|&&m| m != 0)
+                    .count();
+            }
+            out.push(Region {
+                x,
+                y,
+                w: rw,
+                h: rh,
+                px,
+            });
+        },
+    );
     out.sort_by(|p, q| q.px.cmp(&p.px).then(p.y.cmp(&q.y)).then(p.x.cmp(&q.x)));
     out
 }

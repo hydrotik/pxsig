@@ -2,15 +2,8 @@
 //! moved, a render that shrank, and an unreadable render named by its key.
 
 use super::*;
-use std::fs;
+use crate::test_fixtures::scratch;
 use std::path::Path;
-
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("pxsig-sweep-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(&d).unwrap();
-    d
-}
 
 /// A `w`×`h` render: vertical stripes `stripe` px wide, dark on light; `ink` sets the dark shade.
 fn png(path: &Path, w: usize, h: usize, stripe: usize, ink: u8) {
@@ -48,7 +41,7 @@ const NONE: Build = Build {
 
 #[test]
 fn a_row_per_pair_with_a_result_per_build() {
-    let d = scratch("rows");
+    let d = scratch("rows", &[]);
     let (base, moved) = (d.join("base.png"), d.join("moved.png"));
     png(&base, 32, 32, 4, 20);
     png(&moved, 32, 32, 4, 140);
@@ -89,7 +82,7 @@ fn a_row_per_pair_with_a_result_per_build() {
 
 #[test]
 fn tiles_past_a_shrunken_render_count_as_fully_moved() {
-    let d = scratch("shrunk");
+    let d = scratch("shrunk", &[]);
     let (base, small) = (d.join("base.png"), d.join("small.png"));
     png(&base, 32, 32, 4, 20);
     png(&small, 16, 16, 4, 20);
@@ -105,7 +98,7 @@ fn tiles_past_a_shrunken_render_count_as_fully_moved() {
 
 #[test]
 fn an_unreadable_render_is_an_error_named_by_its_key() {
-    let d = scratch("missing");
+    let d = scratch("missing", &[]);
     let base = d.join("base.png");
     png(&base, 16, 16, 4, 20);
     let e = run(&SweepInput {

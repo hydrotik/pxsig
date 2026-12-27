@@ -2,22 +2,8 @@
 //! change or a failed entry, 2 a baseline that could not be written) and the files it writes.
 
 use super::*;
+use crate::test_fixtures::{png, scratch};
 use std::fs;
-
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("pxsig-cmd-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(d.join("png")).unwrap();
-    d
-}
-
-/// A 32×32 render; `shade` far apart gives a failing compare.
-fn png(path: &Path, shade: u8) {
-    let px: Vec<u8> = (0..32 * 32)
-        .flat_map(|i| [shade, (i % 251) as u8, 40, 255])
-        .collect();
-    io::encode_png(path, 32, 32, &px).unwrap();
-}
 
 fn batch_args(d: &Path, only: Option<&str>) -> BatchArgs {
     BatchArgs {
@@ -44,7 +30,7 @@ fn store(d: &Path, missing: bool) {
 
 #[test]
 fn capture_writes_next_to_the_png_and_compare_exits_by_the_gate() {
-    let d = scratch("compare");
+    let d = scratch("compare", &["png"]);
     png(&d.join("png/a.png"), 10);
     png(&d.join("png/b.png"), 220);
     assert_eq!(
@@ -74,7 +60,7 @@ fn capture_writes_next_to_the_png_and_compare_exits_by_the_gate() {
 
 #[test]
 fn compare_exits_1_on_a_masks_change_with_the_same_pixels() {
-    let d = scratch("compare-masks");
+    let d = scratch("compare-masks", &["png"]);
     let a = d.join("png/a.png");
     png(&a, 10);
     let sig = d.join("a.psig");
@@ -132,7 +118,7 @@ fn compare_json_prints_its_keys_in_their_order_and_note_when_the_masks_fail() {
 
 #[test]
 fn baseline_exits_2_when_an_entry_has_no_render_and_check_exits_1_on_a_failed_entry() {
-    let d = scratch("batch");
+    let d = scratch("batch", &["png"]);
     store(&d, false);
     assert_eq!(
         cmd_baseline(batch_args(&d, None), false, None, None, false).unwrap(),
@@ -214,7 +200,7 @@ fn baseline_exits_2_when_an_entry_has_no_render_and_check_exits_1_on_a_failed_en
 
 #[test]
 fn diff_exits_1_on_a_change_and_writes_the_mask() {
-    let d = scratch("diff");
+    let d = scratch("diff", &["png"]);
     png(&d.join("png/a.png"), 10);
     png(&d.join("png/b.png"), 220);
     let a = d.join("png/a.png");
@@ -229,7 +215,7 @@ fn diff_exits_1_on_a_change_and_writes_the_mask() {
 
 #[test]
 fn report_writes_markdown_or_junit_and_refuses_another_format() {
-    let d = scratch("report");
+    let d = scratch("report", &["png"]);
     store(&d, false);
     cmd_baseline(batch_args(&d, None), false, None, None, false).unwrap();
     let res = batch::check(&CheckOpts {
@@ -270,7 +256,7 @@ fn report_writes_markdown_or_junit_and_refuses_another_format() {
 
 #[test]
 fn trim_and_affected_exit_0() {
-    let d = scratch("trim");
+    let d = scratch("trim", &["png"]);
     png(&d.join("png/a.png"), 10);
     assert_eq!(cmd_trim(&d.join("png"), None, 16, 8, false).unwrap(), 0);
     assert_eq!(cmd_trim(&d.join("png"), Some("a"), 16, 8, true).unwrap(), 0);

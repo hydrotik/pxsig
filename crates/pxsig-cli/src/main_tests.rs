@@ -2,24 +2,10 @@
 //! its command, a command's exit code comes back unchanged, and an error is exit code 2.
 
 use super::*;
+use crate::test_fixtures::{png, scratch};
 use clap::CommandFactory;
 use std::fs;
 use std::path::Path;
-
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("pxsig-main-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(d.join("png")).unwrap();
-    d
-}
-
-/// A 32×32 render; `shade` far apart gives a failing compare.
-fn png(path: &Path, shade: u8) {
-    let px: Vec<u8> = (0..32 * 32)
-        .flat_map(|i| [shade, (i % 251) as u8, 40, 255])
-        .collect();
-    io::encode_png(path, 32, 32, &px).unwrap();
-}
 
 fn parse(args: &[&str]) -> Result<Cli, clap::Error> {
     Cli::try_parse_from(std::iter::once("pxsig").chain(args.iter().copied()))
@@ -96,7 +82,7 @@ fn global_and_default_options_reach_the_command() {
 
 #[test]
 fn every_command_reports_a_missing_input_as_an_error() {
-    let d = scratch("missing");
+    let d = scratch("missing", &["png"]);
     let gone = s(&d.join("gone"));
     let g = gone.as_str();
     for args in [
@@ -138,7 +124,7 @@ fn exit_codes_pass_through_and_an_error_is_2() {
 
 #[test]
 fn a_render_goes_through_capture_cat_compare_diff_trim_and_report() {
-    let d = scratch("flow");
+    let d = scratch("flow", &["png"]);
     let (a, b) = (d.join("png/a.png"), d.join("png/b.png"));
     png(&a, 10);
     png(&b, 220);
@@ -184,7 +170,7 @@ fn a_render_goes_through_capture_cat_compare_diff_trim_and_report() {
 
 #[test]
 fn baseline_then_check_through_the_command_line() {
-    let d = scratch("batch");
+    let d = scratch("batch", &["png"]);
     png(&d.join("png/a.png"), 10);
     fs::write(
         d.join("m.json"),
@@ -204,7 +190,7 @@ fn baseline_then_check_through_the_command_line() {
 
 #[test]
 fn detail_sweep_reads_its_input_file() {
-    let d = scratch("sweep");
+    let d = scratch("sweep", &["png"]);
     let (a, b) = (d.join("png/a.png"), d.join("png/b.png"));
     png(&a, 10);
     png(&b, 200);
@@ -229,7 +215,7 @@ fn detail_sweep_reads_its_input_file() {
 
 #[test]
 fn react_plan_then_diff_from_the_command_line() {
-    let d = scratch("react");
+    let d = scratch("react", &["png"]);
     fs::create_dir_all(d.join("src")).unwrap();
     fs::write(d.join("src/A.tsx"), "export function A() {}\n").unwrap();
     fs::write(d.join("src/A.stories.tsx"), "import { A } from './A';\n").unwrap();
