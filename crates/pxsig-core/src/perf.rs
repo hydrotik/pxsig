@@ -58,23 +58,6 @@ pub fn normalise(raw: f64, calib: f64, calib_ref: f64) -> Result<f64, String> {
     Ok(raw * calib_ref / calib)
 }
 
-/// The calibration bucket of the environment key: `round(log2(calib))`.
-pub fn calib_bucket(calib: f64) -> Result<i32, String> {
-    if !(calib.is_finite() && calib > 0.0) {
-        return Err("calib must be a finite number over 0".into());
-    }
-    Ok(calib.log2().round() as i32)
-}
-
-/// The concurrency class of the environment key, from the pages rendering at once.
-pub fn concurrency_class(pages: u32) -> &'static str {
-    match pages {
-        0..=1 => "1",
-        2..=4 => "2-4",
-        _ => "5+",
-    }
-}
-
 /// One count metric that differs from the anchor (`None`: absent on that side).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CountChange {

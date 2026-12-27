@@ -283,17 +283,6 @@ fn calibration_normalises_this_checks_samples() {
 }
 
 #[test]
-fn env_key_parts() {
-    assert_eq!(calib_bucket(41.2), Ok(5));
-    assert_eq!(calib_bucket(45.3), Ok(6));
-    assert_eq!(calib_bucket(1.0), Ok(0));
-    assert!(calib_bucket(0.0).is_err());
-    assert!(calib_bucket(f64::NAN).is_err());
-    let classes: Vec<_> = [0, 1, 2, 4, 5, 8].map(concurrency_class).into();
-    assert_eq!(classes, ["1", "1", "2-4", "2-4", "5+", "5+"]);
-}
-
-#[test]
 fn bad_input_is_refused() {
     let mut t = input(&[]);
     assert_eq!(

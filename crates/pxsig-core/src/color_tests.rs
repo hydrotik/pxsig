@@ -1,7 +1,7 @@
 //! The color rule on synthetic badges: the changes the luminance rules miss fail, and the noise
 //! the gate is calibrated against (a 0.4px shift, brightness ×1.004, opacity 0.99) passes.
 use super::*;
-use crate::compare::{compare_with_detail, GateThresholds};
+use crate::compare::{compare, GateThresholds};
 use crate::detail::{detail_of, DetailGate, DetailParams};
 use crate::signature::signature_of;
 
@@ -77,7 +77,7 @@ fn gate() -> GateThresholds {
 fn run(base: &[u8], cur: &[u8], g: &GateThresholds) -> CompareResult {
     let b = signature_of(base, W, H, GRID);
     let detail = detail_of(base, W, H, DetailParams::default());
-    let mut r = compare_with_detail(
+    let mut r = compare(
         &b.sig,
         &b.ahash,
         &b.dhash,
@@ -304,7 +304,7 @@ fn without_a_baseline_image_only_the_cells_are_checked() {
     let base = badge(GREY, GREY_BORDER, GREEN_TEXT);
     let cur = badge(GREY, GREY_BORDER, RED_TEXT);
     let b = signature_of(&base, W, H, GRID);
-    let mut r = compare_with_detail(
+    let mut r = compare(
         &b.sig,
         &b.ahash,
         &b.dhash,
@@ -337,7 +337,7 @@ fn run_wider(base: &[u8], cur: &[u8]) -> CompareResult {
     let b = signature_of(base, W, H, GRID);
     let detail = detail_of(base, W, H, DetailParams::default());
     let g = gate();
-    let mut r = compare_with_detail(
+    let mut r = compare(
         &b.sig,
         &b.ahash,
         &b.dhash,
