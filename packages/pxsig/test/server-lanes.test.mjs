@@ -10,10 +10,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { fixture, hasRust, rustBin } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 const skip = skipUnless(hasRust, 'Rust binary not built');
 const FILE = 'src/components/Alpha/Alpha.stories.tsx';
@@ -32,17 +31,8 @@ test(
   { skip },
   async () => {
     const f = fixture();
-    const app = createPxsigServer({
-      ws: findWorkspace({ cwd: f.repo }),
-      flags: {},
-      port: 0,
-      open: false,
-    });
+    const { app, srv, S } = await startInProcess(f);
     try {
-      await app.start();
-      const { srv } = app;
-      const S = [...srv.states.values()][0];
-      await S.integrityDone;
       // The same ids as the decision lane's engine gives for the file.
       const run = /** @type {string} */ (S.runPath);
       const direct = await srv.rust('affected', { manifest: run, root: f.repo, files: [FILE] });

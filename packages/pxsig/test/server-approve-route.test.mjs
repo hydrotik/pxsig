@@ -15,11 +15,10 @@ import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { forgetIgnored } from '../src/lib/decisions.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture, markChanged, hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 /** @import { CheckReport } from '../src/types/t5.js' */
 
@@ -52,12 +51,7 @@ test(
     const head = git(['rev-parse', '--short', 'HEAD']);
     assert.match(head, /^[0-9a-f]{7,}$/);
 
-    const app = createPxsigServer({
-      ws: findWorkspace({ cwd: f.repo }),
-      flags: {},
-      port: 0,
-      open: false,
-    });
+    const { app, srv, S } = await startInProcess(f);
     const real = cp.spawnSync;
     const realExec = cp.execFile;
     /** @type {string[][]} */
@@ -65,10 +59,6 @@ test(
     /** @type {string[][]} */
     const async = [];
     try {
-      await app.start();
-      const { srv } = app;
-      const S = [...srv.states.values()][0];
-      await S.integrityDone;
       // Every spawnSync from here on, through lib/spawn.mjs's `cp` namespace.
       cp.spawnSync = /** @type {typeof cp.spawnSync} */ (
         (/** @type {string} */ cmd, /** @type {string[]} */ args, /** @type {object} */ o) =>

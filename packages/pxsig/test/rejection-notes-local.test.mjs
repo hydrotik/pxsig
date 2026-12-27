@@ -17,13 +17,12 @@ import { test } from 'node:test';
 import { forgetIgnored } from '../src/lib/decisions.mjs';
 import { readToken } from '../src/lib/guard.mjs';
 import { openRejection, readRejections } from '../src/lib/rejections.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
 import { a11yReview } from '../src/serve/a11y.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture, hasRust, tempDir } from './fixture.mjs';
 import { serve } from './server-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 const NOTE = 'the focus line is too faint';
 const NOTICE = 'Note not kept: .pxsig/reports/ is not git-ignored. pxsig doctor shows the fix.';
@@ -118,12 +117,7 @@ test('git is asked only for a reject with a note, never blocking', { skip: serve
   const f = fixture();
   rmSync(join(f.repo, '.git'), { recursive: true });
   cp.spawnSync('git', ['init', '-q', f.repo]);
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
+  const { app, srv, S } = await startInProcess(f);
   const real = cp.spawnSync;
   const realExec = cp.execFile;
   /** @type {string[][]} */
@@ -131,10 +125,6 @@ test('git is asked only for a reject with a note, never blocking', { skip: serve
   /** @type {string[][]} */
   const async = [];
   try {
-    await app.start();
-    const { srv } = app;
-    const S = [...srv.states.values()][0];
-    await S.integrityDone;
     forgetIgnored();
     cp.spawnSync = /** @type {typeof cp.spawnSync} */ (
       (/** @type {string} */ cmd, /** @type {string[]} */ args, /** @type {object} */ o) =>
@@ -172,22 +162,13 @@ test(
     cp.spawnSync('git', ['init', '-q', f.repo]);
     // A broken index: git check-ignore fails (exit 128) inside the repository.
     writeFileSync(join(f.repo, '.git', 'index'), 'not an index');
-    const app = createPxsigServer({
-      ws: findWorkspace({ cwd: f.repo }),
-      flags: {},
-      port: 0,
-      open: false,
-    });
+    const { app, srv } = await startInProcess(f);
     // Once git has answered a decision, the clock jumps past the 10 s cache: the answer's notice
     // can name the error only from what the decision kept (serve/routes-review.mjs).
     const realExec = cp.execFile;
     const realNow = Date.now;
     let skew = 0;
     try {
-      await app.start();
-      const { srv } = app;
-      const S = [...srv.states.values()][0];
-      await S.integrityDone;
       Date.now = () => realNow() + skew;
       cp.execFile = /** @type {typeof cp.execFile} */ (
         /** @type {unknown} */ (

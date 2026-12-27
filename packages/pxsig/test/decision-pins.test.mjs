@@ -11,7 +11,7 @@
  * Needs the Rust binary and git; `check --update` also needs Chromium.
  */
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -23,16 +23,15 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
-import { detectAgent } from '../src/lib/agents.mjs';
 import { changedByRoute, paths, readLog, record, route, snapshot } from '../src/lib/approvals.mjs';
 import { decisionsFile, readReasons } from '../src/lib/decisions.mjs';
 import { reconcile } from '../src/lib/integrity.mjs';
 import { migrateLegacy } from '../src/lib/setup/migrate.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
-import { fixture, markChanged, hasRust, png, rustBin, testEnv, testHome } from './fixture.mjs';
-import { fakeStorybook, needs, serve, src } from './server-helpers.mjs';
+import { fixture, markChanged, hasRust, png, rustBin } from './fixture.mjs';
+import { fakeStorybook, needs, serve } from './server-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { asPerson } from './person.mjs';
 /** @import { ManifestEntry } from '../src/types.js' */
 /** @typedef {ReturnType<typeof fixture>} Fixture */
 
@@ -76,32 +75,12 @@ function project(t, identity, { ignored = false } = {}) {
 }
 
 /**
- * The CLI as a person at a terminal runs it (as approve-flow.test.mjs): TTYs, no CI, no markers.
+ * The CLI as a person at a terminal runs it (person.mjs).
  * @param {Fixture} f
  * @param {string[]} args
  * @param {{ input?: string, url?: string, script?: string }} [opts]
  */
-function person(f, args, { input = '', url = 'http://127.0.0.1:1', script = 'cli.mjs' } = {}) {
-  const preload = join(f.repo, 'tty-preload.mjs');
-  if (!existsSync(preload))
-    writeFileSync(preload, 'process.stdin.isTTY = true;\nprocess.stdout.isTTY = true;\n');
-  /** @type {Record<string, string | undefined>} */
-  const env = { ...testEnv(testHome), PXSIG_URL: url, PXSIG_BIN: rustBin, PXSIG_FORMAT: 'plain' };
-  delete env.CI;
-  for (let a = detectAgent(env); a; a = detectAgent(env)) delete env[a.variable];
-  const child = spawn(
-    process.execPath,
-    ['--import', pathToFileURL(preload).href, join(src, script), ...args],
-    { cwd: f.repo, env, timeout: 120_000 }
-  );
-  let out = '';
-  child.stdout.on('data', (d) => (out += d));
-  child.stderr.on('data', (d) => (out += d));
-  child.stdin.end(input);
-  return /** @type {Promise<{ status: number | null, out: string }>} */ (
-    new Promise((ok) => child.on('close', (status) => ok({ status, out })))
-  );
-}
+const person = (f, args, opts) => asPerson(f.repo, args, { timeout: 120_000, ...opts });
 
 const LINE = ['at', 'id', 'via', 'batch', 'ref', 'kind', 'gitHead', 'before', 'after'];
 const NOT_KEPT = 'Reason not kept: .pxsig/reports/ is not git-ignored. pxsig doctor shows the fix.';

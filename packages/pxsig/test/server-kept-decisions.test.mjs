@@ -16,13 +16,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { findWorkspace } from '../src/lib/workspace.mjs';
 import { a11yReview } from '../src/serve/a11y.mjs';
 import { LIST_LEFT, keepOnDisk } from '../src/lib/kept-decisions.mjs';
 import { enqueue, keepDecisions } from '../src/serve/checks.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture } from './fixture.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 /** @typedef {ReturnType<typeof fixture>} Fixture */
 
@@ -33,18 +32,7 @@ const violations = [{ id: 'color-contrast', impact: 'serious', help: 'x', nodes:
  * @param {Fixture} f
  */
 async function start(f) {
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
-  await app.start();
-  const { srv } = app;
-  const S = [...srv.states.values()][0];
-  await S.integrityDone;
-  /** @param {string} name */
-  const read = (name) => JSON.parse(readFileSync(join(f.px, name), 'utf8'));
+  const { app, srv, S, read } = await startInProcess(f);
   /**
    * A decision over HTTP with the CLI's token (a person at a terminal), and its JSON answer.
    * @param {string} action

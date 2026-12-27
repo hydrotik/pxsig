@@ -17,14 +17,11 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { undo, undoEntries } from '../src/lib/approvals.mjs';
-import { linkCookie, NEEDS_LINK, NEEDS_PERSON } from '../src/lib/guard.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
+import { NEEDS_LINK, NEEDS_PERSON } from '../src/lib/guard.mjs';
 import { suiteOf } from '../src/serve/suites.mjs';
 import { BROKEN, CHECKER, fixture, hasRust } from './fixture.mjs';
-import { raw } from './guard-helpers.mjs';
-import { noChildLeft } from './leftover.mjs';
 import { skipUnless } from './strict.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 const STORY = 'components-beta--default';
 const GROUP = `${STORY}@dark`;
@@ -117,46 +114,6 @@ function withGroup(
   return f;
 }
 
-/**
- * A started server on `f`, and how to post to it.
- * @param {ReturnType<typeof fixture>} f
- */
-async function start(f) {
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
-  await app.start();
-  const { srv } = app;
-  const S = [...srv.states.values()][0];
-  await S.integrityDone;
-  const port = Number(new URL(/** @type {string} */ (srv.url)).port);
-  /**
-   * @param {string} action
-   * @param {unknown} body
-   * @param {Record<string, string>} [headers]
-   */
-  const post = (action, body, headers = {}) =>
-    raw(port, { method: 'POST', path: `/__pxsig/${action}`, headers, body });
-  const cookie = `${linkCookie(port)}=${srv.links.redeem(srv.links.mint())}`;
-  const own = `http://127.0.0.1:${port}`;
-  return {
-    app,
-    S,
-    post,
-    cli: { 'x-pxsig-token': /** @type {string} */ (srv.tokens.cli) },
-    mcp: { 'x-pxsig-token': /** @type {string} */ (srv.tokens.mcp) },
-    dashboard: { origin: own, 'sec-fetch-site': 'same-origin', cookie },
-    browser: { origin: own, 'sec-fetch-site': 'same-origin' },
-    stop: async () => {
-      await app.stop();
-      await noChildLeft('the server stopped');
-    },
-  };
-}
-
 /** @param {string} px */
 const lines = (px) =>
   existsSync(join(px, 'approvals.ndjson'))
@@ -171,7 +128,7 @@ test(
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async (t) => {
     const f = withGroup(t);
-    const s = await start(f);
+    const s = await startInProcess(f);
     try {
       const body = { suite: 'responsive', group: GROUP, viewed: [390] };
       // No person: refused, nothing written.
@@ -253,7 +210,7 @@ test(
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async (t) => {
     const f = withGroup(t, { responsive: { reviewEveryWidth: true } });
-    const s = await start(f);
+    const s = await startInProcess(f);
     try {
       const body = { suite: 'responsive', group: GROUP };
       const noCheck = await s.post('approve-group', { ...body, viewed: [390, 1280] }, s.dashboard);
@@ -302,7 +259,7 @@ test(
     const f = withGroup(t, {
       rows: { [W1280]: { masksChanged: { added: ['.clock'], removed: [], count: 1 } } },
     });
-    const s = await start(f);
+    const s = await startInProcess(f);
     try {
       const body = { suite: 'responsive', group: GROUP };
       const r = /** @type {any} */ ((await s.post('approve-group', body, s.cli)).json());
@@ -365,7 +322,7 @@ test(
       ['a suite of story widths only', { widths: [390], capture: null }, [390]],
     ])) {
       const f = withGroup(t, o);
-      const s = await start(f);
+      const s = await startInProcess(f);
       try {
         const r = await s.post('approve-group', { suite: 'responsive', group: GROUP }, s.cli);
         assert.equal(r.status, 200, `${label}: ${r.text}`);
@@ -386,7 +343,7 @@ test(
     }
     // An entry whose keys do not make its id: nothing is decided.
     const f = withGroup(t, { extra: [{ ...entry(768), width: 1440 }] });
-    const s = await start(f);
+    const s = await startInProcess(f);
     try {
       const r = await s.post('approve-group', { suite: 'responsive', group: GROUP }, s.cli);
       assert.equal(r.status, 409, r.text);

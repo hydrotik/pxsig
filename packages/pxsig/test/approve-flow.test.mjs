@@ -12,60 +12,34 @@
  * a check cannot keep a voided review). Needs the Rust binary; skipped without it.
  */
 import { strict as assert } from 'node:assert';
-import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
-import { detectAgent } from '../src/lib/agents.mjs';
 import { paths, readLog, record, sha256File } from '../src/lib/approvals.mjs';
 import { readReasons } from '../src/lib/decisions.mjs';
 import { lockPath, readLock } from '../src/lib/lock.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
-import { fixture, hashTree, hasRust, png, rustBin, testEnv, testHome } from './fixture.mjs';
-import { serve, src } from './server-helpers.mjs';
+import { fixture, hashTree, hasRust, png, rustBin } from './fixture.mjs';
+import { serve } from './server-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { asPerson, NO_SERVER } from './person.mjs';
 
 /** @import { ManifestEntry } from '../src/types.js' */
 /** @typedef {ReturnType<typeof fixture>} Fixture */
 
 const skip = skipUnless(hasRust, 'Rust binary not built');
-const NO_SERVER = 'http://127.0.0.1:1';
 const REASON = 'the new palette, reviewed in the dashboard';
 // A render unlike the fixture's checkerboard: approving it changes the baseline's bytes.
 const STRIPES = png(128, 128, (x) => (x % 16 < 8 ? [200, 60, 60] : [250, 250, 250]));
 
 /**
- * A person at a terminal: TTYs (a preload, as a file URL for Windows), no CI and no assistant
- * markers, as in approve.test.mjs.
+ * `pxsig approve …` as a person at a terminal (person.mjs).
  * @param {Fixture} f
  * @param {string[]} args
  * @param {{ input?: string, url?: string }} [opts]
  */
-function person(f, args, { input = '', url = NO_SERVER } = {}) {
-  const preload = join(f.repo, 'tty-preload.mjs');
-  if (!existsSync(preload))
-    writeFileSync(preload, 'process.stdin.isTTY = true;\nprocess.stdout.isTTY = true;\n');
-  /** @type {Record<string, string | undefined>} */
-  const env = { ...testEnv(testHome), PXSIG_URL: url, PXSIG_BIN: rustBin, PXSIG_FORMAT: 'plain' };
-  delete env.CI;
-  for (let a = detectAgent(env); a; a = detectAgent(env)) delete env[a.variable];
-  const child = spawn(
-    process.execPath,
-    ['--import', pathToFileURL(preload).href, join(src, 'cli.mjs'), 'approve', ...args],
-    { cwd: f.repo, env, timeout: 60_000 }
-  );
-  let stdout = '';
-  let stderr = '';
-  child.stdout.on('data', (d) => (stdout += d));
-  child.stderr.on('data', (d) => (stderr += d));
-  child.stdin.end(input);
-  // Async, so a stand-in server in this process can answer the CLI.
-  return /** @type {Promise<{ status: number | null, stdout: string, stderr: string }>} */ (
-    new Promise((ok) => child.on('close', (status) => ok({ status, stdout, stderr })))
-  );
-}
+const person = (f, args, opts) => asPerson(f.repo, ['approve', ...args], opts);
 
 /** @param {{ stdout: string, stderr: string }} r */
 const out = (r) => `${r.stdout}${r.stderr}`;

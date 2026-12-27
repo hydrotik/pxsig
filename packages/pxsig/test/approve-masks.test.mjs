@@ -9,24 +9,21 @@
  *   node --test packages/pxsig/test/approve-masks.test.mjs
  */
 import { strict as assert } from 'node:assert';
-import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { readFileSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { pathToFileURL } from 'node:url';
-import { detectAgent } from '../src/lib/agents.mjs';
 import { paths, readLog } from '../src/lib/approvals.mjs';
 import { storySkip } from '../src/lib/approvals/story.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
-import { fixture, hasRust, png, rustBin, testEnv, testHome } from './fixture.mjs';
-import { serve, src } from './server-helpers.mjs';
+import { fixture, hasRust, png, rustBin } from './fixture.mjs';
+import { serve } from './server-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { asPerson } from './person.mjs';
 
 /** @import { CheckRow, ManifestEntry } from '../src/types.js' */
 /** @typedef {ReturnType<typeof fixture>} Fixture */
 
 const skip = skipUnless(hasRust, 'Rust binary not built');
-const NO_SERVER = 'http://127.0.0.1:1';
 const REASON = 'the clock is volatile, reviewed in the dashboard';
 // The same thumb as the fixture's baseline, recoloured: colour only, the masks aside.
 const STRIPES = png(128, 128, (x) => (x % 16 < 8 ? [200, 60, 60] : [250, 250, 250]));
@@ -39,33 +36,12 @@ const CHANGED = {
 };
 
 /**
- * A person at a terminal (as in approve-flow.test.mjs): `pxsig approve …`.
+ * `pxsig approve …` as a person at a terminal (person.mjs).
  * @param {Fixture} f
  * @param {string[]} args
  * @param {{ input?: string, url?: string }} [opts]
  */
-function person(f, args, { input = '', url = NO_SERVER } = {}) {
-  const preload = join(f.repo, 'tty-preload.mjs');
-  if (!existsSync(preload))
-    writeFileSync(preload, 'process.stdin.isTTY = true;\nprocess.stdout.isTTY = true;\n');
-  /** @type {Record<string, string | undefined>} */
-  const env = { ...testEnv(testHome), PXSIG_URL: url, PXSIG_BIN: rustBin, PXSIG_FORMAT: 'plain' };
-  delete env.CI;
-  for (let a = detectAgent(env); a; a = detectAgent(env)) delete env[a.variable];
-  const child = spawn(
-    process.execPath,
-    ['--import', pathToFileURL(preload).href, join(src, 'cli.mjs'), 'approve', ...args],
-    { cwd: f.repo, env, timeout: 60_000 }
-  );
-  let stdout = '';
-  let stderr = '';
-  child.stdout.on('data', (d) => (stdout += d));
-  child.stderr.on('data', (d) => (stderr += d));
-  child.stdin.end(input);
-  return /** @type {Promise<{ status: number | null, stdout: string, stderr: string }>} */ (
-    new Promise((ok) => child.on('close', (status) => ok({ status, stdout, stderr })))
-  );
-}
+const person = (f, args, opts) => asPerson(f.repo, ['approve', ...args], opts);
 
 /**
  * A fixture whose changed entry has a new render and, in check.json, the engine's mask fields.

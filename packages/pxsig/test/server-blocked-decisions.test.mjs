@@ -11,11 +11,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { a11yReview } from '../src/serve/a11y.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture } from './fixture.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 test('a blocked entry takes no decision: approve, reject, mark reviewed and a11y are refused, nothing is written', async (t) => {
   const f = fixture({ t });
@@ -33,17 +32,8 @@ test('a blocked entry takes no decision: approve, reject, mark reviewed and a11y
     },
   });
   writeFileSync(checkPath, JSON.stringify(check));
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
+  const { app, srv, S } = await startInProcess(f);
   try {
-    await app.start();
-    const { srv } = app;
-    const S = [...srv.states.values()][0];
-    await S.integrityDone;
     const said = `${id}: the masks block this entry, and the author fixes it (no decision is needed): mask needs a reason: span[data-volatile]; give data-volatile a reason, e.g. data-volatile="relative time"`;
     const sha256 = 'a'.repeat(64);
     for (const action of ['reject', 'approve', 'mark-reviewed'])

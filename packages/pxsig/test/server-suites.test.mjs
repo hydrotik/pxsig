@@ -17,13 +17,12 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { NEEDS_PERSON } from '../src/lib/guard.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { suiteOf } from '../src/serve/suites.mjs';
 import { BROKEN, CHECKER, fixture, hasRust } from './fixture.mjs';
 import { raw } from './guard-helpers.mjs';
 import { noChildLeft } from './leftover.mjs';
 import { skipUnless } from './strict.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 /** The suite entry: Beta's default story, dark, at 390 px. */
 const W = 'components-beta--default@dark-390';
@@ -84,22 +83,12 @@ test(
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async (t) => {
     const f = withSuite(t);
-    const app = createPxsigServer({
-      ws: findWorkspace({ cwd: f.repo }),
-      flags: {},
-      port: 0,
-      open: false,
-    });
-    await app.start();
-    const { srv } = app;
+    const { app, srv, S, port, post, cli, mcp } = await startInProcess(f);
     /** @type {[string, Record<string, unknown>][]} */
     const events = [];
     const broadcast = srv.broadcast;
     srv.broadcast = (event, data = {}) => (events.push([event, data]), broadcast(event, data));
     try {
-      const S = [...srv.states.values()][0];
-      await S.integrityDone;
-      const port = Number(new URL(/** @type {string} */ (srv.url)).port);
       /** @param {string} path */
       const get = async (path) => {
         const r = await raw(port, { path });
@@ -107,15 +96,6 @@ test(
         assert.ok(!r.text.includes(f.repo), `${path}: no workspace path`);
         return r;
       };
-      /**
-       * @param {string} action
-       * @param {unknown} body
-       * @param {Record<string, string>} [headers]
-       */
-      const post = (action, body, headers = {}) =>
-        raw(port, { method: 'POST', path: `/__pxsig/${action}`, headers, body });
-      const cli = { 'x-pxsig-token': /** @type {string} */ (srv.tokens.cli) };
-      const mcp = { 'x-pxsig-token': /** @type {string} */ (srv.tokens.mcp) };
       /** @param {string} name */
       const read = (name) => JSON.parse(readFileSync(join(f.px, 'reports', name), 'utf8'));
 
@@ -262,22 +242,11 @@ test(
       );
     // A newer suite check that skipped it, as `pxsig check --suite all --only …` writes.
     suiteRow({ skipped: true, pass: true, changed: false });
-    const app = createPxsigServer({
-      ws: findWorkspace({ cwd: f.repo }),
-      flags: {},
-      port: 0,
-      open: false,
-    });
-    await app.start();
-    const { srv } = app;
+    const s = await startInProcess(f);
+    const { app, S } = s;
     try {
-      const S = [...srv.states.values()][0];
-      await S.integrityDone;
-      const port = Number(new URL(/** @type {string} */ (srv.url)).port);
-      const cli = { 'x-pxsig-token': /** @type {string} */ (srv.tokens.cli) };
       /** @param {string} action @param {unknown} body */
-      const post = (action, body) =>
-        raw(port, { method: 'POST', path: `/__pxsig/${action}`, headers: cli, body });
+      const post = (action, body) => s.post(action, body, s.cli);
       const sig = readFileSync(f.sig(id));
 
       // The render on disk is the project's: no suite decides in manifest.json, as before suites,

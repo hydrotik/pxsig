@@ -21,64 +21,14 @@ import { request } from 'node:http';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { KEEP } from '../src/lib/rejections.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
 import { a11yReview } from '../src/serve/a11y.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { tools } from '../src/tools/index.mjs';
-import {
-  linkCookie,
-  NEEDS_LINK_CODE,
-  NEEDS_PERSON_REPAIR,
-  NEEDS_REPAIR_LINK,
-} from '../src/lib/guard.mjs';
+import { NEEDS_LINK_CODE, NEEDS_PERSON_REPAIR, NEEDS_REPAIR_LINK } from '../src/lib/guard.mjs';
 import { fixture } from './fixture.mjs';
-import { raw } from './guard-helpers.mjs';
-import { noChildLeft } from './leftover.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 /** @typedef {ReturnType<typeof fixture>} Fixture */
-
-/**
- * A started server on the fixture, its one project, and the store files the test reads.
- * @param {Fixture} f
- */
-async function start(f) {
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
-  await app.start();
-  // A child the stopped server still holds fails that test in seconds (test/leftover.mjs).
-  const stop = app.stop;
-  app.stop = async () => {
-    await stop();
-    await noChildLeft('the server stopped');
-  };
-  const { srv } = app;
-  const S = [...srv.states.values()][0];
-  await S.integrityDone;
-  /** @param {string} name */
-  const read = (name) => JSON.parse(readFileSync(join(f.px, name), 'utf8'));
-  const port = Number(new URL(/** @type {string} */ (srv.url)).port);
-  /**
-   * A POST to the server's route `action`, with `headers`.
-   * @param {string} action
-   * @param {unknown} body
-   * @param {Record<string, string>} [headers]
-   */
-  const post = (action, body, headers = {}) =>
-    raw(port, { method: 'POST', path: `/__pxsig/${action}`, headers, body });
-  // The server made both tokens when it started.
-  const cli = { 'x-pxsig-token': /** @type {string} */ (srv.tokens.cli) };
-  const mcp = { 'x-pxsig-token': /** @type {string} */ (srv.tokens.mcp) };
-  // A page opened with the dashboard link: the cookie its ticket was traded for.
-  const cookie = `${linkCookie(port)}=${srv.links.redeem(srv.links.mint())}`;
-  const own = `http://127.0.0.1:${port}`;
-  const dashboard = { origin: own, 'sec-fetch-site': 'same-origin', cookie };
-  return { app, srv, S, read, post, cli, mcp, port, cookie, dashboard };
-}
 
 /**
  * Asserts the promise is refused with a 403 whose message starts with `start`.
@@ -94,7 +44,7 @@ const refused = (p, start) =>
 
 test("an assistant's notes never push out a person's rejection, so it cannot clear it", async (t) => {
   const f = fixture({ t });
-  const { app, srv, S, read } = await start(f);
+  const { stop, srv, S, read } = await startInProcess(f);
   try {
     const id = f.ids.changed;
     await review(srv, S, 'reject', id, { via: 'dashboard', note: 'too tight' });
@@ -120,7 +70,7 @@ test("an assistant's notes never push out a person's rejection, so it cannot cle
     assert.equal(read('reports/review.json')[id], undefined);
     assert.equal(open(), undefined);
   } finally {
-    await app.stop();
+    await stop();
   }
 });
 
@@ -135,7 +85,7 @@ test("an assistant may not reject over a person's approval or accept; a person m
     baseline: [],
   };
   writeFileSync(checkPath, JSON.stringify(check));
-  const { app, srv, S, read } = await start(f);
+  const { stop, srv, S, read } = await startInProcess(f);
   try {
     const id = f.ids.changed;
     await review(srv, S, 'approve', id, { via: 'dashboard' });
@@ -169,13 +119,13 @@ test("an assistant may not reject over a person's approval or accept; a person m
     const r = await review(srv, S, 'reject', id, { via: 'dashboard', note: 'no' });
     assert.equal(/** @type {{ state: string }} */ (r).state, 'rejected');
   } finally {
-    await app.stop();
+    await stop();
   }
 });
 
 test('an undo refuses a baseline changed since its approval: 409, the file kept', async (t) => {
   const f = fixture({ t });
-  const { app, srv, S, read } = await start(f);
+  const { stop, srv, S, read } = await startInProcess(f);
   try {
     const id = f.ids.changed;
     await review(srv, S, 'approve', id, { via: 'dashboard' });
@@ -192,7 +142,7 @@ test('an undo refuses a baseline changed since its approval: 409, the file kept'
     assert.deepEqual(readFileSync(f.sig(id)), changed, 'the changed baseline is left in place');
     assert.equal(read('reports/review.json')[id].state, 'approved');
   } finally {
-    await app.stop();
+    await stop();
   }
 });
 
@@ -212,7 +162,7 @@ test('an a11y.json that does not parse refuses a decision that writes it: 409, n
     '{\n<<<<<<< HEAD\n  "x--one": ["region"]\n=======\n  "x--two": []\n>>>>>>> b\n}\n';
   writeFileSync(a11yPath, conflicted);
   const sig = readFileSync(f.sig(id));
-  const { app, srv, S, post, cli } = await start(f);
+  const { stop, srv, S, post, cli } = await startInProcess(f);
   /** @param {Promise<unknown>} p */
   const unreadable = (p) =>
     assert.rejects(p, (e) => {
@@ -235,13 +185,13 @@ test('an a11y.json that does not parse refuses a decision that writes it: 409, n
     assert.deepEqual(readFileSync(f.sig(id)), sig, 'the baseline is not written');
     assert.ok(!existsSync(join(f.px, 'reports', 'a11y-review.json')), 'no accept recorded');
   } finally {
-    await app.stop();
+    await stop();
   }
 });
 
 test('a repair that writes baseline files needs a person: the link or the CLI token', async (t) => {
   const f = fixture({ t });
-  const { app, post, cli, mcp, port } = await start(f);
+  const { stop, post, cli, mcp, port } = await startInProcess(f);
   try {
     const id = f.ids.restorable;
     const body = { apply: true, only: ['restore-baseline-image'] };
@@ -292,7 +242,7 @@ test('a repair that writes baseline files needs a person: the link or the CLI to
     assert.equal(ok.status, 200, ok.text);
     assert.ok(f.hasBaseImage(id), 'restored');
   } finally {
-    await app.stop();
+    await stop();
   }
 });
 
@@ -307,7 +257,7 @@ test("an approval's kind is one `pxsig approve apply` sends; an unaccept's rule 
     baseline: [],
   };
   writeFileSync(checkPath, JSON.stringify(check));
-  const { app, read, post, cli } = await start(f);
+  const { stop, read, post, cli } = await startInProcess(f);
   try {
     const id = f.ids.changed;
     for (const kind of ['record-repair', 'environment', 'review', 7]) {
@@ -332,17 +282,21 @@ test("an approval's kind is one `pxsig approve apply` sends; an unaccept's rule 
     assert.equal(one.status, 200, one.text);
     assert.deepEqual(read('a11y.json')[a], []);
   } finally {
-    await app.stop();
+    await stop();
   }
 });
 
 test("a project's Storybook origin, even with the link's cookie, may only ask for a check", async (t) => {
   const f = fixture({ t });
-  const { app, post, cookie, dashboard } = await start(f);
+  const { stop, post, dashboard } = await startInProcess(f);
   try {
     const id = f.ids.restorable;
     // 127.0.0.1:1 is the fixture's Storybook: the same site as the server, so its pages get the cookie.
-    const sb = { origin: 'http://127.0.0.1:1', 'sec-fetch-site': 'same-site', cookie };
+    const sb = {
+      origin: 'http://127.0.0.1:1',
+      'sec-fetch-site': 'same-site',
+      cookie: dashboard.cookie,
+    };
     const repair = await post('repair', { apply: true, only: ['restore-baseline-image'] }, sb);
     assert.equal(repair.status, 403, repair.text);
     assert.ok(!f.hasBaseImage(id), 'nothing written');
@@ -357,7 +311,7 @@ test("a project's Storybook origin, even with the link's cookie, may only ask fo
     assert.equal(ok.status, 200, ok.text);
     assert.ok(f.hasBaseImage(id), 'restored');
   } finally {
-    await app.stop();
+    await stop();
   }
 });
 
@@ -391,7 +345,7 @@ const listen = (port, origin) =>
 
 test("a project's Storybook reads the event stream without rejections or a review's entry", async (t) => {
   const f = fixture({ t });
-  const { app, srv, S, port } = await start(f);
+  const { stop, srv, S, port } = await startInProcess(f);
   const own = await listen(port, null);
   // 127.0.0.1:1 is the fixture's Storybook (one of the server's allowed origins).
   const sb = await listen(port, 'http://127.0.0.1:1');
@@ -417,13 +371,13 @@ test("a project's Storybook reads the event stream without rejections or a revie
   } finally {
     own.close();
     sb.close();
-    await app.stop();
+    await stop();
   }
 });
 
 test('pxsig_review decides an id given twice once', async (t) => {
   const f = fixture({ t });
-  const { app, srv, read } = await start(f);
+  const { stop, srv, read } = await startInProcess(f);
   const was = { url: process.env.PXSIG_URL, ws: process.env.PXSIG_WORKSPACE };
   process.env.PXSIG_URL = /** @type {string} */ (srv.url);
   process.env.PXSIG_WORKSPACE = f.repo;
@@ -449,6 +403,6 @@ test('pxsig_review decides an id given twice once', async (t) => {
     else process.env.PXSIG_URL = was.url;
     if (was.ws === undefined) delete process.env.PXSIG_WORKSPACE;
     else process.env.PXSIG_WORKSPACE = was.ws;
-    await app.stop();
+    await stop();
   }
 });

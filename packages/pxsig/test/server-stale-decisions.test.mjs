@@ -16,13 +16,12 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { paths, sha256File } from '../src/lib/approvals.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { readCurrentReview } from '../src/lib/kept-decisions.mjs';
 import { review } from '../src/serve/review.mjs';
 import { a11yReview } from '../src/serve/a11y.mjs';
 import { fixture, hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 const skip = skipUnless(hasRust, 'Rust binary not built');
 
@@ -50,16 +49,7 @@ async function approvedThenBroughtIn(t) {
   const f = fixture({ t });
   const id = f.ids.changed;
   setRow(f.px, id, { renderSha256: 'c'.repeat(64), baselineSha256: 'f'.repeat(64) });
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
-  await app.start();
-  const { srv } = app;
-  const S = [...srv.states.values()][0];
-  await S.integrityDone;
+  const { app, srv, S } = await startInProcess(f);
   await review(srv, S, 'approve', id, { via: 'dashboard' });
   const approval = JSON.parse(readFileSync(join(f.px, 'reports', 'review.json'), 'utf8'))[id];
   const sig = paths(
@@ -121,16 +111,7 @@ test(
   async (t) => {
     const f = fixture({ t });
     const id = f.ids.changed;
-    const app = createPxsigServer({
-      ws: findWorkspace({ cwd: f.repo }),
-      flags: {},
-      port: 0,
-      open: false,
-    });
-    await app.start();
-    const { srv } = app;
-    const S = [...srv.states.values()][0];
-    await S.integrityDone;
+    const { app, srv, S } = await startInProcess(f);
     try {
       const reports = join(f.px, 'reports');
       const before = Date.now();
@@ -172,16 +153,7 @@ async function acceptedThenBroughtIn(t) {
     violations: ids.map((v) => ({ id: v, impact: 'serious', help: '', nodes: 1, targets: [] })),
   });
   setRow(f.px, id, { renderSha256: 'c'.repeat(64), a11y: found(['label']) });
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
-  await app.start();
-  const { srv } = app;
-  const S = [...srv.states.values()][0];
-  await S.integrityDone;
+  const { app, srv, S } = await startInProcess(f);
   const accept = await a11yReview(srv, S, 'a11y-accept', id, { via: 'dashboard' });
   setRow(f.px, id, {
     renderSha256: 'd'.repeat(64),

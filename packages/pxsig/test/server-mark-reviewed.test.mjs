@@ -19,11 +19,10 @@ import { test } from 'node:test';
 import { paths, readLog, sha256File } from '../src/lib/approvals.mjs';
 import { AGENT_DECISIONS, DECISIONS, linkCookie } from '../src/lib/guard.mjs';
 import { reviewState } from '../src/lib/integrity/unreviewed.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture } from './fixture.mjs';
 import { raw } from './guard-helpers.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 /**
  * @param {Promise<unknown>} p
@@ -62,17 +61,8 @@ test('the guard: mark-reviewed is a decision, and not an assistant’s', () => {
 
 test('mark reviewed: one log line over the bytes shown, nothing written; refusals; undo', async (t) => {
   const f = fixture({ t });
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
+  const { app, srv, S } = await startInProcess(f);
   try {
-    await app.start();
-    const { srv } = app;
-    const S = [...srv.states.values()][0];
-    await S.integrityDone;
     const { P, manifest } = S;
     const entry = (/** @type {string} */ id) =>
       /** @type {import('../src/types.js').ManifestEntry} */ (
@@ -146,17 +136,8 @@ test('mark reviewed: one log line over the bytes shown, nothing written; refusal
 
 test('approve refuses a passing entry: it would write the latest render over the baseline', async (t) => {
   const f = fixture({ t });
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
+  const { app, srv, S } = await startInProcess(f);
   try {
-    await app.start();
-    const { srv } = app;
-    const S = [...srv.states.values()][0];
-    await S.integrityDone;
     const e = /** @type {import('../src/types.js').ManifestEntry} */ (
       S.manifest.stories.find((x) => x.id === f.ids.ok)
     );
@@ -180,16 +161,7 @@ test('approve refuses a passing entry: it would write the latest render over the
  */
 async function started(t) {
   const f = fixture({ t });
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
-  await app.start();
-  const { srv } = app;
-  const S = [...srv.states.values()][0];
-  await S.integrityDone;
+  const { app, srv, S } = await startInProcess(f);
   compared(S, [f.ids.ok, f.ids.drift]);
   const hash = (/** @type {string} */ id) =>
     /** @type {string} */ (
