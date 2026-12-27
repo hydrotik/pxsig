@@ -6,12 +6,11 @@
  */
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { noChromium } from './flows-helpers.mjs';
+import { launchChromium, buildAdapter } from './flows-helpers.mjs';
 import { scenarioData, scenarioNames } from '../fixtures/scenarios.mjs';
 import { screenProblems } from '../ui-tools.mjs';
 import { copyTree } from '../../../scripts/lib/copy-tree.mjs';
@@ -19,7 +18,6 @@ import { copyTree } from '../../../scripts/lib/copy-tree.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dashboard = path.dirname(here);
 const repo = path.resolve(dashboard, '..', '..');
-const require = createRequire(path.join(dashboard, '../pxsig/package.json'));
 const { CheckSetupError, dashboardCheck, isDashboardBuild } =
   await import('../../pxsig/src/dashboard-check.mjs');
 const catalogue = JSON.parse(
@@ -33,38 +31,11 @@ let good = null;
 let broken = null;
 let reference = null;
 
-/** Build an adapter folder with the dashboard's own Vite setup, as flows.test.mjs does. */
-async function buildWith(adapterDir, outDir) {
-  const { build, version } = await import('vite');
-  const react = (await import('@vitejs/plugin-react')).default;
-  const { vanillaExtractPlugin } = await import('@vanilla-extract/vite-plugin');
-  const { dashboardConfig } = await import('../build-config.mjs');
-  // The shipped build (one classic script), as in classic/ of `pxsig dashboard build`'s output.
-  const config = await dashboardConfig({
-    adapter: adapterDir,
-    cwd: repo,
-    outDir,
-    resolveFrom: [dashboard],
-    react,
-    vanillaExtractPlugin,
-    viteVersion: version,
-  });
-  await build({ ...config, configFile: false, logLevel: 'silent' });
-  return outDir;
-}
-
 before(async () => {
-  try {
-    const { chromium } = require('playwright');
-    browser = await chromium.launch(
-      process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}
-    );
-  } catch (e) {
-    skip = noChromium(e);
-    return;
-  }
+  ({ browser, skip } = await launchChromium());
+  if (skip) return;
   tmp = mkdtempSync(path.join(tmpdir(), 'pxsig-dashboard-check-'));
-  good = await buildWith(path.join(repo, 'examples/custom-ui/pxsig-ui'), path.join(tmp, 'good'));
+  good = await buildAdapter(path.join(repo, 'examples/custom-ui/pxsig-ui'), path.join(tmp, 'good'));
   // The reference column: the same build in another folder (the prebuilt one needs the private
   // design system, so the test stands in for it).
   reference = path.join(tmp, 'reference');
@@ -80,7 +51,7 @@ before(async () => {
     index,
     `${marked}\nexport function Card(): never {\n  throw new Error('sample: this Card is broken');\n}\n`
   );
-  broken = await buildWith(brokenUi, path.join(tmp, 'broken'));
+  broken = await buildAdapter(brokenUi, path.join(tmp, 'broken'));
 });
 after(async () => {
   await browser?.close();

@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SCENARIOS } from '../fixtures/scenarios.mjs';
-import { setupFlows, skip, open } from './flows-helpers.mjs';
+import { setupFlows, skip, open, ready, posted } from './flows-helpers.mjs';
 
 setupFlows();
 
@@ -18,22 +18,6 @@ const light = `${story}@light`;
 const approving = { allowed: true, folder: 'demo', command: 'pnpm exec pxsig serve --link' };
 // Copy for an agent writes to the clipboard: kept on the page instead, for the test to read.
 const init = `navigator.clipboard.writeText = async (v) => { window.__copied = v; };`;
-
-/** @param {import('playwright').Page} page */
-const ready = async (page) => {
-  await page.getByRole('group', { name: 'Image comparison' }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
-};
-
-/**
- * @param {{ name: string, body: Record<string, unknown> }[]} posts
- * @param {string} name
- */
-const posted = async (posts, name) => {
-  for (let i = 0; i < 100 && !posts.some((p) => p.name === name); i++)
-    await new Promise((r) => setTimeout(r, 50));
-  return posts.find((p) => p.name === name);
-};
 
 /** @param {import('playwright').Page} page */
 const copied = (page) => page.evaluate(() => /** @type {any} */ (window).__copied);

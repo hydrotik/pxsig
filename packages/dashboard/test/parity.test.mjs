@@ -8,16 +8,14 @@
  */
 import assert from 'node:assert/strict';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { noChromium } from './flows-helpers.mjs';
+import { launchChromium } from './flows-helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..', '..');
-const require = createRequire(path.join(here, '../../pxsig/package.json'));
 const { argsParam, compareSides, parityPairs, paritySummary, runParity, storyUrl } =
   await import('../../pxsig/src/dashboard-check/parity.mjs');
 const { CHROMIUM_ARGS } = await import('../../pxsig/src/lib/capture/browser.mjs');
@@ -26,15 +24,7 @@ const out = mkdtempSync(path.join(tmpdir(), 'pxsig-parity-'));
 let browser = null;
 let skip = false;
 before(async () => {
-  try {
-    const { chromium } = require('playwright');
-    browser = await chromium.launch({
-      args: [...CHROMIUM_ARGS],
-      ...(process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}),
-    });
-  } catch (e) {
-    skip = noChromium(e);
-  }
+  ({ browser, skip } = await launchChromium({ args: [...CHROMIUM_ARGS] }));
 });
 after(async () => {
   await browser?.close();

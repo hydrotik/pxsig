@@ -7,7 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { data, entry, row } from '../fixtures/scenarios.mjs';
+import { changedIssue, data, entry, row } from '../fixtures/scenarios.mjs';
 import { setupFlows, skip, open } from './flows-helpers.mjs';
 
 setupFlows();
@@ -36,12 +36,7 @@ test('drift: an open item while any entry drifts, and the filter lists exactly t
         reasons: ['ssim 0.9 < min 0.99'],
       }),
     ],
-    entries: Object.values(ids).map((id) =>
-      entry(
-        id,
-        id === ids.changed ? [{ code: 'changed', severity: 'warn', reason: 'gate failed' }] : []
-      )
-    ),
+    entries: Object.values(ids).map((id) => entry(id, id === ids.changed ? [changedIssue] : [])),
   });
   const { page, errors } = await open(d, { hash: '#overview' });
   try {

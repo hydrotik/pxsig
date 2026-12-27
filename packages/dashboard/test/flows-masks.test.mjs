@@ -7,15 +7,15 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 // scenarios.mjs first: it imports masks.mjs, whose helpers import it back.
-import { data, entry, row } from '../fixtures/scenarios.mjs';
+import { changedIssue, data, entry, row } from '../fixtures/scenarios.mjs';
 import { masksChangedRow } from '../fixtures/masks.mjs';
 import { sampleImages } from '../../pxsig/src/dashboard-check/server.mjs';
-import { setupFlows, skip, open } from './flows-helpers.mjs';
+import { setupFlows, skip, open, ready } from './flows-helpers.mjs';
 
 setupFlows();
 
 const story = 'ui-activity-row--default';
-const issue = [{ code: 'changed', severity: 'warn', reason: 'gate failed' }];
+const issue = [changedIssue];
 const reason = 'masks changed: 1 added, 1 removed, 1 grew';
 // The same image as baseline and render: the masks alone changed.
 const same = () => {
@@ -30,11 +30,6 @@ const masksOnly = row(story, {
   ...masksChangedRow(),
 });
 
-/** @param {import('playwright').Page} page */
-const ready = async (page) => {
-  await page.getByRole('group', { name: 'Image comparison' }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
-};
 /** Each mask line's text, in order. @param {import('playwright').Page} page */
 const lines = (page) =>
   page.getByRole('list', { name: 'Masks' }).getByRole('listitem').allTextContents();

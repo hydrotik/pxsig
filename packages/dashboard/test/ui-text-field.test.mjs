@@ -7,33 +7,22 @@
  * PXSIG_DS_SOURCE names a design-system checkout. Skips when no Chromium is available.
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { noChromium } from './flows-helpers.mjs';
+import { launchChromium, buildAdapter, openBuilt } from './flows-helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const dashboard = path.dirname(here);
-const repo = path.resolve(dashboard, '..', '..');
 const harness = path.join(here, 'harness', 'text-field');
-const require = createRequire(path.join(dashboard, '../pxsig/package.json'));
 
 let browser = null;
 let skip = false;
 const outs = [];
 
 before(async () => {
-  try {
-    const { chromium } = require('playwright');
-    browser = await chromium.launch(
-      process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}
-    );
-  } catch (e) {
-    skip = noChromium(e);
-  }
+  ({ browser, skip } = await launchChromium());
 });
 after(async () => {
   await browser?.close();
@@ -42,32 +31,10 @@ after(async () => {
 
 /** The harness built with `adapter` (a built-in name or a path), open in a new page. */
 async function open(adapter) {
-  const { build, version } = await import('vite');
-  const react = (await import('@vitejs/plugin-react')).default;
-  const { vanillaExtractPlugin } = await import('@vanilla-extract/vite-plugin');
-  const { dashboardConfig } = await import('../build-config.mjs');
   const out = mkdtempSync(path.join(tmpdir(), 'pxsig-text-field-'));
   outs.push(out);
-  const config = await dashboardConfig({
-    adapter,
-    cwd: repo,
-    outDir: out,
-    resolveFrom: [dashboard],
-    react,
-    vanillaExtractPlugin,
-    viteVersion: version,
-  });
-  await build({ ...config, root: harness, configFile: false, logLevel: 'silent' });
-  const page = await browser.newPage();
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  // Served from the build folder at an http origin; nothing else loads.
-  await page.route('**', (route) => route.abort());
-  await page.route('http://text-field.test/**', (route) => {
-    const file = path.join(out, new URL(route.request().url()).pathname);
-    return existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
-  });
-  await page.goto('http://text-field.test/index.html');
+  await buildAdapter(adapter, out, { root: harness });
+  const { page, errors } = await openBuilt(browser, out, 'text-field.test');
   await page.getByRole('textbox', { name: 'Reason' }).waitFor({ timeout: 10_000 });
   assert.deepEqual(errors, []);
   return page;

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
-import { changed, data, entry, row } from '../fixtures/scenarios.mjs';
+import { changed, changedIssue, data, entry, row } from '../fixtures/scenarios.mjs';
 import { setupFlows, browser, skip, base, open } from './flows-helpers.mjs';
 
 setupFlows();
@@ -57,8 +57,8 @@ test("with approvals.byStory, the inspector approves a story's entries together,
       row('ui-button--ok'),
     ],
     entries: [
-      entry(story, [{ code: 'changed', severity: 'warn', reason: 'gate failed' }]),
-      entry(`${story}@light`, [{ code: 'changed', severity: 'warn', reason: 'gate failed' }]),
+      entry(story, [changedIssue]),
+      entry(`${story}@light`, [changedIssue]),
       entry('ui-button--ok'),
     ],
   });
@@ -105,7 +105,7 @@ test("the inspector's re-check says Queued until the entry's run ends; what was 
   const id = 'ui-button--primary';
   const d = data({
     rows: [row(id, changed)],
-    entries: [entry(id, [{ code: 'changed', severity: 'warn', reason: 'gate failed' }])],
+    entries: [entry(id, [changedIssue])],
   });
   // The event stream closes and comes back every 100 ms; each time it says what `next` holds.
   /** @type {string[]} */
@@ -140,7 +140,7 @@ test("the inspector's re-check says Queued until the entry's run ends; what was 
 test('Reject and Approve keep their place whatever else the review group shows', async (t) => {
   if (skip) return t.skip(skip);
   const story = 'ui-button--primary';
-  const issue = [{ code: 'changed', severity: 'warn', reason: 'gate failed' }];
+  const issue = [changedIssue];
   const a11y = { violations: [{ id: 'color-contrast', impact: 'serious' }], new: 2, baseline: [] };
   /** Each state the group can be in, as the data that puts the inspector on `story` in it. */
   const states = {
@@ -199,7 +199,7 @@ test('without the dashboard link the inspector says Read only up front, and the 
   const story = 'ui-button--primary';
   const d = data({
     rows: [row(story, changed)],
-    entries: [entry(story, [{ code: 'changed', severity: 'warn', reason: 'gate failed' }])],
+    entries: [entry(story, [changedIssue])],
   });
   const command = 'pnpm exec pxsig serve --link';
   const where = { folder: 'demo', command };
@@ -247,7 +247,7 @@ test('the dashboard link: its ticket is traded once and leaves the address bar',
   const story = 'ui-button--primary';
   const d = data({
     rows: [row(story, changed)],
-    entries: [entry(story, [{ code: 'changed', severity: 'warn', reason: 'gate failed' }])],
+    entries: [entry(story, [changedIssue])],
   });
   const { page, posts } = await open(d, { hash: `#inspect=${story}&ticket=${'a'.repeat(64)}` });
   try {
@@ -282,7 +282,7 @@ test('a decision without the dashboard link says how to get it, under the header
   const story = 'ui-button--primary';
   const d = data({
     rows: [row(story, changed)],
-    entries: [entry(story, [{ code: 'changed', severity: 'warn', reason: 'gate failed' }])],
+    entries: [entry(story, [changedIssue])],
   });
   const { page } = await open(d, {
     hash: `#inspect=${story}`,
@@ -311,7 +311,7 @@ test('the Storybook panel decides through a small window of the server, which cl
   const story = 'ui-button--primary';
   const d = data({
     rows: [row(story, changed)],
-    entries: [entry(story, [{ code: 'changed', severity: 'warn', reason: 'gate failed' }])],
+    entries: [entry(story, [changedIssue])],
   });
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
   const posts = [];

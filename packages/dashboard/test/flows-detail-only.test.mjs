@@ -8,15 +8,15 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { data, entry, row } from '../fixtures/scenarios.mjs';
-import { setupFlows, skip, open } from './flows-helpers.mjs';
+import { changedIssue, data, entry, row } from '../fixtures/scenarios.mjs';
+import { setupFlows, skip, open, ready } from './flows-helpers.mjs';
 
 const { PNG } = createRequire(new URL('../../pxsig/package.json', import.meta.url))('pngjs');
 
 setupFlows();
 
 const story = 'ui-card--subtle';
-const issue = [{ code: 'changed', severity: 'warn', reason: 'gate failed' }];
+const issue = [changedIssue];
 // 320×200: 20 columns of 16 px tiles. The render lightens x 64–127, y 64–95 by 12 per channel,
 // under the default tolerance of 16: tiles 4–7 of rows 4 and 5.
 const tripped = [84, 85, 86, 87, 104, 105, 106, 107];
@@ -40,11 +40,6 @@ const detailRow = row(story, {
   detail: { changedTiles: 8, newEdgeTiles: 0, maxBlockDelta: 12, tripped },
 });
 
-/** @param {import('playwright').Page} page */
-const ready = async (page) => {
-  await page.getByRole('group', { name: 'Image comparison' }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
-};
 /** The change stepper's text. @param {import('playwright').Page} page */
 const stepper = (page) =>
   page

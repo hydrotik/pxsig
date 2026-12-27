@@ -8,21 +8,19 @@
  * only when PXSIG_DS_SOURCE names a design-system checkout. Skips when no Chromium is available.
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { contractShape, readChanges, readLock } from '../ui-tools.mjs';
 import { compareVersions } from '../ui-tools/contract.mjs';
-import { noChromium } from './flows-helpers.mjs';
+import { launchChromium, buildAdapter, openBuilt } from './flows-helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dashboard = path.dirname(here);
 const repo = path.resolve(dashboard, '..', '..');
 const harness = path.join(here, 'harness', 'chart');
-const require = createRequire(path.join(dashboard, '../pxsig/package.json'));
 
 test('the contract: Chart takes an optional label and summary, since 1.9.0', () => {
   const props = readFileSync(path.join(dashboard, 'src/ui/contract/props.ts'), 'utf8');
@@ -49,14 +47,7 @@ let skip = false;
 const outs = [];
 
 before(async () => {
-  try {
-    const { chromium } = require('playwright');
-    browser = await chromium.launch(
-      process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}
-    );
-  } catch (e) {
-    skip = noChromium(e);
-  }
+  ({ browser, skip } = await launchChromium());
 });
 after(async () => {
   await browser?.close();
@@ -65,32 +56,13 @@ after(async () => {
 
 /** The harness built with `adapter` (a built-in name), open in a new page. */
 async function open(adapter) {
-  const { build, version } = await import('vite');
-  const react = (await import('@vitejs/plugin-react')).default;
-  const { vanillaExtractPlugin } = await import('@vanilla-extract/vite-plugin');
-  const { dashboardConfig } = await import('../build-config.mjs');
   const out = mkdtempSync(path.join(tmpdir(), 'pxsig-chart-'));
   outs.push(out);
-  const config = await dashboardConfig({
-    adapter,
-    cwd: repo,
-    outDir: out,
-    resolveFrom: [dashboard],
-    react,
-    vanillaExtractPlugin,
-    viteVersion: version,
+  await buildAdapter(adapter, out, { root: harness });
+  const { page, errors } = await openBuilt(browser, out, 'chart.test', {
+    width: 1024,
+    height: 900,
   });
-  await build({ ...config, root: harness, configFile: false, logLevel: 'silent' });
-  const page = await browser.newPage({ viewport: { width: 1024, height: 900 } });
-  const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  // Served from the build folder at an http origin; nothing else loads.
-  await page.route('**', (route) => route.abort());
-  await page.route('http://chart.test/**', (route) => {
-    const file = path.join(out, new URL(route.request().url()).pathname);
-    return existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
-  });
-  await page.goto('http://chart.test/index.html');
   await page.getByRole('button', { name: 'After' }).waitFor({ timeout: 10_000 });
   assert.deepEqual(errors, []);
   return page;

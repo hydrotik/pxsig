@@ -262,8 +262,10 @@ export function spread(d) {
 // --- named scenarios ----------------------------------------------------------------------------
 
 const PRIMARY = 'ui-button--primary';
-const changedIssue = { code: 'changed', severity: 'warn', reason: 'gate failed' };
-const contrast = {
+/** The issue of a changed entry whose gate failed. */
+export const changedIssue = { code: 'changed', severity: 'warn', reason: 'gate failed' };
+/** An axe color-contrast violation on two nodes. */
+export const contrast = {
   id: 'color-contrast',
   impact: 'serious',
   help: 'Elements must meet minimum color contrast ratio thresholds',

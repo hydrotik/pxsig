@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "build": "node ../../scripts/dashboard-build.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node test/run.mjs"
   },
   "devDependencies": {
     "@babel/core": "^7.29.21",

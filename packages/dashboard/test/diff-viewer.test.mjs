@@ -5,16 +5,13 @@
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { noChromium } from './flows-helpers.mjs';
+import { launchChromium } from './flows-helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const dashboard = path.dirname(here);
-const require = createRequire(path.join(dashboard, '../pxsig/package.json'));
 
 let browser = null;
 let page = null;
@@ -22,16 +19,8 @@ let skip = false;
 let out = null;
 
 before(async () => {
-  let chromium;
-  try {
-    ({ chromium } = require('playwright'));
-    browser = await chromium.launch(
-      process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}
-    );
-  } catch (e) {
-    skip = noChromium(e);
-    return;
-  }
+  ({ browser, skip } = await launchChromium());
+  if (skip) return;
   const { build, version } = await import('vite');
   const react = (await import('@vitejs/plugin-react')).default;
   out = mkdtempSync(path.join(tmpdir(), 'pxsig-dv-'));

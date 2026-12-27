@@ -5,28 +5,16 @@
  * executable).
  */
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { noChromium } from './flows-helpers.mjs';
+import { launchChromium } from './flows-helpers.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const require = createRequire(path.join(here, '../../pxsig/package.json'));
 const { inspectFidelity } = await import('../../pxsig/src/dashboard-check/fidelity.mjs');
 const { copyStrings } = await import('../../pxsig/src/dashboard-check.mjs');
 
 let browser = null;
 let skip = false;
 before(async () => {
-  try {
-    const { chromium } = require('playwright');
-    browser = await chromium.launch(
-      process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}
-    );
-  } catch (e) {
-    skip = noChromium(e);
-  }
+  ({ browser, skip } = await launchChromium());
 });
 after(async () => {
   await browser?.close();

@@ -9,18 +9,16 @@
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { noChromium } from './flows-helpers.mjs';
+import { launchChromium, buildAdapter } from './flows-helpers.mjs';
 import { copyTree } from '../../../scripts/lib/copy-tree.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dashboard = path.dirname(here);
 const repo = path.resolve(dashboard, '..', '..');
-const require = createRequire(path.join(dashboard, '../pxsig/package.json'));
 const { dashboardCheck } = await import('../../pxsig/src/dashboard-check.mjs');
 const catalogue = JSON.parse(
   readFileSync(path.join(dashboard, 'fixtures', 'screens.json'), 'utf8')
@@ -86,53 +84,26 @@ let broken = null;
 let wrapping = null;
 let unmarked = null;
 
-/** Build an adapter folder with the dashboard's own Vite setup, as dashboard-check.test.mjs does. */
-async function buildWith(adapterDir, outDir) {
-  const { build, version } = await import('vite');
-  const react = (await import('@vitejs/plugin-react')).default;
-  const { vanillaExtractPlugin } = await import('@vanilla-extract/vite-plugin');
-  const { dashboardConfig } = await import('../build-config.mjs');
-  // The shipped build (one classic script), as in classic/ of `pxsig dashboard build`'s output.
-  const config = await dashboardConfig({
-    adapter: adapterDir,
-    cwd: repo,
-    outDir,
-    resolveFrom: [dashboard],
-    react,
-    vanillaExtractPlugin,
-    viteVersion: version,
-  });
-  await build({ ...config, configFile: false, logLevel: 'silent' });
-  return outDir;
-}
-
 before(async () => {
-  try {
-    const { chromium } = require('playwright');
-    browser = await chromium.launch(
-      process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}
-    );
-  } catch (e) {
-    skip = noChromium(e);
-    return;
-  }
+  ({ browser, skip } = await launchChromium());
+  if (skip) return;
   tmp = mkdtempSync(path.join(tmpdir(), 'pxsig-dashboard-fidelity-'));
   const example = path.join(repo, 'examples/custom-ui/pxsig-ui');
-  good = await buildWith(example, path.join(tmp, 'good'));
+  good = await buildAdapter(example, path.join(tmp, 'good'));
   const brokenUi = path.join(tmp, 'broken-ui');
   copyTree(example, brokenUi);
   const css = path.join(brokenUi, 'theme.css');
   writeFileSync(css, `${readFileSync(css, 'utf8')}${BROKEN_CSS}`);
   const index = path.join(brokenUi, 'index.tsx');
   writeFileSync(index, `${readFileSync(index, 'utf8')}${BROKEN_STATS}`);
-  broken = await buildWith(brokenUi, path.join(tmp, 'broken'));
+  broken = await buildAdapter(brokenUi, path.join(tmp, 'broken'));
   const wrapUi = path.join(tmp, 'wrap-ui');
   copyTree(example, wrapUi);
   writeFileSync(
     path.join(wrapUi, 'theme.css'),
     `${readFileSync(path.join(wrapUi, 'theme.css'), 'utf8')}${WRAPPING_CSS}`
   );
-  wrapping = await buildWith(wrapUi, path.join(tmp, 'wrap'));
+  wrapping = await buildAdapter(wrapUi, path.join(tmp, 'wrap'));
   const bareUi = path.join(tmp, 'bare-ui');
   copyTree(example, bareUi);
   const nav = path.join(bareUi, 'nav.tsx');
@@ -140,7 +111,7 @@ before(async () => {
   const forwards = "className={['plain-nav', className].filter(Boolean).join(' ')}";
   assert.ok(text.includes(forwards), 'the example TopNav forwards className');
   writeFileSync(nav, text.replace(forwards, 'className="plain-nav"'));
-  unmarked = await buildWith(bareUi, path.join(tmp, 'bare'));
+  unmarked = await buildAdapter(bareUi, path.join(tmp, 'bare'));
 });
 after(async () => {
   await browser?.close();

@@ -6,26 +6,14 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changed, data, entry, row } from '../fixtures/scenarios.mjs';
-import { setupFlows, skip, open } from './flows-helpers.mjs';
+import { changed, changedIssue, contrast, data, entry, row } from '../fixtures/scenarios.mjs';
+import { setupFlows, skip, open, ready } from './flows-helpers.mjs';
 
 setupFlows();
 
 const story = 'ui-button--primary';
-const issue = [{ code: 'changed', severity: 'warn', reason: 'gate failed' }];
-const contrast = {
-  id: 'color-contrast',
-  impact: 'serious',
-  help: 'Elements must meet minimum color contrast ratio thresholds',
-  nodes: 2,
-  targets: ['.label'],
-};
+const issue = [changedIssue];
 
-/** @param {import('playwright').Page} page */
-const ready = async (page) => {
-  await page.getByRole('group', { name: 'Image comparison' }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
-};
 /** The side panel's section headings, in order. @param {import('playwright').Page} page */
 const sections = (page) =>
   page.evaluate(() =>

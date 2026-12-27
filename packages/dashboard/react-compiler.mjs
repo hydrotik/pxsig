@@ -1,6 +1,6 @@
 /**
  * react-compiler.mjs — the React Compiler (babel-plugin-react-compiler) in this repository's
- * dashboard build (vite.config.mjs) and in the flows tests' build (test/flows-helpers.mjs), over the
+ * dashboard build (vite.config.mjs) and in the flows tests' build (test/flows-build.mjs), over the
  * dashboard's own sources: src/, the built-in adapters in src/ui/adapters included. An adapter
  * outside src/ (examples/custom-ui) and the design system are not compiled.
  *
