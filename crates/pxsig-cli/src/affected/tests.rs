@@ -111,3 +111,44 @@ fn the_walk_ends_on_a_link_loop_and_lists_a_linked_folder_under_both_names() {
     );
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[cfg(unix)]
+#[test]
+fn the_walk_lists_a_folder_under_at_most_four_names_on_a_ladder_of_links() {
+    // l0 … l20, each with x.ts and two links (`a`, `b`) to the next: 2^20 names for l20.
+    let d = super::test_support::tmp("walk-ladder");
+    for k in 0..=20 {
+        super::test_support::write(&d, &format!("l{k}/x.ts"), "");
+        if k < 20 {
+            for link in ["a", "b"] {
+                let next = format!("../l{}", k + 1);
+                std::os::unix::fs::symlink(next, d.join(format!("l{k}/{link}"))).unwrap();
+            }
+        }
+    }
+    let mut files = Vec::new();
+    super::paths::walk(&d.join("l0"), &mut files);
+    // l0 under one name, l1 under two, l2 to l20 under four each.
+    assert_eq!(files.len(), 1 + 2 + 4 * 19);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_folder_reached_by_more_than_four_names_is_listed_under_the_first_four_in_name_order() {
+    let d = super::test_support::tmp("walk-names");
+    super::test_support::write(&d, "src/real/x.ts", "");
+    for link in ["e", "c", "a", "d", "b"] {
+        std::os::unix::fs::symlink("real", d.join(format!("src/{link}"))).unwrap();
+    }
+    let mut files = Vec::new();
+    super::paths::walk(&d.join("src"), &mut files);
+    let src = d.join("src");
+    assert_eq!(
+        files,
+        ["a", "b", "c", "d"]
+            .map(|n| src.join(n).join("x.ts"))
+            .to_vec()
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
