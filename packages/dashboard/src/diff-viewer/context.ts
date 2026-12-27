@@ -14,7 +14,7 @@ export const cls = <S>(c: ClassName<S> | undefined, state: S) =>
   typeof c === 'function' ? c(state) : c;
 
 /** A tiny external store: zoom and probe change per frame, and only their readers re-render. */
-export function createStore() {
+export function createViewerStore() {
   let snap: { zoom: number; probe: Probe | null } = { zoom: 1, probe: null };
   const subs = new Set<() => void>();
   return {
@@ -43,7 +43,7 @@ export interface Ctx {
   setSplit: (v: number) => void;
   activeRegion: number;
   setActiveRegion: (i: number) => void;
-  store: ReturnType<typeof createStore>;
+  store: ReturnType<typeof createViewerStore>;
   actions: DiffViewerActions;
   /** The Viewport element registers itself here. */
   viewportRef: React.MutableRefObject<HTMLElement | null>;
@@ -69,7 +69,7 @@ export function useDiffViewer() {
   if (!c) throw new Error('DiffViewer parts must be inside <DiffViewer.Root>');
   return c;
 }
-export const useStore = <T>(pick: (s: { zoom: number; probe: Probe | null }) => T) => {
+export const useViewerState = <T>(pick: (s: { zoom: number; probe: Probe | null }) => T) => {
   const { store } = useDiffViewer();
   return React.useSyncExternalStore(store.subscribe, () => pick(store.get()));
 };

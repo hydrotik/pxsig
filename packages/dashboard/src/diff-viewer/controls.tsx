@@ -1,6 +1,6 @@
 /** The diff viewer's controls (DiffViewer.tsx): the mode group and the zoom controls. */
 import React from 'react';
-import { type ClassName, cls, type Render, useDiffViewer, useStore } from './context';
+import { type ClassName, cls, type Render, useDiffViewer, useViewerState } from './context';
 import type { DiffMode } from './types';
 import { useZoomState } from './zoom-state';
 
@@ -86,7 +86,7 @@ export interface ZoomControlsProps {
 /** Zoom out, the zoom level (announced politely), zoom in, fit, actual size. */
 export function ZoomControls({ labels = {}, step = 1.5, className, render }: ZoomControlsProps) {
   const c = useDiffViewer();
-  const zoom = useStore((s) => s.zoom);
+  const zoom = useViewerState((s) => s.zoom);
   const state = useZoomState(zoom, c.actions, step);
   const props = {
     role: 'group',
