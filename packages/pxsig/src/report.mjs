@@ -47,6 +47,7 @@ import { rejectionOptions } from './lib/rejections/packet.mjs';
 import { rejectionPrompt } from './lib/rejections/prompt.mjs';
 import { buildIdentity } from './lib/build-identity.mjs';
 import { readManifest } from './lib/manifest-read.mjs';
+import { withCauses } from './lib/mask-words.mjs';
 /** @import { Manifest, Project } from './types.js' */
 /** @import { CheckReport } from './types/t5.js' */
 /** @import { ReactLive } from './types/react.js' */
@@ -216,7 +217,8 @@ export function buildData(
     stories: [],
   };
   const read = (/** @type {string} */ name) => readJson(join(P.store.reports, `${name}.json`));
-  const check = /** @type {CheckReport | null} */ (read('check'));
+  // Every blocked row with its causes by code, so the dashboard never reads the engine's words.
+  const check = withCauses(/** @type {CheckReport | null} */ (read('check')));
   // The React analysis: always when served, else only with results to show (lib/react/data.mjs).
   const react = reactData(P, { check, live });
   return {

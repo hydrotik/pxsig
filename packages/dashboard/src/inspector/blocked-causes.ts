@@ -19,27 +19,9 @@ export const CAUSES = [
 ] as const;
 
 /**
- * How the engine starts the reason for each cause, by code: a row from an engine that writes no
- * `causes` (an older one, or a check.json it wrote) has only its `reasons`, told apart by these
- * (lib/mask-words.mjs `blockedWords`; test/dashboard-constants.test.mjs keeps them equal).
+ * The causes of the entry's block, by code, with the reason the engine gave each. Every blocked
+ * check-report row the server or a static report sends carries them: pxsig fills them in for a
+ * row from an engine that writes none (lib/mask-words.mjs `rowWithCauses`: the data, with the
+ * suites' reports, and a review event's row). None for a row without them.
  */
-export const WORDS: Record<(typeof CAUSES)[number], string> = {
-  container: 'mask on a container',
-  reason: 'mask needs a reason',
-  unmeasured: 'mask not measured',
-  overflow: 'mask content outside its box',
-  coverage: 'masks cover ',
-  root: 'a mask covers the story root',
-};
-
-/** The causes of the entry's block, as the engine wrote them: `masksBlocked.causes`, or for a
- * row without them, each of its `reasons` that starts as one of `WORDS`. */
-export const causesOf = (row: Pick<Row, 'masksBlocked' | 'reasons'>) => {
-  const b = row.masksBlocked;
-  if (!b) return [];
-  if (b.causes) return b.causes;
-  return (row.reasons ?? []).flatMap((reason) => {
-    const code = CAUSES.find((c) => reason.startsWith(WORDS[c]));
-    return code ? [{ code, reason }] : [];
-  });
-};
+export const causesOf = (row: Pick<Row, 'masksBlocked'>) => row.masksBlocked?.causes ?? [];
