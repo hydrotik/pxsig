@@ -16,8 +16,9 @@ import { test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
 import { sampleImages, scenarioServer } from '../src/dashboard-check/server.mjs';
 import { fixture, hasRust, tempDir } from './fixture.mjs';
-import { dashboardDir, serve } from './guard-helpers.mjs';
+import { dashboardDir } from './guard-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { serve } from './server-helpers.mjs';
 /** @import { DashboardFixtures } from '../src/types/t4.js' */
 
 const SCRIPT = 'export const pxsig = "a readable script";\n'.repeat(400);
@@ -71,7 +72,7 @@ test(
     const f = fixture();
     const dash = dashboardDir();
     writeFileSync(join(dash, 'app.js'), SCRIPT);
-    const S = await serve(f, { PXSIG_DASHBOARD_DIR: dash });
+    const S = await serve(f, { env: { PXSIG_DASHBOARD_DIR: dash } });
     try {
       const gz = await get(`${S.url}/report/app.js`, GZIP);
       assert.equal(gz.status, 200);
@@ -113,7 +114,7 @@ test(
       page,
       `<!doctype html><title>diff</title>${'<p>a changed region</p>'.repeat(200)}`
     );
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     try {
       for (const [path, size] of [
         [`/p/fixture/diffs/latest/${ok}.diff.html`, statSync(page).size],

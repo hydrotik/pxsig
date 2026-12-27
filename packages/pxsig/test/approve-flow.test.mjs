@@ -94,7 +94,7 @@ async function applied({ f, P, id, p }) {
   const S = await serve(f);
   let r;
   try {
-    r = await person(f, ['apply'], { input: 'APPROVE 1 ENTRIES\n', url: S.base });
+    r = await person(f, ['apply'], { input: 'APPROVE 1 ENTRIES\n', url: S.url });
   } finally {
     await S.stop();
   }
@@ -235,7 +235,7 @@ test(
     });
     try {
       const before = written();
-      const r = await person(f, ['undo', line.batch], { input: 'UNDO\n', url: S.base });
+      const r = await person(f, ['undo', line.batch], { input: 'UNDO\n', url: S.url });
       assert.equal(r.status, 2, out(r));
       assert.match(r.stderr, /Undo writes baselines, so it needs the store to itself/);
       assert.deepEqual(written(), before, 'the baselines and the approval log are unchanged');

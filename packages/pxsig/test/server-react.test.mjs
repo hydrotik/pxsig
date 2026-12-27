@@ -11,10 +11,11 @@ import { request } from 'node:http';
 import { test } from 'node:test';
 import { NEEDS_LINK_CODE } from '../src/lib/guard.mjs';
 import { hasRust } from './fixture.mjs';
-import { dashboardCookie, raw, serve } from './guard-helpers.mjs';
+import { dashboardCookie, raw } from './guard-helpers.mjs';
 import { readToken } from '../src/lib/guard.mjs';
 import { hasCompiler, NO_COMPILER, reactProject } from './react-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { serve } from './server-helpers.mjs';
 
 /** @import { ReactData } from '../src/types/react.js' */
 
@@ -24,8 +25,7 @@ const skip = skipUnless(hasRust, 'Rust binary not built') || skipUnless(hasCompi
  * `pxsig serve` in a React fixture project.
  * @param {string} dir
  */
-const serveAt = (dir) =>
-  serve(/** @type {Parameters<typeof serve>[0]} */ (/** @type {unknown} */ ({ repo: dir })));
+const serveAt = (dir) => serve({ repo: dir }, { dashboard: true });
 
 /**
  * `data.react` once `ok` holds (the startup run goes on after the server answers).

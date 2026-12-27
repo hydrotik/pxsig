@@ -12,16 +12,17 @@ import { test } from 'node:test';
 import { readLog } from '../src/lib/approvals.mjs';
 import { NEEDS_LINK_CODE, readToken, TOKEN_HEADER } from '../src/lib/guard.mjs';
 import { hasRust } from './fixture.mjs';
-import { dashboardCookie, raw, serve } from './guard-helpers.mjs';
+import { dashboardCookie, raw } from './guard-helpers.mjs';
 import { DOT, f0, store } from './record-repair-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { serve } from './server-helpers.mjs';
 
 test(
   'the plan reads; the repair needs the dashboard link and writes only the listed eligible entries',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async (t) => {
     const { f, P } = store(t, { [f0('ok')]: { record: DOT } });
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     t.after(() => S.stop());
     const got = await raw(S.port, { path: '/__pxsig/record-repair-plan' });
     assert.equal(got.status, 200, got.text);

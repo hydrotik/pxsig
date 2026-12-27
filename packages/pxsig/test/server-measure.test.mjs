@@ -68,8 +68,8 @@ test(
       sb.close();
     });
     const cookie = await dashboardCookie(
-      { port: S.port, url: S.base, log: S.log, stop: S.stop },
-      /** @type {string} */ (readToken(f.repo, S.base))
+      { port: S.port, url: S.url, log: S.log, stop: S.stop },
+      /** @type {string} */ (readToken(f.repo, S.url))
     );
     /**
      * As the dashboard page opened with the link posts.
@@ -77,11 +77,11 @@ test(
      * @param {unknown} body
      */
     const page = async (action, body) => {
-      const r = await fetch(`${S.base}/__pxsig/${action}`, {
+      const r = await fetch(`${S.url}/__pxsig/${action}`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
-          origin: S.base,
+          origin: S.url,
           'sec-fetch-site': 'same-origin',
           cookie,
         },

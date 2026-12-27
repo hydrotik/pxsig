@@ -100,7 +100,7 @@ test(
     // apply: the line says it was a masks change, and what changed; no identity.
     const S = await serve(f);
     try {
-      r = await person(f, ['apply'], { input: 'APPROVE 1 ENTRIES\n', url: S.base });
+      r = await person(f, ['apply'], { input: 'APPROVE 1 ENTRIES\n', url: S.url });
     } finally {
       await S.stop();
     }

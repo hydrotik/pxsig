@@ -1,7 +1,7 @@
 /**
  * guard-helpers.mjs — what guard.test.mjs and guard-server.test.mjs share: the rules' fixtures
  * (origins, tokens, the dashboard link session), the authorize shorthands, and the server helpers
- * (a free port, raw requests, the built dashboard, the link cookie, `pxsig serve`).
+ * (raw requests, a stand-in dashboard build, the link cookie).
  */
 import { writeFileSync } from 'node:fs';
 import { request } from 'node:http';
@@ -10,8 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { STAMP } from '../src/lib/dashboard-dir.mjs';
 import { authorize, linkCookie, Links } from '../src/lib/guard.mjs';
 import { PXSIG_VERSION } from '../src/lib/workspace.mjs';
-import { rustBin, tempDir, testEnv, testHome } from './fixture.mjs';
-import { startServer } from './server-proc.mjs';
+import { tempDir } from './fixture.mjs';
 
 /** @import { IncomingHttpHeaders, OutgoingHttpHeaders } from 'node:http' */
 /**
@@ -147,23 +146,4 @@ export async function dashboardCookie(S, cliToken) {
   });
   // A traded ticket answers with its cookie.
   return /** @type {string[]} */ (r.headers['set-cookie'])[0].split(';')[0];
-}
-
-/**
- * @param {Fixture} f
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {Promise<Server>}
- */
-export async function serve(f, env = {}) {
-  const S = await startServer({
-    cwd: f.repo,
-    env: {
-      ...testEnv(testHome),
-      PXSIG_BIN: rustBin,
-      PXSIG_WORKSPACE: '',
-      PXSIG_DASHBOARD_DIR: dashboardDir(),
-      ...env,
-    },
-  });
-  return { port: S.port, url: S.url, log: S.log, stop: () => S.stop() };
 }

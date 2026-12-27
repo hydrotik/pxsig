@@ -126,7 +126,7 @@ test(
       // GET /__pxsig/projects answers JSON (docs/server.md).
       const answer =
         /** @type {{ workspaceId: string, workspace?: string, projects: { error: string | null, root: string }[] }} */ (
-          await (await fetch(`${S.base}/__pxsig/projects`)).json()
+          await (await fetch(`${S.url}/__pxsig/projects`)).json()
         );
       const { projects } = answer;
       assert.equal(projects[0].error, null, 'an earlier load failure no longer shows');
@@ -191,7 +191,7 @@ test(
     const events = [];
     const ctl = new AbortController();
     try {
-      const es = await fetch(`${S.base}/__pxsig/events`, { signal: ctl.signal });
+      const es = await fetch(`${S.url}/__pxsig/events`, { signal: ctl.signal });
       (async () => {
         const dec = new TextDecoder();
         // A 200 event stream has a body.

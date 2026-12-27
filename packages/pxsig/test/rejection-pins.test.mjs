@@ -111,7 +111,7 @@ test(
 
       // /__pxsig/status: `review` carries today's keys.
       const status = /** @type {{ review: Record<string, Decision> }} */ (
-        await (await fetch(`${S.base}/__pxsig/status`)).json()
+        await (await fetch(`${S.url}/__pxsig/status`)).json()
       );
       assert.deepEqual(today(status.review[id]), ['at', 'state', 'via']);
 
@@ -135,13 +135,13 @@ test(
     const id = f.ids.changed;
     const S = await serve(f);
     try {
-      const token = /** @type {string} */ (readToken(f.repo, S.base, 'mcp'));
+      const token = /** @type {string} */ (readToken(f.repo, S.url, 'mcp'));
       /**
        * @param {string} action
        * @param {unknown} body
        */
       const mcp = (action, body) =>
-        fetch(`${S.base}/__pxsig/${action}`, {
+        fetch(`${S.url}/__pxsig/${action}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-pxsig-token': token },
           body: JSON.stringify(body),
@@ -277,13 +277,13 @@ test(
     const id = f.ids.changed;
     const S = await serve(f, { storybook: sb.url });
     try {
-      const token = /** @type {string} */ (readToken(f.repo, S.base, 'mcp'));
+      const token = /** @type {string} */ (readToken(f.repo, S.url, 'mcp'));
       /**
        * @param {string} action
        * @param {unknown} body
        */
       const mcp = (action, body) =>
-        fetch(`${S.base}/__pxsig/${action}`, {
+        fetch(`${S.url}/__pxsig/${action}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-pxsig-token': token },
           body: JSON.stringify(body),

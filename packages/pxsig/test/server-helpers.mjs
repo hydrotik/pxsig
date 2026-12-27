@@ -9,7 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { readToken } from '../src/lib/guard.mjs';
 import { errorCode } from '../src/lib/retry.mjs';
 import { hasChromium } from './chromium.mjs';
-import { hasRust, rustBin } from './fixture.mjs';
+import { hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
+import { dashboardDir } from './guard-helpers.mjs';
 import { startServer } from './server-proc.mjs';
 export { freePort } from './server-proc.mjs';
 import { skipUnless } from './strict.mjs';
@@ -125,11 +126,15 @@ export async function fakeStorybook(stories, { drop = 0, onRequest } = {}) {
 
 /**
  * Start `pxsig serve` on a fixture; `storybook` overrides the config's storybook.url, `bin` the
- * engine binary, `args` adds flags (`--watch`).
- * @param {Fixture} f
- * @param {{ storybook?: string, bin?: string, args?: string[] }} [opts]
+ * engine binary, `args` adds flags (`--watch`), `dashboard` serves a stand-in dashboard build
+ * (guard-helpers.mjs), and `env` is laid over the fixture's environment.
+ * @param {{ repo: string, env?: NodeJS.ProcessEnv }} f a fixture, or a project folder of its own
+ * @param {{ storybook?: string, bin?: string, args?: string[], dashboard?: boolean, env?: NodeJS.ProcessEnv }} [opts]
  */
-export async function serve(f, { storybook, bin = rustBin, args = [] } = {}) {
+export async function serve(
+  f,
+  { storybook, bin = rustBin, args = [], dashboard = false, env = {} } = {}
+) {
   if (storybook) {
     const cfgPath = join(f.repo, 'pxsig.config.json');
     const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'));
@@ -137,10 +142,16 @@ export async function serve(f, { storybook, bin = rustBin, args = [] } = {}) {
   }
   const server = await startServer({
     cwd: f.repo,
-    env: { ...f.env, PXSIG_BIN: bin, PXSIG_WORKSPACE: '' },
+    env: {
+      ...(f.env ?? testEnv(testHome)),
+      PXSIG_BIN: bin,
+      PXSIG_WORKSPACE: '',
+      ...(dashboard ? { PXSIG_DASHBOARD_DIR: dashboardDir() } : {}),
+      ...env,
+    },
     args,
   });
-  const { url: base, port, log } = server;
+  const { url, port, log } = server;
   // As the dashboard posts: with the server's token (`headers` adds or overrides, e.g. no token).
   /**
    * @param {string} action
@@ -148,12 +159,12 @@ export async function serve(f, { storybook, bin = rustBin, args = [] } = {}) {
    * @param {Record<string, string>} [headers]
    */
   const post = async (action, body, headers = {}) => {
-    const r = await fetch(`${base}/__pxsig/${action}`, {
+    const r = await fetch(`${url}/__pxsig/${action}`, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         // The server wrote its token before it printed its URL.
-        'x-pxsig-token': /** @type {string} */ (readToken(f.repo, base)),
+        'x-pxsig-token': /** @type {string} */ (readToken(f.repo, url)),
         ...headers,
       },
       body: JSON.stringify(body),
@@ -178,14 +189,14 @@ export async function serve(f, { storybook, bin = rustBin, args = [] } = {}) {
     for (let i = 0; i < 600; i++) {
       // GET /__pxsig/status answers JSON (docs/server.md).
       const s = /** @type {{ running?: unknown, queued?: unknown, repairing?: unknown }} */ (
-        await (await fetch(`${base}/__pxsig/status`).catch((e) => unreachable(e))).json()
+        await (await fetch(`${url}/__pxsig/status`).catch((e) => unreachable(e))).json()
       );
       if (!s.running && !s.queued && !s.repairing) return;
       await new Promise((r) => setTimeout(r, 100));
     }
     throw new Error(`the queue did not drain:\n${log()}`);
   };
-  return { base, port, post, idle, log, stop: () => server.stop() };
+  return { url, port, post, idle, log, stop: () => server.stop() };
 }
 
 /** @param {Fixture} f */

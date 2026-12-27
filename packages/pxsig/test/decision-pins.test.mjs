@@ -129,7 +129,7 @@ test(
     try {
       const a = await person(f, ['approve', 'apply'], {
         input: 'APPROVE 1 ENTRIES\n',
-        url: S.base,
+        url: S.url,
       });
       assert.equal(a.status, 0, `${a.out}\n${S.log()}`);
       assert.match(a.out, new RegExp(`Reason: ${REASON}`), '`apply` prints the reason (stays)');
@@ -190,7 +190,7 @@ test(
     const S = await serve(f);
     try {
       const input = 'APPROVE 1 ENTRIES\n';
-      const a = await person(f, ['approve', 'apply'], { input, url: S.base });
+      const a = await person(f, ['approve', 'apply'], { input, url: S.url });
       assert.equal(a.status, 0, `${a.out}\n${S.log()}`);
       assert.equal(a.out.split(NOT_KEPT).length - 1, 1, `once, store-relative:\n${a.out}`);
       assert.match(a.out, /Reason: not kept \(reports\/ is not git-ignored\)/);

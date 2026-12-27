@@ -19,9 +19,9 @@ import { test } from 'node:test';
 import { filesFault, refFault } from '../src/lib/git-ref.mjs';
 import { readToken } from '../src/lib/guard.mjs';
 import { hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
-import { raw, serve } from './guard-helpers.mjs';
+import { raw } from './guard-helpers.mjs';
 import { hasCompiler, NO_COMPILER, reactProject } from './react-helpers.mjs';
-import { fakeStorybook, needs, src } from './server-helpers.mjs';
+import { fakeStorybook, needs, src, serve } from './server-helpers.mjs';
 import { skipUnless } from './strict.mjs';
 
 const engine = skipUnless(hasRust, 'Rust binary not built') || skipUnless(hasCompiler, NO_COMPILER);
@@ -98,7 +98,7 @@ test(
   { skip: engine },
   async (t) => {
     const dir = reactProject(t);
-    const S = await serve(/** @type {any} */ ({ repo: dir }));
+    const S = await serve({ repo: dir }, { dashboard: true });
     t.after(() => S.stop());
     const headers = { 'x-pxsig-token': /** @type {string} */ (readToken(dir, S.url)) };
     for (const body of [
@@ -143,7 +143,7 @@ test(
     const alone = await check(here, [...args, '--retries', '0']);
     assert.equal(alone.code, 1, 'two NEW entries' + alone.out + alone.err);
 
-    const S = await serve(/** @type {any} */ ({ repo: there }));
+    const S = await serve({ repo: there }, { dashboard: true });
     t.after(() => S.stop());
     // Beside the server no --retries: a check handed to it refuses one (the server retries none).
     const via = await check(there, args, S.url);
@@ -195,7 +195,7 @@ test(
     const sb = await fakeStorybook(STORIES);
     t.after(() => sb.close());
     const dir = reactProject(t, { config: { storybook: { url: sb.url } } });
-    const S = await serve(/** @type {any} */ ({ repo: dir }));
+    const S = await serve({ repo: dir }, { dashboard: true });
     t.after(() => S.stop());
     const headers = { 'x-pxsig-token': /** @type {string} */ (readToken(dir, S.url)) };
     // Each run's end, with check.json's React base as that run wrote it (the next run takes seconds).

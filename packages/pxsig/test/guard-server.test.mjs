@@ -14,8 +14,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { NEEDS_LINK_CODE, NEEDS_PERSON, readToken, tokenFile } from '../src/lib/guard.mjs';
 import { fixture, hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
-import { src, raw, dashboardCookie, serve } from './guard-helpers.mjs';
+import { src, raw, dashboardCookie } from './guard-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { serve } from './server-helpers.mjs';
 /** @import { CheckRow, ManifestEntry } from '../src/types.js' */
 /** @import { ToolResult } from './guard-helpers.mjs' */
 
@@ -33,7 +34,7 @@ test(
       /** @type {ManifestEntry} */ (f.manifest.stories.find((e) => e.id === id)).sig
     );
     const original = readFileSync(sig);
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     try {
       // The server writes its tokens before it prints its URL (serve() waits for that line).
       const token = /** @type {string} */ (readToken(f.repo, S.url));
@@ -337,7 +338,7 @@ test(
       baseline: [],
     };
     writeFileSync(checkPath, JSON.stringify(check));
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     const mcp = spawn(process.execPath, [join(src, 'mcp.mjs')], {
       cwd: f.repo,
       stdio: ['pipe', 'pipe', 'ignore'],
