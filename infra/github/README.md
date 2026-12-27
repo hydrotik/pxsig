@@ -46,7 +46,8 @@ Read the plan it prints before answering `yes`.
 
 ## Required checks
 
-`required-checks.json` is `REQUIRED` in `scripts/required-checks.mjs`: ci.yml's jobs plus
+`required-checks.json` is `REQUIRED` in `scripts/required-checks.mjs`: ci.yml's jobs (all but the
+engine build) plus
 `Dashboard screens` (screens.yml), the same checks a release tag needs;
 `scripts/check-github-settings.test.mjs` fails when they differ. After renaming or adding a CI job, change `required-checks.json`, then apply.
 

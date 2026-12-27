@@ -31,10 +31,34 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # The verdicts of both screens jobs are this commit's engine's (docs/releasing.md, "Live
+  # screens"), built once here on Ubuntu, as the image, and downloaded by each.
+  engine:
+    name: Screens engine
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-26
+        with:
+          toolchain: 1.99.0 # rust-toolchain.toml
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens-engine
+          path: target/release/pxsig
+          if-no-files-found: error
+          retention-days: 3
+
   screens:
     name: Dashboard screens
     timeout-minutes: 30
     runs-on: ubuntu-latest
+    # Runs when the engine job failed too, and then fails at its download: a required check that
+    # is skipped would count as passed.
+    needs: engine
+    if: ${{ !cancelled() }}
     env:
       # Whether the PXSIG_DS_SOURCE secret (a git URL of the design-system monorepo, credentials
       # included) is set. Pull requests from forks and from Dependabot get no secrets: the job says
@@ -58,40 +82,22 @@ jobs:
           fi
       - if: steps.has.outputs.ds == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The live screens install examples/single-package on the runner (scripts/live/stage.mjs).
       - if: steps.has.outputs.ds == 'true'
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - if: steps.has.outputs.ds == 'true'
-        id: node
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: ./.github/actions/node-setup
         with:
-          node-version: 22
-          cache: pnpm
-          # The live screens install examples/single-package on the runner (scripts/live/stage.mjs).
+          engine: screens-engine
           cache-dependency-path: |
             pnpm-lock.yaml
             examples/single-package/pnpm-lock.yaml
-      # The commit design-system.json pins (40 lower-case hex, checked), fetched as `pnpm ds:fetch`
-      # does in a worktree: one code path, so CI and worktrees build the same design system. The
-      # script never prints the source and leaves it in no file. PXSIG_DS_DIR keeps the checkout in
-      # the runner's temp folder, outside ./target, which the Rust cache saves.
       - if: steps.has.outputs.ds == 'true'
-        name: Fetch the design system
-        shell: bash
-        env:
-          PXSIG_DS_SOURCE: ${{ secrets.PXSIG_DS_SOURCE }}
-          PXSIG_DS_DIR: ${{ runner.temp }}/design-system
-        run: node scripts/ds-fetch.mjs
+        uses: ./.github/actions/dashboard-build
+        with:
+          ds-source: ${{ secrets.PXSIG_DS_SOURCE }}
       - if: steps.has.outputs.ds == 'true'
-        name: Build the dashboard on the design system
+        id: node
         shell: bash
-        env:
-          PXSIG_DS_DIR: ${{ runner.temp }}/design-system
-        run: |
-          set -euo pipefail
-          pnpm install --frozen-lockfile
-          # No adapter named: this repository's build is hydrotik, on the PXSIG_DS_DIR checkout.
-          pnpm --filter @pxsig/dashboard build
-          node scripts/check-dashboard-build.mjs packages/pxsig/dist/dashboard --adapter hydrotik --commit "$(node scripts/ds-fetch.mjs --pin)"
+        run: echo "node-version=$(node --version)" >> "$GITHUB_OUTPUT"
       # The design system's turbo cache, for its build in the next step (34 s uncached). Keyed on the
       # pin (its sources and lockfile), the OS and the exact Node version; turbo also hashes every
       # task's inputs itself and replays only a task whose hash matches, so a hit cannot serve a
@@ -115,17 +121,7 @@ jobs:
           ds="${PXSIG_DS_DIR}"
           (cd "$ds" && pnpm turbo run build --filter=@hydrotik/design-system)
           PXSIG_DS_SOURCE="$ds" node scripts/typecheck.mjs
-      # The live screens run on this commit's engine (docs/releasing.md, "Live screens"): built here,
-      # on the runner (Ubuntu, as the image), and seen by the container at the same path.
-      - if: steps.has.outputs.ds == 'true'
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-26
-        with:
-          toolchain: 1.99.0 # rust-toolchain.toml
-      - if: steps.has.outputs.ds == 'true'
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - if: steps.has.outputs.ds == 'true'
-        name: Build the engine for the live screens
-        run: cargo build --release --locked
+      # The engine (target/release, from the engine job) is seen by the container at the same path.
       - if: steps.has.outputs.ds == 'true'
         id: check
         name: Check the screens in pxsig's container
@@ -203,29 +199,18 @@ jobs:
     name: Dashboard screens (plain)
     timeout-minutes: 20
     runs-on: ubuntu-latest
+    needs: engine
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/node-setup
         with:
-          node-version: 22
-          cache: pnpm
-      # The verdicts are this commit's engine's (docs/releasing.md, "Live screens"), as in the
-      # reference job. Before the dashboard build: rust-cache restores target/ whole on a partial
-      # key match (a Cargo.lock change), which would drop target/dashboard-plain.
-      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch, 2026-10-26
-        with:
-          toolchain: 1.99.0 # rust-toolchain.toml
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Build the engine
-        run: cargo build --release --locked
+          engine: screens-engine
       # The plain adapter needs no design system and no secret. Its own folder, so it never replaces
       # the reference build (packages/pxsig/dist/dashboard), the dashboard the review runs on.
       - name: Build the dashboard on the plain adapter
         shell: bash
         run: |
           set -euo pipefail
-          pnpm install --frozen-lockfile
           PXSIG_UI_ADAPTER=plain PXSIG_DASHBOARD_OUT="$PWD/target/dashboard-plain" pnpm build:dashboard
           node scripts/check-dashboard-build.mjs target/dashboard-plain --adapter plain
       - id: check
