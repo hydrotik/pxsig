@@ -434,6 +434,14 @@ test('the readiness tally: one line per configured-warn run, shared by every wor
       .runs,
     3
   );
+  // A line cut short (a crash mid-write) is left out, and the next run's line is not lost to it.
+  appendFileSync(readinessPath(P, opts), '{"at":"2026-01-01T00:00:00Z","proj');
+  appendReadiness(P, e, pass, { source: 'check', opts });
+  assert.equal(
+    /** @type {NonNullable<ReturnType<typeof readinessTally>>} */ (readinessTally(P, { opts }))
+      .runs,
+    4
+  );
   rmSync(home, { recursive: true, force: true });
 });
 
