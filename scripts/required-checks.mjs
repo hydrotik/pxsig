@@ -5,11 +5,11 @@
  *   gh api --paginate --slurp repos/<owner>/<repo>/commits/<sha>/check-runs > runs.json
  *   node scripts/required-checks.mjs runs.json
  *
- * REQUIRED is the one list of the required checks: ci.yml's jobs but the engine build (CI_CHECKS), each matrix leg by
- * the name GitHub shows (`Rust (ubuntu-latest)`), plus screens.yml's `Dashboard screens`, the
- * dashboard's fixture and live screens on the design system. Its test reads both workflows, so the
- * names cannot drift. The Main ruleset (infra/github/rulesets.tf, required-checks.json) requires
- * the same names.
+ * REQUIRED is the one list of the required checks: ci.yml's jobs but the engine build
+ * (CI_CHECKS), each matrix leg by the name GitHub shows (`Rust (ubuntu-latest)`), plus
+ * screens.yml's `Dashboard screens`, the dashboard's fixture and live screens on the design
+ * system. Its test reads both workflows, so the names cannot drift. The Main ruleset
+ * (infra/github/rulesets.tf, required-checks.json) requires the same names.
  * For each name, the latest run on the commit must have concluded `success`.
  * Exit: 0 all passed · 1 one is missing, failed or still running (each named) · 2 usage.
  */

@@ -17,10 +17,12 @@ on:
         description: 'A runner label with a GPU (a larger runner); empty: none'
         required: false
         default: ''
-  # On each push to a pull request that edits this file, so the pull request shows the numbers.
+  # On each push to a pull request that edits this file or the local actions it uses, so the pull
+  # request shows the numbers.
   pull_request:
     paths:
       - .github/workflows/gate-noise.yml
+      - .github/actions/**
 
 permissions:
   contents: read
@@ -44,6 +46,8 @@ jobs:
         with:
           toolchain: 1.99.0 # rust-toolchain.toml
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: noise-engine
       - run: cargo build --release --locked -p pxsig-cli
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -43,6 +43,8 @@ jobs:
         with:
           toolchain: 1.99.0 # rust-toolchain.toml
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: screens-engine
       - run: cargo build --release --locked
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -55,8 +57,9 @@ jobs:
     name: Dashboard screens
     timeout-minutes: 30
     runs-on: ubuntu-latest
-    # Runs when the engine job failed too, and then fails at its download: a required check that
-    # is skipped would count as passed.
+    # Runs when the engine job failed too, since a required check that is skipped would count as
+    # passed: with the secret it then fails at the download; without it (a fork, Dependabot) it
+    # checks nothing either way, and says so.
     needs: engine
     if: ${{ !cancelled() }}
     env:

@@ -98,8 +98,9 @@ jobs:
         run: node scripts/bench/release-gate.mjs
 
   # The engine's tests, when verify has not already required `Rust (ubuntu-latest)` (ci.yml, the
-  # same command) to have passed on this commit: in a dry run, or a run on a branch. On a tag the
-  # job still runs, with its steps skipped, so the jobs after it start as they would.
+  # same command) to have passed on this commit: in a dry run, or a run on a branch. On a tag,
+  # outside a dry run, the job still runs, with its steps skipped, so the jobs after it start as
+  # they would.
   test:
     name: Rust tests (linux-x64)
     timeout-minutes: 30
@@ -266,10 +267,15 @@ jobs:
           dl="${RUNNER_TEMP}/dashboard-download"
           mkdir -p "$dl"
           gh release download "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --pattern pxsig-dashboard.tar.gz --dir "$dl"
-          node scripts/check-dashboard-tar.mjs "$dl/pxsig-dashboard.tar.gz" || {
+          code=0
+          node scripts/check-dashboard-tar.mjs "$dl/pxsig-dashboard.tar.gz" || code=$?
+          if [ "$code" -eq 1 ]; then
             echo "::error::pxsig-dashboard.tar.gz must contain only a top-level dashboard/ folder"
             exit 1
-          }
+          elif [ "$code" -ne 0 ]; then
+            echo "::error::pxsig-dashboard.tar.gz could not be listed (exit $code, see the log above)"
+            exit "$code"
+          fi
           mkdir -p packages/pxsig/dist
           rm -rf packages/pxsig/dist/dashboard
           tar xzf "$dl/pxsig-dashboard.tar.gz" -C packages/pxsig/dist --no-same-owner
@@ -497,10 +503,14 @@ jobs:
             echo "Dashboard drift: no earlier release has pxsig-dashboard.tar.gz, nothing to compare." >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          if ! node scripts/check-dashboard-tar.mjs "$dl/pxsig-dashboard.tar.gz"; then
+          code=0
+          node scripts/check-dashboard-tar.mjs "$dl/pxsig-dashboard.tar.gz" || code=$?
+          if [ "$code" -eq 1 ]; then
             echo "::warning::${prev}'s pxsig-dashboard.tar.gz holds more than a dashboard/ folder: not compared"
             exit 0
           fi
+          # Exit 2: tar could not list it, which fails this step as tar itself would.
+          [ "$code" -eq 0 ] || exit "$code"
           tar xzf "$dl/pxsig-dashboard.tar.gz" -C "$dl" --no-same-owner
           pnpm install --frozen-lockfile
           pnpm --filter pxsig exec playwright install --with-deps chromium

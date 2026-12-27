@@ -13,6 +13,7 @@ on:
       - packages/pxsig/src/lib/capture/boxes.mjs
       - scripts/text-determinism.mjs
       - .github/workflows/text-determinism.yml
+      - .github/actions/**
   workflow_dispatch:
 
 permissions:

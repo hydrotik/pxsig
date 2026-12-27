@@ -37,9 +37,10 @@ runs:
       shell: bash
       run: chmod +x target/release/pxsig
     # Chromium, from a cache of Playwright's browser folder (its default, which the tests also
-    # read) keyed on the OS and the installed Playwright version. `playwright install` runs either
-    # way: on a cache hit it finds the browser in place, and on Linux --with-deps still installs the
-    # system libraries, which are not cached. macOS and Windows runners need only the browser.
+    # read) keyed on the OS, the architecture and the installed Playwright version.
+    # `playwright install` runs either way: on a cache hit it finds the browser in place, and on
+    # Linux --with-deps still installs the system libraries, which are not cached. macOS and
+    # Windows runners need only the browser.
     - if: inputs.chromium == 'true'
       id: playwright
       shell: bash
