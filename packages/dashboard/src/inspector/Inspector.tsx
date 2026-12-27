@@ -1,5 +1,5 @@
 import React from 'react';
-import { CopyValue, Dialog, DialogDescription, DialogTitle, Progress } from '@ui';
+import { CopyValue, Dialog, Progress } from '@ui';
 import { type Data, type Queue, type Row, decisionOf, fmt, served } from '../data';
 import { analyse, cellsLayer, countsOnly, loadImg, readPixels, type Analysis } from './analyse';
 import { Stage } from './Stage';
@@ -350,10 +350,6 @@ export function Inspector({
     : row.pass
       ? t('inspector.withinGate')
       : (row.error ?? '');
-  // Embedded (Storybook panel) there is no Dialog around the body, so no Dialog parts. The title is
-  // the level below the page's hidden h1, so the outline skips no level.
-  const Title = embedded ? 'h2' : DialogTitle;
-  const Desc = embedded ? 'p' : DialogDescription;
 
   const approvedRows = session
     ? list.filter((r) =>
@@ -430,11 +426,8 @@ export function Inspector({
             data={data}
             row={row}
             target={target}
-            embedded={embedded}
             sbLink={sbLink}
             desc={desc}
-            Title={Title}
-            Desc={Desc}
             titleRef={titleRef}
             siblingToggle={siblingToggle}
             storyNav={storyNav}
@@ -480,9 +473,7 @@ export function Inspector({
             ) : (
               <div className={s.empty}>{t('inspector.loading')}</div>
             )}
-            {embedded ? null : (
-              <KeyHelp canReview={canReview} a11yMode={a11yMode} embedded={embedded} />
-            )}
+            {embedded ? null : <KeyHelp canReview={canReview} a11yMode={a11yMode} />}
           </div>
 
           {showSide ? (

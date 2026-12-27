@@ -50,8 +50,6 @@ export {
 } from './styles/overview.css';
 export {
   insHead,
-  insTitle,
-  insDesc,
   insInfo,
   insContext,
   insActions,

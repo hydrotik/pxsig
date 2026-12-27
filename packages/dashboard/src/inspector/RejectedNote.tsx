@@ -10,19 +10,11 @@ import { Button, CopyValue } from '@ui';
 import type { A11yDecision, Data, Rejection, ReviewEntry } from '../data';
 import { t } from '../copy';
 import * as s from '../dashboard.css';
+import { useCopy } from '../parts/useCopy';
 
 /** Copies `value` (an agent's paragraph); says so for a moment after. */
 export function CopyText({ value, title }: { value: string; title?: string }) {
-  const [done, setDone] = React.useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setDone(true);
-      setTimeout(() => setDone(false), 1500);
-    } catch {
-      /* clipboard refused: nothing copied, the button says nothing */
-    }
-  };
+  const [done, copy] = useCopy(value);
   return (
     <Button size="sm" emphasis="outline" title={title} onClick={copy}>
       {t(done ? 'inspector.rejection.copied' : 'inspector.rejection.copyPrompt')}

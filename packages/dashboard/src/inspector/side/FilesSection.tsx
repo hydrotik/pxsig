@@ -2,25 +2,16 @@
  * The inspector's Files section (Inspector.tsx): the entry's files, its open rejections' packets
  * (rejection.md, served to this origin only) and the story.
  */
-import React from 'react';
 import { Button, Link } from '@ui';
 import { t } from '../../copy';
 import * as s from '../../dashboard.css';
 import type { Data, pathsFor } from '../../data';
 import { packetUrl, storePath } from '../../data/layout';
+import { useCopy } from '../../parts/useCopy';
 
 /** Copies a file's path in the repository; says so for a moment after. */
 function CopyPath({ value, label }: { value: string; label: string }) {
-  const [done, setDone] = React.useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setDone(true);
-      setTimeout(() => setDone(false), 1500);
-    } catch {
-      /* clipboard refused: the path is in the title */
-    }
-  };
+  const [done, copy] = useCopy(value);
   return (
     <Button
       size="sm"
