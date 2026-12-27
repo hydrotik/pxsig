@@ -137,9 +137,15 @@ const check = (dir, args, env = {}) =>
  * @param {string} name
  */
 const report = (dir, name) => readFileSync(join(dir, '.pxsig', 'reports', name), 'utf8');
-/** junit.xml without its timings. */
+/**
+ * junit.xml without its timings or its runtime warnings (a slow machine can log a task over 50 ms
+ * in either run).
+ */
 const untimed = (/** @type {string} */ xml) =>
-  xml.replace(/ time="[^"]*"/g, '').replace(/ timestamp="[^"]*"/g, '');
+  xml
+    .replace(/ time="[^"]*"/g, '')
+    .replace(/ timestamp="[^"]*"/g, '')
+    .replace(/<system-out>runtime warnings: [^<]*<\/system-out>/g, '');
 
 const RUN = ['--since', 'main', '--retries', '0'];
 

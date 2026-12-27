@@ -264,6 +264,7 @@
       "role": "a state: tone, icon and label",
       "usedBy": [
         "inspector/side/A11ySection",
+        "inspector/side/RuntimeSection",
         "parts/StatusOf",
         "parts/TopBar",
         "views/Accessibility",

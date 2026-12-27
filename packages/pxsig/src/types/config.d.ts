@@ -157,6 +157,7 @@ export type Config = {
     default?: GateMode;
     gates?: Partial<Record<'visual' | 'verify' | 'env' | 'doctor' | 'stale', GateMode>> & {
       a11y?: GateMode | 'off';
+      runtime?: GateMode | 'off';
     };
     warnUntil?: string;
     noticeDays?: number;

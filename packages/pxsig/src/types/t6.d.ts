@@ -667,6 +667,7 @@ export interface EntryDetail
   envLine?: string;
   /** React render counts (null: no React renderer); absent when not counted. */
   renders?: ReportRow['renders'];
+  runtime?: ReportRow['runtime'];
   checkedAt: string | null;
   renderedAt: string | null;
   diffPage: string;

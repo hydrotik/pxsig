@@ -336,11 +336,11 @@
       "file": "pxsig.config.json",
       "meaning": "The setting of every gate not named in `gates`: `enforce` or `warn`.",
       "default": "enforce",
-      "operation": "Applies to visual, verify, env, doctor and stale. The a11y gate keeps its own default (warn, quiet) unless `gates.a11y` sets it."
+      "operation": "Applies to visual, verify, env, doctor, stale and runtime. The a11y gate keeps its own default (warn, quiet) unless `gates.a11y` sets it."
     },
     "enforcement.gates": {
       "file": "pxsig.config.json",
-      "meaning": "One setting per gate: `visual`, `a11y`, `verify`, `env`, `doctor`, `stale`.",
+      "meaning": "One setting per gate: `visual`, `a11y`, `verify`, `env`, `doctor`, `stale`, `runtime`.",
       "default": "{}",
       "operation": "An unknown gate name is a setup error at load, never ignored."
     },
@@ -379,6 +379,12 @@
       "meaning": "The stale gate: `pxsig stale`'s stale or inconsistent verdicts.",
       "default": "enforce",
       "operation": "On warn, `stale` exits advisoryExit where it would have exited 1."
+    },
+    "enforcement.gates.runtime": {
+      "file": "pxsig.config.json",
+      "meaning": "The runtime gate: `check`'s entries whose page had an uncaught exception, an unhandled promise rejection or a `console.error` while the story rendered. `enforce`, `warn` or `off`.",
+      "default": "enforce",
+      "operation": "On enforce an entry with a runtime error fails the check (exit 1) even when its pixels pass; on warn it would. Unless off, `check --update` writes no baseline from its render; `off` keeps the errors in check.json and the output and fails nothing. The React development warnings listed in spec.md are recorded as warnings; any other `console.error` still fails. Warnings (`console.warn`, React's development warnings, tasks over 50 ms, a page not read) never fail, whatever the setting."
     },
     "enforcement.warnUntil": {
       "file": "pxsig.config.json",

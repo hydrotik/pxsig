@@ -43,6 +43,7 @@ import {
 import { sarifLog, sarifWrote, writeSarifLog } from '../lib/sarif.mjs';
 import { gitHead } from './via-server.mjs';
 import { reactBlock, reactLines, reactSarif } from './react.mjs';
+import { runtimeLines, runtimeText } from '../lib/runtime.mjs';
 /** @import { CheckSetup } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
 /** @import { Prepared } from './prepare.mjs' */
@@ -301,9 +302,12 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   if (driftMsg) console.log(`[check] ${driftMsg}`);
   console.log(
     `[check] ${summary.checked} checked · ${summary.passed} pass · ${failedText(failingRows(checked))} · ${summary.flaky} flaky · ${summary.skipped} skipped · ` +
-      `a11y ${summary.a11yViolations} violations (${summary.a11yNew} new) · ${(summary.totalMs / 1000).toFixed(1)} s total`
+      `a11y ${summary.a11yViolations} violations (${summary.a11yNew} new)${runtimeText(checked)} · ${(summary.totalMs / 1000).toFixed(1)} s total`
   );
   for (const r of failingRows(checked).slice(0, 20)) console.log(failedLine(r));
+  // `enf` is null only under --update, which exited above.
+  const runtimeOff = /** @type {NonNullable<typeof enf>} */ (enf).gates.runtime === 'off';
+  for (const l of runtimeLines(checked, { off: runtimeOff })) console.log(l);
   for (const l of reactLines(react, checked, P)) console.log(l);
   const sarif = str('sarif');
   if (sarif) {

@@ -115,7 +115,7 @@ export type PageViolations = A11yViolation[];
 /** The part of Storybook's preview (`window.__STORYBOOK_PREVIEW__`) the page-side code reads. */
 export interface StorybookPreview {
   currentRender?: { id?: string; phase?: string } | null;
-  /** Storybook's channel: `setCurrentStory` in, `storyRendered` out (lib/capture.mjs switchStory). */
+  /** Storybook's channel: `setCurrentStory` in, `storyChanged` and `storyRendered` out (lib/capture.mjs switchStory). */
   channel?: {
     on(event: string, listener: () => void): void;
     off(event: string, listener: () => void): void;

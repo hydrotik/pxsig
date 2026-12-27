@@ -181,7 +181,7 @@ export const INSPECTOR: Feature[] = [
     section: 'inspector',
     title: 'Inspector details',
     purpose:
-      'The pixel under the pointer, pixel changes and regions, signature metrics and images, accessibility violations and the files of the entry, with the Storybook link.',
+      'The pixel under the pointer, pixel changes and regions, signature metrics and images, accessibility violations, runtime errors on the page (they fail the check) and warnings (alerts) and the files of the entry, with the Storybook link.',
     states: {
       static: 'Pixel values need the server (a static report cannot read the images’ pixels).',
     },
@@ -200,6 +200,7 @@ export const INSPECTOR: Feature[] = [
       'inspector.sliders.tolerance',
       'inspector.metrics',
       'inspector.a11y',
+      'inspector.runtime',
       'inspector.files',
       'inspector.storybook',
       'inspector.artifacts',
@@ -220,6 +221,7 @@ export const INSPECTOR: Feature[] = [
       'inspector/side/ChangesSection',
       'inspector/side/MetricsSection',
       'inspector/side/A11ySection',
+      'inspector/side/RuntimeSection',
       'inspector/side/FilesSection',
     ],
     screens: [

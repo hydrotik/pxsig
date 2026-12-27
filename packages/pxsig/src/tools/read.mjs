@@ -28,6 +28,7 @@ import { rejectedEntry, rejectionImages } from './rejected.mjs';
 import { maskDetail } from './masks.mjs';
 import { NO_MASK_FIX } from '../lib/assistants.mjs';
 import { readManifest } from '../lib/manifest-read.mjs';
+import { runtimeCounts } from '../lib/runtime.mjs';
 
 /** @import { EntryArgs, ListArgs, McpContent, ProjectArg } from '../types/t6.js' */
 
@@ -70,7 +71,7 @@ export const readTools = /** @type {const} */ ([
   {
     name: 'pxsig_status',
     description:
-      "Overview of the visual-regression state: when the report was last written, counts per state (pass, drift, changed, error, flaky, approved, rejected), accessibility totals, the components with the most changed entries, whether the pxsig server is up or busy, design-system files edited since the report (entries the report does not cover yet), the render environment (how many entries' baselines came from a different one), and warn mode (`enforcement`: each gate's setting from the committed config; no tool can change it), the open rejections (`openRejections`: pxsig_rejected lists them with the reasons), and the baselines no person approved (`unreviewed`: count, the review queue, the ones written since it closed, the next ids to review; nothing fails on them). Start here.",
+      "Overview of the visual-regression state: when the report was last written, counts per state (pass, drift, changed, error, flaky, approved, rejected), accessibility totals, the components with the most changed entries, whether the pxsig server is up or busy, design-system files edited since the report (entries the report does not cover yet), the render environment (how many entries' baselines came from a different one), and warn mode (`enforcement`: each gate's setting from the committed config; no tool can change it), the open rejections (`openRejections`: pxsig_rejected lists them with the reasons), the baselines no person approved (`unreviewed`: count, the review queue, the ones written since it closed, the next ids to review; nothing fails on them), and the entries whose page said something at runtime while it rendered (`runtime`, of the entries checked, skipped ones left out: `errors`, entries with an uncaught exception, unhandled rejection or console.error other than a React development warning, which fail the check unless the runtime gate is set to warn or off; `warnings`, entries with only console.warn, React development warnings, tasks over 50 ms or a page whose messages could not be read, alerts; pxsig_entry has the messages). Start here.",
     inputSchema: { type: 'object', properties: { project: PROJECT }, additionalProperties: false },
     /** @param {ProjectArg} [args] */
     async run({ project } = {}) {
@@ -84,7 +85,12 @@ export const readTools = /** @type {const} */ ([
       const byComponent = {};
       let a11yViolations = 0;
       let a11yNew = 0;
+      const runtime = { errors: 0, warnings: 0 };
       for (const r of check.rows) {
+        // A skipped row's `runtime` is an earlier check's, as its verdict is.
+        const rt = runtimeCounts(r.skipped ? undefined : r.runtime);
+        if (rt.errors) runtime.errors++;
+        else if (rt.warnings) runtime.warnings++;
         const st = stateOf(r, review);
         counts[st] = (counts[st] ?? 0) + 1;
         if (PROBLEMS.has(st))
@@ -117,6 +123,7 @@ export const readTools = /** @type {const} */ ([
         counts,
         problems: [...PROBLEMS].reduce((n, s) => n + (counts[s] ?? 0), 0),
         a11y: { violations: a11yViolations, new: a11yNew },
+        runtime,
         mostChanged: Object.entries(byComponent)
           .sort((a, b) => b[1] - a[1])
           .slice(0, 15)
@@ -218,7 +225,7 @@ export const readTools = /** @type {const} */ ([
   {
     name: 'pxsig_entry',
     description:
-      "One entry in full: the gate's metrics and reasons, the changed pixel regions, accessibility violations, the review decision, the render environment against its baseline's (envMatch: same, compatible, mismatch or unknown; envFontsUsed: the faces its text was drawn in that its baseline's were not, and back; envLine: the mismatch in one sentence, or a note that new text drew in a system fallback font), the text labels (`textDiff`: each changed string's old and new text, each moved run's string and move in px, its box, `path` and `key`; `textLines`: the same as sentences) — and the images, inline: the baseline render, the latest render and the diff heat map. Use it to see what actually changed. The masks (painted over before the compare): `masks` (selector, source, reason, area: its share of the capture), `masksBaseline` (the baseline's, when they changed) and `maskWarnings` (masks over 25% or 50% of the capture, or on the story root). `rejection`: the entry's open rejection (pxsig_rejected's shape) or null; `images` with `crops` adds its crops. Text labels are labels only: they never change the verdict. " +
+      "One entry in full: the gate's metrics and reasons, the changed pixel regions, accessibility violations, the review decision, the render environment against its baseline's (envMatch: same, compatible, mismatch or unknown; envFontsUsed: the faces its text was drawn in that its baseline's were not, and back; envLine: the mismatch in one sentence, or a note that new text drew in a system fallback font), the text labels (`textDiff`: each changed string's old and new text, each moved run's string and move in px, its box, `path` and `key`; `textLines`: the same as sentences) — and the images, inline: the baseline render, the latest render and the diff heat map. Use it to see what actually changed. The masks (painted over before the compare): `masks` (selector, source, reason, area: its share of the capture), `masksBaseline` (the baseline's, when they changed) and `maskWarnings` (masks over 25% or 50% of the capture, or on the story root). `rejection`: the entry's open rejection (pxsig_rejected's shape) or null; `images` with `crops` adds its crops. `runtime` (absent when the page said nothing while the story rendered): `errors` (uncaught exceptions, unhandled rejections, console.error; each `{ source: exception | rejection | console, message }`, the first line, at most 200 characters, the user's home and the workspace folder as `~` and `<workspace>`, then a URL cut to its last path segment without query or fragment (or `<url>` when it has no path), an absolute path to its last segment (one below the home or workspace folder too), localhost, an IPv4 address or [::1] with a port to `<host>` (spec.md, \"Runtime signals\", has the exact rules); an error fails the check even when the pixels pass, unless the runtime gate is set to warn or off), `warnings` (console.warn, and React development warnings logged with console.error as source `react`: alerts only), `more` (how many more there were than the first 10 of each), `longTasks` (`count` and `longestMs` of main-thread tasks over 50 ms: warnings), `unread` (true: the page's messages could not be read, one warning). Text labels are labels only: they never change the verdict. " +
       NO_MASK_FIX,
     inputSchema: {
       type: 'object',
@@ -273,6 +280,8 @@ export const readTools = /** @type {const} */ ([
           envMatch: row.envMatch ?? 'unknown',
           // React render counts (react.renders, or Measure renders): null when no React rendered.
           ...(row.renders !== undefined ? { renders: row.renders } : {}),
+          // What the page said at runtime (lib/capture/runtime.mjs): absent when it said nothing.
+          ...(row.runtime ? { runtime: row.runtime } : {}),
           envDiff: row.envDiff ?? null,
           // Text labels (lib/text/say.mjs): the engine's textDiff, and the same as sentences.
           ...(row.textDiff ? { textDiff: row.textDiff, textLines: textLines(row.textDiff) } : {}),

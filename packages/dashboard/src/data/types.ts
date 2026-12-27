@@ -85,6 +85,18 @@ export interface Row {
   retry?: { attempt: number; metrics: Metrics };
   /** React render counts (`react.renders`, or Measure renders); null: no React on the page. */
   renders?: RenderCounts | null;
+  /**
+   * What the story's page said while it rendered (docs/spec.md, "Runtime signals"): errors fail
+   * the check unless the runtime gate is on warn or off; warnings are alerts. Absent when the page said nothing.
+   */
+  runtime?: {
+    errors: { source: 'exception' | 'rejection' | 'console'; message: string }[];
+    warnings: { source: 'exception' | 'rejection' | 'console' | 'react'; message: string }[];
+    more?: { errors: number; warnings: number };
+    longTasks?: { count: number; longestMs: number };
+    /** The page's messages could not be read: one warning. */
+    unread?: true;
+  };
   /** Text labels (text capture on, docs/spec.md "Text labels"): beside the verdict, never changing it. */
   textDiff?: TextDiff;
   /** The render's masks, when any. */
@@ -157,6 +169,8 @@ export interface CheckReport {
     retryMs: number;
     affected: string | null;
     totalMs: number;
+    /** The runtime gate the check ran with (`enforce`, `warn`, `off`); present when a row has `runtime`. */
+    runtimeGate?: string;
   };
   rows: Row[];
 }

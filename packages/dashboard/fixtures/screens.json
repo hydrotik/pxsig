@@ -1344,7 +1344,7 @@
       "id": "inspector.details",
       "section": "inspector",
       "title": "Inspector details",
-      "purpose": "The pixel under the pointer, pixel changes and regions, signature metrics and images, accessibility violations and the files of the entry, with the Storybook link.",
+      "purpose": "The pixel under the pointer, pixel changes and regions, signature metrics and images, accessibility violations, runtime errors on the page (they fail the check) and warnings (alerts) and the files of the entry, with the Storybook link.",
       "states": {
         "static": "Pixel values need the server (a static report cannot read the images’ pixels)."
       },

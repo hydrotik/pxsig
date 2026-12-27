@@ -494,6 +494,10 @@
             "stale": {
               "enum": ["enforce", "warn"],
               "description": "pxsig stale: stale or inconsistent verdicts."
+            },
+            "runtime": {
+              "enum": ["enforce", "warn", "off"],
+              "description": "check: entries whose page had an uncaught exception, an unhandled rejection or a console.error while it rendered. Default enforce; off: reported, failing nothing. Warnings (console.warn, long tasks) never fail."
             }
           }
         },

@@ -7,7 +7,8 @@
  * logs `passed: true`, so each keeps the review of a reviewed baseline it replaces
  * (lib/integrity/unreviewed.mjs). Otherwise, a baseline whose masks changed is written only under
  * `--allow-masks` (alone: every entry; with ids: those), and each one is named
- * either way. Always exits.
+ * either way. A render whose page had a runtime error (lib/capture/runtime.mjs) is never written,
+ * unless the runtime gate is `off`: it is named, and the run exits 1. Always exits.
  */
 import { notKept } from '../lib/decisions.mjs';
 import { ask } from '../lib/term.mjs';
@@ -18,6 +19,8 @@ import { buildRow } from '../lib/rows.mjs';
 import { retakeable } from './retakeable.mjs';
 import { writeBaselines } from './write-baselines.mjs';
 import { wrote } from './steps.mjs';
+import { runtimeRefused } from '../lib/runtime.mjs';
+import { resolveEnforcement } from '../lib/enforcement.mjs';
 /** @import { CheckSetup, Die } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
 /** @import { Prepared } from './prepare.mjs' */
@@ -88,6 +91,32 @@ export async function update(S, sel, prep, run, cmp) {
       );
     }
   }
+  // A render whose page had a runtime error is no baseline, unless the runtime gate is off for this
+  // run (config, PXSIG_ENFORCEMENT, --warn/--enforce, as a check resolves it). An enforcement block
+  // that does not resolve leaves the gate at its default, enforce.
+  /** @type {string} */
+  let runtimeGate = 'enforce';
+  try {
+    runtimeGate = resolveEnforcement(P, { flags }).gates.runtime;
+  } catch {
+    // keep enforce
+  }
+  const noBaseline = runtimeRefused(
+    results.filter((r) => r.id && ok.includes(r.id)),
+    runtimeGate
+  );
+  for (const r of noBaseline) console.error(`  not written: ${r.id}: ${r.why}`);
+  if (noBaseline.length) {
+    refused = [...refused, ...noBaseline];
+    ok = ok.filter((id) => !noBaseline.some((r) => r.id === id));
+    if (!ok.length) {
+      await pool.close();
+      die(
+        '--update: every render to write had a runtime error (enforcement.gates.runtime); nothing written',
+        renderErrors ? 2 : 1
+      );
+    }
+  }
   // Writing baselines unseen is the riskiest thing pxsig does: a person at a terminal only, a typed
   // phrase, and every old baseline snapshotted + logged (lib/approvals.mjs) so `approve undo` works.
   // For reviewed changes prefer `cli.mjs approve plan` / `apply`, which also checks colour vs shape.
@@ -126,10 +155,11 @@ export async function update(S, sel, prep, run, cmp) {
       allowMasks: allowMasks(flags['allow-masks']),
     });
     if (a11yBase) {
+      // Only the baselines written: a refused or failed one keeps its line.
+      const took = new Set(written.written);
       for (const r of results)
-        if (r.a11y?.violations)
-          // renderStories gives every result its entry's id.
-          a11yBase[/** @type {string} */ (r.id)] = r.a11y.violations.map((v) => v.id).sort();
+        if (r.id && took.has(r.id) && r.a11y?.violations)
+          a11yBase[r.id] = r.a11y.violations.map((v) => v.id).sort();
       writeJson(P.store.a11y, a11yBase, { pretty: true });
     }
   } finally {

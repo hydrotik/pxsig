@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { runtimeCounts } from './runtime.mjs';
 /** @import { CheckRow, CheckSummary, EngineResult, ManifestEntry, RenderResult } from '../types.js' */
 /** @import { RenderCounts } from '../types/react.js' */
 
@@ -106,6 +107,8 @@ export function buildRow(e, rust, render, a11yBase, manifest, js) {
     ...(rr.renders !== undefined ? { renders: rr.renders } : {}),
     // The React probe's summary of the same render (`perf.probe`); absent when it is off.
     ...(rr.perf !== undefined ? { perf: rr.perf } : {}),
+    // What the page said at runtime (lib/capture/runtime.mjs); absent when it said nothing.
+    ...(rr.runtime ? { runtime: rr.runtime } : {}),
     ...(js ? { js } : {}),
   };
 }
@@ -139,6 +142,16 @@ export function summarize(rows, extra = /** @type {X} */ ({})) {
     // Entries React was still committing at capture: an alert, never a failure.
     ...(checked.some((r) => r.renders !== undefined)
       ? { renderAlerts: checked.filter((r) => r.renders?.settled === false).length }
+      : {}),
+    // Entries whose page had a runtime error (the runtime gate), and those with warnings only.
+    ...(checked.some((r) => r.runtime)
+      ? {
+          runtimeErrors: checked.filter((r) => runtimeCounts(r.runtime).errors > 0).length,
+          runtimeWarnings: checked.filter((r) => {
+            const c = runtimeCounts(r.runtime);
+            return !c.errors && c.warnings > 0;
+          }).length,
+        }
       : {}),
     ...extra,
   };

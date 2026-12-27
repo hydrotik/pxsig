@@ -473,7 +473,7 @@ Files: `src/inspector/Inspector`, `src/inspector/Toolbar`, `src/inspector/contro
 
 ### Inspector details
 
-`inspector.details` · The pixel under the pointer, pixel changes and regions, signature metrics and images, accessibility violations and the files of the entry, with the Storybook link.
+`inspector.details` · The pixel under the pointer, pixel changes and regions, signature metrics and images, accessibility violations, runtime errors on the page (they fail the check) and warnings (alerts) and the files of the entry, with the Storybook link.
 
 States:
 
@@ -488,9 +488,9 @@ Interactions:
 
 Components: `KeyValueList`, `KeyValueItem`, `Badge`, `StatusBadge`, `Button`, `Link`, `Icon`, `Slider`
 
-Copy: `inspector.sections`, `inspector.pixel`, `inspector.changes`, `inspector.sliders.tolerance`, `inspector.metrics`, `inspector.a11y`, `inspector.files`, `inspector.storybook`, `inspector.artifacts`
+Copy: `inspector.sections`, `inspector.pixel`, `inspector.changes`, `inspector.sliders.tolerance`, `inspector.metrics`, `inspector.a11y`, `inspector.runtime`, `inspector.files`, `inspector.storybook`, `inspector.artifacts`
 
-Files: `src/inspector/Inspector`, `src/inspector/side/PixelSection`, `src/inspector/side/ChangesSection`, `src/inspector/side/MetricsSection`, `src/inspector/side/A11ySection`, `src/inspector/side/FilesSection`
+Files: `src/inspector/Inspector`, `src/inspector/side/PixelSection`, `src/inspector/side/ChangesSection`, `src/inspector/side/MetricsSection`, `src/inspector/side/A11ySection`, `src/inspector/side/RuntimeSection`, `src/inspector/side/FilesSection`
 
 ### Text labels
 

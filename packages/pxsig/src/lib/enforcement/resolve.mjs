@@ -4,7 +4,9 @@ import { humanAtTerminal, whyNotPerson } from '../term.mjs';
 /** @import { Enforcement, EnforcementOptions, EnforcementProject, Finding, GateName, GateSetting, Outcome } from '../../types/t2.js' */
 
 /** @type {GateName[]} */
-export const GATES = ['visual', 'a11y', 'verify', 'env', 'doctor', 'stale'];
+export const GATES = ['visual', 'a11y', 'verify', 'env', 'doctor', 'stale', 'runtime'];
+/** The gates that can also be `off`: no gate, the findings still reported. */
+export const CAN_BE_OFF = new Set(['a11y', 'runtime']);
 export const DAY = 86_400_000;
 /** The layers that count as "configured": reviewed config, or a person's `--warn` for this run. */
 export const CONFIGURED = new Set(['project config', 'workspace defaults', '--warn']);
@@ -45,7 +47,7 @@ export function checkEnforcementConfig(e, where = 'enforcement') {
     for (const [g, v] of Object.entries(/** @type {Record<string, unknown>} */ (e.gates))) {
       if (!(/** @type {string[]} */ (GATES).includes(g)))
         bad(`unknown gate "${g}" (gates: ${GATES.join(', ')})`);
-      const ok = g === 'a11y' ? ['enforce', 'warn', 'off'] : ['enforce', 'warn'];
+      const ok = CAN_BE_OFF.has(g) ? ['enforce', 'warn', 'off'] : ['enforce', 'warn'];
       if (!(/** @type {unknown[]} */ (ok).includes(v)))
         bad(`gates.${g} must be ${ok.map((x) => `"${x}"`).join(' or ')}`);
     }

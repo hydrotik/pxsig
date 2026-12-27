@@ -569,6 +569,38 @@ Every output says the labels in the same words (`lib/text/say.mjs`): `pxsig entr
 summary.md, which adds the kind after a changed entry's reasons: `· text: copy, reflow` (none for
 `pixel`), and the dashboard's inspector (a badge in its header and a Text section).
 
+### Runtime signals
+
+While pxsig renders an entry, it keeps what the story's page says: from the page load, or the
+story switch, to the end of the entry's capture (the interaction, the screenshot, the text record
+and the a11y pass included). A checked row whose page said something has `runtime`; a page that
+said nothing gives its row no key.
+
+```jsonc
+"runtime": {
+  "errors": [                    // uncaught exceptions, unhandled rejections, console.error
+    { "source": "exception", "message": "TypeError: x is undefined" },
+    { "source": "console", "message": "Warning: Each child in a list should have a unique key" }
+  ],
+  "warnings": [{ "source": "console", "message": "deprecated prop" }],   // console.warn
+  "more": { "errors": 0, "warnings": 4 },      // beyond the first 10 of each; absent when none
+  "longTasks": { "count": 2, "longestMs": 140 } // main-thread tasks over 50 ms; absent when none
+}
+```
+
+`source` is `exception` (an uncaught error), `rejection` (an unhandled promise rejection) or
+`console`. Each message is its first line with the console's `%s` substitutions applied, at most
+200 characters; every URL and absolute path in it is cut to its last segment, so no host, query
+string, token or local folder reaches a report. The first 10 errors and 10 warnings are kept and
+the rest only counted (`more`). Long tasks come from the page's `PerformanceObserver` (Chromium
+only). A render that failed keeps what its page said before it failed, beside its `error`.
+
+Errors fail the check through the `runtime` gate ([configuration.md](configuration.md#enforcement)),
+even when the pixels pass; the row's `pass` stays the pixel verdict. Warnings and long tasks are
+alerts: they change no exit code. `summary.runtimeErrors` counts the rows with an error and
+`summary.runtimeWarnings` the rows with warnings only, both present when any row has `runtime`.
+`check --update` writes no baseline from a render with an error unless the gate is `off`.
+
 ### React analysis
 
 A full check with `--since` / `--changed` that ran the React Compiler (`pxsig react`'s analysis)

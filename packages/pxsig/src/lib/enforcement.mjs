@@ -16,6 +16,8 @@
  *   env      `--strict-env`'s refusal: under warn the check renders and lists the mismatches
  *   doctor   findings at or above `--fail-on`
  *   stale    stale or inconsistent rows
+ *   runtime  entries whose page had a runtime error while it rendered (lib/capture/runtime.mjs):
+ *            `enforce` by default; `off`: the errors are reported and fail nothing
  *
  * Setup errors (exit 2) and person-only refusals (exit 3) are never warned.
  *

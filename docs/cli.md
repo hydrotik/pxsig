@@ -54,13 +54,13 @@ name the user), and a "Next" section with the exact commands to run. `NO_COLOR` 
 
 ### Exit codes
 
-| Code           | Meaning                                                                                                                                                                                                                                                                                                                                 |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0              | OK                                                                                                                                                                                                                                                                                                                                      |
-| 1              | Problems found: changed entries (`check`), stale verdicts (`stale`), integrity issues (`doctor`), a migration that differs (`migrate`). Also a typed confirmation that did not match (`doctor --repair` instead skips that repair and runs the others), or an `a11y --prune` that a decision since the list made stale: nothing written |
-| 2              | Usage or setup error: unknown command, flag or project, no project chosen for a command that needs one, no manifest, Storybook unreachable or broken, missing binary, the store locked by another writer, a failed `report`, a refused `approve apply` plan                                                                             |
-| 3              | Needs a person at a terminal (below)                                                                                                                                                                                                                                                                                                    |
-| `advisoryExit` | Warn mode: only gates on `warn` would have failed. `0` by default, or 10 to 125 when the config sets `enforcement.advisoryExit` ([configuration.md](configuration.md#enforcement))                                                                                                                                                      |
+| Code           | Meaning                                                                                                                                                                                                                                                                                                                                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0              | OK                                                                                                                                                                                                                                                                                                                                                                                             |
+| 1              | Problems found: changed entries or a page's runtime error (`check`, `enforcement.gates.runtime`), stale verdicts (`stale`), integrity issues (`doctor`), a migration that differs (`migrate`). Also a typed confirmation that did not match (`doctor --repair` instead skips that repair and runs the others), or an `a11y --prune` that a decision since the list made stale: nothing written |
+| 2              | Usage or setup error: unknown command, flag or project, no project chosen for a command that needs one, no manifest, Storybook unreachable or broken, missing binary, the store locked by another writer, a failed `report`, a refused `approve apply` plan                                                                                                                                    |
+| 3              | Needs a person at a terminal (below)                                                                                                                                                                                                                                                                                                                                                           |
+| `advisoryExit` | Warn mode: only gates on `warn` would have failed. `0` by default, or 10 to 125 when the config sets `enforcement.advisoryExit` ([configuration.md](configuration.md#enforcement))                                                                                                                                                                                                             |
 
 ### Warn mode
 
@@ -70,10 +70,10 @@ verify`, `doctor` and `stale` then print an ADVISORY first line (which gates, fr
 when) and last line (what would have failed). Setup errors (2) and refusals (3) are never warned,
 and a real failure in another project still wins over an advisory exit.
 
-| Flag                | Who                    | Meaning                                                                                                                                                                                                |
-| ------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--warn[=gates]`    | a person at a terminal | Warn mode for this run, for the named gates (comma-separated: `visual`, `a11y`, `verify`, `env`, `doctor`, `stale`; all without a value). Refused with exit 3 in CI, under an assistant or when piped. |
-| `--enforce[=gates]` | anyone                 | Enforce the named gates (all without a value) whatever the config says. `PXSIG_ENFORCEMENT=enforce` does the same.                                                                                     |
+| Flag                | Who                    | Meaning                                                                                                                                                                                                           |
+| ------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--warn[=gates]`    | a person at a terminal | Warn mode for this run, for the named gates (comma-separated: `visual`, `a11y`, `verify`, `env`, `doctor`, `stale`, `runtime`; all without a value). Refused with exit 3 in CI, under an assistant or when piped. |
+| `--enforce[=gates]` | anyone                 | Enforce the named gates (all without a value) whatever the config says. `PXSIG_ENFORCEMENT=enforce` does the same.                                                                                                |
 
 The a11y gate (new axe violations) is on `warn` by default and says nothing unless a new
 violation appears; then one ADVISORY line, exit 0.
@@ -571,6 +571,20 @@ there are any. A check handed to the server prints
 entries and `<kinds>` is the same `changed`, `new` and `errors` counts; an entry approved since its
 verdict is in neither. The same listing follows.
 
+**Runtime errors and warnings.** When any checked entry's page said something while it rendered
+([spec.md](spec.md#runtime-signals)), the summary line adds ` · runtime 2 errors, 3 warnings` (every
+long task counts as one warning, and so does a page whose messages could not be read), and the
+entries with an error follow the listing, the first 20:
+
+```
+  RUNTIME components-card--default@dark                                TypeError: x is undefined (+1 more)
+[check] runtime: 5 entries with warnings only (console.warn, React development warnings, tasks over 50 ms, a page not read): alerts, never a failure (components-menu--open@dark, components-menu--open@light, components-tabs--default@dark, …)
+```
+
+An entry with an error fails the `runtime` gate (exit 1, `enforce` by default), even when its
+pixels pass; with `enforcement.gates.runtime: "off"` it is still listed, with a line saying the
+gate is off, and fails nothing. Warnings are one line and never fail.
+
 **The render environment.** Each row records the environment of its render (`env`) and its
 baseline's (`baselineEnv`), compared as `envMatch` (`same`, `compatible`, `mismatch`, `unknown`).
 When any entry's baseline came from a different environment, one line follows the engine line,
@@ -652,8 +666,8 @@ update the integrity ledger. Writes `check.json`, `summary.md` and `junit.xml` i
 `<store>/reports/`. Output is plain log lines; `--json` is not supported here (read
 `check.json`).
 
-Exit: 0 pass, 1 at least one entry changed, is new or failed to render (or, with
-`enforcement.gates.a11y: "enforce"`, has new axe violations;
+Exit: 0 pass, 1 at least one entry changed, is new or failed to render, or its page had a runtime
+error while it rendered (enforce by default) (or, with `enforcement.gates.a11y: "enforce"`, has new axe violations;
 [configuration.md](configuration.md#enforcement)), 2 setup error. Under [warn mode](#warn-mode), `advisoryExit`
 where only warned gates would have failed. With `--strict-env` and the env gate on warn, the check
 renders anyway and lists the baselines it would have refused.

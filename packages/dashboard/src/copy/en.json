@@ -1606,7 +1606,47 @@
       "files": "Files",
       "react": "React",
       "text": "Text",
-      "masks": "Masks"
+      "masks": "Masks",
+      "runtime": "Runtime"
+    },
+    "runtime": {
+      "label": "Runtime messages",
+      "fails": {
+        "one": "{count} error while the story rendered: it fails the check, even when the pixels pass.",
+        "other": "{count} errors while the story rendered: they fail the check, even when the pixels pass."
+      },
+      "wouldFail": {
+        "one": "{count} error while the story rendered: it would fail the check; the runtime gate is on warn.",
+        "other": "{count} errors while the story rendered: they would fail the check; the runtime gate is on warn."
+      },
+      "gateOff": {
+        "one": "{count} error while the story rendered; the runtime gate is off.",
+        "other": "{count} errors while the story rendered; the runtime gate is off."
+      },
+      "skipped": "From an earlier check: the last check skipped this entry.",
+      "alerts": "Warnings while the story rendered: alerts, never a failure.",
+      "unread": "The page's messages could not be read.",
+      "source": {
+        "exception": "Uncaught",
+        "rejection": "Rejection",
+        "console": "console.error",
+        "warn": "console.warn",
+        "react": "React (dev)",
+        "longtask": "Long tasks",
+        "unread": "Not read"
+      },
+      "longTasks": {
+        "one": "{count} main-thread task over 50 ms, {ms} ms",
+        "other": "{count} main-thread tasks over 50 ms, the longest {ms} ms"
+      },
+      "moreErrors": {
+        "one": "{count} more error, not listed.",
+        "other": "{count} more errors, not listed."
+      },
+      "moreWarnings": {
+        "one": "{count} more warning, not listed.",
+        "other": "{count} more warnings, not listed."
+      }
     },
     "pixel": {
       "needsServer": "Pixel values require the local server ({command}).",
