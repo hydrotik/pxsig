@@ -21,15 +21,12 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rustBinary } from '../../packages/pxsig/src/lib/workspace/peers.mjs';
 import { copyTree } from '../lib/copy-tree.mjs';
 
 const root = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
 const src = join(root, 'packages', 'pxsig');
 const exe = process.platform === 'win32' ? 'pxsig.exe' : 'pxsig';
-
-/** This checkout's engine: PXSIG_BIN when set, else its release build. */
-export const checkoutEngine = (env = process.env) =>
-  env.PXSIG_BIN ? resolve(env.PXSIG_BIN) : join(root, 'target', 'release', exe);
 
 /**
  * The environment for an installed pxsig: without PXSIG_BIN, so it finds the engine in its
@@ -70,7 +67,7 @@ const node = (/** @type {string} */ script, /** @type {string[]} */ ...args) =>
  * @param {{ bin?: string }} [opts]
  * @returns {string[]} the tarballs, pxsig's first
  */
-export function packCommit(dir, { bin = checkoutEngine() } = {}) {
+export function packCommit(dir, { bin = rustBinary() } = {}) {
   if (!existsSync(bin)) throw new Error(`no engine binary at ${bin}: run cargo build --release`);
   const version = /** @type {{ version: string }} */ (
     JSON.parse(readFileSync(join(src, 'package.json'), 'utf8'))

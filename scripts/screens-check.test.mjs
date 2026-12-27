@@ -11,6 +11,7 @@ test('a screen id is <section>--<feature>-<n>@<theme>', () => {
   assert.equal(screenId('shell.top-bar', 7, 'light').id, 'shell--top-bar-7@light');
   assert.equal(screenId('a11y.rules.more', 2, 'dark').id, 'a11y--rules-more-2@dark');
   assert.throws(() => screenId('Shell.Top', 1, 'dark'), /no valid entry id/);
+  assert.throws(() => screenId('shell.top__bar', 1, 'dark'), /no valid entry id/);
 });
 
 test('entries: both themes per screen, the baseline by section, the defining file', () => {

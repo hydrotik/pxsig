@@ -45,7 +45,7 @@ import { platform, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { generateStore } from './generate-store.mjs';
-import { checkoutEngine, installedEnv, packedInstall } from './pack.mjs';
+import { installedEnv, packedInstall } from './pack.mjs';
 
 /** @import { BenchBaseline, Step, StepTimes, Verdict } from './types.js' */
 
@@ -245,7 +245,7 @@ async function main() {
     let env = { ...process.env };
     if (packDir) {
       const t0 = Date.now();
-      self = packageFiles(packedInstall(packDir, { bin: checkoutEngine() }));
+      self = packageFiles(packedInstall(packDir));
       env = installedEnv(process.env);
       console.log(`[bench] packed and installed this commit (${Date.now() - t0} ms)`);
     }

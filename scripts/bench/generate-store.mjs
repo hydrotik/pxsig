@@ -101,7 +101,7 @@ const git = (cwd, ...args) => {
  * @param {{ seed?: number, bin?: string }} [opts]
  * @returns {GeneratedStore}
  */
-export function generateStore(dir, { seed = 1, bin = process.env.PXSIG_BIN || rustBinary() } = {}) {
+export function generateStore(dir, { seed = 1, bin = rustBinary() } = {}) {
   if (!existsSync(bin))
     throw new Error(
       `the pxsig engine is missing (${bin}): cargo build --release, or set PXSIG_BIN`

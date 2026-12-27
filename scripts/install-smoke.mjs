@@ -19,7 +19,7 @@
  * 3. `PXSIG_DEBUG=spawn npm exec -- pxsig doctor --ci` on a one-story project: every `[spawn]` line
  *    names node, git or the engine in that platform package, and the engine is among them.
  *
- * --engine defaults to target/release/pxsig[.exe] (where CI downloads the build). --keep leaves
+ * --engine defaults to PXSIG_BIN, else target/release/pxsig[.exe] (where CI downloads the build). --keep leaves
  * the temp folder. Needs npm (found next to this Node, never through a shell) and network access
  * for the install. Exit 1 on a failure, 2 on a usage error.
  */
@@ -39,6 +39,7 @@ import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rustBinary } from '../packages/pxsig/src/lib/workspace/peers.mjs';
 import { copyTree } from './lib/copy-tree.mjs';
 import { png as pngOf } from './lib/png.mjs';
 
@@ -61,7 +62,7 @@ function fail(m) {
   process.exit(1);
 }
 
-let engine = join(repo, 'target', 'release', exe);
+let engine = rustBinary();
 let keep = false;
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {

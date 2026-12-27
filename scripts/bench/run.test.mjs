@@ -95,7 +95,7 @@ test(
     // about 112 s on Windows runners against about 3 s on Linux.
     skip:
       (process.platform !== 'linux' && 'the benchmark runs on Linux only') ||
-      (!existsSync(process.env.PXSIG_BIN || rustBinary()) && 'the Rust engine is not built'),
+      (!existsSync(rustBinary()) && 'the Rust engine is not built'),
   },
   () => {
     const a = mkdtempSync(join(tmpdir(), 'pxsig-bench-a-'));

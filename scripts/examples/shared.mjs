@@ -14,6 +14,7 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { rustBinary } from '../../packages/pxsig/src/lib/workspace/peers.mjs';
 import { spawnBounded } from '../lib/bounded-spawn.mjs';
 import { copyTree } from '../lib/copy-tree.mjs';
 import { staticFile } from '../lib/static-file.mjs';
@@ -23,9 +24,8 @@ import { staticFile } from '../lib/static-file.mjs';
 
 export const repo = fileURLToPath(new URL('../..', import.meta.url));
 export const cli = join(repo, 'packages', 'pxsig', 'bin', 'pxsig.mjs');
-export const bin =
-  process.env.PXSIG_BIN ??
-  join(repo, 'target', 'release', process.platform === 'win32' ? 'pxsig.exe' : 'pxsig');
+/** The engine: PXSIG_BIN, else this checkout's release build. */
+export const bin = rustBinary();
 // Staging alone (scripts/live/stage.mjs, on a host without the engine) needs no binary.
 if (!existsSync(bin) && !process.env.PXSIG_STAGE_ONLY)
   throw new Error(`build the Rust binary first: cargo build --release (looked for ${bin})`);

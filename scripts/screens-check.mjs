@@ -60,7 +60,9 @@ import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { CheckSetupError, dashboardCheck } from '../packages/pxsig/src/dashboard-check.mjs';
+import { VIEWPORT } from '../packages/pxsig/src/dashboard-check/capture.mjs';
 import { axeScript, browserPool } from '../packages/pxsig/src/lib/capture.mjs';
+import { ENTRY_ID, STORY_ID } from '../packages/pxsig/src/lib/entry-id.mjs';
 import { envConfig } from '../packages/pxsig/src/lib/env.mjs';
 import { writeJson } from '../packages/pxsig/src/lib/files.mjs';
 import { takeLock } from '../packages/pxsig/src/lib/lock.mjs';
@@ -94,10 +96,6 @@ import {
 /** @import { DashboardCheckReport, ScreenCatalogue, ScreenResult } from '../packages/pxsig/src/types/t4.js' */
 
 export const THEMES = ['dark', 'light'];
-/** `pxsig dashboard check`'s window (dashboard-check/capture.mjs). */
-const VIEWPORT = { width: 1280, height: 900 };
-/** The ids the server and the MCP server accept (docs/spec.md section 6). */
-const ID = /^[a-z0-9-]+--[a-z0-9-]+(@[a-z0-9-]+)?$/;
 
 /**
  * A screen's entry id and story: `<section>--<feature>-<n>@<theme>`.
@@ -109,7 +107,9 @@ export function screenId(feature, n, theme) {
   const [section, ...name] = feature.split('.');
   const story = `${section}--${[...name, String(n)].join('-')}`;
   const id = `${story}@${theme}`;
-  if (!ID.test(id)) throw new Error(`screen ${feature} #${n} makes no valid entry id (${id})`);
+  // An entry id the server and the MCP server accept (docs/spec.md section 6), with no state.
+  if (!STORY_ID.test(story) || !ENTRY_ID.test(id))
+    throw new Error(`screen ${feature} #${n} makes no valid entry id (${id})`);
   return { id, story };
 }
 

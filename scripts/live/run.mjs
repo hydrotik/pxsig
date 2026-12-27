@@ -38,9 +38,9 @@ import {
 } from '../../packages/pxsig/src/dashboard-check/capture.mjs';
 import { waitMarkupStable } from '../../packages/pxsig/src/lib/capture.mjs';
 import { readToken } from '../../packages/pxsig/src/lib/guard.mjs';
-import { rustBinary } from '../../packages/pxsig/src/lib/workspace/peers.mjs';
 import { spawnBounded } from '../lib/bounded-spawn.mjs';
 import { copyTree } from '../lib/copy-tree.mjs';
+import { withinGate } from '../lib/screens-engine.mjs';
 import { FEATURES, STEPS } from './flows.mjs';
 import { assertSafeUrl, DEAD_URL, fetch, idle, startLiveServer } from './server.mjs';
 import { CHANGE, pristineDir, REACT_CHANGE, repo } from './stage.mjs';
@@ -330,27 +330,6 @@ async function still(page) {
  * @returns {Omit<ScreenCapture, 'ms' | 'retried'>}
  */
 const notRendered = (reason) => ({ rendered: false, reason, errors: [], axe: [], layout: [] });
-
-/**
- * Run 2's render against run 1's, as the check judges a render against its baseline: the engine's
- * signature of `a`, then `b` compared with the default gate.
- * @param {string} a
- * @param {string} b
- * @param {string} sig where the signature goes
- * @returns {{ pass: boolean, ssim: number | null }}
- */
-function withinGate(a, b, sig) {
-  const bin = rustBinary();
-  spawnBounded(bin, ['capture', a, '--out', sig]);
-  const r = spawnBounded(bin, ['compare', b, sig, '--json']);
-  try {
-    // `pxsig compare --json` (docs/cli.md), as far as this reads it.
-    const j = /** @type {{ pass?: boolean, metrics?: { ssim?: number } }} */ (JSON.parse(r.stdout));
-    return { pass: j.pass === true, ssim: j.metrics?.ssim ?? null };
-  } catch {
-    return { pass: false, ssim: null };
-  }
-}
 
 /**
  * Same pixels? (Byte-identical files are; otherwise decoded and compared.)

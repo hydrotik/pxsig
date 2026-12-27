@@ -5,6 +5,8 @@
  * junit.xml are written from its rows, with the earlier verdict of any screen `--only` left out.
  * Unlike `pxsig check`, which keeps a person's approval or accept whose bytes are unchanged
  * (lib/kept-decisions.mjs), a screens run drops review.json and a11y-review.json whole.
+ * `withinGate` judges one render against another, for the repeat pass (screens-repeat.mjs) and
+ * the live screens (live/run.mjs).
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,6 +16,8 @@ import { annotateRow, byId, envSummary } from '../../packages/pxsig/src/lib/env.
 import { writeJson } from '../../packages/pxsig/src/lib/files.mjs';
 import { buildRow, summarize } from '../../packages/pxsig/src/lib/rows.mjs';
 import { envPlan } from '../../packages/pxsig/src/lib/text/env-plan.mjs';
+import { rustBinary } from '../../packages/pxsig/src/lib/workspace/peers.mjs';
+import { spawnBounded } from './bounded-spawn.mjs';
 import { assertVerdicts, verdictEngine } from './screens-verdict.mjs';
 
 /** @import { CheckRow, ManifestEntry, Project, RunManifest } from '../../packages/pxsig/src/types.js' */
@@ -167,4 +171,26 @@ export function engineVerdicts({
   rmSync(onlyFile, { force: true });
   lock.release();
   return { out, summary };
+}
+
+/**
+ * Render `b` against render `a`, as the check judges a render against its baseline: the engine's
+ * signature of `a`, then `b` compared with the default gate. Each engine call has spawnBounded's
+ * deadline.
+ * @param {string} a
+ * @param {string} b
+ * @param {string} sig where the signature of `a` goes
+ * @param {string} [bin] the engine
+ * @returns {{ pass: boolean, ssim: number | null }}
+ */
+export function withinGate(a, b, sig, bin = rustBinary()) {
+  spawnBounded(bin, ['capture', a, '--out', sig]);
+  const r = spawnBounded(bin, ['compare', b, sig, '--json']);
+  try {
+    // `pxsig compare --json` (docs/cli.md), as far as this reads it.
+    const j = /** @type {{ pass?: boolean, metrics?: { ssim?: number } }} */ (JSON.parse(r.stdout));
+    return { pass: j.pass === true, ssim: j.metrics?.ssim ?? null };
+  } catch {
+    return { pass: false, ssim: null };
+  }
 }
