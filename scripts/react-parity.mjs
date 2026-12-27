@@ -57,9 +57,20 @@ function fetchFixtures(/** @type {string} */ dir) {
     spawnSync('git', ['init', '-q', dir]);
     git(dir, ['remote', 'add', 'origin', url]);
   }
-  git(dir, ['sparse-checkout', 'set', sub]);
-  git(dir, ['fetch', '-q', '--depth', '1', '--filter=blob:none', 'origin', commit]);
-  git(dir, ['checkout', '-q', '--detach', 'FETCH_HEAD']);
+  // A checkout already at the commit, holding the fixtures folder, with nothing changed (CI
+  // restores one from its cache) is used as it is; anything else is fetched.
+  const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' });
+  const status = spawnSync('git', ['status', '--porcelain'], { cwd: dir, encoding: 'utf8' });
+  const ready =
+    head.stdout?.trim() === commit &&
+    status.status === 0 &&
+    status.stdout === '' &&
+    existsSync(join(dir, sub));
+  if (!ready) {
+    git(dir, ['sparse-checkout', 'set', sub]);
+    git(dir, ['fetch', '-q', '--depth', '1', '--filter=blob:none', 'origin', commit]);
+    git(dir, ['checkout', '-q', '--detach', 'FETCH_HEAD']);
+  }
   const licence = readFileSync(join(dir, 'LICENSE'), 'utf8');
   assert.match(licence, /^MIT License\n\nCopyright \(c\) Meta Platforms, Inc\. and affiliates\./);
   console.log(`[react-parity] fixtures: ${url} at ${commit.slice(0, 7)} (MIT)`);

@@ -1,0 +1,48 @@
+# The dashboard as this repository builds it, into packages/pxsig/dist/dashboard, after the
+# workspace install: the hydrotik design system at the commit design-system.json pins (40
+# lower-case hex, checked), fetched as `pnpm ds:fetch` does in a worktree, so CI and worktrees build
+# the same design system. scripts/ds-fetch.mjs never prints the source and leaves it in no file,
+# and only its step gets it. The checkout goes to the runner's temp folder (PXSIG_DS_DIR), outside
+# ./target, which the Rust cache saves, and outside anything uploaded. BUILD.json must then name
+# the adapter and, on the design system, the pinned commit (scripts/check-dashboard-build.mjs).
+name: Dashboard build
+description: Build the dashboard on the pinned design system, or on the plain adapter without one
+inputs:
+  ds-source:
+    description: The PXSIG_DS_SOURCE secret; empty when the run has none
+    default: ''
+  plain-without-source:
+    description: "'true': with no source, build on the plain adapter (and say so); otherwise fail"
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - if: inputs.ds-source != ''
+      name: Fetch the design system
+      shell: bash
+      env:
+        PXSIG_DS_SOURCE: ${{ inputs.ds-source }}
+        PXSIG_DS_DIR: ${{ runner.temp }}/design-system
+      run: node scripts/ds-fetch.mjs
+    - name: Build the dashboard
+      shell: bash
+      env:
+        PXSIG_DS_DIR: ${{ runner.temp }}/design-system
+        HAS_DS: ${{ inputs.ds-source != '' }}
+        PLAIN: ${{ inputs.plain-without-source }}
+      run: |
+        set -euo pipefail
+        out=packages/pxsig/dist/dashboard
+        if [ "${HAS_DS}" = true ]; then
+          # No adapter named: this repository's build is hydrotik, on the PXSIG_DS_DIR checkout.
+          pnpm --filter @pxsig/dashboard build
+          node scripts/check-dashboard-build.mjs "$out" --adapter hydrotik --commit "$(node scripts/ds-fetch.mjs --pin)"
+        elif [ "${PLAIN}" = true ]; then
+          echo "::notice::no PXSIG_DS_SOURCE secret in this run: the dashboard is built on the plain adapter"
+          PXSIG_UI_ADAPTER=plain pnpm --filter @pxsig/dashboard build
+          node scripts/check-dashboard-build.mjs "$out" --adapter plain
+        else
+          echo "::error::no PXSIG_DS_SOURCE secret: the dashboard cannot be built on the design system"
+          exit 1
+        fi
+        node -p "'dashboard adapter: ' + require('./$out/BUILD.json').adapter" >> "$GITHUB_STEP_SUMMARY"
