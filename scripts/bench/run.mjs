@@ -45,6 +45,7 @@ import { platform, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { generateStore } from './generate-store.mjs';
+import { flags } from '../lib/flags.mjs';
 import { installedEnv, packedInstall } from './pack.mjs';
 
 /** @import { BenchBaseline, Step, StepTimes, Verdict } from './types.js' */
@@ -213,26 +214,34 @@ const result = (/** @type {Verdict} */ v) =>
       ? `warn: ${v.warn.join('; ')}`
       : 'ok';
 
-/** @type {(args: string[], name: string) => string | undefined} */
-const flag = (args, name) => {
-  const i = args.indexOf(name);
-  return i >= 0 ? args[i + 1] : undefined;
-};
+const USAGE = `usage: node scripts/bench/run.mjs [--runs 5] [--out results.json] [--keep] [--dir <existing store>]
+                             [--against <an installed pxsig package folder>] [--checkout]`;
 
 async function main() {
-  const args = process.argv.slice(2);
-  const runs = Number(flag(args, '--runs') ?? 5);
-  const againstDir = flag(args, '--against');
+  const { values: args } = flags(
+    process.argv.slice(2),
+    {
+      runs: { type: 'string', default: '5' },
+      out: { type: 'string' },
+      keep: { type: 'boolean', default: false },
+      dir: { type: 'string' },
+      against: { type: 'string' },
+      checkout: { type: 'boolean', default: false },
+    },
+    USAGE
+  );
+  const runs = Number(args.runs);
+  const againstDir = args.against;
   const against = againstDir ? packageFiles(resolve(againstDir)) : null;
   // The release's own engine (its platform package), not this checkout's build.
   const releaseEnv = installedEnv(process.env);
-  const checkout = args.includes('--checkout');
+  const checkout = args.checkout;
   const releaseVersion = againstDir
     ? /** @type {{ version: string }} */ (
         JSON.parse(readFileSync(join(resolve(againstDir), 'package.json'), 'utf8'))
       ).version
     : null;
-  const given = flag(args, '--dir');
+  const given = args.dir;
   const dir = given ? resolve(given) : mkdtempSync(join(tmpdir(), 'pxsig-bench-'));
   const packDir = checkout ? null : mkdtempSync(join(tmpdir(), 'pxsig-bench-pack-'));
   // pxsig's package.json.
@@ -319,7 +328,7 @@ async function main() {
     console.log(table);
     if (process.env.GITHUB_STEP_SUMMARY)
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, table + '\n');
-    const out = flag(args, '--out');
+    const out = args.out;
     // The whole baseline with this OS's times replaced: a release commits the file as it is.
     if (out)
       writeFileSync(
@@ -343,11 +352,9 @@ async function main() {
       for (const v of verdicts) for (const w of v.warn) console.log(`::warning::${v.step}: ${w}`);
     if (verdicts.some((v) => v.fail)) process.exitCode = 1;
   } finally {
-    if (packDir && !args.includes('--keep'))
-      rmSync(packDir, { recursive: true, force: true, maxRetries: 5 });
+    if (packDir && !args.keep) rmSync(packDir, { recursive: true, force: true, maxRetries: 5 });
     else if (packDir) console.log(`[bench] kept ${packDir}`);
-    if (!given && !args.includes('--keep'))
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    if (!given && !args.keep) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     else if (!given) console.log(`[bench] kept ${dir}`);
   }
 }

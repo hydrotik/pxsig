@@ -19,31 +19,39 @@ import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { flags } from './lib/flags.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url)).replace(/[\\/]$/, '');
 
-/** @param {string[]} args @param {string} name */
-const flag = (args, name) => {
-  const i = args.indexOf(`--${name}`);
-  return i >= 0 ? args[i + 1] : undefined;
-};
+const USAGE =
+  '[parity] usage: node scripts/parity-check.mjs --storybook <dir> [--ui <adapter>] [--out <dir>] [--themes dark,light] [--container]';
 
 async function main() {
-  const args = process.argv.slice(2);
-  const storybook = flag(args, 'storybook');
+  const { values: args } = flags(
+    process.argv.slice(2),
+    {
+      storybook: { type: 'string' },
+      ui: { type: 'string' },
+      out: { type: 'string' },
+      themes: { type: 'string', default: 'dark,light' },
+      container: { type: 'boolean', default: false },
+    },
+    USAGE
+  );
+  const storybook = args.storybook;
   if (!storybook) {
-    console.error('[parity] usage: node scripts/parity-check.mjs --storybook <dir> [--container]');
+    console.error(USAGE);
     process.exit(2);
   }
-  const out = resolve(flag(args, 'out') ?? join(repo, 'target', 'parity'));
+  const out = resolve(args.out ?? join(repo, 'target', 'parity'));
   // The repository's build in force, as `pnpm build:dashboard` picks it (scripts/dashboard-build.mjs):
   // hydrotik on PXSIG_DS_SOURCE, else on the pinned checkout (PXSIG_DS_DIR or target/design-system).
-  if (!flag(args, 'ui')) {
+  if (!args.ui) {
     const { repoBuildEnv } = await import('./dashboard-build.mjs');
     Object.assign(process.env, repoBuildEnv().add);
   }
   const { resolveAdapter } = await import('../packages/dashboard/build-config.mjs');
-  const ui = resolveAdapter({ adapter: flag(args, 'ui'), cwd: repo });
+  const ui = resolveAdapter({ adapter: args.ui, cwd: repo });
   const page = join(out, 'page');
   rmSync(page, { recursive: true, force: true });
   const { buildParityPage } = await import('../packages/dashboard/parity-page.mjs');
@@ -63,10 +71,10 @@ async function main() {
     '--out',
     out,
     '--themes',
-    flag(args, 'themes') ?? 'dark,light',
+    args.themes,
   ];
   const bin = 'packages/pxsig/bin/pxsig.mjs';
-  if (args.includes('--container')) {
+  if (args.container) {
     const { dockerArgs, dockerText, pinnedImage, platformProblem } =
       await import('./screens-container.mjs');
     const user =
