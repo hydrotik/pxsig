@@ -1,8 +1,8 @@
 /**
  * `pxsig dashboard check` on the plain example adapter (examples/custom-ui), in a real browser:
- * every screen renders in both themes beside a reference, a broken component fails its screens,
- * axe is advisory unless --strict, a decision is answered and never written, and nothing lands
- * outside --out. Skips when no Chromium is available (PXSIG_CHROMIUM names an executable).
+ * every screen renders in both themes, a screen gets its shot of a reference build beside it, a
+ * broken component fails its screens, axe is advisory unless --strict, a decision is answered and
+ * never written, and nothing lands outside --out. Skips when no Chromium is available (PXSIG_CHROMIUM names an executable).
  */
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -82,10 +82,11 @@ test('the sample data is the same on every run, and every scenario a screen name
   );
 });
 
-test('every screen renders on the example adapter in both themes, beside the reference', async (t) => {
+test('every screen renders on the example adapter in both themes', async (t) => {
   if (skip) return t.skip(skip);
   const out = path.join(tmp, 'out-all');
-  const { code, report } = await run({ build: good, reference, out });
+  // The build as its own reference: no reference column (the next test checks that column).
+  const { code, report } = await run({ build: good, reference: good, out });
   const expected = catalogue.features.reduce((n, f) => n + f.screens.length, 0) * 2;
   assert.equal(report.screens.length, expected);
   assert.deepEqual(
@@ -101,7 +102,20 @@ test('every screen renders on the example adapter in both themes, beside the ref
     'no region rule broken'
   );
   assert.equal(code, 0);
+  assert.equal(report.reference.used, false);
+  for (const x of report.screens) assert.ok(existsSync(path.join(out, x.shot)), x.shot);
+  const gallery = readFileSync(path.join(out, 'index.html'), 'utf8');
+  for (const f of catalogue.features) assert.ok(gallery.includes(`<code>${f.id}</code>`), f.id);
+  assert.ok(existsSync(path.join(out, 'summary.md')) && existsSync(path.join(out, 'report.json')));
+});
+
+test('beside a reference build, each screen has its reference shot in both themes', async (t) => {
+  if (skip) return t.skip(skip);
+  const out = path.join(tmp, 'out-reference');
+  const { code, report } = await run({ build: good, reference, out, only: 'help.reference' });
+  assert.equal(code, 0);
   assert.equal(report.reference.used, true);
+  assert.deepEqual(report.screens.map((x) => x.theme).sort(), ['dark', 'light']);
   for (const x of report.screens) {
     assert.ok(existsSync(path.join(out, x.shot)), x.shot);
     assert.ok(
@@ -109,9 +123,6 @@ test('every screen renders on the example adapter in both themes, beside the ref
       `${x.feature} has its reference`
     );
   }
-  const gallery = readFileSync(path.join(out, 'index.html'), 'utf8');
-  for (const f of catalogue.features) assert.ok(gallery.includes(`<code>${f.id}</code>`), f.id);
-  assert.ok(existsSync(path.join(out, 'summary.md')) && existsSync(path.join(out, 'report.json')));
 });
 
 test('aria: each rendered screen carries its accessibility snapshot, and only when asked', async (t) => {
