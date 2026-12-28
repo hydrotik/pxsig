@@ -225,33 +225,48 @@ export function keptKey(st, now = BigInt(Date.now()) * 1_000_000n) {
   return `${st.size}:${st.mtimeNs}:${st.ctimeNs}:${st.ino}`;
 }
 
+/**
+ * What `read(path)` gave, kept in `map` until the file's size, mtime, ctime or inode changes
+ * (`keptKey`), or `extra` does (what else the value depends on); undefined when the file does not
+ * exist. A file changed in the last 2 s is read on every call. A read that throws keeps nothing,
+ * and its error is passed on. The value is shared between callers: none may change it.
+ * @template T
+ * @param {Map<string, { key: string, value: T }>} map
+ * @param {string} path
+ * @param {(path: string) => T} read
+ * @param {string} [extra]
+ * @returns {T | undefined}
+ */
+export function keptRead(map, path, read, extra = '') {
+  // bigint: an inode (an NTFS file id) can exceed 2^53, and times keep their nanoseconds.
+  const st = statSync(path, { bigint: true, throwIfNoEntry: false });
+  if (!st) return (map.delete(path), undefined);
+  const stat = keptKey(st);
+  const key = stat && `${stat}:${extra}`;
+  const hit = map.get(path);
+  if (key && hit?.key === key) return hit.value;
+  map.delete(path);
+  const value = read(path);
+  if (key) map.set(path, { key, value });
+  return value;
+}
+
 /** @type {Map<string, { key: string, value: unknown }>} */
 const kept = new Map();
 
 /**
- * `readJson` for a large file read often and changed seldom (a check report, a suite manifest):
- * the value is kept, and parsed again once the file's size, mtime, ctime or inode changes
- * (`keptKey`; a file changed in the last 2 s is parsed on every read). The value is shared between
- * callers: none may change it. A missing file or one that does not parse is `fallback`, and is not
- * kept.
+ * `readJson` for a large file read often and changed seldom (a check report): the value is kept
+ * (`keptRead`) and parsed again once the file changes. A missing file or one that does not parse
+ * is `fallback`, and is not kept.
  * @param {string} path
  * @param {unknown} [fallback]
  * @returns {unknown}
  */
 export function readJsonKept(path, fallback = null) {
-  // bigint: an inode (an NTFS file id) can exceed 2^53, and times keep their nanoseconds.
-  const st = statSync(path, { bigint: true, throwIfNoEntry: false });
-  if (!st) return (kept.delete(path), fallback);
-  const key = keptKey(st);
-  const hit = kept.get(path);
-  if (key && hit?.key === key) return hit.value;
   try {
-    const value = readJsonFile(path);
-    if (key) kept.set(path, { key, value });
-    else kept.delete(path);
-    return value;
+    const value = keptRead(kept, path, readJsonFile);
+    return value === undefined ? fallback : value;
   } catch {
-    kept.delete(path);
     return fallback;
   }
 }

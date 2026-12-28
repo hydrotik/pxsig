@@ -323,9 +323,9 @@ function legacyPersonal(file) {
  */
 export const askGit = (ctx, sig) =>
   Promise.all([
-    ctx.project ? conflictedStoreFilesAsync(ctx.project) : [],
+    conflictedStoreFilesAsync(ctx.project),
     pxsigSourceAsync(),
-    ctx.project ? reportsStateAsync(ctx.project) : null,
+    reportsStateAsync(ctx.project),
     sig
       ? gitBinaryAsync(ctx.repoRoot, toPosix(relative(ctx.repoRoot, resolve(ctx.repoRoot, sig))))
       : undefined,

@@ -14,10 +14,10 @@
  * `suiteNames`.
  */
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { keptKey, readJsonKept } from '../lib/files.mjs';
+import { keptRead, readJsonKept } from '../lib/files.mjs';
 import { readManifest } from '../lib/manifest-read.mjs';
 import { withCauses } from '../lib/mask-words.mjs';
 import { suiteWidths } from '../lib/responsive.mjs';
@@ -109,41 +109,33 @@ export function suiteNames(S) {
 }
 
 /** Each suite manifest read, by path, with the file's stat when it was read. */
-/** @type {Map<string, { key: string, manifest: Manifest | null }>} */
+/** @type {Map<string, { key: string, value: Manifest | null }>} */
 const manifests = new Map();
 
 /**
  * A suite's committed manifest, or null when it has none (configured, never built) or when an
  * entry fails the path check (lib/manifest-read.mjs): the suite's own state says why (`loadRun`).
- * The checked value is kept between reads, as `readJsonKept` keeps a file's: a decision, an image
- * request and a `/data` answer each look an id up in every suite's manifest. It is read and checked
- * again once the file's size, mtime, ctime or inode (`keptKey`, which keeps nothing read within 2 s
- * of a change), or the project's roots, change (not when a symbolic link elsewhere does). Read only.
+ * The checked value is kept between reads (lib/files.mjs `keptRead`): a decision, an image request
+ * and a `/data` answer each look an id up in every suite's manifest. It is read and checked again
+ * once the file or the project's roots change, not when a symbolic link elsewhere does: what
+ * reads or writes an entry's baseline checks the entry again (serve/entry-paths.mjs,
+ * serve/pages.mjs). Read only.
  * @param {ProjectState} S
  * @param {string} name one of `suiteNames`
  * @returns {Manifest | null}
  */
 export const manifestOf = (S, name) => {
   const { P } = baseOf(S);
-  const path = P.manifestPath(name);
-  // bigint: an inode (an NTFS file id) can exceed 2^53, and times keep their nanoseconds.
-  const st = statSync(path, { bigint: true, throwIfNoEntry: false });
-  if (!st) return (manifests.delete(path), null);
-  const stat = keptKey(st);
-  const key = stat && `${stat}:${P.workspaceRoot}:${P.store.root}:${P.srcRoot}`;
-  const hit = manifests.get(path);
-  if (key && hit?.key === key) return hit.manifest;
-  /** @type {Manifest | null} */
-  let manifest;
-  try {
-    manifest = /** @type {Manifest | null} */ (readManifest(P, path));
-  } catch (e) {
-    if (!(e instanceof SetupError)) throw e;
-    manifest = null;
-  }
-  if (key) manifests.set(path, { key, manifest });
-  else manifests.delete(path);
-  return manifest;
+  const read = (/** @type {string} */ path) => {
+    try {
+      return /** @type {Manifest | null} */ (readManifest(P, path));
+    } catch (e) {
+      if (!(e instanceof SetupError)) throw e;
+      return null;
+    }
+  };
+  const roots = `${P.workspaceRoot}:${P.store.root}:${P.srcRoot}`;
+  return keptRead(manifests, P.manifestPath(name), read, roots) ?? null;
 };
 
 /**

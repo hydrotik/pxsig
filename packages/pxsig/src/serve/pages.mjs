@@ -5,7 +5,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { encodeBody, sendAsIs } from '../lib/encode.mjs';
-import { pageHeaders } from '../lib/guard.mjs';
+import { pageHeaders, refuseRead } from '../lib/guard.mjs';
 import { machinePath } from '../lib/machine.mjs';
 import { entryPathProblem } from '../lib/manifest-read.mjs';
 import { readHeader, readImage } from '../lib/psig.mjs';
@@ -85,16 +85,18 @@ export function projectFile(srv, req, res, name, rest) {
 /**
  * A packet is the reviewer's own words: never to another origin (a Storybook's, which CORS lets
  * read the API). Drops the CORS header `cors` set, and refuses a request a browser marks as from
- * another site or origin.
+ * another site or origin: lib/guard.mjs `refuseRead` with no Storybook let through.
  * @param {IncomingMessage} req
  * @param {ServerResponse} res
  */
 function sameOrigin(req, res) {
   res.removeHeader('access-control-allow-origin');
-  const site = req.headers['sec-fetch-site'];
-  if (site && site !== 'same-origin' && site !== 'none') return false;
-  const origin = req.headers.origin;
-  return !origin || origin === `http://${req.headers.host}`;
+  return !refuseRead({
+    action: '',
+    headers: req.headers,
+    ownOrigin: `http://${req.headers.host}`,
+    allowedOrigins: new Set(),
+  });
 }
 
 /**
