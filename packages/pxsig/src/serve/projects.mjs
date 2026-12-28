@@ -47,7 +47,8 @@ import { traceCache } from './traces.mjs';
  * @property {LockHandle | null} lock
  * @property {string | null} lockWait why the store lock is not held yet
  * @property {string} [error] why the run manifest could not be written
- * @property {() => void} reload
+ * @property {(opts?: { ifChanged?: boolean }) => void} reload loads the run manifest; a suite's,
+ *   with `ifChanged`, only once its manifest file or the lock changed (serve/suites.mjs `suiteOf`)
  * @property {(file: string) => Promise<string[]>} affected
  * @property {ReturnType<typeof traceCache>} traces the last pass's tracing (serve/traces.mjs)
  * @property {ReactState} react the React analysis (serve/react.mjs)

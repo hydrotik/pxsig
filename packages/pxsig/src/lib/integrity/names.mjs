@@ -14,12 +14,16 @@ import { manifestOf } from './context.mjs';
 /**
  * The names in the manifest not of their form, as one setup problem.
  * @param {IntegrityContext} ctx
+ * @param {{ stories?: Parameters<typeof invalidNames>[0]['entries'] } | null} [m] the manifest,
+ *   read (`manifestOf`), else read here
  * @returns {LedgerSetup[]}
  */
-export function nameProblems(ctx) {
-  const m = /** @type {{ stories?: Parameters<typeof invalidNames>[0]['entries'] } | null} */ (
+export function nameProblems(
+  ctx,
+  m = /** @type {{ stories?: Parameters<typeof invalidNames>[0]['entries'] } | null} */ (
     manifestOf(ctx)
-  );
+  )
+) {
   const bad = invalidNames({
     entries: m?.stories ?? [],
     // The project's default mode now: the manifest records none, so one written before

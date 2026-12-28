@@ -149,8 +149,9 @@ const reportOf = (S, name) =>
 
 /**
  * The state of the project's suite `name`, or null when the project has no such suite. Opened
- * once, then kept; its run manifest is loaded again unless a check is running (one that is keeps
- * the manifest it started with).
+ * once, then kept; its run manifest is loaded again once its manifest file changes or the store
+ * lock is taken or lost, unless a check is running (one that is keeps the manifest it started
+ * with).
  * @param {ProjectState} S
  * @param {string} name
  * @returns {ProjectState | null}
@@ -194,10 +195,21 @@ export function suiteOf(S, name) {
       )
     );
     const v = view;
-    own.reload = () => loadRun(v, base.P.manifestPath(name));
+    const path = base.P.manifestPath(name);
+    /** The manifest file's stat, and whether the lock was held, when it last loaded. */
+    /** @type {Map<string, { key: string, value: true }>} */
+    const loaded = new Map();
+    own.reload = ({ ifChanged = false } = {}) => {
+      if (!ifChanged) loaded.clear();
+      const load = () => (loadRun(v, path), /** @type {const} */ (true));
+      // No manifest file: loadRun says so.
+      if (!keptRead(loaded, path, load, String(!!base.lock))) load();
+      // One that did not load is tried again on the next lookup.
+      if (v.error !== undefined) loaded.clear();
+    };
     (base.suites ??= new Map()).set(name, view);
   }
-  if (!base.running) view.reload();
+  if (!base.running) view.reload({ ifChanged: true });
   return view;
 }
 

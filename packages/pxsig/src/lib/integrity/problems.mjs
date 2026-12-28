@@ -17,6 +17,7 @@ import { nameProblems } from './names.mjs';
 /** @import { EnvSummary, Project, StoryIndex, TornLine } from '../../types.js' */
 /** @import { IntegrityReport, IntegrityRow, LedgerSetup } from '../../types/t3.js' */
 /** @import { IntegrityContext } from './context.mjs' */
+/** @import { IgnoreState } from '../decisions.mjs' */
 
 /**
  * @param {{
@@ -216,9 +217,10 @@ export function warnModeProblems(ctx) {
  * still has the key no pxsig reads; `log-legacy-personal`, the lines written before 0.7.6 that
  * carry a reason or a `by`. `integrity.severity` overrides each severity.
  * @param {IntegrityContext} ctx
+ * @param {IgnoreState | null} [ignore] what git said of reports/ (`askGit`), else asked here
  * @returns {LedgerSetup[]}
  */
-export function decisionProblems(ctx) {
+export function decisionProblems(ctx, ignore = null) {
   const P = ctx.project;
   if (!P) return [];
   /** @type {LedgerSetup[]} */
@@ -231,7 +233,7 @@ export function decisionProblems(ctx) {
       ...(count ? { count } : {}),
       reason,
     });
-  const ign = reportsState(P);
+  const ign = ignore ?? reportsState(P);
   if (!ign.ignored) {
     // The folder's name when the store is outside the workspace: never a ../ or absolute path.
     const store = shortPath(P.workspaceRoot, P.store.root);
@@ -263,11 +265,16 @@ export function decisionProblems(ctx) {
 }
 
 /**
- * What the config, the manifest and the logs say ({@link decisionProblems}, {@link nameProblems}).
+ * What the config, the manifest and the logs say ({@link decisionProblems}, {@link nameProblems}),
+ * from what the caller already has: git's answer about reports/ (`askGit`) and the manifest, read.
  * @param {IntegrityContext} ctx
+ * @param {{ ignore?: IgnoreState | null, manifest?: Parameters<typeof nameProblems>[1] }} [known]
  * @returns {LedgerSetup[]}
  */
-export const configProblems = (ctx) => [...decisionProblems(ctx), ...nameProblems(ctx)];
+export const configProblems = (ctx, { ignore, manifest } = {}) => [
+  ...decisionProblems(ctx, ignore),
+  ...nameProblems(ctx, manifest),
+];
 
 /**
  * The files that set `approvals.identity`, by name: the project's config, the workspace file's
@@ -315,7 +322,7 @@ function legacyPersonal(file) {
 
 /**
  * git's answers for the setup problems, asked side by side without blocking: conflicted store
- * files, pxsig's checkout, whether reports/ is ignored (fills `reportsState`'s cache) and whether
+ * files, pxsig's checkout, whether reports/ is ignored (for `configProblems`) and whether
  * `sig`, the first baseline, is binary. `sameFeeds` (build-identity.mjs) and, for a gate set to warn,
  * `readinessTally` (`repoKey`, lib/machine.mjs) still run git in sync.
  * @param {IntegrityContext} ctx

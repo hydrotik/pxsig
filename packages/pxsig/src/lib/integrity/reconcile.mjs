@@ -438,7 +438,7 @@ export async function reconcile(ctx, opts = {}) {
   });
 
   const summary = summarise(entries, components);
-  const [conflicts, checkout, , binary] = await git;
+  const [conflicts, checkout, ignore, binary] = await git;
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: iso(opts.now ?? Date.now()),
@@ -501,7 +501,7 @@ export async function reconcile(ctx, opts = {}) {
       ...tornProblems(rel(ctx.files.approvals), torn),
       ...unloggedProblems(unlogged, ctx),
       ...conflictProblems(ctx, conflicts),
-      ...configProblems(ctx),
+      ...configProblems(ctx, { ignore, manifest }),
       ...reportProblems(report, ctx),
       ...warnModeProblems(ctx),
     ],

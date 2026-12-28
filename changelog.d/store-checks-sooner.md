@@ -5,6 +5,13 @@
   updated, instead of reading that key as no open rejections and replacing it on the next write.
   To update: fix the file (pxsig writes an object under each key), then decide again.
 
+### Changed
+
+- **`pxsig serve` loads a suite's run manifest again only when it changed.** A decision on a
+  suite's entry loaded the suite's run manifest on every request; it now does so once the manifest
+  file changes or the store lock is taken or lost. Queuing a check and a group decision still load
+  it each time.
+
 ### Fixed
 
 - **A full check stops on a suite manifest with an unsafe entry before it renders.** `pxsig check`

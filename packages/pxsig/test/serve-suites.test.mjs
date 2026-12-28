@@ -12,6 +12,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -31,7 +32,7 @@ import {
   suiteTargets,
   suitesData,
 } from '../src/serve/suites.mjs';
-import { suiteManifestEntries } from '../src/lib/workspace.mjs';
+import { findWorkspace, loadProject, suiteManifestEntries } from '../src/lib/workspace.mjs';
 import { tempDir } from './fixture.mjs';
 
 /** @import { ProjectState } from '../src/serve/projects.mjs' */
@@ -179,7 +180,8 @@ test("a suite's state: its own manifest, report and queue; the project's lock an
   delete R.error;
   assert.equal(R.error, undefined);
   assert.equal(S.manifest.stories[0].id, 'button--primary');
-  // With no check running, the suite's run manifest is loaded on each lookup.
+  // With no check running, each lookup asks for the suite's run manifest (loaded again only once
+  // its file changed: the test below).
   let loads = 0;
   R.reload = () => {
     loads++;
@@ -342,4 +344,72 @@ test('a suite manifest with an unsafe sig gives the dashboard none of its entrie
   );
   // pages.mjs serves a baseline at the sig of the entry entryIn finds.
   assert.equal(entryIn(S, 'button--primary@mobile'), undefined);
+});
+
+test("a suite's run manifest is written again only once its manifest file or the store lock changes", (t) => {
+  const root = tempDir('serve-suites-ws', t);
+  mkdirSync(join(root, '.git'));
+  writeFileSync(join(root, 'pxsig.config.json'), JSON.stringify({ srcRoot: 'src' }));
+  const ws = findWorkspace({ cwd: root, env: {} });
+  const P = loadProject(ws, ws.projects[0], { env: {} });
+  mkdirSync(P.store.reports, { recursive: true });
+  const write = (/** @type {string[]} */ ids) =>
+    writeFileSync(
+      P.manifestPath('wide'),
+      JSON.stringify({
+        version: 2,
+        stories: ids.map((id) => ({ id, sig: `.pxsig/baselines/${id}.psig` })),
+      })
+    );
+  write(['a--b@wide']);
+  const S = /** @type {ProjectState} */ (
+    /** @type {unknown} */ ({
+      name: 'web',
+      P,
+      manifest: { stories: [] },
+      queued: new Set(),
+      batches: new Map(),
+      running: null,
+      lock: { held: true },
+    })
+  );
+  // The clock 3 s on: the file has settled, so its stat is kept (files.mjs `keptKey`).
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3000 });
+  const R = /** @type {ProjectState} */ (suiteOf(S, 'wide'));
+  const first = R.manifest;
+  assert.deepEqual(
+    first.stories.map((e) => e.id),
+    ['a--b@wide']
+  );
+  assert.equal(R.runPath, join(P.store.reports, '.run', 'manifest.wide.json'));
+  suiteOf(S, 'wide');
+  assert.equal(R.manifest, first, 'an unchanged file is not loaded again');
+  // Without the lock, the server writes its run manifests in a temporary folder of its own.
+  t.after(() =>
+    rmSync(join(tmpdir(), `pxsig-serve-${process.pid}`), { recursive: true, force: true })
+  );
+  S.lock = null;
+  suiteOf(S, 'wide');
+  assert.notEqual(R.manifest, first, 'the lock let go: loaded again, outside the store');
+  assert.notEqual(R.runPath, join(P.store.reports, '.run', 'manifest.wide.json'));
+  S.lock = /** @type {any} */ ({ held: true });
+  t.mock.timers.reset();
+  write(['a--b@wide', 'c--d@wide']);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3000 });
+  suiteOf(S, 'wide');
+  assert.deepEqual(
+    R.manifest.stories.map((e) => e.id),
+    ['a--b@wide', 'c--d@wide']
+  );
+  // A manifest that does not load is tried again on each lookup, and says why meanwhile.
+  writeFileSync(P.manifestPath('wide'), '{');
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3000 });
+  suiteOf(S, 'wide');
+  assert.match(String(R.error), /no readable manifest/);
+  write(['a--b@wide']);
+  t.mock.timers.reset();
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 3000 });
+  suiteOf(S, 'wide');
+  assert.equal(R.error, undefined);
 });
