@@ -208,6 +208,31 @@ fn the_cache_answers_a_repeat_and_history_appends_one_line_per_run() {
 }
 
 #[test]
+fn a_runtime_error_alone_makes_the_history_line_would_fail() {
+    let d = scratch("check-history-runtime");
+    store(&d, &["a"], &[]);
+    let h = d.join("history.ndjson");
+    for (n, would) in [(0, false), (1, true)] {
+        let o = CheckOpts {
+            history: Some(h.clone()),
+            // As check/compare.mjs writes it: each gate's setting for the run.
+            enforcement: Some(json!({
+                "gates": { "visual": "enforce", "a11y": "enforce", "runtime": "warn" },
+                "a11yNew": 0,
+                "runtimeErrors": n
+            })),
+            ..opts(&d)
+        };
+        let out = check(&o).unwrap();
+        assert_eq!(out["summary"]["failed"], json!(0), "the pixels pass");
+        let last: Value =
+            serde_json::from_str(fs::read_to_string(&h).unwrap().lines().last().unwrap()).unwrap();
+        assert_eq!(last["wouldFail"], json!(would), "runtimeErrors {n}");
+    }
+    let _ = fs::remove_dir_all(&d);
+}
+
+#[test]
 fn history_extra_adds_its_keys_and_never_replaces_the_lines_own() {
     let d = scratch("check-history-extra");
     store(&d, &["a"], &[]);

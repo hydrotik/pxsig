@@ -100,8 +100,11 @@ export interface EngineResult {
 
 /** One message a story's page said at runtime, as a row keeps it (lib/capture/runtime.mjs). */
 export interface RuntimeMessage {
-  /** `exception`: uncaught; `rejection`: an unhandled promise rejection; `console`: a console call. */
-  source: 'exception' | 'rejection' | 'console';
+  /**
+   * `exception`: uncaught; `rejection`: an unhandled promise rejection; `console`: a console call;
+   * `react`: a React development warning logged with `console.error` (a warning, never an error).
+   */
+  source: 'exception' | 'rejection' | 'console' | 'react';
   /** The first line, at most 200 characters, URLs, absolute paths and local hosts reduced (lib/runtime.mjs). */
   message: string;
 }
@@ -268,6 +271,8 @@ export interface CheckSummary {
   /** Entries whose page had a runtime error, and those with warnings only; present when any row has `runtime`. */
   runtimeErrors?: number;
   runtimeWarnings?: number;
+  /** The runtime gate's setting (`enforce`, `warn`, `off`), beside the counts. */
+  runtimeGate?: string;
   /** Passing entries whose render differs from the baseline (0.7.7 and later). */
   drift?: DriftSummary;
 }

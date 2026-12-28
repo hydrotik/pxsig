@@ -32,6 +32,7 @@ mod report;
 mod report_drift;
 mod report_masks;
 mod report_react;
+mod report_runtime;
 mod report_text;
 mod resolve;
 mod serve;
@@ -112,7 +113,7 @@ enum Cmd {
         /// Append this run to an ndjson history file.
         #[arg(long)]
         history: Option<PathBuf>,
-        /// Warn mode for the history line: `@file` (or inline JSON) `{ "gates": {…}, "a11yNew": n }`.
+        /// Warn mode for the history line: `@file` (or inline JSON) `{ "gates": {…}, "a11yNew": n, "runtimeErrors": n }`.
         #[arg(long)]
         enforcement: Option<String>,
         /// More keys for the history line: `@file` (or inline JSON), an object (`{ "react": {…} }`).

@@ -169,6 +169,10 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
           },
         }
       : {}),
+    // The runtime gate's setting, beside its counts, for summary.md and junit.xml (pxsig report).
+    ...(checked.some((r) => r.runtime)
+      ? { runtimeGate: /** @type {NonNullable<typeof enf>} */ (enf).gates.runtime }
+      : {}),
     ...envSummary(out, envs),
     ...driftSummary(out, warnAt(P.config)),
     totalMs: performance.now() - t0,

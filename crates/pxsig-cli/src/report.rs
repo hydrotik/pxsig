@@ -12,7 +12,7 @@ fn rows(v: &Value) -> Vec<&Value> {
         .unwrap_or_default()
 }
 
-fn esc_xml(s: &str) -> String {
+pub(crate) fn esc_xml(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")
@@ -93,10 +93,12 @@ pub fn markdown(v: &Value, link_base: Option<&str>) -> String {
         .map(|r| r["a11y"]["new"].as_u64().unwrap_or(0))
         .sum();
     let mut out = advisory_lead(v);
-    let head = if fail == 0 {
-        "✅ pxsig: no visual changes"
-    } else {
+    let head = if fail > 0 {
         "❌ pxsig: visual changes need review"
+    } else if !crate::report_runtime::failing(&rs, v).is_empty() {
+        "❌ pxsig: runtime errors need a fix"
+    } else {
+        "✅ pxsig: no visual changes"
     };
     out.push_str(&format!("### {head}\n\n"));
     out.push_str("| Checked | Passed | Changed | Flaky | Skipped (unaffected) | New a11y violations |\n|---:|---:|---:|---:|---:|---:|\n");
@@ -273,6 +275,7 @@ pub fn markdown(v: &Value, link_base: Option<&str>) -> String {
         }
         out.push_str("\n</details>\n");
     }
+    out.push_str(&crate::report_runtime::section(&rs, v));
     out.push_str(&crate::report_react::section(v));
     out
 }
@@ -352,8 +355,13 @@ fn advisory_lead(v: &Value) -> String {
 }
 
 pub fn junit(v: &Value) -> String {
+    use crate::report_runtime as runtime;
     let rs = rows(v);
-    let failures = rs.iter().filter(|r| status(r) == "fail").count();
+    // An entry whose page had a runtime error fails, as the check does, unless that gate is off.
+    let failures = rs
+        .iter()
+        .filter(|r| status(r) == "fail" || (status(r) != "skipped" && runtime::fails(r, v)))
+        .count();
     let skipped = rs.iter().filter(|r| status(r) == "skipped").count();
     let mut out = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuites name=\"pxsig\" tests=\"{}\" failures=\"{failures}\" skipped=\"{skipped}\">\n<testsuite name=\"visual\" tests=\"{}\" failures=\"{failures}\" skipped=\"{skipped}\">\n",
@@ -361,29 +369,38 @@ pub fn junit(v: &Value) -> String {
         rs.len()
     );
     // Warn mode on the visual gate (docs/ci.md#warn-mode): failures stay failures; the suite says
-    // warn.
+    // warn. The runtime gate on warn says so under its own name.
+    let mut props = String::new();
     if v["enforcement"]["gates"]["visual"].as_str() == Some("warn") {
-        out.push_str(
-            "  <properties><property name=\"pxsig.enforcement\" value=\"warn\"/></properties>\n",
-        );
+        props.push_str("<property name=\"pxsig.enforcement\" value=\"warn\"/>");
+    }
+    props.push_str(runtime::junit_property(v));
+    if !props.is_empty() {
+        out.push_str(&format!("  <properties>{props}</properties>\n"));
     }
     for r in rs {
         let id = esc_xml(r["id"].as_str().unwrap_or(""));
         let class = esc_xml(r["mode"].as_str().unwrap_or("default"));
+        let flaky = if status(r) == "flaky" {
+            "flaky: passed on retry"
+        } else {
+            ""
+        };
+        let said = runtime::system_out(r, v, status(r) == "fail", flaky);
         match status(r) {
             "fail" => {
                 let why = r["reasons"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("; ")).or_else(|| r["error"].as_str().map(String::from)).unwrap_or_default();
                 out.push_str(&format!(
-                    "  <testcase classname=\"{class}\" name=\"{id}\"><failure message=\"{}\">ssim {} · changed cells {}</failure></testcase>\n",
+                    "  <testcase classname=\"{class}\" name=\"{id}\"><failure message=\"{}\">ssim {} · changed cells {}</failure>{said}</testcase>\n",
                     esc_xml(&why),
                     r["metrics"]["ssim"],
                     r["metrics"]["changedCells"]
                 ));
             }
             "skipped" => out.push_str(&format!("  <testcase classname=\"{class}\" name=\"{id}\"><skipped message=\"unaffected by this change\"/></testcase>\n")),
-            other => out.push_str(&format!(
-                "  <testcase classname=\"{class}\" name=\"{id}\">{}</testcase>\n",
-                if other == "flaky" { "<system-out>flaky: passed on retry</system-out>" } else { "" }
+            _ => out.push_str(&format!(
+                "  <testcase classname=\"{class}\" name=\"{id}\">{}{said}</testcase>\n",
+                runtime::junit_failure(r, v)
             )),
         }
     }

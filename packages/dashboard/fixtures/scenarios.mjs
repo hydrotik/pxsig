@@ -23,6 +23,7 @@
 
 import { REACT_EVENTS, REACT_SCENARIOS } from './react.mjs';
 import { MASK_SCENARIOS } from './masks.mjs';
+import { RUNTIME_SCENARIOS } from './runtime.mjs';
 import { TEXT_SCENARIOS } from './text.mjs';
 import { REAL_SHAPED_SCENARIOS } from './real-shaped.mjs';
 import { SCENARIO_SUITE_SCENARIOS } from './scenario-suites.mjs';
@@ -122,7 +123,7 @@ export const BUILD = {
 
 /**
  * The served data for these rows and ledger entries.
- * @param {{ rows: FixtureRow[], entries: ReturnType<typeof entry>[], summary?: Record<string, number> }} o
+ * @param {{ rows: FixtureRow[], entries: ReturnType<typeof entry>[], summary?: Record<string, number | string> }} o
  */
 export function data({ rows, entries, summary = {} }) {
   /** @type {Record<string, number>} */
@@ -481,6 +482,7 @@ export const SCENARIOS = {
   ...REACT_SCENARIOS,
   ...TEXT_SCENARIOS,
   ...MASK_SCENARIOS,
+  ...RUNTIME_SCENARIOS,
   ...REAL_SHAPED_SCENARIOS,
   ...SCENARIO_SUITE_SCENARIOS,
   'long-label'() {

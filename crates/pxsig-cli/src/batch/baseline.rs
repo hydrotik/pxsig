@@ -59,7 +59,7 @@ pub fn parse_enforcement(spec: Option<&str>) -> Result<Option<Value>> {
         None => spec.to_string(),
     };
     Ok(Some(serde_json::from_str(&text).context(
-        "--enforcement is not JSON ({ gates, a11yNew })",
+        "--enforcement is not JSON ({ gates, a11yNew, runtimeErrors })",
     )?))
 }
 

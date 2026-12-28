@@ -81,6 +81,25 @@ const ONLY_SOME_RUNS = {
   'check.rows[].flaky': ['check/render.mjs', /\brow\.flaky = true;/],
   // React render counts: with `react.renders` on, or a Measure renders run.
   'check.rows[].renders': ['lib/rows.mjs', /\{ renders: rr\.renders \}/],
+  // Runtime signals: a story whose page said something while it rendered; the stand-in's say nothing.
+  'check.rows[].runtime': ['lib/rows.mjs', /\{ runtime: rr\.runtime \}/],
+  // Within such a row (a stand-in's page may log a long task on a slow machine): more messages
+  // than the row keeps, long tasks (none in a row whose page could not be read), and a page whose
+  // messages could not be read.
+  'check.rows[].runtime.more': [
+    'lib/runtime.mjs',
+    /\{ more: \{ errors: moreErrors, warnings: moreWarnings \} \}/,
+  ],
+  'check.rows[].runtime.longTasks': [
+    'lib/runtime.mjs',
+    /\{ longTasks: \{ count: long, longestMs: /,
+  ],
+  'check.rows[].runtime.unread': [
+    'lib/capture/render.mjs',
+    /\{ errors: \[\], warnings: \[\], unread: \/\*\* @type \{const\} \*\/ \(true\) \}/,
+  ],
+  // Beside the runtime counts, which only such a row brings.
+  'check.summary.runtimeGate': ['check/report.mjs', /\{ runtimeGate: /],
   // Text labels compared (a baseline approved with text capture on, and a render from its
   // environment) or a record not read: the fixture's baselines have no text record, so its rows
   // say `no-baseline`. The engine writes both (crates/pxsig-cli/src/batch/text.rs).

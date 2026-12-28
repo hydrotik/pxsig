@@ -11,6 +11,7 @@
  */
 import type { ComponentName } from './contract';
 import { INSPECTOR } from './features/inspector.ts';
+import { INSPECTOR_RUNTIME } from './features/inspector-runtime.ts';
 import { OVERVIEW } from './features/overview.ts';
 import { REACT } from './features/react.ts';
 import { REVIEW } from './features/review.ts';
@@ -99,4 +100,11 @@ export interface Screen {
   width?: number;
 }
 
-export const FEATURES: Feature[] = [...SHELL, ...OVERVIEW, ...REVIEW, ...REACT, ...INSPECTOR];
+export const FEATURES: Feature[] = [
+  ...SHELL,
+  ...OVERVIEW,
+  ...REVIEW,
+  ...REACT,
+  ...INSPECTOR,
+  ...INSPECTOR_RUNTIME,
+];
