@@ -14,9 +14,9 @@
   },
   "devDependencies": {
     "@pxsig/storybook-addon": "link:../../../../packages/storybook-addon",
-    "@storybook/react": "^11.0.7",
-    "@storybook/react-vite": "^11.0.7",
-    "storybook": "^11.0.7",
+    "@storybook/react": "^11.1.0",
+    "@storybook/react-vite": "^11.1.0",
+    "storybook": "^11.1.0",
     "typescript": "^6.0.3",
     "vite": "^6.4.6"
   }
