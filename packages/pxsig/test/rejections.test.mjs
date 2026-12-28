@@ -322,3 +322,33 @@ test('a rejections.json that cannot be read is left as it is: 409, or the check 
   assert.equal(readFileSync(file, 'utf8'), damaged);
   assert.deepEqual(readRejections(P), { visual: {}, a11y: {} }, 'a reader still reads none');
 });
+
+test('a rejections.json whose visual or a11y is not an object is left as it is: 409, naming the key', (t) => {
+  const P = store(t);
+  const file = join(P.store.reports, 'rejections.json');
+  mkdirSync(P.store.reports, { recursive: true });
+  for (const [body, key] of /** @type {const} */ ([
+    [{ visual: [], a11y: { 'a--two': { kind: 'a11y' } } }, 'visual'],
+    [{ visual: {}, a11y: 'x' }, 'a11y'],
+    [{ visual: null }, 'visual'],
+  ])) {
+    const text = JSON.stringify(body);
+    writeFileSync(file, text);
+    assert.throws(
+      () => openRejection(P, 'visual', 'a--one', { via: 'dashboard', note: null }),
+      (e) => {
+        assert.equal(/** @type {{ status?: number }} */ (e).status, 409);
+        assert.match(
+          /** @type {Error} */ (e).message,
+          new RegExp(`^cannot read .*rejections\\.json: its "${key}" is not a JSON object; `)
+        );
+        return true;
+      }
+    );
+    assert.equal(readFileSync(file, 'utf8'), text, 'nothing written');
+  }
+  // A kind missing is none open, as in a file pxsig wrote before it had that kind.
+  writeFileSync(file, JSON.stringify({ visual: {} }));
+  openRejection(P, 'visual', 'a--one', { via: 'dashboard', note: null });
+  assert.ok(readRejections(P).visual['a--one']);
+});

@@ -30,6 +30,7 @@ import { NEEDS_PERSON } from '../lib/guard.mjs';
 import { blockedReasons } from '../lib/mask-words.mjs';
 import { holdsIn, LIST_LEFT, readReports } from '../lib/kept-decisions.mjs';
 import { enqueue } from './checks.mjs';
+import { checkedEntry, refuseUnsafeEntry } from './entry-paths.mjs';
 import { httpError } from './http.mjs';
 import { scheduleIntegrity } from './integrity.mjs';
 import { needLock } from './projects.mjs';
@@ -94,8 +95,7 @@ export function refuseChecking(S, id, verb) {
 export async function approve(srv, S, id, meta = {}) {
   needLock(srv, S);
   const { P, manifest } = S;
-  const e = manifest.stories.find((s) => s.id === id);
-  if (!e) throw httpError(404, `unknown entry ${id}`);
+  const e = checkedEntry(S, id);
   const latest = join(P.store.latest, `${id}.png`);
   if (!existsSync(latest)) throw httpError(409, `no latest render for ${id}; run a check`);
   refuseChecking(S, id, 'approve');
@@ -192,8 +192,7 @@ export async function approve(srv, S, id, meta = {}) {
  */
 export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
   const { P, manifest } = S;
-  const e = manifest.stories.find((s) => s.id === id);
-  if (!e) throw httpError(404, `unknown entry ${id}`);
+  const e = checkedEntry(S, id);
   const before = sha256File(paths(P, e).sig);
   // Read before the baseline is restored, as in `approve`.
   const base = 'a11yBefore' in entry ? readA11yBaseline(P, {}) : null;
@@ -240,9 +239,8 @@ export function unapprove(S, id, entry, via = 'dashboard', notices = []) {
  */
 async function markReviewed(S, id, meta) {
   if (!/^[0-9a-f]{64}$/.test(String(meta.sha256))) throw httpError(400, 'sha256 required');
-  const { P, manifest } = S;
-  const e = manifest.stories.find((s) => s.id === id);
-  if (!e) throw httpError(404, `unknown entry ${id}`);
+  const { P } = S;
+  const e = checkedEntry(S, id);
   // First: no write by this server (a repair) lands between the bytes checked and the line.
   const gitHead = await headOf(P.workspaceRoot);
   refuseChecking(S, id, 'mark');
@@ -295,8 +293,7 @@ async function markReviewed(S, id, meta) {
  * @param {string} via
  */
 function unmarkReviewed(S, id, batch, via) {
-  const e = S.manifest.stories.find((s) => s.id === id);
-  if (!e) throw httpError(404, `unknown entry ${id}`);
+  const e = checkedEntry(S, id);
   record(S.P, e, {
     batch: `${batch}-undo`,
     via: 'undo',
@@ -350,7 +347,11 @@ export async function decideInLock(srv, S, action, id, meta) {
     refuseOtherRender(S, id);
   }
   // Approve and Mark reviewed refuse it where they read the row; a reject too, on any queue.
-  if (action === 'reject') refuseChecking(S, id, 'reject');
+  if (action === 'reject') {
+    refuseChecking(S, id, 'reject');
+    // Its packet copies the baseline (lib/rejections/packet.mjs).
+    refuseUnsafeEntry(S, id);
+  }
   // Asked before anything is read, and only for a reject with a note: no spawn otherwise.
   const ignore = action === 'reject' && hasNote(meta) ? await reportsStateAsync(S.P) : null;
   // review.json is this server's own file; check.json too.

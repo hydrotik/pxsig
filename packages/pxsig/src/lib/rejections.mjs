@@ -55,10 +55,10 @@ const files = (P) => ({
 });
 
 /** @param {unknown} x */
-const map = (x) =>
-  /** @type {Record<string, Rejection>} */ (
-    x && typeof x === 'object' && !Array.isArray(x) ? x : {}
-  );
+const isMap = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+
+/** @param {unknown} x */
+const map = (x) => (/** @type {Record<string, Rejection>} */ (isMap(x) ? x : {}));
 
 /**
  * The open rejections; a missing or unreadable file reads as none.
@@ -72,16 +72,22 @@ export function readRejections(P) {
 }
 
 /**
- * The open rejections, for a change written back: a file that cannot be read throws (lib/files.mjs
- * `readStoreJson`, status 409) instead of reading as none, which the write would put in its place.
- * Decisions call it before they write anything.
+ * The open rejections, for a change written back: a file that cannot be read, or whose `visual`
+ * or `a11y` is there but not an object, throws (lib/files.mjs `readStoreJson`, status 409) instead
+ * of reading as none, which the write would put in its place. Decisions call it before they write
+ * anything.
  * @param {{ store: { reports: string }, workspaceRoot: string }} P
  * @returns {RejectionsFile}
  */
 export function readRejectionsToWrite(P) {
   // rejections.json is pxsig's own file: an object.
   const r = /** @type {Partial<RejectionsFile>} */ (
-    readStoreJson(files(P).json, {}, P.workspaceRoot)
+    readStoreJson(files(P).json, {}, P.workspaceRoot, (v) =>
+      ['visual', 'a11y']
+        .filter((k) => Object.hasOwn(v, k) && !isMap(v[k]))
+        .map((k) => `its "${k}" is not a JSON object`)
+        .join(', ')
+    )
   );
   return { visual: map(r.visual), a11y: map(r.a11y) };
 }

@@ -160,9 +160,11 @@ export const readJson = (path, fallback = null) => {
  * @param {string} path
  * @param {unknown} fallback
  * @param {string} root the workspace root, the file is named from
+ * @param {(value: Record<string, unknown>) => string} [wrong] what else is wrong with the object
+ *   (a key whose value is of the wrong type), refused the same way; '' for nothing
  * @returns {unknown}
  */
-export function readStoreJson(path, fallback, root) {
+export function readStoreJson(path, fallback, root, wrong = () => '') {
   if (!existsSync(path)) return fallback;
   /** @type {unknown} */
   let value;
@@ -170,7 +172,10 @@ export function readStoreJson(path, fallback, root) {
   let why;
   try {
     value = readJsonFile(path);
-    why = value && typeof value === 'object' && !Array.isArray(value) ? '' : 'not a JSON object';
+    why =
+      value && typeof value === 'object' && !Array.isArray(value)
+        ? wrong(/** @type {Record<string, unknown>} */ (value))
+        : 'not a JSON object';
   } catch (err) {
     const message = /** @type {Error} */ (err).message;
     // readJsonFile's UTF-16 message starts with the path.

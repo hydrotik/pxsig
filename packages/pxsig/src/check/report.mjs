@@ -30,7 +30,7 @@ import { keepOnDisk } from '../lib/kept-decisions.mjs';
 import { FONTS_USED, fontsOf, NEW_TEXT_FALLBACK } from '../lib/fonts-used.mjs';
 import { annotateRow, byId, envLine, envSummary } from '../lib/env.mjs';
 import { driftLine, driftSummary, warnAt } from '../lib/drift.mjs';
-import { PXSIG_VERSION, suiteManifestEntries } from '../lib/workspace.mjs';
+import { PXSIG_VERSION } from '../lib/workspace.mjs';
 import {
   appendReadiness,
   checkCounts,
@@ -225,8 +225,9 @@ export async function report(S, sel, prep, run, cmp, { t0, retryMs, react = null
   // decision with its carried row, and one gone from the manifest loses it. Open rejections
   // outlive the decisions (lib/rejections.mjs): a pass closes one, else it gains the check.
   if (outName === 'check') {
-    // The suites' entries are not gone: their decisions and open rejections stay.
-    const suites = suite ? [] : suiteManifestEntries(P);
+    // The suites' entries (read before the check rendered: check/setup.mjs) are not gone: their
+    // decisions and open rejections stay.
+    const suites = S.suiteEntries;
     const notKept = keepOnDisk(
       { reports, a11y: P.store.a11y, root: P.workspaceRoot },
       [...manifest.stories, ...suites],
