@@ -16,8 +16,10 @@ import {
   blockedReasons,
   blockedSay,
   maskChange,
+  withCauses,
 } from '../src/lib/mask-words.mjs';
 import { maskBrief, maskDetail } from '../src/tools/masks.mjs';
+import { checkPatch } from '../src/serve/report-rows.mjs';
 /** @import { CheckRow } from '../src/types.js' */
 
 const changed = { added: ['.a'], removed: [], grew: ['.b', '.c'], moved: [], count: ['.d'] };
@@ -248,4 +250,29 @@ test('a blocked row without causes: its causes from its reasons, everywhere they
   );
   // A row no mask blocks has no causes, whatever its reasons say.
   assert.deepEqual(blockedCauses({ reasons: ['masks cover 88% of the capture, over 50%'] }), []);
+});
+
+test("the dashboard's check report: causes filled in where the engine wrote none, else the report as it is", () => {
+  const { causes: _, ...old } = ALL;
+  const blocked = /** @type {CheckRow} */ ({ ...rows[0], masksBlocked: old });
+  const report = { rows: [rows[0], blocked] };
+  const filled = withCauses(report);
+  assert.deepEqual(filled?.rows[1].masksBlocked?.causes, blockedCauses(blocked));
+  assert.equal(filled?.rows[0], rows[0], 'a row with its causes is kept as it is');
+  assert.equal(report.rows[1].masksBlocked, old, 'the report read is not changed');
+  const full = { rows: [rows[0]] };
+  assert.equal(withCauses(full), full);
+  assert.equal(withCauses(null), null);
+});
+
+test("a decision's review event: the patched row carries its causes, as the dashboard's data does", () => {
+  const { causes: _, ...old } = ALL;
+  const blocked = /** @type {CheckRow} */ ({ ...rows[0], masksBlocked: old });
+  const check = /** @type {import('../src/types/t5.js').CheckReport} */ (
+    /** @type {unknown} */ ({ generatedAt: '', summary: { total: 2 }, rows: [blocked, rows[1]] })
+  );
+  const patch = checkPatch({ check, dropped: [] }, blocked.id);
+  assert.deepEqual(patch.row?.masksBlocked?.causes, ALL.causes);
+  assert.equal(checkPatch({ check, dropped: [] }, rows[1].id).row, rows[1]);
+  assert.equal(checkPatch({ check, dropped: [] }, 'gone--x').row, null);
 });

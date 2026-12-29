@@ -56,9 +56,10 @@ export const fixFor = (code) => FIXES[/** @type {keyof typeof FIXES} */ (code)] 
 /**
  * How the engine starts the reason for each cause, by code. A row from an engine that writes no
  * `masksBlocked.causes` (an older one: a stale `PXSIG_BIN`, or a check.json it wrote) has only its
- * `reasons`, and `blockedCauses` tells its causes apart by these.
+ * `reasons`, and `blockedCauses` tells its causes apart by these. Only `blockedCauses` reads them:
+ * every check-report row pxsig sends the dashboard has its causes filled in (`rowWithCauses`).
  */
-export const blockedWords = /** @type {const} */ ({
+const blockedWords = /** @type {const} */ ({
   container: 'mask on a container',
   reason: 'mask needs a reason',
   unmeasured: 'mask not measured',
@@ -70,7 +71,7 @@ export const blockedWords = /** @type {const} */ ({
 /**
  * The causes no approval passes a row, as the engine wrote them: `masksBlocked.causes`, or for a
  * row without them, each of its `reasons` that starts as one of `blockedWords`. Every reader of a
- * row's causes goes through this.
+ * row's causes in pxsig goes through this; the dashboard reads the causes `rowWithCauses` filled in.
  * @param {{ masksBlocked?: import('../types/run.js').MasksBlocked, reasons?: string[] }} row
  * @returns {{ code: string, reason: string }[]}
  */
@@ -82,6 +83,35 @@ export const blockedCauses = (row) => {
     const code = blockedCodes.find((c) => reason.startsWith(blockedWords[c]));
     return code ? [{ code, reason }] : [];
   });
+};
+
+/**
+ * The row with `masksBlocked.causes`: from `blockedCauses` when the engine wrote none, else the
+ * row itself. Every check-report row the server and a static report send the dashboard goes
+ * through this: the data (report.mjs `buildData`, with the suites' reports from serve/suites.mjs
+ * `suitesData`) and a decision's review event (serve/report-rows.mjs `checkPatch`), so the
+ * dashboard reads a row's causes by their code and never matches the words. GET /__pxsig/suite
+ * (`suiteDetail`) does the same.
+ * @template {{ masksBlocked?: import('../types/run.js').MasksBlocked, reasons?: string[] }} R
+ * @param {R} row
+ * @returns {R}
+ */
+export const rowWithCauses = (row) =>
+  row.masksBlocked && !row.masksBlocked.causes
+    ? { ...row, masksBlocked: { ...row.masksBlocked, causes: blockedCauses(row) } }
+    : row;
+
+/**
+ * A check report whose rows all pass through `rowWithCauses`; the report itself when no row lacks
+ * its causes.
+ * @template {{ rows?: { masksBlocked?: import('../types/run.js').MasksBlocked, reasons?: string[] }[] }} C
+ * @param {C | null} check
+ * @returns {C | null}
+ */
+export const withCauses = (check) => {
+  if (!check || !Array.isArray(check.rows) || check.rows.every((r) => rowWithCauses(r) === r))
+    return check;
+  return { ...check, rows: check.rows.map(rowWithCauses) };
 };
 
 /**

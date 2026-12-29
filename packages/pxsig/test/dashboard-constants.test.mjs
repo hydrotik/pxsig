@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { NEEDS_LINK_CODE } from '../src/lib/guard.mjs';
-import { blockedCodes, blockedWords, LARGE_SHARE } from '../src/lib/mask-words.mjs';
+import { blockedCodes, LARGE_SHARE } from '../src/lib/mask-words.mjs';
 import { NOTE_MAX } from '../src/lib/rejections.mjs';
 
 const dashboard = (/** @type {string} */ path) =>
@@ -32,20 +32,12 @@ test("the Large mask share: the inspector's and the server's words", () => {
   assert.equal(Number(literal(dashboard('inspector/masks.ts'), 'LARGE_SHARE')), LARGE_SHARE);
 });
 
-test('the causes masks block an approval with: the same codes, in the same order, the same words', () => {
+test('the causes masks block an approval with: the same codes, in the same order', () => {
   const src = dashboard('inspector/blocked-causes.ts');
   const list = src.match(/^export const CAUSES = \[([^\]]*)\] as const;$/m);
   assert.ok(list, 'blocked-causes.ts declares CAUSES as one array');
   const codes = [...list[1].matchAll(/'([a-z]+)'/g)].map((m) => m[1]);
   assert.deepEqual(codes, blockedCodes);
-  const words = src.match(/^export const WORDS: [^=\n]+ = \{\n((?:  [a-z]+: '[^'\n]*',\n)+)\};$/m);
-  assert.ok(words, 'blocked-causes.ts declares WORDS as one object, a code per line');
-  assert.deepEqual(
-    Object.fromEntries(
-      [...words[1].matchAll(/^  ([a-z]+): '([^'\n]*)',$/gm)].map((m) => [m[1], m[2]])
-    ),
-    blockedWords
-  );
 });
 
 test("the code of a decision made without the dashboard link: the page's and the server's", () => {

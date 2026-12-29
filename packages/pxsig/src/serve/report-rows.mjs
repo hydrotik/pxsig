@@ -6,6 +6,7 @@ import { readJson, writeJson } from '../lib/files.mjs';
 import { dropStaleRows, summarize, withGate } from '../lib/rows.mjs';
 import { envSummary } from '../lib/env.mjs';
 import { driftSummary, warnAt } from '../lib/drift.mjs';
+import { rowWithCauses } from '../lib/mask-words.mjs';
 /** @import { CheckRow, EnvRecord } from '../types.js' */
 /** @import { CheckReport, CheckTiming } from '../types/t5.js' */
 /** @import { ServeContext } from '../types/serve.js' */
@@ -88,21 +89,19 @@ export function updateCheckRows(
 
 /**
  * What a decision's `review` event carries about check.json, so an open page patches its data
- * instead of fetching all of it again: the entry's rewritten row and the recounted summary. Empty
- * when check.json was not rewritten; `refetch` when rows were dropped too (the page reloads).
+ * instead of fetching all of it again: the entry's rewritten row (with its causes, `rowWithCauses`)
+ * and the recounted summary. Empty when check.json was not rewritten; `refetch` when rows were
+ * dropped too (the page reloads).
  * @param {Written | null} written
  * @param {string} id
  * @returns {{ row?: CheckRow | null, summary?: CheckReport['summary'], refetch?: true }}
  */
-export const checkPatch = (written, id) =>
-  !written
-    ? {}
-    : written.dropped.length
-      ? { refetch: true }
-      : {
-          row: written.check.rows.find((r) => r.id === id) ?? null,
-          summary: written.check.summary,
-        };
+export function checkPatch(written, id) {
+  if (!written) return {};
+  if (written.dropped.length) return { refetch: true };
+  const row = written.check.rows.find((r) => r.id === id);
+  return { row: row ? rowWithCauses(row) : null, summary: written.check.summary };
+}
 
 /**
  * Drops check rows for entries no longer in the manifest (a story removed on another branch), on

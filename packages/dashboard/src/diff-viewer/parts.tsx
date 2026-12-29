@@ -1,6 +1,6 @@
 /** The diff viewer's drawn parts (DiffViewer.tsx): panes, layers, regions, marker, swipe handle, probe. */
 import React from 'react';
-import { type ClassName, cls, type Render, useDiffViewer, useStore } from './context';
+import { type ClassName, cls, type Render, useDiffViewer, useViewerState } from './context';
 import type { DiffMode, DiffRegion, Probe, Source } from './types';
 
 export interface PaneProps {
@@ -233,6 +233,6 @@ export function SwipeHandle({ label, className, step = 2 }: SwipeHandleProps) {
 
 /** Renders its children with the pixel under the pointer (null when there is none). */
 export function ProbePart({ children }: { children: (probe: Probe | null) => React.ReactNode }) {
-  const probe = useStore((s) => s.probe);
+  const probe = useViewerState((s) => s.probe);
   return <>{children(probe)}</>;
 }

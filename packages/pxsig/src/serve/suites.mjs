@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { keptKey, readJsonKept } from '../lib/files.mjs';
 import { readManifest } from '../lib/manifest-read.mjs';
+import { withCauses } from '../lib/mask-words.mjs';
 import { suiteWidths } from '../lib/responsive.mjs';
 import { SetupError, writeRunManifest } from '../lib/workspace.mjs';
 import { httpError } from './http.mjs';
@@ -375,7 +376,7 @@ export function suiteBrief(S, name) {
 export const suitesData = (S) =>
   Object.fromEntries(
     suiteNames(S).map((name) => {
-      const check = reportOf(S, name);
+      const check = withCauses(reportOf(S, name));
       return [
         name,
         {
@@ -400,7 +401,7 @@ export function suiteDetail(S, name) {
     ...suiteBrief(S, name),
     stories: m?.stories ?? [],
     skipped: m?.skipped ?? [],
-    check: reportOf(S, name),
+    check: withCauses(reportOf(S, name)),
   };
 }
 

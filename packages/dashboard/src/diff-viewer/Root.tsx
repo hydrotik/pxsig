@@ -1,6 +1,6 @@
 /** The diff viewer's Root (DiffViewer.tsx): its state, the view transform and the probe. */
 import React from 'react';
-import { type Ctx, createStore, DiffViewerContext } from './context';
+import { type Ctx, createViewerStore, DiffViewerContext } from './context';
 import {
   DIFF_MODES,
   type DiffMode,
@@ -91,7 +91,7 @@ export function Root(p: RootProps) {
     p.defaultActiveRegion ?? -1,
     p.onActiveRegionChange
   );
-  const [store] = React.useState(createStore);
+  const [store] = React.useState(createViewerStore);
   const viewportRef = React.useRef<HTMLElement | null>(null);
   const view = React.useRef({ z: 1, tx: 0, ty: 0 });
   const pending = React.useRef<(() => void) | null>(null);

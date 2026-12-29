@@ -104,8 +104,8 @@ export const changedMasks = (row: Row) => {
 /** Why no approval passes the entry: the reasons of its causes, as the engine wrote them. */
 export const blockedReasons = (row: Row) => causesOf(row).map((c) => c.reason);
 
-/** The causes of the entry's block, each once, in the engine's order (`blocked_fixes`). */
-export const blockedCauses = (row: Row) => {
+/** The codes of the entry's causes, each once, in the engine's order (`blocked_fixes`). */
+export const causeCodes = (row: Row) => {
   const codes = new Set(causesOf(row).map((c) => c.code));
   return CAUSES.filter((c) => codes.has(c));
 };
@@ -118,6 +118,6 @@ export const blockedCauses = (row: Row) => {
 export function blockedLine(row: Row): string | null {
   const reasons = blockedReasons(row);
   if (!reasons.length) return null;
-  const fixes = blockedCauses(row).map((c) => t(`inspector.masks.fix.${c}`));
+  const fixes = causeCodes(row).map((c) => t(`inspector.masks.fix.${c}`));
   return t('inspector.masks.blocked', { reasons: reasons.join('; '), fixes: fixes.join('; ') });
 }
