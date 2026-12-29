@@ -7,6 +7,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
+use pxsig_core::compare::round_dp;
 use pxsig_core::{compare, CompareResult, GateThresholds};
 
 use super::Baseline;
@@ -104,7 +105,7 @@ fn metrics_json(r: &CompareResult, threshold: f64) -> Value {
     let m = &r.metrics;
     json!({
         "ssim": m.ssim,
-        "matchScore": ((m.ssim * 100.0) * 1000.0).round() / 1000.0,
+        "matchScore": round_dp(m.ssim * 100.0, 3),
         "colorDiffPct": m.color_diff_pct,
         "edgeDiffPct": m.edge_diff_pct,
         "maxCellDiff": m.max_cell_diff,

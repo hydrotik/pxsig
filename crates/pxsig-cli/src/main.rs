@@ -506,5 +506,7 @@ fn exit_code(res: anyhow::Result<u8>) -> ExitCode {
 }
 
 #[cfg(test)]
+mod test_fixtures;
+#[cfg(test)]
 #[path = "main_tests.rs"]
 mod tests;

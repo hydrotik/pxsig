@@ -296,11 +296,6 @@ impl Compared {
     }
 }
 
-/// Round to 0.01px, as the record does.
-pub(crate) fn r2(v: f64) -> f64 {
-    (v * 100.0).round() / 100.0
-}
-
 #[cfg(test)]
 #[path = "text_tests.rs"]
 mod tests;

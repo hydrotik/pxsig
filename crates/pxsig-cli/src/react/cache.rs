@@ -64,8 +64,8 @@ pub fn write(dir: &Path, k: &str, result: &Value) -> Result<()> {
     if let Some(d) = out.parent() {
         fs::create_dir_all(d).with_context(|| format!("creating {}", d.display()))?;
     }
-    let tmp = out.with_extension(format!("tmp{}", std::process::id()));
-    fs::write(&tmp, json!({ "v": 1, "result": result }).to_string())
-        .with_context(|| format!("writing {}", tmp.display()))?;
-    fs::rename(&tmp, &out).with_context(|| format!("writing {}", out.display()))
+    crate::io::write_replacing(
+        &out,
+        json!({ "v": 1, "result": result }).to_string().as_bytes(),
+    )
 }

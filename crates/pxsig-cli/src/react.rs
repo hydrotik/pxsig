@@ -42,10 +42,7 @@ fn write_json(out: &Path, v: &Value) -> Result<()> {
     if let Some(d) = out.parent().filter(|d| !d.as_os_str().is_empty()) {
         fs::create_dir_all(d)?;
     }
-    let tmp = out.with_extension(format!("tmp{}", std::process::id()));
-    fs::write(&tmp, serde_json::to_string_pretty(v)? + "\n")
-        .with_context(|| format!("writing {}", tmp.display()))?;
-    fs::rename(&tmp, out).with_context(|| format!("writing {}", out.display()))
+    crate::io::write_replacing(out, (serde_json::to_string_pretty(v)? + "\n").as_bytes())
 }
 
 /// What a plan run answers: the plan itself, or with `out`, where it went and how much is left

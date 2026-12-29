@@ -3,23 +3,9 @@
 //! affected; plus the errors a bad param gives.
 
 use super::*;
+use crate::test_fixtures::{png, scratch};
 use std::fs;
 use std::path::Path;
-
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("pxsig-serve-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(d.join("png")).unwrap();
-    d
-}
-
-/// A 32×32 render; `shade` far apart gives a failing compare.
-fn png(path: &Path, shade: u8) {
-    let px: Vec<u8> = (0..32 * 32)
-        .flat_map(|i| [shade, (i % 251) as u8, 40, 255])
-        .collect();
-    io::encode_png(path, 32, 32, &px).unwrap();
-}
 
 fn p(d: &Path, rel: &str) -> String {
     d.join(rel).to_string_lossy().into_owned()
@@ -35,7 +21,7 @@ fn ping_names_the_engine() {
 
 #[test]
 fn capture_then_compare_passes_the_same_render_and_fails_a_changed_one() {
-    let d = scratch("compare");
+    let d = scratch("compare", &["png"]);
     png(&d.join("png/a.png"), 10);
     png(&d.join("png/b.png"), 220);
     let c = dispatch(
@@ -78,7 +64,7 @@ fn capture_then_compare_passes_the_same_render_and_fails_a_changed_one() {
 
 #[test]
 fn a_gate_that_is_not_a_gate_is_an_error() {
-    let d = scratch("gate");
+    let d = scratch("gate", &["png"]);
     png(&d.join("png/a.png"), 10);
     dispatch(
         "capture",
@@ -95,7 +81,7 @@ fn a_gate_that_is_not_a_gate_is_an_error() {
 
 #[test]
 fn diff_counts_changed_pixels_and_writes_the_mask() {
-    let d = scratch("diff");
+    let d = scratch("diff", &["png"]);
     png(&d.join("png/a.png"), 10);
     png(&d.join("png/b.png"), 220);
     let none = dispatch(
@@ -116,7 +102,7 @@ fn diff_counts_changed_pixels_and_writes_the_mask() {
 
 #[test]
 fn diff_of_two_shapes_far_apart_counts_without_a_mask() {
-    let d = scratch("diff-shapes");
+    let d = scratch("diff-shapes", &["png"]);
     let px = vec![200u8; 400 * 4];
     io::encode_png(&d.join("png/wide.png"), 400, 1, &px).unwrap();
     io::encode_png(&d.join("png/tall.png"), 1, 400, &px).unwrap();
@@ -133,7 +119,7 @@ fn diff_of_two_shapes_far_apart_counts_without_a_mask() {
 
 #[test]
 fn check_through_the_engine() {
-    let d = scratch("batch");
+    let d = scratch("batch", &["png"]);
     png(&d.join("png/a.png"), 10);
     png(&d.join("png/b.png"), 20);
     fs::write(
@@ -171,7 +157,7 @@ fn check_through_the_engine() {
 
 #[test]
 fn trim_reports_what_it_read() {
-    let d = scratch("trim");
+    let d = scratch("trim", &["png"]);
     png(&d.join("png/a.png"), 10);
     let r = dispatch("trim", &json!({ "dir": p(&d, "png") })).unwrap();
     assert_eq!(r["files"], 1, "{r}");
@@ -179,7 +165,7 @@ fn trim_reports_what_it_read() {
 
 #[test]
 fn affected_takes_a_file_list_without_git() {
-    let d = scratch("affected");
+    let d = scratch("affected", &["png"]);
     fs::write(
         d.join("m.json"),
         json!({ "stories": [{ "id": "a", "sig": "s/a.psig", "importPath": "./src/A.stories.tsx" }] })
@@ -197,7 +183,7 @@ fn affected_takes_a_file_list_without_git() {
 
 #[test]
 fn capture_stores_the_text_record_it_is_given_and_none_without_one() {
-    let d = scratch("boxes");
+    let d = scratch("boxes", &["png"]);
     png(&d.join("png/a.png"), 10);
     let rec = json!({ "v": 1, "runs": [{ "path": "0/#0", "s": "1 ", "st": 0, "boxes": [] }] });
     fs::write(d.join("png/a.boxes.json"), rec.to_string()).unwrap();
@@ -235,7 +221,7 @@ fn masks(png: &Path, list: &[(&str, &str, [u32; 4])]) {
 
 #[test]
 fn compare_weighs_the_masks_as_check_does() {
-    let d = scratch("compare-masks");
+    let d = scratch("compare-masks", &["png"]);
     let a = d.join("png/a.png");
     png(&a, 10);
     masks(&a, &[(".clock", "project", [0, 0, 8, 8])]);
@@ -289,7 +275,7 @@ fn compare_weighs_the_masks_as_check_does() {
 #[test]
 fn a_number_param_out_of_range_is_refused_as_the_command_line_refuses_it() {
     // `pxsig diff --tolerance 300` is refused; through the server too, never wrapped to 44.
-    let d = scratch("params");
+    let d = scratch("params", &["png"]);
     png(&d.join("png/a.png"), 10);
     let a = p(&d, "png/a.png");
     let e = dispatch("diff", &json!({ "a": a, "b": a, "tolerance": 300 })).unwrap_err();

@@ -20,7 +20,7 @@
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
 
-use crate::compare::CompareResult;
+use crate::compare::{round_dp, CompareResult};
 use crate::detail::luminance;
 
 /// Pixels whose 3×3 luminance range (0–255) is below this, in both images, are flat.
@@ -246,7 +246,6 @@ pub fn flat_change(base: Rgba, cur: Rgba, threshold: f64) -> (usize, f64) {
     // Pass 2: flat in both images, and the exact difference.
     let (la, lb) = (luminance(a, w, h), luminance(b, w, h));
     let mut de = vec![0f32; w * h];
-    let mut hit = Vec::new();
     for (i, lp, lq) in maybe {
         let (x, y) = (i % w, i / w);
         if !flat(&la, w, h, x, y) || !flat(&lb, w, h, x, y) {
@@ -255,37 +254,20 @@ pub fn flat_change(base: Rgba, cur: Rgba, threshold: f64) -> (usize, f64) {
         let d = delta_e00(lp, lq);
         if d >= threshold {
             de[i] = d as f32;
-            hit.push(i);
         }
     }
-    let mut seen = vec![false; w * h];
     let (mut best, mut best_sum) = (0usize, 0f64);
-    let mut stack = Vec::new();
-    for &start in &hit {
-        if seen[start] {
-            continue;
-        }
-        seen[start] = true;
-        stack.push(start);
-        let (mut n, mut sum) = (0usize, 0f64);
-        while let Some(i) = stack.pop() {
-            n += 1;
-            sum += de[i] as f64;
-            let (x, y) = (i % w, i / w);
-            for yy in y.saturating_sub(1)..(y + 2).min(h) {
-                for xx in x.saturating_sub(1)..(x + 2).min(w) {
-                    let j = yy * w + xx;
-                    if !seen[j] && de[j] > 0.0 {
-                        seen[j] = true;
-                        stack.push(j);
-                    }
-                }
+    crate::grid::components(
+        w,
+        h,
+        |i| de[i] > 0.0,
+        |cells| {
+            if cells.len() > best {
+                best = cells.len();
+                best_sum = cells.iter().fold(0.0, |s, &i| s + de[i] as f64);
             }
-        }
-        if n > best {
-            (best, best_sum) = (n, sum);
-        }
-    }
+        },
+    );
     (
         best,
         if best == 0 {
@@ -294,11 +276,6 @@ pub fn flat_change(base: Rgba, cur: Rgba, threshold: f64) -> (usize, f64) {
             best_sum / best as f64
         },
     )
-}
-
-/// Round to one decimal place, for a reason.
-fn one_dp(v: f64) -> f64 {
-    (v * 10.0).round() / 10.0
 }
 
 /// The top-left `w × h` of an RGBA image `width` pixels wide.
@@ -349,7 +326,7 @@ pub fn apply_color(
     if let Some(area) = m.flat_area.filter(|&a| a >= g.min_area) {
         r.reasons.push(format!(
             "color ΔE00 {} over {area} px (flat area) >= {}",
-            one_dp(m.flat_delta_e),
+            round_dp(m.flat_delta_e, 1),
             g.delta_e
         ));
     }

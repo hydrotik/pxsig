@@ -2,14 +2,8 @@
 //! writes only the record, only when every guard holds.
 
 use super::*;
+use crate::test_fixtures::scratch;
 use std::fs;
-
-fn scratch(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("pxsig-pairs-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&d);
-    fs::create_dir_all(&d).unwrap();
-    d
-}
 
 /// A 32×32 render; `dot` sets one pixel to white.
 fn png(path: &Path, shade: u8, dot: bool) {
@@ -62,7 +56,7 @@ fn mismatched(d: &Path) -> Vec<u8> {
 
 #[test]
 fn a_pair_from_one_render_matches_and_one_from_two_does_not() {
-    let d = scratch("match");
+    let d = scratch("match", &[]);
     png(&d.join("a.png"), 10, false);
     batch::capture_png(&d.join("a.png"), &d.join("a.psig"), 16, false, None, None).unwrap();
     let ok = pair_of(&source(&d, "a"), None).unwrap();
@@ -79,7 +73,7 @@ fn a_pair_from_one_render_matches_and_one_from_two_does_not() {
 
 #[test]
 fn a_render_with_other_png_bytes_but_the_same_pixels_has_the_images_pixel_hash() {
-    let d = scratch("pixels");
+    let d = scratch("pixels", &[]);
     mismatched(&d);
     fs::create_dir_all(d.join("latest")).unwrap();
     // The same pixels, encoded again (other bytes).
@@ -94,7 +88,7 @@ fn a_render_with_other_png_bytes_but_the_same_pixels_has_the_images_pixel_hash()
 
 #[test]
 fn a_spec_v1_record_is_checked_against_a_png_file() {
-    let d = scratch("legacy");
+    let d = scratch("legacy", &[]);
     png(&d.join("a.png"), 10, false);
     png(&d.join("b.png"), 10, true);
     batch::capture_png(
@@ -118,7 +112,7 @@ fn a_spec_v1_record_is_checked_against_a_png_file() {
 
 #[test]
 fn rerecord_writes_the_record_from_the_image_and_keeps_everything_else() {
-    let d = scratch("rerecord");
+    let d = scratch("rerecord", &[]);
     let before = mismatched(&d);
     let m: Manifest =
         serde_json::from_value(json!({ "grid": 16, "detail": false, "stories": [] })).unwrap();
@@ -150,7 +144,7 @@ fn rerecord_writes_the_record_from_the_image_and_keeps_everything_else() {
 
 #[test]
 fn rerecord_refuses_changed_bytes_a_matching_pair_and_no_image() {
-    let d = scratch("refuse");
+    let d = scratch("refuse", &[]);
     let before = mismatched(&d);
     let m: Manifest = serde_json::from_value(json!({ "grid": 16, "stories": [] })).unwrap();
     let e = rerecord_one(&m, &entry("x"), &d, &"0".repeat(64)).unwrap_err();
@@ -175,7 +169,7 @@ fn rerecord_refuses_changed_bytes_a_matching_pair_and_no_image() {
 
 #[test]
 fn a_record_with_a_grid_out_of_range_is_an_error() {
-    let d = scratch("bad-grid");
+    let d = scratch("bad-grid", &[]);
     png(&d.join("a.png"), 10, false);
     let sig = d.join("a.pxsig.json");
     batch::capture_png(&d.join("a.png"), &sig, 16, false, None, None).unwrap();

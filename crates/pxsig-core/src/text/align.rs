@@ -3,7 +3,8 @@
 
 use std::collections::HashMap;
 
-use super::{r2, Change, ChangeKind, Record, Run, TextBox, Tolerances, FACTS};
+use super::{Change, ChangeKind, Record, Run, TextBox, Tolerances, FACTS};
+use crate::compare::round_dp;
 
 /// A change while it is classified: the runs it is about (`i` in the baseline, `j` in the render).
 #[derive(Debug, Clone)]
@@ -340,14 +341,14 @@ pub(super) fn listed(chs: &[Ch], a: &Record, b: &Record, t: &Tolerances) -> Vec<
                 was: was.filter(|_| copy),
                 whitespace: ch.whitespace,
                 facts: ch.facts.clone(),
-                dx: moved.then(|| r2(ch.dx)),
-                dy: moved.then(|| r2(ch.dy)),
+                dx: moved.then(|| round_dp(ch.dx, 2)),
+                dy: moved.then(|| round_dp(ch.dy, 2)),
                 pushed: ch.pushed_by.is_some(),
                 pushed_by: ch.pushed_by.and_then(|k| at.get(&k).copied()),
                 same: (same[c] > 0).then_some(same[c]),
                 key: run.key.clone(),
                 path: run.path.clone(),
-                bx: run.boxes[0].map(r2),
+                bx: run.boxes[0].map(|v| round_dp(v, 2)),
             }
         })
         .collect()

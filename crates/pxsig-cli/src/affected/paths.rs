@@ -1,24 +1,12 @@
 //! Path helpers: normalising, the folder walk, repo-relative paths and glob matching.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
+
+pub(super) use crate::resolve::normalize;
 
 use super::MODULES;
-
-pub(super) fn normalize(p: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for c in p.components() {
-        match c {
-            Component::ParentDir => {
-                out.pop();
-            }
-            Component::CurDir => {}
-            other => out.push(other),
-        }
-    }
-    out
-}
 
 pub(super) fn norm_str(p: &str) -> String {
     let s = crate::io::to_slash(&normalize(Path::new(&p.replace('\\', "/"))));
@@ -41,25 +29,41 @@ const SKIP_DIRS: [&str; 6] = [
     ".git",
 ];
 
-/// Every file under `dir`, following symlinked folders. A folder already being walked further up
-/// (a link back to a parent, `l -> .`) is not entered again, so a loop ends; a folder reached by two
-/// names that do not loop (`real/` and `link -> real`) is walked under both.
+/// The most names one folder is walked under. Links that do not loop can still reach a folder by
+/// many names (n levels of two links each give 2^n), so past this many the walk lists it no more.
+const MAX_NAMES: usize = 4;
+
+/// Every file under `dir`, following symlinked folders, each folder's entries in name order. A
+/// folder already being walked further up (a link back to a parent, `l -> .`) is not entered again,
+/// so a loop ends; a folder reached by two names that do not loop (`real/` and `link -> real`) is
+/// walked under both, and one reached by more than [`MAX_NAMES`] names under the first that many
+/// the walk meets.
 pub(super) fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
-    walk_within(dir, out, &mut HashSet::new());
+    walk_within(dir, out, &mut HashSet::new(), &mut HashMap::new());
 }
 
-fn walk_within(dir: &Path, out: &mut Vec<PathBuf>, open: &mut HashSet<PathBuf>) {
+fn walk_within(
+    dir: &Path,
+    out: &mut Vec<PathBuf>,
+    open: &mut HashSet<PathBuf>,
+    names: &mut HashMap<PathBuf, usize>,
+) {
     let here = fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
-    if !open.insert(here.clone()) {
+    let walked = names.entry(here.clone()).or_default();
+    if *walked == MAX_NAMES || open.contains(&here) {
         return;
     }
+    *walked += 1;
+    open.insert(here.clone());
     if let Ok(rd) = fs::read_dir(dir) {
-        for e in rd.flatten() {
+        let mut entries: Vec<_> = rd.flatten().collect();
+        entries.sort_by_key(fs::DirEntry::file_name);
+        for e in entries {
             let p = e.path();
             let name = e.file_name().to_string_lossy().into_owned();
             if p.is_dir() {
                 if !SKIP_DIRS.contains(&name.as_str()) {
-                    walk_within(&p, out, open);
+                    walk_within(&p, out, open, names);
                 }
             } else {
                 out.push(p);

@@ -6,6 +6,7 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use serde_json::{json, Value};
 
+use pxsig_core::compare::round_dp;
 use pxsig_core::{apply_color, CompareResult, GateThresholds};
 
 use super::Baseline;
@@ -69,9 +70,9 @@ pub fn color_json(r: &CompareResult) -> Value {
     r.color.as_ref().map_or(Value::Null, |m| {
         json!({
             "flatArea": m.flat_area,
-            "flatDeltaE": (m.flat_delta_e * 100.0).round() / 100.0,
+            "flatDeltaE": round_dp(m.flat_delta_e, 2),
             "cells": m.cells,
-            "maxCellDeltaE": (m.max_cell_delta_e * 100.0).round() / 100.0,
+            "maxCellDeltaE": round_dp(m.max_cell_delta_e, 2),
         })
     })
 }
