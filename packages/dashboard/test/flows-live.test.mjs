@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changed, data, entry, row } from '../fixtures/scenarios.mjs';
+import { changed, changedIssue, data, entry, row } from '../fixtures/scenarios.mjs';
 import { setupFlows, skip, open } from './flows-helpers.mjs';
 
 setupFlows();
@@ -14,7 +14,7 @@ setupFlows();
 const id = 'ui-button--primary';
 const d = data({
   rows: [row(id, changed), row('ui-button--ok')],
-  entries: [entry(id, [{ code: 'changed', severity: 'warn', reason: 'gate failed' }])],
+  entries: [entry(id, [changedIssue])],
 });
 
 /** An EventSource the test drives: `window.__es`, which says hello once the page listens. */

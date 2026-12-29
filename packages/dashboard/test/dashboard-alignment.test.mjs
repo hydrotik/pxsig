@@ -6,15 +6,11 @@
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { noChromium } from './flows-helpers.mjs';
+import { launchChromium } from './flows-helpers.mjs';
 
-const here = path.dirname(fileURLToPath(import.meta.url));
-const require = createRequire(path.join(here, '../../pxsig/package.json'));
 const { alignedFinding, measureAlignment, inkBand, ALIGN_TOLERANCE } =
   await import('../../pxsig/src/dashboard-check/alignment.mjs');
 const { CHROMIUM_ARGS } = await import('../../pxsig/src/lib/capture/browser.mjs');
@@ -23,15 +19,7 @@ let browser = null;
 let skip = false;
 const out = mkdtempSync(path.join(tmpdir(), 'pxsig-alignment-'));
 before(async () => {
-  try {
-    const { chromium } = require('playwright');
-    browser = await chromium.launch({
-      args: [...CHROMIUM_ARGS],
-      ...(process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}),
-    });
-  } catch (e) {
-    skip = noChromium(e);
-  }
+  ({ browser, skip } = await launchChromium({ args: [...CHROMIUM_ARGS] }));
 });
 after(async () => {
   await browser?.close();

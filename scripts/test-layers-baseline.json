@@ -39,7 +39,6 @@
     "packages/dashboard/test/flows-top-bar.test.mjs": "browser",
     "packages/dashboard/test/flows.test.mjs": "browser",
     "packages/dashboard/test/parity.test.mjs": "browser",
-    "packages/dashboard/test/renders-large.test.mjs": "browser",
     "packages/dashboard/test/renders.test.mjs": "browser",
     "packages/dashboard/test/sample-signatures.test.mjs": "process",
     "packages/dashboard/test/ui-chart.test.mjs": "browser",

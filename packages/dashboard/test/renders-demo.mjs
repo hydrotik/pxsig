@@ -2,7 +2,15 @@
  * renders-demo.mjs — the demo project the render tests drive (renders.test.mjs,
  * renders-large.test.mjs): components × 4 stories × 2 modes, every sixth entry changed.
  */
-import { changed, data, history, inComponent, row, spread } from '../fixtures/scenarios.mjs';
+import {
+  changed,
+  changedIssue,
+  data,
+  history,
+  inComponent,
+  row,
+  spread,
+} from '../fixtures/scenarios.mjs';
 
 const NAMED = ['Button', 'Card', 'Dialog', 'Input', 'Menu', 'Table'];
 const STORIES = ['default', 'primary', 'disabled', 'long-label'];
@@ -30,7 +38,7 @@ export function demo(entries = 48) {
         inComponent(
           components[Math.floor(i / (STORIES.length * 2))],
           id,
-          isChanged(i) ? [{ code: 'changed', severity: 'warn', reason: 'gate failed' }] : []
+          isChanged(i) ? [changedIssue] : []
         )
       ),
     })

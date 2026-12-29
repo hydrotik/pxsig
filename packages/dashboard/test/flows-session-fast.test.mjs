@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AT, changed, data, entry, row } from '../fixtures/scenarios.mjs';
+import { AT, changed, changedIssue, data, entry, row } from '../fixtures/scenarios.mjs';
 import { setupFlows, skip, open } from './flows-helpers.mjs';
 
 setupFlows();
@@ -17,9 +17,7 @@ const approving = { allowed: true, folder: 'demo', command: 'pxsig serve --link'
 const three = (review = {}) => ({
   ...data({
     rows: IDS.map((id) => row(id, changed)),
-    entries: IDS.map((id) =>
-      entry(id, [{ code: 'changed', severity: 'warn', reason: 'gate failed' }])
-    ),
+    entries: IDS.map((id) => entry(id, [changedIssue])),
   }),
   review,
 });

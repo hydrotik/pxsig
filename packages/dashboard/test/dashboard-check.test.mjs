@@ -1,17 +1,16 @@
 /**
  * `pxsig dashboard check` on the plain example adapter (examples/custom-ui), in a real browser:
- * every screen renders in both themes beside a reference, a broken component fails its screens,
- * axe is advisory unless --strict, a decision is answered and never written, and nothing lands
- * outside --out. Skips when no Chromium is available (PXSIG_CHROMIUM names an executable).
+ * every screen renders in both themes, a screen gets its shot of a reference build beside it, a
+ * broken component fails its screens, axe is advisory unless --strict, a decision is answered and
+ * never written, and nothing lands outside --out. Skips when no Chromium is available (PXSIG_CHROMIUM names an executable).
  */
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { noChromium } from './flows-helpers.mjs';
+import { launchChromium, buildAdapter } from './flows-helpers.mjs';
 import { scenarioData, scenarioNames } from '../fixtures/scenarios.mjs';
 import { screenProblems } from '../ui-tools.mjs';
 import { copyTree } from '../../../scripts/lib/copy-tree.mjs';
@@ -19,7 +18,6 @@ import { copyTree } from '../../../scripts/lib/copy-tree.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dashboard = path.dirname(here);
 const repo = path.resolve(dashboard, '..', '..');
-const require = createRequire(path.join(dashboard, '../pxsig/package.json'));
 const { CheckSetupError, dashboardCheck, isDashboardBuild } =
   await import('../../pxsig/src/dashboard-check.mjs');
 const catalogue = JSON.parse(
@@ -33,38 +31,11 @@ let good = null;
 let broken = null;
 let reference = null;
 
-/** Build an adapter folder with the dashboard's own Vite setup, as flows.test.mjs does. */
-async function buildWith(adapterDir, outDir) {
-  const { build, version } = await import('vite');
-  const react = (await import('@vitejs/plugin-react')).default;
-  const { vanillaExtractPlugin } = await import('@vanilla-extract/vite-plugin');
-  const { dashboardConfig } = await import('../build-config.mjs');
-  // The shipped build (one classic script), as in classic/ of `pxsig dashboard build`'s output.
-  const config = await dashboardConfig({
-    adapter: adapterDir,
-    cwd: repo,
-    outDir,
-    resolveFrom: [dashboard],
-    react,
-    vanillaExtractPlugin,
-    viteVersion: version,
-  });
-  await build({ ...config, configFile: false, logLevel: 'silent' });
-  return outDir;
-}
-
 before(async () => {
-  try {
-    const { chromium } = require('playwright');
-    browser = await chromium.launch(
-      process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}
-    );
-  } catch (e) {
-    skip = noChromium(e);
-    return;
-  }
+  ({ browser, skip } = await launchChromium());
+  if (skip) return;
   tmp = mkdtempSync(path.join(tmpdir(), 'pxsig-dashboard-check-'));
-  good = await buildWith(path.join(repo, 'examples/custom-ui/pxsig-ui'), path.join(tmp, 'good'));
+  good = await buildAdapter(path.join(repo, 'examples/custom-ui/pxsig-ui'), path.join(tmp, 'good'));
   // The reference column: the same build in another folder (the prebuilt one needs the private
   // design system, so the test stands in for it).
   reference = path.join(tmp, 'reference');
@@ -80,7 +51,7 @@ before(async () => {
     index,
     `${marked}\nexport function Card(): never {\n  throw new Error('sample: this Card is broken');\n}\n`
   );
-  broken = await buildWith(brokenUi, path.join(tmp, 'broken'));
+  broken = await buildAdapter(brokenUi, path.join(tmp, 'broken'));
 });
 after(async () => {
   await browser?.close();
@@ -111,10 +82,11 @@ test('the sample data is the same on every run, and every scenario a screen name
   );
 });
 
-test('every screen renders on the example adapter in both themes, beside the reference', async (t) => {
+test('every screen renders on the example adapter in both themes', async (t) => {
   if (skip) return t.skip(skip);
   const out = path.join(tmp, 'out-all');
-  const { code, report } = await run({ build: good, reference, out });
+  // The build as its own reference: no reference column (the next test checks that column).
+  const { code, report } = await run({ build: good, reference: good, out });
   const expected = catalogue.features.reduce((n, f) => n + f.screens.length, 0) * 2;
   assert.equal(report.screens.length, expected);
   assert.deepEqual(
@@ -130,7 +102,20 @@ test('every screen renders on the example adapter in both themes, beside the ref
     'no region rule broken'
   );
   assert.equal(code, 0);
+  assert.equal(report.reference.used, false);
+  for (const x of report.screens) assert.ok(existsSync(path.join(out, x.shot)), x.shot);
+  const gallery = readFileSync(path.join(out, 'index.html'), 'utf8');
+  for (const f of catalogue.features) assert.ok(gallery.includes(`<code>${f.id}</code>`), f.id);
+  assert.ok(existsSync(path.join(out, 'summary.md')) && existsSync(path.join(out, 'report.json')));
+});
+
+test('beside a reference build, each screen has its reference shot in both themes', async (t) => {
+  if (skip) return t.skip(skip);
+  const out = path.join(tmp, 'out-reference');
+  const { code, report } = await run({ build: good, reference, out, only: 'help.reference' });
+  assert.equal(code, 0);
   assert.equal(report.reference.used, true);
+  assert.deepEqual(report.screens.map((x) => x.theme).sort(), ['dark', 'light']);
   for (const x of report.screens) {
     assert.ok(existsSync(path.join(out, x.shot)), x.shot);
     assert.ok(
@@ -138,9 +123,6 @@ test('every screen renders on the example adapter in both themes, beside the ref
       `${x.feature} has its reference`
     );
   }
-  const gallery = readFileSync(path.join(out, 'index.html'), 'utf8');
-  for (const f of catalogue.features) assert.ok(gallery.includes(`<code>${f.id}</code>`), f.id);
-  assert.ok(existsSync(path.join(out, 'summary.md')) && existsSync(path.join(out, 'report.json')));
 });
 
 test('aria: each rendered screen carries its accessibility snapshot, and only when asked', async (t) => {

@@ -8,7 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { sampleImages } from '../../pxsig/src/dashboard-check/server.mjs';
-import { changed, data, entry, row } from '../fixtures/scenarios.mjs';
+import { changed, changedIssue, data, entry, row } from '../fixtures/scenarios.mjs';
 import { setupFlows, skip, open } from './flows-helpers.mjs';
 
 setupFlows();
@@ -20,9 +20,7 @@ const d = data({
     row(first, changed),
     row(second, { ...changed, metrics: { ...changed.metrics, ssim: 0.9 } }),
   ],
-  entries: [first, second].map((id) =>
-    entry(id, [{ code: 'changed', severity: 'warn', reason: 'gate failed' }])
-  ),
+  entries: [first, second].map((id) => entry(id, [changedIssue])),
 });
 
 test('an approval in flight says so and sends once; the next entry waits for its images', async (t) => {

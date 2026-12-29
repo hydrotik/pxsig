@@ -7,13 +7,13 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changed, data, entry, row } from '../fixtures/scenarios.mjs';
-import { setupFlows, skip, open } from './flows-helpers.mjs';
+import { changed, changedIssue, data, entry, row } from '../fixtures/scenarios.mjs';
+import { setupFlows, skip, open, ready } from './flows-helpers.mjs';
 
 setupFlows();
 
 const story = 'ui-button--primary';
-const issue = [{ code: 'changed', severity: 'warn', reason: 'gate failed' }];
+const issue = [changedIssue];
 const detail = { changedTiles: 3, newEdgeTiles: 0, maxBlockDelta: 40, tripped: [0, 1, 2] };
 /** Two changed entries, the first with tripped detail tiles. */
 const d = data({
@@ -27,11 +27,6 @@ const OVERLAYS = {
   tiles: 'Show detail tiles over the limit',
 };
 
-/** @param {import('playwright').Page} page */
-const ready = async (page) => {
-  await page.getByRole('group', { name: 'Image comparison' }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
-};
 /** What the stage draws over the images. @param {import('playwright').Page} page */
 const drawn = (page) =>
   page.evaluate(() => {

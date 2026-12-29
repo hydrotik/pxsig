@@ -9,12 +9,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 // scenarios.mjs first: it imports masks.mjs, whose helpers import it back.
-import { changed, data, entry, row } from '../fixtures/scenarios.mjs';
+import { changed, changedIssue, data, entry, row } from '../fixtures/scenarios.mjs';
 import { setupFlows, skip, open } from './flows-helpers.mjs';
 
 setupFlows();
 
-const issue = [{ code: 'changed', severity: 'warn', reason: 'gate failed' }];
+const issue = [changedIssue];
 const approving = { allowed: true, folder: 'demo', command: 'pxsig serve --link' };
 /** @param {import('playwright').Page} page */
 const approve = (page) => page.getByRole('button', { name: 'Approve', exact: true });

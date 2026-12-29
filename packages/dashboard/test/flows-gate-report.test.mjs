@@ -12,13 +12,13 @@ import { test } from 'node:test';
 import { sampleGateReport } from '../../pxsig/src/dashboard-check/gate-report.mjs';
 import { sampleImages } from '../../pxsig/src/dashboard-check/server.mjs';
 import { gateFacts } from '../fixtures/gate-report.mjs';
-import { changed, data, entry, row } from '../fixtures/scenarios.mjs';
+import { changed, changedIssue, data, entry, row } from '../fixtures/scenarios.mjs';
 import { setupFlows, skip, open } from './flows-helpers.mjs';
 
 setupFlows();
 
 const story = 'ui-button--primary';
-const issue = [{ code: 'changed', severity: 'warn', reason: 'gate failed' }];
+const issue = [changedIssue];
 const one = () => data({ rows: [row(story, changed)], entries: [entry(story, issue)] });
 const PUBLIC =
   "This goes in a public GitHub issue on hydrotik/pxsig. Anyone can see it, and it can't be fully removed. Copy it only if the images show nothing confidential.";

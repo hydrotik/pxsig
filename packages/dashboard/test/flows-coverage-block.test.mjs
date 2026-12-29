@@ -8,12 +8,11 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { data, entry, inComponent, row, spread } from '../fixtures/scenarios.mjs';
+import { changedIssue, data, entry, inComponent, row, spread } from '../fixtures/scenarios.mjs';
 import { setupFlows, skip, open } from './flows-helpers.mjs';
 
 setupFlows();
 
-const changedIssue = { code: 'changed', severity: 'warn', reason: 'gate failed' };
 const drift = { code: 'drift', severity: 'info', reason: 'passes, differs' };
 const legacyLines = {
   code: 'log-legacy-personal',

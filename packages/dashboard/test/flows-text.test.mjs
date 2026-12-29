@@ -15,15 +15,10 @@ import {
 } from '../../pxsig/src/lib/text/say.mjs';
 import { SCENARIOS } from '../fixtures/scenarios.mjs';
 import { TEXT_DIFFS, TEXT_IDS } from '../fixtures/text.mjs';
-import { open, setupFlows, skip } from './flows-helpers.mjs';
+import { open, setupFlows, skip, ready } from './flows-helpers.mjs';
 
 setupFlows();
 
-/** @param {import('playwright').Page} page */
-const ready = async (page) => {
-  await page.getByRole('group', { name: 'Image comparison' }).waitFor();
-  await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
-};
 /** The side panel's section headings, in order. @param {import('playwright').Page} page */
 const sections = (page) =>
   page.evaluate(() =>

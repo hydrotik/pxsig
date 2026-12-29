@@ -11,12 +11,12 @@ import { setupFlows, skip, open } from './flows-helpers.mjs';
 import { EVENTS, HOOK, measure, measureMount } from './renders-harness.mjs';
 import { demo } from './renders-demo.mjs';
 
-setupFlows();
-
 const sizes = (process.env.PXSIG_RENDERS_LARGE ?? '')
   .split(',')
   .map(Number)
   .filter((n) => n > 0);
+// Unset: the one test skips, with no dashboard served or browser launched for it.
+if (sizes.length) setupFlows();
 const approving = { allowed: true, folder: 'demo', command: 'pxsig serve --link' };
 
 for (const n of sizes.length ? sizes : [0])

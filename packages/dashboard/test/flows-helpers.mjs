@@ -1,8 +1,10 @@
 /**
- * flows-helpers.mjs — what the flows tests share: `setupFlows()` builds the dashboard with the plain
- * example adapter (or PXSIG_FLOWS_ADAPTER), serves it over HTTP and launches Chromium before a
- * file's tests (and cleans up after), and `open()` opens a page on the mocked server. `noChromium()`
- * is the skip when Chromium does not launch.
+ * flows-helpers.mjs — what the dashboard's browser tests share. `launchChromium()` launches the
+ * browser, or gives the skip reason when it does not launch (`noChromium()`); `buildAdapter()` builds
+ * an adapter with the dashboard's own Vite setup, and `openBuilt()` opens such a build in a page.
+ * For the flows tests, `setupFlows()` serves the flows dashboard (flows-build.mjs) over HTTP and
+ * launches Chromium before a file's tests (and cleans up after), and `open()` opens a page on the
+ * mocked server.
  */
 import { createReadStream, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -13,6 +15,7 @@ import { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { load } from '../../pxsig/src/dashboard-check/capture.mjs';
 import { sampleImages } from '../../pxsig/src/dashboard-check/server.mjs';
+import { buildFlows } from './flows-build.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dashboard = path.dirname(here);
@@ -36,41 +39,91 @@ export function noChromium(e) {
   return `no Chromium (${String(/** @type {Error} */ (e).message).split('\n')[0]})`;
 }
 
-/** Builds, serves and launches before the calling file's tests; closes and removes them after. */
+/**
+ * Launches Chromium with `options` (PXSIG_CHROMIUM names its executable): the browser and
+ * `skip: false`, or no browser and `skip`, the reason it did not launch (`noChromium()`).
+ * @param {Record<string, unknown>} [options] Playwright's launch options
+ * @returns {Promise<{ browser: any, skip: string | false }>}
+ */
+export async function launchChromium(options = {}) {
+  try {
+    const { chromium } = require('playwright');
+    const executable = process.env.PXSIG_CHROMIUM
+      ? { executablePath: process.env.PXSIG_CHROMIUM }
+      : {};
+    return { browser: await chromium.launch({ ...options, ...executable }), skip: false };
+  } catch (e) {
+    return { browser: null, skip: noChromium(e) };
+  }
+}
+
+/**
+ * Builds `adapter` (a built-in name or a path) with the dashboard's own Vite setup into `outDir`,
+ * as the shipped build is (one classic script, as in classic/ of `pxsig dashboard build`'s
+ * output). `root` builds that folder's page (a test harness) in place of the dashboard's.
+ * @param {string} adapter
+ * @param {string} outDir
+ * @param {{ root?: string }} [opts]
+ */
+export async function buildAdapter(adapter, outDir, { root } = {}) {
+  const { build, version } = await import('vite');
+  const react = (await import('@vitejs/plugin-react')).default;
+  const { vanillaExtractPlugin } = await import('@vanilla-extract/vite-plugin');
+  const { dashboardConfig } = await import('../build-config.mjs');
+  const config = await dashboardConfig({
+    adapter,
+    cwd: repo,
+    outDir,
+    resolveFrom: [dashboard],
+    react,
+    vanillaExtractPlugin,
+    viteVersion: version,
+  });
+  await build({ ...config, ...(root ? { root } : {}), configFile: false, logLevel: 'silent' });
+  return outDir;
+}
+
+/**
+ * A new page on the build in `dir`, served at `http://<host>/` (the page reads its own URL);
+ * nothing else loads. `errors` collects the page's uncaught errors.
+ * @param {any} b the browser
+ * @param {string} dir
+ * @param {string} host
+ * @param {{ width: number, height: number }} [viewport]
+ */
+export async function openBuilt(b, dir, host, viewport) {
+  const page = await b.newPage(viewport ? { viewport } : {});
+  /** @type {string[]} */
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.route('**', (route) => route.abort());
+  await page.route(`http://${host}/**`, (route) => {
+    const file = path.join(dir, new URL(route.request().url()).pathname);
+    return existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
+  });
+  await page.goto(`http://${host}/index.html`);
+  return { page, errors };
+}
+
+/**
+ * Serves the flows dashboard and launches Chromium before the calling file's tests; closes and
+ * removes them after. The build is the folder in PXSIG_FLOWS_BUILD, which test/run.mjs sets for
+ * the suite; when PXSIG_FLOWS_BUILD is unset (a file run on its own), the file builds its own.
+ */
 export function setupFlows() {
   before(async () => {
-    try {
-      const { chromium } = require('playwright');
-      browser = await chromium.launch(
-        process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}
-      );
-    } catch (e) {
-      skip = noChromium(e);
-      return;
+    ({ browser, skip } = await launchChromium());
+    if (skip) return;
+    let dir = process.env.PXSIG_FLOWS_BUILD;
+    if (!dir) {
+      dir = out = mkdtempSync(path.join(tmpdir(), 'pxsig-flows-'));
+      await buildFlows(dir);
     }
-    const { build } = await import('vite');
-    const react = (await import('@vitejs/plugin-react')).default;
-    const { vanillaExtractPlugin } = await import('@vanilla-extract/vite-plugin');
-    const { dashboardConfig } = await import('../build-config.mjs');
-    const { reactCompiler } = await import('../react-compiler.mjs');
-    out = mkdtempSync(path.join(tmpdir(), 'pxsig-flows-'));
-    const config = await dashboardConfig({
-      // PXSIG_FLOWS_ADAPTER runs the flows on another adapter (`hydrotik`, with PXSIG_DS_SOURCE).
-      adapter: process.env.PXSIG_FLOWS_ADAPTER ?? path.join(repo, 'examples/custom-ui/pxsig-ui'),
-      cwd: repo,
-      outDir: out,
-      resolveFrom: [dashboard],
-      react,
-      // As the shipped build: compiled by the React Compiler (vite.config.mjs).
-      compiler: reactCompiler(),
-      vanillaExtractPlugin,
-    });
-    await build({ ...config, configFile: false, logLevel: 'silent' });
     // Served under /report/ over HTTP, as the server serves it (so the page talks to /__pxsig/).
     server = createServer((req, res) => {
       const u = new URL(req.url, 'http://x');
       let file = path.join(
-        out,
+        dir,
         decodeURIComponent(u.pathname.replace(/^\/report\/?/, '')) || 'index.html'
       );
       if (existsSync(file) && statSync(file).isDirectory()) file = path.join(file, 'index.html');
@@ -163,3 +216,23 @@ export async function open(
   await load(page, `${base}/report/${hash}`);
   return { page, posts, errors };
 }
+
+/**
+ * Waits until the inspector's stage is drawn: the image comparison is there and nothing is busy.
+ * @param {import('playwright').Page} page
+ */
+export const ready = async (page) => {
+  await page.getByRole('group', { name: 'Image comparison' }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
+};
+
+/**
+ * The first post named `name`, waiting up to 5 s.
+ * @param {{ name: string, body?: Record<string, unknown> }[]} posts `open()`'s posts
+ * @param {string} name
+ */
+export const posted = async (posts, name) => {
+  for (let i = 0; i < 100 && !posts.some((p) => p.name === name); i++)
+    await new Promise((r) => setTimeout(r, 50));
+  return posts.find((p) => p.name === name);
+};

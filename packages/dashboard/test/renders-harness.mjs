@@ -131,6 +131,21 @@ export async function measure(page, step) {
   await settle(page);
   await reset(page);
   await step();
+  return counted(page);
+}
+
+/** Counts from the first commit to idle (the page's mount). */
+export async function measureMount(page) {
+  const { by: _by, ...counts } = await counted(page);
+  return counts;
+}
+
+/**
+ * Once the page has settled: its counts since the last reset, the top renderers (PXSIG_RENDERS_TOP,
+ * 8 by default) and `by`, every component's render count.
+ * @param {import('playwright').Page} page
+ */
+async function counted(page) {
   await settle(page);
   const s = await page.evaluate(() => structuredClone(window.__pxsigRenders));
   const top = Object.entries(s.by)
@@ -144,22 +159,5 @@ export async function measure(page, step) {
     longest: Math.round(s.longest),
     top,
     by: /** @type {Record<string, number>} */ (s.by),
-  };
-}
-
-/** Counts from the first commit to idle (the page's mount). */
-export async function measureMount(page) {
-  await settle(page);
-  const s = await page.evaluate(() => structuredClone(window.__pxsigRenders));
-  const top = Object.entries(s.by)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, Number(process.env.PXSIG_RENDERS_TOP ?? 8));
-  return {
-    commits: s.commits,
-    rendered: s.rendered,
-    mounted: s.mounted,
-    ms: Math.round(s.last - s.start),
-    longest: Math.round(s.longest),
-    top,
   };
 }

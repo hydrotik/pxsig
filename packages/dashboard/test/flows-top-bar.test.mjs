@@ -17,18 +17,16 @@
  */
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import * as fixtures from '../fixtures/scenarios.mjs';
-import { noChromium } from './flows-helpers.mjs';
+import { launchChromium } from './flows-helpers.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dashboard = path.dirname(here);
 const repo = path.resolve(dashboard, '..', '..');
-const require = createRequire(path.join(dashboard, '../pxsig/package.json'));
 const { sampleImages, scenarioServer } = await import('../../pxsig/src/dashboard-check/server.mjs');
 const { sweepTopBar, topBarFindings } = await import('../../pxsig/src/dashboard-check/top-bar.mjs');
 const copy = JSON.parse(readFileSync(path.join(dashboard, 'src', 'copy', 'en.json'), 'utf8'));
@@ -63,14 +61,7 @@ const ADAPTERS = [
 let browser = null;
 let skip = false;
 before(async () => {
-  try {
-    const { chromium } = require('playwright');
-    browser = await chromium.launch(
-      process.env.PXSIG_CHROMIUM ? { executablePath: process.env.PXSIG_CHROMIUM } : {}
-    );
-  } catch (e) {
-    skip = noChromium(e);
-  }
+  ({ browser, skip } = await launchChromium());
 });
 after(async () => {
   await browser?.close();
