@@ -255,7 +255,7 @@ export async function applyRepairs(
         new Map(
           // check.json, pxsig's own report (lib/rows.mjs).
           (/** @type {IntegrityReport | null} */
-          (readJson(join(ctx.dirs.reports, 'check.json'), null))?.rows ?? []).map((x) => [x.id, x])
+          (readJson(ctx.project.store.check(), null))?.rows ?? []).map((x) => [x.id, x])
         );
       const before = readRows();
       /** @type {RecheckResult} */

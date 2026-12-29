@@ -9,7 +9,13 @@ import { constants as osConstants } from 'node:os';
 import { conflictedStoreFiles } from '../lib/approvals.mjs';
 import { parseArgs, strFlag } from '../lib/args.mjs';
 import { humanAtTerminal, whyNotPerson } from '../lib/term.mjs';
-import { flagLayer, openProject, runDirFor, writeRunManifest } from '../lib/workspace.mjs';
+import {
+  flagLayer,
+  openProject,
+  runDirFor,
+  suiteManifestEntries,
+  writeRunManifest,
+} from '../lib/workspace.mjs';
 import { relPath } from '../lib/paths.mjs';
 import { herePath } from '../lib/machine.mjs';
 import { leadLine, resolveOrExit } from '../lib/enforcement.mjs';
@@ -85,6 +91,20 @@ export function openCheck(argv) {
   const rel = (/** @type {string} */ p) => relPath(P.workspaceRoot, p);
   // A suite run keeps its own report, so the main report stays intact.
   const outName = str('out') ?? (suite ? `check-${suite}` : 'check');
+  /**
+   * The suite manifests' entries, whose decisions a check of the main manifest keeps
+   * (check/report.mjs). Read before anything renders: one with an unsafe id or `sig` stops the
+   * check here, before a render or a report is written.
+   * @type {{ id: string, sig: string }[]}
+   */
+  let suiteEntries = [];
+  if (outName === 'check' && !suite)
+    try {
+      suiteEntries = suiteManifestEntries(P);
+    } catch (e) {
+      // checkManifest throws a SetupError that names the manifest and the entry.
+      die(/** @type {Error} */ (e).message);
+    }
   // --kind (with --update) is written on every log line, --reason kept beside each line's ref in
   // the git-ignored reports/ (lib/decisions.mjs): `--kind environment` re-takes baselines for a
   // new render environment and leaves the accepted a11y list as it is.
@@ -160,6 +180,7 @@ export function openCheck(argv) {
     runDir,
     runDirListeners,
     manifest,
+    suiteEntries,
     pngDir,
     diffDir,
     rel,

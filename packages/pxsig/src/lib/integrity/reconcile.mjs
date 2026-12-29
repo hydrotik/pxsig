@@ -61,7 +61,7 @@ export async function reconcile(ctx, opts = {}) {
   const git = askGit(ctx, firstBaseline(ctx, manifest));
   const index =
     opts.index ?? (await loadStoryIndex(ctx, { offline: opts.offline, fetchImpl: opts.fetchImpl }));
-  const reportPath = join(ctx.dirs.reports, 'check.json');
+  const reportPath = ctx.project.store.check();
   // pxsig's own records: check.json (lib/rows.mjs), review.json, a11y.json.
   const report = /** @type {IntegrityReport | null} */ (readJson(reportPath, null));
   const review = readCurrentReview(ctx.dirs.reports, { rows: report?.rows });
@@ -341,7 +341,7 @@ export async function reconcile(ctx, opts = {}) {
   const siblings = siblingManifests(ctx);
   for (const e of siblingEntries(ctx, siblings)) {
     known.add(e.id);
-    if (e.sig) sigPaths.add(resolve(ctx.repoRoot, e.sig));
+    sigPaths.add(resolve(ctx.repoRoot, e.sig));
   }
   /** @type {Map<string, { id: string, component: string, files: string[] }>} */
   const orphans = new Map();
@@ -438,7 +438,7 @@ export async function reconcile(ctx, opts = {}) {
   });
 
   const summary = summarise(entries, components);
-  const [conflicts, checkout, , binary] = await git;
+  const [conflicts, checkout, ignore, binary] = await git;
   return {
     schemaVersion: SCHEMA_VERSION,
     generatedAt: iso(opts.now ?? Date.now()),
@@ -491,7 +491,7 @@ export async function reconcile(ctx, opts = {}) {
     },
     setup: [
       ...setupProblems(index, ctx, entries.length, { checkout }),
-      ...(ctx.project ? workspaceProblems(ctx.project) : []),
+      ...workspaceProblems(ctx.project),
       ...portabilityProblems({
         repoRoot: ctx.repoRoot,
         sigPaths,
@@ -501,7 +501,7 @@ export async function reconcile(ctx, opts = {}) {
       ...tornProblems(rel(ctx.files.approvals), torn),
       ...unloggedProblems(unlogged, ctx),
       ...conflictProblems(ctx, conflicts),
-      ...configProblems(ctx),
+      ...configProblems(ctx, { ignore, manifest }),
       ...reportProblems(report, ctx),
       ...warnModeProblems(ctx),
     ],

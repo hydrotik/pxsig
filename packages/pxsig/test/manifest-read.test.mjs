@@ -2,10 +2,22 @@
 // outside the workspace, the store and srcRoot (as written, or through a symbolic link), is
 // refused with the entry named, before a reader joins either into a path. Temp folders only; no
 // Storybook, no engine.
+// test-layer: process — one test spawns `pxsig check` to see it stop before it renders.
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join, win32 } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { isFileNameId } from '../src/lib/entry-id.mjs';
 import { checkManifest, entryPathProblem, readManifest } from '../src/lib/manifest-read.mjs';
 import { findWorkspace, loadProject, SetupError, writeRunManifest } from '../src/lib/workspace.mjs';
@@ -14,8 +26,12 @@ import { firstBaseline, resolveContext, siblingEntries } from '../src/lib/integr
 import { migrateLegacy } from '../src/lib/setup/migrate.mjs';
 import { suiteManifestEntries } from '../src/lib/workspace/run-manifest.mjs';
 import { buildData } from '../src/report.mjs';
+import { projectFile } from '../src/serve/pages.mjs';
+import { approve, decideInLock, unapprove } from '../src/serve/review.mjs';
 import { projectSnapshot } from '../src/snapshot.mjs';
-import { tempDir } from './fixture.mjs';
+import { openRejection } from '../src/lib/rejections.mjs';
+import { packetFor } from '../src/lib/rejections/packet.mjs';
+import { fixture, png, tempDir } from './fixture.mjs';
 
 test('isFileNameId takes any one file name, an entry id or not, and nothing that leaves it', () => {
   for (const id of [
@@ -208,3 +224,162 @@ test('suite manifests (as suites and as integrity siblings), undo, the snapshot 
   );
   assert.match(plan.problems[1], /outside the workspace, the store and srcRoot/);
 });
+
+test(
+  'approve, undo, mark reviewed and reject through the server check the entry again: a link made since the manifest was read is refused',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const { P } = project(t);
+    const outside = tempDir('manifest-read-outside', t);
+    writeFileSync(join(outside, 'a--b.psig'), 'outside');
+    const sig = 'ds/.pxsig/baselines/a/a--b.psig';
+    const e = { id: 'a--b', sig };
+    // The server's loaded manifest, checked when it was read: the baseline is a plain path then.
+    assert.equal(entryPathProblem(P, e), null);
+    mkdirSync(join(P.store.root, 'baselines', 'a'), { recursive: true });
+    symlinkSync(join(outside, 'a--b.psig'), join(P.workspaceRoot, sig));
+    const S = /** @type {any} */ ({
+      name: 'ds',
+      P,
+      manifest: { stories: [e] },
+      lock: { check() {} },
+    });
+    /** @param {unknown} err */
+    const refused = (err) => {
+      assert.equal(/** @type {{ status?: number }} */ (err).status, 409);
+      assert.match(
+        /** @type {Error} */ (err).message,
+        /^a--b has a sig that a symbolic link leads outside/
+      );
+      return true;
+    };
+    await assert.rejects(approve(/** @type {any} */ ({}), S, 'a--b'), refused);
+    assert.throws(() => unapprove(S, 'a--b', /** @type {any} */ ({ batch: 'b1' })), refused);
+    // Mark reviewed hashes the baseline, and a reject's packet copies it: refused before either.
+    Object.assign(S, {
+      checkPath: P.store.check(),
+      reviewPath: P.store.review,
+      queued: new Set(),
+      suites: new Map(),
+    });
+    const srv = /** @type {any} */ ({});
+    const sha256 = 'a'.repeat(64);
+    await assert.rejects(decideInLock(srv, S, 'mark-reviewed', 'a--b', { sha256 }), refused);
+    await assert.rejects(decideInLock(srv, S, 'reject', 'a--b', {}), refused);
+    assert.equal(existsSync(P.store.review), false, 'no decision written');
+    // Undoing a review hashes the baseline for its log line: refused too, review.json as it was.
+    mkdirSync(P.store.reports, { recursive: true });
+    const reviewed = JSON.stringify({ 'a--b': { state: 'reviewed', batch: 'b2' } });
+    writeFileSync(P.store.review, reviewed);
+    await assert.rejects(decideInLock(srv, S, 'unreview', 'a--b', {}), refused);
+    assert.equal(readFileSync(P.store.review, 'utf8'), reviewed);
+  }
+);
+
+test('a check of the main manifest stops on a suite manifest with a bad entry before it renders', (t) => {
+  const f = fixture({ withSigs: false, t });
+  const report = join(f.px, 'reports', 'check.json');
+  rmSync(report, { force: true });
+  writeFileSync(
+    join(f.px, 'manifest.wide.json'),
+    JSON.stringify({
+      version: 2,
+      stories: [{ id: '../../escaped', sig: '.pxsig/baselines/x.psig' }],
+    })
+  );
+  const check = fileURLToPath(new URL('../src/check.mjs', import.meta.url));
+  const r = spawnSync(process.execPath, [check, '--only', f.ids.ok], {
+    cwd: f.repo,
+    encoding: 'utf8',
+    env: { ...f.env, PXSIG_BIN: join(f.repo, 'tools', 'pxsig'), PXSIG_WORKSPACE: '' },
+  });
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(
+    r.stderr,
+    /manifest\.wide\.json: entry "\.\.\/\.\.\/escaped" has an id that is not a single file name/
+  );
+  assert.doesNotMatch(
+    r.stderr,
+    /binary is missing/,
+    'refused before anything else needs the engine'
+  );
+  assert.equal(existsSync(report), false, 'no report written');
+});
+
+test(
+  "the server's baseline image and header of an entry whose sig a link made since leads outside: 404",
+  { skip: process.platform === 'win32' },
+  (t) => {
+    const { P } = project(t);
+    const outside = tempDir('manifest-read-outside', t);
+    // A real baseline, so a read through the link would find one.
+    const real = fileURLToPath(
+      new URL('../../dashboard/.pxsig/baselines/a11y/a11y--rules-1@dark.psig', import.meta.url)
+    );
+    copyFileSync(real, join(outside, 'a--b.psig'));
+    const sig = 'ds/.pxsig/baselines/a/a--b.psig';
+    mkdirSync(join(P.store.root, 'baselines', 'a'), { recursive: true });
+    const S = /** @type {any} */ ({ name: 'ds', P, manifest: { stories: [{ id: 'a--b', sig }] } });
+    const srv = /** @type {any} */ ({ states: new Map([['ds', S]]) });
+    /** @param {string} rest */
+    const get = (rest) => {
+      const res = /** @type {any} */ ({
+        req: { headers: {} },
+        status: 0,
+        setHeader() {},
+        removeHeader() {},
+        /** @param {number} s */
+        writeHead(s) {
+          this.status = s;
+        },
+        end() {},
+      });
+      projectFile(srv, /** @type {any} */ ({ method: 'GET', headers: {} }), res, 'ds', rest);
+      return res.status;
+    };
+    copyFileSync(real, join(P.workspaceRoot, sig));
+    assert.equal(get('sig/a--b'), 200, 'a plain baseline is served');
+    assert.equal(get('renders/base/a--b.png'), 200, 'and its image');
+    rmSync(join(P.workspaceRoot, sig));
+    symlinkSync(join(outside, 'a--b.psig'), join(P.workspaceRoot, sig));
+    assert.equal(get('sig/a--b'), 404);
+    assert.equal(get('renders/base/a--b.png'), 404);
+  }
+);
+
+test(
+  'a rejection packet is not written for an entry whose sig a link made since leads outside',
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const { P } = project(t);
+    const outside = tempDir('manifest-read-outside', t);
+    writeFileSync(join(outside, 'a--b.psig'), 'outside');
+    const sig = 'ds/.pxsig/baselines/a/a--b.psig';
+    mkdirSync(join(P.store.root, 'baselines', 'a'), { recursive: true });
+    symlinkSync(join(outside, 'a--b.psig'), join(P.workspaceRoot, sig));
+    mkdirSync(P.store.latest, { recursive: true });
+    writeFileSync(
+      join(P.store.latest, 'a--b.png'),
+      png(4, 4, () => [255, 255, 255])
+    );
+    openRejection(P, 'visual', 'a--b', { via: 'dashboard', note: null, ignored: true });
+    const r = await packetFor(P, 'visual', 'a--b', {
+      diff: async () => assert.fail('the baseline is not compared'),
+      ignored: true,
+      row: null,
+      entry: { id: 'a--b', sig },
+    });
+    assert.match(
+      String(r.record?.packetError),
+      /^not written: the entry has a sig that a symbolic link leads outside/
+    );
+    assert.equal(r.record?.packet, null);
+    assert.deepEqual(
+      existsSync(join(P.store.reports, 'rejected'))
+        ? readdirSync(join(P.store.reports, 'rejected'))
+        : [],
+      [],
+      'no packet folder left, whole or half-written'
+    );
+  }
+);

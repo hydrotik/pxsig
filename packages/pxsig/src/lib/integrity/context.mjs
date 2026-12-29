@@ -108,12 +108,12 @@ export const manifestOf = (ctx) => readManifest(ctx.project, ctx.manifestPath);
  * the main one (lib/manifest-read.mjs). A missing or unparsable one has none.
  * @param {IntegrityContext} ctx
  * @param {string[]} [paths]
- * @returns {{ id: string, sig?: string }[]}
+ * @returns {{ id: string, sig: string }[]}
  */
 export const siblingEntries = (ctx, paths = siblingManifests(ctx)) =>
   paths.flatMap(
     (p) =>
-      /** @type {{ stories?: { id: string, sig?: string }[] }} */ (
+      /** @type {{ stories?: { id: string, sig: string }[] }} */ (
         readManifest(ctx.project, p, { stories: [] })
       ).stories ?? []
   );
@@ -130,7 +130,7 @@ export const noManifest = (ctx) =>
   });
 
 /** @param {IntegrityContext} ctx */
-export const ledgerPath = (ctx) => join(ctx.dirs.reports, 'integrity.json');
+export const ledgerPath = (ctx) => ctx.project.store.ledger;
 /** @param {IntegrityContext} ctx */
 export const repairLogPath = (ctx) => join(ctx.dirs.reports, 'repairs.ndjson');
 
@@ -330,17 +330,18 @@ export function siblingManifests(ctx) {
  * The first baseline the manifests name, as the ledger lists them (the project's own entries, then
  * each sibling's in order): the one `portabilityProblems` asks git about. Undefined when none does.
  * @param {IntegrityContext} ctx
- * @param {{ stories: { sig?: string }[] }} manifest the project's own manifest, read
+ * @param {{ stories: { sig: string }[] }} manifest the project's own manifest, read
  * @returns {string | undefined}
  */
 export function firstBaseline(ctx, manifest) {
   if (manifest.stories.length) return manifest.stories[0].sig;
   for (const p of siblingManifests(ctx)) {
     // A suite manifest `pxsig manifest` wrote, checked like the main one (lib/manifest-read.mjs).
-    const m = /** @type {{ stories?: { sig?: string }[] }} */ (
+    // Every entry has a sig there: checkManifest refuses one without.
+    const m = /** @type {{ stories?: { sig: string }[] } | null} */ (
       readManifest(ctx.project, p, { stories: [] })
     );
-    const sig = (m?.stories ?? []).find((e) => e.sig)?.sig;
+    const sig = m?.stories?.[0]?.sig;
     if (sig) return sig;
   }
   return undefined;

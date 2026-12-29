@@ -36,7 +36,7 @@ import { lead, packetDir, readRejectionsToWrite, removePacket, setPacket } from 
 import { makeCrops, readPng } from './crops.mjs';
 import { rejectionMarkdown } from './markdown.mjs';
 import { GOAL, packetFolder, recheck, rejectionPrompt } from './prompt.mjs';
-import { readManifest } from '../manifest-read.mjs';
+import { entryPathProblem, readManifest } from '../manifest-read.mjs';
 /** @import { CheckRow } from '../../types.js' */
 /** @import { CheckReport } from '../../types/t4.js' */
 /**
@@ -158,6 +158,10 @@ export async function writePacket(P, kind, id, { record, row, entry, diff, opts 
     const hasRender = existsSync(latest);
     if (hasRender) copyFileSync(latest, join(tmp, 'current.png'));
     else if (kind === 'visual') throw new PacketError('not written: the entry has no render yet');
+    // Checked again before the baseline is read: a symbolic link made at its path since the
+    // manifest was read could lead it out of the workspace, the store and srcRoot.
+    const unsafe = kind === 'visual' && entry ? entryPathProblem(P, entry) : null;
+    if (unsafe) throw new PacketError(`not written: the entry ${unsafe}`);
     const sig = entry?.sig ? resolve(P.workspaceRoot, entry.sig) : null;
     const base = kind === 'visual' && sig ? readImage(sig) : null;
     /** @type {Pick<PacketFacts, 'metrics' | 'regions'>} */

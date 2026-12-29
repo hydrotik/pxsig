@@ -14,10 +14,10 @@
  * `suiteNames`.
  */
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { keptKey, readJsonKept } from '../lib/files.mjs';
+import { keptRead, readJsonKept } from '../lib/files.mjs';
 import { readManifest } from '../lib/manifest-read.mjs';
 import { withCauses } from '../lib/mask-words.mjs';
 import { suiteWidths } from '../lib/responsive.mjs';
@@ -109,41 +109,33 @@ export function suiteNames(S) {
 }
 
 /** Each suite manifest read, by path, with the file's stat when it was read. */
-/** @type {Map<string, { key: string, manifest: Manifest | null }>} */
+/** @type {Map<string, { key: string, value: Manifest | null }>} */
 const manifests = new Map();
 
 /**
  * A suite's committed manifest, or null when it has none (configured, never built) or when an
  * entry fails the path check (lib/manifest-read.mjs): the suite's own state says why (`loadRun`).
- * The checked value is kept between reads, as `readJsonKept` keeps a file's: a decision, an image
- * request and a `/data` answer each look an id up in every suite's manifest. It is read and checked
- * again once the file's size, mtime, ctime or inode (`keptKey`, which keeps nothing read within 2 s
- * of a change), or the project's roots, change (not when a symbolic link elsewhere does). Read only.
+ * The checked value is kept between reads (lib/files.mjs `keptRead`): a decision, an image request
+ * and a `/data` answer each look an id up in every suite's manifest. It is read and checked again
+ * once the file or the project's roots change, not when a symbolic link elsewhere does: what
+ * reads or writes an entry's baseline checks the entry again (serve/entry-paths.mjs,
+ * serve/pages.mjs). Read only.
  * @param {ProjectState} S
  * @param {string} name one of `suiteNames`
  * @returns {Manifest | null}
  */
 export const manifestOf = (S, name) => {
   const { P } = baseOf(S);
-  const path = P.manifestPath(name);
-  // bigint: an inode (an NTFS file id) can exceed 2^53, and times keep their nanoseconds.
-  const st = statSync(path, { bigint: true, throwIfNoEntry: false });
-  if (!st) return (manifests.delete(path), null);
-  const stat = keptKey(st);
-  const key = stat && `${stat}:${P.workspaceRoot}:${P.store.root}:${P.srcRoot}`;
-  const hit = manifests.get(path);
-  if (key && hit?.key === key) return hit.manifest;
-  /** @type {Manifest | null} */
-  let manifest;
-  try {
-    manifest = /** @type {Manifest | null} */ (readManifest(P, path));
-  } catch (e) {
-    if (!(e instanceof SetupError)) throw e;
-    manifest = null;
-  }
-  if (key) manifests.set(path, { key, manifest });
-  else manifests.delete(path);
-  return manifest;
+  const read = (/** @type {string} */ path) => {
+    try {
+      return /** @type {Manifest | null} */ (readManifest(P, path));
+    } catch (e) {
+      if (!(e instanceof SetupError)) throw e;
+      return null;
+    }
+  };
+  const roots = `${P.workspaceRoot}:${P.store.root}:${P.srcRoot}`;
+  return keptRead(manifests, P.manifestPath(name), read, roots) ?? null;
 };
 
 /**
@@ -157,8 +149,9 @@ const reportOf = (S, name) =>
 
 /**
  * The state of the project's suite `name`, or null when the project has no such suite. Opened
- * once, then kept; its run manifest is loaded again unless a check is running (one that is keeps
- * the manifest it started with).
+ * once, then kept; its run manifest is loaded again once its manifest file changes or the store
+ * lock is taken or lost, unless a check is running (one that is keeps the manifest it started
+ * with).
  * @param {ProjectState} S
  * @param {string} name
  * @returns {ProjectState | null}
@@ -202,10 +195,21 @@ export function suiteOf(S, name) {
       )
     );
     const v = view;
-    own.reload = () => loadRun(v, base.P.manifestPath(name));
+    const path = base.P.manifestPath(name);
+    /** The manifest file's stat, and whether the lock was held, when it last loaded. */
+    /** @type {Map<string, { key: string, value: true }>} */
+    const loaded = new Map();
+    own.reload = ({ ifChanged = false } = {}) => {
+      if (!ifChanged) loaded.clear();
+      const load = () => (loadRun(v, path), /** @type {const} */ (true));
+      // No manifest file: loadRun says so.
+      if (!keptRead(loaded, path, load, String(!!base.lock))) load();
+      // One that did not load is tried again on the next lookup.
+      if (v.error !== undefined) loaded.clear();
+    };
     (base.suites ??= new Map()).set(name, view);
   }
-  if (!base.running) view.reload();
+  if (!base.running) view.reload({ ifChanged: true });
   return view;
 }
 

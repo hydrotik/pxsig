@@ -16,6 +16,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { forgetIgnored } from '../src/lib/decisions.mjs';
 import { reconcile, resolveContext } from '../src/lib/integrity.mjs';
+import { configProblems } from '../src/lib/integrity/problems.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
 import { fixture, rustBin } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
@@ -148,3 +149,28 @@ test("log-legacy-personal: counts old lines with a reason or a `by`, never pxsig
   const [o] = await finding(f, { integrity: { severity: { [code]: 'warn' } } }, code);
   assert.equal(o.severity, 'warn', 'integrity.severity overrides it');
 });
+
+test(
+  "reports-not-ignored reads git's answer the ledger asked for beside its other work",
+  { skip },
+  (t) => {
+    const f = fixture({ t });
+    spawnSync('git', ['init', '-q', f.repo]);
+    writeFileSync(join(f.px, '.gitignore'), 'reports/\n');
+    forgetIgnored();
+    const ctx = resolveContext(
+      openProject({ cwd: f.repo, env: { PXSIG_BIN: rustBin, PXSIG_WORKSPACE: '' } })
+    );
+    const code = (/** @type {ReturnType<typeof configProblems>} */ p) =>
+      p.filter((x) => x.code === 'reports-not-ignored').map((x) => x.reason);
+    assert.deepEqual(code(configProblems(ctx)), [], 'asked here: git ignores reports/');
+    // The answer given is the one used, whatever git would say now.
+    const [reason] = code(
+      configProblems(ctx, { ignore: { ignored: false, why: 'git timed out' } })
+    );
+    assert.match(
+      reason,
+      /^git could not say whether \.pxsig\/reports\/ is git-ignored \(git timed out\)/
+    );
+  }
+);
