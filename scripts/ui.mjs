@@ -52,6 +52,7 @@ import {
 import { resolveAdapter } from '../packages/dashboard/build-config.mjs';
 import { generate, typesFile } from './lib/hydrotik-types.mjs';
 import { dsSource, ensureDesignSystem, isCurrent, readPin } from './ds-fetch.mjs';
+import { flags } from './lib/flags.mjs';
 
 const [cmd, ...args] = process.argv.slice(2);
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -64,11 +65,17 @@ if ((cmd === 'docs' || cmd === 'check') && (major < 22 || (major === 22 && minor
   );
   process.exit(2);
 }
-/** @param {string} n */
-const flag = (n) => {
-  const i = args.indexOf(`--${n}`);
-  return i >= 0 ? args[i + 1] : undefined;
-};
+const USAGE =
+  'usage: node scripts/ui.mjs docs | manifest | check | lock | types [--check] | gaps [--ui <name or path>] [--json]';
+const { values: opts } = flags(
+  args,
+  {
+    ui: { type: 'string' },
+    json: { type: 'boolean', default: false },
+    check: { type: 'boolean', default: false },
+  },
+  USAGE
+);
 
 /** A design-system source is configured, or the pinned checkout is already in place. */
 const hasDesignSystem = () => !!dsSource({ repo }) || isCurrent(repo, readPin(repo));
@@ -112,8 +119,8 @@ async function types({ check = false } = {}) {
 
 try {
   if (cmd === 'types') {
-    const current = await types({ check: args.includes('--check') });
-    process.exit(!current && args.includes('--check') ? 1 : 0);
+    const current = await types({ check: opts.check });
+    process.exit(!current && opts.check ? 1 : 0);
   } else if (cmd === 'manifest' || cmd === 'docs') {
     writeFileSync(manifestFile, manifestText());
     console.log('[ui] wrote packages/dashboard/src/ui/manifest.json');
@@ -169,14 +176,12 @@ try {
       `[ui] wrote packages/dashboard/src/ui/contract-lock.json (contract ${now.version})`
     );
   } else if (cmd === 'gaps') {
-    const ui = resolveAdapter({ adapter: flag('ui') });
+    const ui = resolveAdapter({ adapter: opts.ui });
     const report = gapsOf({ adapterFile: ui.file, manifest: buildManifest() });
-    console.log(args.includes('--json') ? JSON.stringify(report, null, 2) : gapsText(report));
+    console.log(opts.json ? JSON.stringify(report, null, 2) : gapsText(report));
     process.exit(report.problems.length ? 1 : 0);
   } else {
-    console.error(
-      'usage: node scripts/ui.mjs docs | manifest | check | lock | types [--check] | gaps [--ui <name or path>] [--json]'
-    );
+    console.error(USAGE);
     process.exit(2);
   }
 } catch (e) {

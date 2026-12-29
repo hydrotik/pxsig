@@ -44,6 +44,10 @@ test(
         spawnSync('tar', ['-xzOf', pxsig, 'package/package.json'], { encoding: 'utf8' }).stdout
       );
       assert.equal(packed.scripts, undefined, 'pack-manifest ran on the packed copy');
+      // As the published pxsig lists its platform packages.
+      assert.deepEqual(packed.optionalDependencies, {
+        [`@pxsig/cli-${process.platform}-${process.arch}`]: version,
+      });
       assert.ok(listing(cli).includes('package/bin/pxsig'));
       assert.equal(readFileSync(pj, 'utf8'), before, "the checkout's package.json is untouched");
     } finally {

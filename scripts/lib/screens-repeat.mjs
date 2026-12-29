@@ -20,13 +20,13 @@
  * its reason. That list is committed and reviewed like a baseline; an entry that names no screen
  * fails, and one whose screen rendered the same twice is noted, to be removed.
  */
-import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { dashboardCheck } from '../../packages/pxsig/src/dashboard-check.mjs';
 import { launchBrowser } from '../../packages/pxsig/src/lib/capture.mjs';
+import { withinGate } from './screens-engine.mjs';
 import { verdictEngine } from './screens-verdict.mjs';
 
 /** @import { Project } from '../../packages/pxsig/src/types.js' */
@@ -270,24 +270,4 @@ export async function fixtureRepeat({
     `[screens] 2 passes: ${n - unstable.length} of ${n} fixture screens the same pixels and structure`
   );
   return v;
-}
-
-/**
- * Render 2 against render 1 with the engine's default gate, as live/run.mjs judges two runs.
- * @param {string} a
- * @param {string} b
- * @param {string} sig where render 1's signature goes
- * @param {string} bin the engine
- * @returns {{ pass: boolean, ssim: number | null }}
- */
-function withinGate(a, b, sig, bin) {
-  spawnSync(bin, ['capture', a, '--out', sig], { encoding: 'utf8' });
-  const r = spawnSync(bin, ['compare', b, sig, '--json'], { encoding: 'utf8' });
-  try {
-    // `pxsig compare --json` (docs/cli.md), as far as this reads it.
-    const j = /** @type {{ pass?: boolean, metrics?: { ssim?: number } }} */ (JSON.parse(r.stdout));
-    return { pass: j.pass === true, ssim: j.metrics?.ssim ?? null };
-  } catch {
-    return { pass: false, ssim: null };
-  }
 }

@@ -27,11 +27,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareAll, markdown, pngs } from './lib/noise-compare.mjs';
 import { DEFAULTS } from '../packages/pxsig/src/lib/workspace/layers.mjs';
+import { rustBinary } from '../packages/pxsig/src/lib/workspace/peers.mjs';
 /** @import { Machine, Settings } from './lib/noise-compare.mjs' */
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const exe = process.platform === 'win32' ? 'pxsig.exe' : 'pxsig';
-const bin = process.env.PXSIG_BIN || join(repo, 'target', 'release', exe);
+const bin = rustBinary();
 const log = (/** @type {string} */ m) => console.log(`[gate-noise] ${m}`);
 
 /** @type {Record<string, string>} */

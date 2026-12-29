@@ -25,7 +25,6 @@
  * Needs the built dashboard (`pnpm build:dashboard`) and Playwright's Chromium. No Rust binary,
  * no example project, no network.
  */
-import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
@@ -34,6 +33,7 @@ import { isDashboardBuild } from '../packages/pxsig/src/dashboard-check.mjs';
 import { scenarioServer } from '../packages/pxsig/src/dashboard-check/server.mjs';
 import { sampleSignatures } from '../packages/pxsig/src/dashboard-check/signatures.mjs';
 import { FIRST_CHANGE, LABEL, showcaseData } from './lib/showcase-data.mjs';
+import { compressPng } from './lib/png.mjs';
 import { WORKFLOW_SHOTS } from './lib/workflow-graphic.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -309,13 +309,7 @@ async function shoot(url) {
 async function save(page, name, clip) {
   const file = join(out, name);
   writeFileSync(file, await page.screenshot(clip ? { clip } : {}));
-  const has = (/** @type {string} */ t) =>
-    spawnSync(t, ['--help'], { stdio: 'ignore' }).error === undefined;
-  if (argv.includes('--raw')) {
-    // (no compression)
-  } else if (has('oxipng'))
-    spawnSync('oxipng', ['-o', '4', '--strip', 'safe', file], { stdio: 'ignore' });
-  else if (has('zopflipng')) spawnSync('zopflipng', ['-y', file, file], { stdio: 'ignore' });
+  if (!argv.includes('--raw')) compressPng(file);
   log(
     `${file.startsWith(repo) ? file.slice(repo.length) : name} · ${(statSync(file).size / 1024).toFixed(0)} KB`
   );

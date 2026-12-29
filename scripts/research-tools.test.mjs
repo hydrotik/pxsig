@@ -1,4 +1,5 @@
-// tools/calibrate-*.mjs and scripts/product-shots.mjs on bad input: a clear message, never a TypeError.
+// tools/calibrate-*.mjs and the scripts that read flags with lib/flags.mjs on bad input: a clear
+// message, never a TypeError.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
@@ -51,8 +52,21 @@ test('calibrate-gate: --detail-build without a value is a usage error, exit 2', 
   assert.match(r.stderr, /^usage: node tools\/calibrate-gate\.mjs/m);
 });
 
-test('product-shots: --out without a value is a usage error, exit 2', () => {
-  const r = run('scripts/product-shots.mjs', ['--out']);
+test('workflow-shot: --out without a value is a usage error, exit 2', () => {
+  const r = run('scripts/workflow-shot.mjs', ['--out']);
   assert.equal(r.status, 2, r.stderr);
-  assert.match(r.stderr, /^usage: node scripts\/product-shots\.mjs/m);
+  assert.match(r.stderr, /^usage: node scripts\/workflow-shot\.mjs/m);
+});
+
+test('check-clean: --text followed by another flag is a usage error, not a check left out', () => {
+  const r = run('scripts/check-clean.mjs', ['--text', '--all']);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /'--text' argument is ambiguous/);
+  assert.match(r.stderr, /^usage: node scripts\/check-clean\.mjs/m);
+});
+
+test('an unknown flag is a usage error, exit 2', () => {
+  const r = run('scripts/changelog.mjs', ['check', '--sinc', 'origin/main']);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /Unknown option '--sinc'/);
 });

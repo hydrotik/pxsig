@@ -30,6 +30,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { flags } from './lib/flags.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 /** Folders a run or a build writes. */
@@ -111,8 +112,9 @@ const SKIP_TEXT =
 /** Files that describe these rules and so must name the patterns. */
 const SELF = new Set(['scripts/check-clean.mjs', '.gitignore', '.clean-terms']);
 
-function files() {
-  if (process.argv.includes('--all') || !existsSync(join(root, '.git'))) {
+/** @param {boolean} all every file on disk, not only the tracked ones */
+function files(all) {
+  if (all || !existsSync(join(root, '.git'))) {
     /** @type {string[]} */
     const out = [];
     /** @param {string} d */
@@ -132,13 +134,8 @@ function files() {
     .filter(Boolean);
 }
 
-/** @param {string} k */
-const flag = (k) => {
-  const i = process.argv.indexOf(k);
-  return i > 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--')
-    ? process.argv[i + 1]
-    : null;
-};
+const USAGE =
+  'usage: node scripts/check-clean.mjs [--all] [--require-terms] [--since <ref>] [--text <file>]';
 /** @param {string[]} a */
 const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' });
 
@@ -169,7 +166,17 @@ const main = process.argv[1] && import.meta.url === pathToFileURL(resolve(proces
 if (main) run();
 
 function run() {
-  if (process.argv.includes('--require-terms') && !terms().length) {
+  const { values: opts } = flags(
+    process.argv.slice(2),
+    {
+      all: { type: 'boolean', default: false },
+      'require-terms': { type: 'boolean', default: false },
+      since: { type: 'string' },
+      text: { type: 'string' },
+    },
+    USAGE
+  );
+  if (opts['require-terms'] && !terms().length) {
     console.error(
       '[check-clean] no denylist: create ~/.config/pxsig/clean-terms or .clean-terms (one name per line)'
     );
@@ -182,7 +189,7 @@ function run() {
     t,
     re: new RegExp(`\\b${t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`),
   }));
-  for (const f of files()) {
+  for (const f of files(opts.all)) {
     let size = 0;
     try {
       size = statSync(join(root, f)).size;
@@ -226,7 +233,7 @@ function run() {
         if (re.test(line)) problems.push(`${label}:${i + 1}: denylisted name`);
     });
   }
-  const since = flag('--since');
+  const since = opts.since;
   if (since) {
     // Commit messages are published with the branch as surely as its files are.
     for (const rec of git('log', '--format=%h%x00%B%x01', `${since}..HEAD`).split('\x01')) {
@@ -234,7 +241,7 @@ function run() {
       if (sha) checkText(`commit ${sha}`, body ?? '');
     }
   }
-  const draft = flag('--text');
+  const draft = opts.text;
   if (draft) checkText(draft, readFileSync(resolve(draft), 'utf8'));
 
   if (problems.length) {

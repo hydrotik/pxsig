@@ -1,10 +1,10 @@
 /**
- * types-release.d.ts — shapes for the release and example scripts (examples-test, product-shots,
- * make-platform-packages, compat-old). Types only: nothing here runs.
+ * types-release.d.ts — shapes for the release and example scripts (examples-test, showcase-shots,
+ * workflow-shot, make-platform-packages, compat-old). Types only: nothing here runs.
  */
 
 /**
- * The part of Playwright product-shots.mjs and showcase-shots.mjs drive (https://playwright.dev/docs/api/class-browser).
+ * The part of Playwright showcase-shots.mjs and workflow-shot.mjs drive (https://playwright.dev/docs/api/class-browser).
  * The script loads pxsig's own Playwright with `createRequire`; its types are not resolvable from
  * scripts/ (pnpm keeps playwright-core beside it, not in the root node_modules), so this declares
  * just the calls made, as Playwright documents them.

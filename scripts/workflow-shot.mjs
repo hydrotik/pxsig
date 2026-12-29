@@ -18,7 +18,6 @@
  *
  * Needs the design system (`pnpm ds:fetch`; PXSIG_DS_DIR as there) and Playwright's Chromium.
  */
-import { spawnSync } from 'node:child_process';
 import {
   copyFileSync,
   existsSync,
@@ -32,24 +31,18 @@ import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { flags } from './lib/flags.mjs';
+import { compressPng } from './lib/png.mjs';
 import { colours, ICONS, page, px, token, WORKFLOW_SHOTS } from './lib/workflow-graphic.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
-const argv = process.argv.slice(2);
-const flag = (/** @type {string} */ name) => {
-  const i = argv.indexOf(name);
-  if (i < 0) return undefined;
-  const v = argv[i + 1];
-  if (!v || v.startsWith('--')) usage();
-  return v;
-};
-function usage() {
-  console.error('usage: node scripts/workflow-shot.mjs [--out <dir>] [--raw] [--html <file>]');
-  process.exit(2);
-}
-for (const a of argv) if (a.startsWith('--') && !['--out', '--raw', '--html'].includes(a)) usage();
-const out = resolve(flag('--out') ?? join(repo, 'docs', 'product-shots'));
-const htmlOut = flag('--html');
+const { values: opts } = flags(
+  process.argv.slice(2),
+  { out: { type: 'string' }, raw: { type: 'boolean', default: false }, html: { type: 'string' } },
+  'usage: node scripts/workflow-shot.mjs [--out <dir>] [--raw] [--html <file>]'
+);
+const out = resolve(opts.out ?? join(repo, 'docs', 'product-shots'));
+const htmlOut = opts.html;
 const log = (/** @type {string} */ m) => console.log(`[workflow] ${m}`);
 
 // The design system at its pin: the checkout ds-fetch.mjs makes, and its stamp.
@@ -150,7 +143,7 @@ try {
     failed ||= problems.length > 0;
     const file = join(tmp, WORKFLOW_SHOTS[i]);
     writeFileSync(file, await p.locator('#frame').screenshot());
-    compress(file);
+    if (!opts.raw) compressPng(file);
     await ctx.close();
   }
   if (!failed)
@@ -168,13 +161,4 @@ try {
 if (failed) {
   console.error('[workflow] nothing written: the images in place are unchanged');
   process.exit(1);
-}
-
-/** @param {string} file */
-function compress(file) {
-  const has = (/** @type {string} */ t) =>
-    spawnSync(t, ['--help'], { stdio: 'ignore' }).error === undefined;
-  if (argv.includes('--raw')) return;
-  if (has('oxipng')) spawnSync('oxipng', ['-o', '4', '--strip', 'safe', file], { stdio: 'ignore' });
-  else if (has('zopflipng')) spawnSync('zopflipng', ['-y', file, file], { stdio: 'ignore' });
 }

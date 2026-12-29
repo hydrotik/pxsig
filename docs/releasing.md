@@ -373,14 +373,15 @@ that every baseline matches its approval.
 4. **dashboard**: produces `packages/pxsig/dist/dashboard/` (see below).
 5. **sbom-rust**: a CycloneDX SBOM of the engine's crates (`cargo-cyclonedx`, pinned, from
    `Cargo.lock`): `pxsig-engine.cdx.json`.
-6. **pack**: generates the platform packages with `scripts/make-platform-packages.mjs` into
-   `packages/cli-dist/` (git-ignored), adds them to `pxsig` as exact-version `optionalDependencies`
-   (in the job's checkout only; nothing is committed), runs pxsig's prepack step
-   (`scripts/sync-dashboard-source.mjs`), removes `scripts` and `devDependencies` from the
+6. **pack**: `scripts/pack-release.mjs` (the install smoke test and the benchmark pack with it too)
+   runs pxsig's prepack step (`scripts/sync-dashboard-source.mjs`), generates the platform packages
+   with `scripts/make-platform-packages.mjs` into `packages/cli-dist/` (git-ignored), adds them to
+   `pxsig` as exact-version `optionalDependencies` (in the job's checkout only; nothing is
+   committed), removes `scripts` and `devDependencies` from the
    published manifests and pins each README's links to the tag (`blob/main` and links out of the
    package become `blob/v<version>`; `scripts/pack-manifest.mjs`), and runs `npm pack --ignore-scripts` on every
    package: `pxsig` (with the dashboard in `dist/`), each `@pxsig/cli-<platform>-<arch>` and
-   `@pxsig/storybook-addon`. A packed manifest that still has either key, or a packed `.md` file that links to `main` or to a file the tarball does not hold, fails the job. It also writes `pxsig-dashboard.tar.gz`, the npm SBOM
+   `@pxsig/storybook-addon`. A packed manifest that still has either key, or a packed `.md` file that links to `main` or to a file the tarball does not hold, fails the job, and so does a publint warning on the `pxsig` or addon tarball. It also writes `pxsig-dashboard.tar.gz`, the npm SBOM
    (`pxsig-npm.cdx.json`: the packed `pxsig` installed into an empty project and read by
    `@cyclonedx/cyclonedx-npm`, installed with its dependencies from the lockfile in
    `.github/release-tools`, plus the packages the dashboard bundle inlines), checks it and the

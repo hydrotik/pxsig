@@ -24,6 +24,7 @@ import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { relink } from './lib/md-relink.mjs';
+import { flags } from './lib/flags.mjs';
 /** @import { Fragment } from './types.js' */
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -333,14 +334,8 @@ export const changedSince = (base, { filter, paths } = {}, cwd = root) =>
     .split('\n')
     .filter(Boolean);
 
-/**
- * @param {string[]} args
- * @param {string} k
- */
-function flag(args, k) {
-  const i = args.indexOf(k);
-  return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : null;
-}
+const USAGE =
+  'usage: node scripts/changelog.mjs check [--since <ref>] | preview | release <x.y.z> [--date YYYY-MM-DD]';
 
 /**
  * @param {string[]} problems
@@ -354,7 +349,13 @@ function fail(problems) {
 
 /** @param {string[]} args */
 function run(args) {
-  const [command] = args;
+  const [command, ...rest] = args;
+  const { values, positionals } = flags(
+    rest,
+    { since: { type: 'string' }, date: { type: 'string' } },
+    USAGE,
+    { positionals: true }
+  );
   const path = join(root, 'CHANGELOG.md');
   if (command === 'check') {
     const { fragments, problems } = readFragments();
@@ -364,7 +365,7 @@ function run(args) {
       // splitChangelog throws an Error; readFileSync a Node system error (an Error too).
       problems.push(/** @type {Error} */ (e).message);
     }
-    const since = flag(args, '--since');
+    const since = values.since;
     if (since) {
       const branch = process.env.GITHUB_HEAD_REF || git('rev-parse', '--abbrev-ref', 'HEAD');
       const base = baseOf(since);
@@ -389,12 +390,12 @@ function run(args) {
     );
   }
   if (command === 'release') {
-    const version = args[1];
+    const version = positionals[0];
     if (!/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version ?? '')) {
       console.error('usage: node scripts/changelog.mjs release <x.y.z> [--date YYYY-MM-DD]');
       process.exit(2);
     }
-    const date = flag(args, '--date') ?? new Date().toISOString().slice(0, 10);
+    const date = values.date ?? new Date().toISOString().slice(0, 10);
     const { fragments, problems } = readFragments();
     if (problems.length) fail(problems);
     let next;
@@ -410,9 +411,7 @@ function run(args) {
       `[changelog] ${version}: ${fragments.length} fragment(s) merged into CHANGELOG.md; add the release's summary paragraph under its heading`
     );
   }
-  console.error(
-    'usage: node scripts/changelog.mjs check [--since <ref>] | preview | release <x.y.z> [--date YYYY-MM-DD]'
-  );
+  console.error(USAGE);
   process.exit(2);
 }
 

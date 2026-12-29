@@ -388,34 +388,21 @@ jobs:
         with:
           name: sbom-rust
           path: release-files
-      # packages/cli-dist/ is git-ignored (packages/cli-*/): generated here, never committed. The
-      # package.json edit (version, optionalDependencies) stays in this job's checkout.
-      - name: Generate the platform packages
-        run: >
-          node scripts/make-platform-packages.mjs
-          --version "$VERSION"
-          --artifacts release-artifacts
-          --out packages/cli-dist
-          --write-optional-deps packages/pxsig/package.json
+      # scripts/pack-release.mjs: pxsig's prepack step (the dashboard sources, docs/ui and LICENSE),
+      # the platform packages (packages/cli-dist/, git-ignored, generated here and never committed)
+      # with pxsig's version and optionalDependencies written into its package.json, the published
+      # manifests without `scripts` and `devDependencies` and with the root LICENSE
+      # (scripts/pack-manifest.mjs), `npm pack --ignore-scripts` of every package,
+      # `pack-manifest.mjs --check` on each tarball, and publint on pxsig's and the addon's as npm
+      # will serve them (exports, files and types resolve). The edits stay in this job's checkout.
       - name: Pack every package
         shell: bash
         run: |
           set -euo pipefail
           out="$PWD/release-files"
-          mkdir -p "$out"
-          # pxsig's prepack step (the dashboard sources, docs/ui and LICENSE) runs here, then the
-          # published manifests drop `scripts` and `devDependencies` and get the root LICENSE
-          # (scripts/pack-manifest.mjs), so every package is packed with --ignore-scripts. The
-          # platform packages got theirs from make-platform-packages; --check requires it in each.
-          node scripts/sync-dashboard-source.mjs
-          node scripts/pack-manifest.mjs packages/pxsig packages/storybook-addon
-          for dir in packages/cli-dist/cli-*/ packages/pxsig packages/storybook-addon; do
-            (cd "$dir" && npm pack --ignore-scripts --pack-destination "$out")
-          done
-          test -f "$out/pxsig-${VERSION}.tgz"
-          node scripts/pack-manifest.mjs --check "$out"/*.tgz
-          # Each packed tarball as npm will serve it: exports, files and types resolve.
-          for f in "$out/pxsig-${VERSION}.tgz" "$out"/pxsig-storybook-addon-*.tgz; do .github/release-tools/node_modules/.bin/publint run "$f" --level warning --strict; done
+          node scripts/pack-release.mjs --version "$VERSION" --artifacts release-artifacts \
+            --cli-dist packages/cli-dist --out "$out" \
+            --publint .github/release-tools/node_modules/publint/src/cli.js
           (cd packages/pxsig/dist && COPYFILE_DISABLE=1 tar czf "$out/pxsig-dashboard.tar.gz" dashboard)
       # The npm SBOM describes what installing the published pxsig package brings in: the tarball
       # is installed into an empty project and cyclonedx-npm reads that tree.

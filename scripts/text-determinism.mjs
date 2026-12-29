@@ -26,6 +26,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { flags } from './lib/flags.mjs';
 /** @import { TextRecord } from '../packages/pxsig/src/types/text.js' */
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -60,15 +61,6 @@ export const PAGES = {
     .join('')}</table>`,
   mono: `<pre style="margin:16px;font:12px/16px monospace">pxsig check --full\n[check] rendered 508 entries in 60.4 s\n  2 changed · 1 new</pre>`,
   svg: `<svg width="320" height="80" style="margin:16px"><rect x="1" y="1" width="318" height="78" fill="none" stroke="#888"/><text x="12" y="30" font-size="14">Changed pixels</text><text x="12" y="60" font-size="11">0 outside text</text></svg>`,
-};
-
-/**
- * @param {string[]} args
- * @param {string} name
- */
-const flag = (args, name) => {
-  const i = args.indexOf(name);
-  return i < 0 ? null : (args[i + 1] ?? '');
 };
 
 /**
@@ -286,15 +278,17 @@ export function timingTable(dirs) {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const [cmd, ...args] = process.argv.slice(2);
   if (cmd === 'render') {
-    const out = flag(args, '--out');
+    const usage = 'usage: text-determinism.mjs render --out <dir> [--build <dir>] [--font <woff2>]';
+    const { values } = flags(
+      args,
+      { out: { type: 'string' }, build: { type: 'string' }, font: { type: 'string' } },
+      usage
+    );
+    const { out, build, font } = values;
     if (!out) {
-      console.error(
-        'usage: text-determinism.mjs render --out <dir> [--build <dir>] [--font <woff2>]'
-      );
+      console.error(usage);
       process.exit(2);
     }
-    const build = flag(args, '--build');
-    const font = flag(args, '--font');
     const n = await render({
       out: resolve(out),
       build: build ? resolve(build) : null,
@@ -305,12 +299,14 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     });
     console.log(`[text] ${n} pages${build ? ' and the dashboard screens' : ''} recorded in ${out}`);
   } else if (cmd === 'compare') {
-    const md = flag(args, '--md');
-    const dirs = args
-      .filter((a, i) => a !== '--md' && args[i - 1] !== '--md')
-      .map((d) => resolve(d));
+    const usage = 'usage: text-determinism.mjs compare <dir> <dir>… [--md <file>]';
+    const { values, positionals } = flags(args, { md: { type: 'string' } }, usage, {
+      positionals: true,
+    });
+    const md = values.md;
+    const dirs = positionals.map((d) => resolve(d));
     if (dirs.length < 2) {
-      console.error('usage: text-determinism.mjs compare <dir> <dir>… [--md <file>]');
+      console.error(usage);
       process.exit(2);
     }
     const text = `${compare(dirs)}\n#### Collector time per page (Node)\n\n${timingTable(dirs)}`;
