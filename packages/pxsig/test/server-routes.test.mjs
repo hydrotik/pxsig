@@ -17,8 +17,9 @@ import { test } from 'node:test';
 import { readToken } from '../src/lib/guard.mjs';
 import { CORS_ROUTES } from '../src/serve/http.mjs';
 import { fixture, hasRust } from './fixture.mjs';
-import { raw, serve } from './guard-helpers.mjs';
+import { raw } from './guard-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { serve } from './server-helpers.mjs';
 
 const skip = skipUnless(hasRust, 'Rust binary not built');
 /** The fixture's storybook.url: the one origin besides the server's own that may write checks. */
@@ -26,7 +27,7 @@ const STORYBOOK = 'http://127.0.0.1:1';
 
 test('/api/integrity answers what /__pxsig/integrity answers', { skip }, async () => {
   const f = fixture();
-  const S = await serve(f);
+  const S = await serve(f, { dashboard: true });
   try {
     for (const q of ['', `?story=${f.ids.ok}`, '?status=ok']) {
       const a = await raw(S.port, { path: `/api/integrity${q}` });
@@ -45,7 +46,7 @@ test(
   { skip },
   async () => {
     const f = fixture();
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     try {
       for (const method of ['POST', 'PUT', 'DELETE']) {
         const r = await raw(S.port, { method, path: '/__pxsig/status' });
@@ -80,7 +81,7 @@ test(
   { skip },
   async () => {
     const f = fixture();
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     try {
       const token = /** @type {string} */ (readToken(f.repo, S.url));
       const post = (/** @type {unknown} */ body, headers = {}) =>
@@ -118,7 +119,7 @@ test(
       join(f.px, 'reports', '.lock'),
       `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), host: hostname(), holder: 'serve', command: 'pxsig serve', url: 'http://127.0.0.1:1' })}\n`
     );
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     try {
       const token = /** @type {string} */ (readToken(f.repo, S.url));
       const post = (/** @type {unknown} */ body) =>
@@ -145,7 +146,7 @@ test(
   { skip },
   async () => {
     const f = fixture();
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     try {
       // What an <img> on another site sends: no Origin, Sec-Fetch-Site: cross-site.
       for (const path of [
@@ -185,7 +186,7 @@ test(
   { skip },
   async () => {
     const f = fixture();
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     try {
       for (const path of ['/__pxsig/nope', '/__pxsig/data', '/report/']) {
         const r = await raw(S.port, { method: 'OPTIONS', path, headers: { origin: STORYBOOK } });
@@ -234,7 +235,7 @@ test(
   { skip },
   async () => {
     const f = fixture();
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     try {
       const token = /** @type {string} */ (readToken(f.repo, S.url));
       // 65 characters: never compared by its first 64.

@@ -15,8 +15,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readHeader, readImage } from '../src/lib/psig.mjs';
 import { fixture, hasRust } from './fixture.mjs';
-import { dashboardDir, raw, serve } from './guard-helpers.mjs';
+import { dashboardDir, raw } from './guard-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { serve } from './server-helpers.mjs';
 
 const skip = skipUnless(hasRust, 'Rust binary not built');
 const ASSET = 'console.log("pxsig");\n';
@@ -26,7 +27,7 @@ async function start() {
   const f = fixture();
   const dash = dashboardDir();
   writeFileSync(join(dash, 'app.js'), ASSET);
-  const S = await serve(f, { PXSIG_DASHBOARD_DIR: dash });
+  const S = await serve(f, { env: { PXSIG_DASHBOARD_DIR: dash } });
   return { f, S };
 }
 

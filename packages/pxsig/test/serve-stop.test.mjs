@@ -12,12 +12,11 @@ import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { readRejections } from '../src/lib/rejections.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { startEngine } from '../src/serve/engine.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture, hasRust, rustBin } from './fixture.mjs';
 import { children, noChildLeft } from './leftover.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 const noRust = hasRust ? false : 'needs the Rust engine (cargo build --release)';
 
@@ -34,15 +33,7 @@ test('the engine refuses a call after kill() and starts nothing', { skip: noRust
 
 test("stop() waits for a reject's packet, then no engine is left", { skip: noRust }, async (t) => {
   const f = fixture({ t });
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
-  await app.start();
-  const S = [...app.srv.states.values()][0];
-  await S.integrityDone;
+  const { app, S } = await startInProcess(f);
   const id = f.ids.changed;
   // A rejection with a note: its packet is written after the answer (serve/rejections.mjs).
   await review(app.srv, S, 'reject', id, { via: 'mcp', note: 'off' });

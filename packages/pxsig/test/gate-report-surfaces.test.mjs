@@ -146,14 +146,10 @@ test(
 test('the server: GET gate-report and POST gate-report/self-check', { skip: rust }, async (t) => {
   const { root } = reportProject(t);
   // serve() reads only the fixture's folder and environment.
-  const S = await serve(
-    /** @type {Parameters<typeof serve>[0]} */ (
-      /** @type {unknown} */ ({ repo: root, env: testEnv(testHome) })
-    )
-  );
+  const S = await serve({ repo: root, env: testEnv(testHome) });
   try {
     const get = async (/** @type {string} */ q) => {
-      const r = await fetch(`${S.base}/__pxsig/gate-report?${q}`);
+      const r = await fetch(`${S.url}/__pxsig/gate-report?${q}`);
       return { status: r.status, body: /** @type {Record<string, unknown>} */ (await r.json()) };
     };
     const a = await get(`id=${encodeURIComponent(ID)}`);

@@ -48,7 +48,7 @@ test(
     writeFileSync(f.latest(id), BROKEN);
     const S = await serve(f);
     try {
-      const events = await fetch(`${S.base}/__pxsig/events`);
+      const events = await fetch(`${S.url}/__pxsig/events`);
       const r = await S.post('reject', { id, note: 'the square is new' });
       assert.equal(r.status, 200);
       const dir = join(f.px, 'reports', 'rejected', id);
@@ -64,12 +64,12 @@ test(
         seen += new TextDecoder().decode((await reader.read()).value);
       await reader.cancel();
 
-      const file = `${S.base}/p/fixture/reports/rejected/${id}/rejection.md`;
+      const file = `${S.url}/p/fixture/reports/rejected/${id}/rejection.md`;
       const own = await fetch(file);
       assert.equal(own.status, 200);
       assert.match(await own.text(), /the square is new/);
       assert.equal(own.headers.get('access-control-allow-origin'), null);
-      const crop = await fetch(`${S.base}/p/fixture/reports/rejected/${id}/crops/1.diff.png`);
+      const crop = await fetch(`${S.url}/p/fixture/reports/rejected/${id}/crops/1.diff.png`);
       assert.equal(crop.headers.get('content-type'), 'image/png');
       /** @type {Record<string, string>[]} */
       const others = [
@@ -82,12 +82,12 @@ test(
         assert.equal(other.status, 403, JSON.stringify(headers));
         assert.ok(!(await other.text()).includes('square'));
       }
-      assert.equal((await fetch(`${S.base}/p/fixture/reports/rejected/../check.json`)).status, 404);
-      assert.equal((await fetch(`${S.base}/p/fixture/reports/review.json`)).status, 404);
+      assert.equal((await fetch(`${S.url}/p/fixture/reports/rejected/../check.json`)).status, 404);
+      assert.equal((await fetch(`${S.url}/p/fixture/reports/review.json`)).status, 404);
 
       // /data: the record says where the packet is.
       const data = /** @type {Record<string, any>} */ (
-        await (await fetch(`${S.base}/__pxsig/data?project=fixture`)).json()
+        await (await fetch(`${S.url}/__pxsig/data?project=fixture`)).json()
       );
       assert.equal(data.rejections.visual[id].packet, `reports/rejected/${id}/`);
 
@@ -114,7 +114,7 @@ test(
       assert.equal((await S.post('reject', { id })).status, 200);
       await until(() => openOf(f).visual[id]?.packetError != null, 'the record');
       const data = /** @type {Record<string, any>} */ (
-        await (await fetch(`${S.base}/__pxsig/data?project=fixture`)).json()
+        await (await fetch(`${S.url}/__pxsig/data?project=fixture`)).json()
       );
       assert.equal(data.rejections.visual[id].packet, null);
       assert.equal(

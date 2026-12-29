@@ -21,12 +21,14 @@ import {
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { after } from 'node:test';
-import { deflateSync } from 'node:zlib';
 import { resolveContext, scanStories } from '../src/lib/integrity.mjs';
 import { readHeader, readSection } from '../src/lib/psig.mjs';
 import { openProject, rustBinary } from '../src/lib/workspace.mjs';
+import { BROKEN, CHECKER } from './png.mjs';
 
 /** @import { Manifest, ManifestEntry, StoryIndex, CheckRow } from '../src/types.js' */
+
+export { BROKEN, CHECKER, png } from './png.mjs';
 
 export const rustBin = rustBinary();
 export const hasRust = existsSync(rustBin);
@@ -162,67 +164,6 @@ export function testEnv(home, extra = {}) {
   return Object.assign(env, homeVars(home), extra);
 }
 
-// --- PNG fixtures (no dependencies) -----------------------------------------------------------------
-const CRC = Array.from({ length: 256 }, (_, n) => {
-  let c = n;
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-  return c >>> 0;
-});
-/** @param {Buffer} buf */
-const crc32 = (buf) => {
-  let c = 0xffffffff;
-  for (const b of buf) c = CRC[(c ^ b) & 0xff] ^ (c >>> 8);
-  return (c ^ 0xffffffff) >>> 0;
-};
-/**
- * @param {string} type
- * @param {Buffer} data
- */
-const chunk = (type, data) => {
-  const len = Buffer.alloc(4);
-  len.writeUInt32BE(data.length);
-  const td = Buffer.concat([Buffer.from(type), data]);
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(td));
-  return Buffer.concat([len, td, crc]);
-};
-/**
- * A w×h RGBA PNG; `px(x, y)` → [r, g, b].
- * @param {number} w
- * @param {number} h
- * @param {(x: number, y: number) => number[]} px
- */
-export function png(w, h, px) {
-  const raw = Buffer.alloc((w * 4 + 1) * h);
-  for (let y = 0; y < h; y++) {
-    raw[y * (w * 4 + 1)] = 0;
-    for (let x = 0; x < w; x++) {
-      const [r, g, b] = px(x, y);
-      raw.set([r, g, b, 255], y * (w * 4 + 1) + 1 + x * 4);
-    }
-  }
-  const ihdr = Buffer.alloc(13);
-  ihdr.writeUInt32BE(w, 0);
-  ihdr.writeUInt32BE(h, 4);
-  ihdr.set([8, 6, 0, 0, 0], 8);
-  return Buffer.concat([
-    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', ihdr),
-    chunk('IDAT', deflateSync(raw)),
-    chunk('IEND', Buffer.alloc(0)),
-  ]);
-}
-export const CHECKER = png(128, 128, (x, y) =>
-  ((x >> 4) + (y >> 4)) % 2 ? [230, 230, 230] : [40, 60, 90]
-);
-export const BROKEN = png(128, 128, (x, y) =>
-  x > 24 && x < 104 && y > 24 && y < 104
-    ? [220, 20, 20]
-    : ((x >> 4) + (y >> 4)) % 2
-      ? [230, 230, 230]
-      : [40, 60, 90]
-);
-
 // --- fixture repo -----------------------------------------------------------------------------------------
 /**
  * @param {string} title
@@ -258,6 +199,58 @@ function fakePsig(id, { image }) {
   pre.writeUInt16LE(1, 4);
   pre.writeUInt32LE(header.length, 6);
   return Buffer.concat([pre, header]);
+}
+
+/** @type {Map<string, [string, Buffer][]> | undefined} */
+let signedFiles;
+/**
+ * The engine's baselines for the fixture's entries, with the files it made them from
+ * (`.tmp/<id>.png`, `.tmp/<id>.pxsig.json`), by entry: each a path in the fixture and its bytes.
+ * Every fixture's are the same render, so the engine makes them once per process, in a folder of
+ * their own, and each fixture writes copies; their `record.createdAt` is the first fixture's time.
+ * A test that needs a newer one captures and packs its own.
+ * @param {{ id: string, sig: string, image: boolean, legacy: boolean }[]} wanted
+ */
+function signatures(wanted) {
+  if (signedFiles) return signedFiles;
+  const dir = tempDir('sigs');
+  mkdirSync(join(dir, '.tmp'));
+  /** @type {Map<string, [string, Buffer][]>} */
+  const files = new Map();
+  for (const { id, sig, image, legacy } of wanted) {
+    const png = `.tmp/${id}.png`;
+    const json = `.tmp/${id}.pxsig.json`;
+    writeFileSync(join(dir, png), CHECKER);
+    let r = spawnSync(
+      rustBin,
+      ['capture', join(dir, png), '--out', join(dir, json), '--grid', '16'],
+      {
+        encoding: 'utf8',
+      }
+    );
+    assert.equal(r.status, 0, r.stderr);
+    mkdirSync(dirname(join(dir, sig)), { recursive: true });
+    if (legacy) copyFileSync(join(dir, json), join(dir, sig));
+    else {
+      const args = [
+        'pack',
+        join(dir, json),
+        '--out',
+        join(dir, sig),
+        '--entry',
+        JSON.stringify({ id }),
+      ];
+      if (image) args.push('--image', join(dir, png));
+      r = spawnSync(rustBin, args, { encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+    }
+    files.set(
+      id,
+      [png, json, sig].map((p) => /** @type {[string, Buffer]} */ ([p, readFileSync(join(dir, p))]))
+    );
+  }
+  signedFiles = files;
+  return files;
 }
 
 /**
@@ -372,26 +365,22 @@ export function fixture({ withSigs = hasRust, t: context } = {}) {
   /** @param {string} id */
   const sig = (id) => join(repo, entry(id, folder(id)).sig);
   const noImage = [ids.restorable, ids.unrecoverable, ids.never];
+  const signed = withSigs
+    ? signatures(
+        manifestIds
+          .filter((id) => id !== ids.unbaselined)
+          .map((id) => ({
+            id,
+            sig: entry(id, folder(id)).sig,
+            image: !noImage.includes(id),
+            legacy: id === ids.legacy,
+          }))
+      )
+    : null;
   for (const id of manifestIds) {
     if (id !== ids.unbaselined) {
-      if (withSigs) {
-        w(join(repo, '.tmp', `${id}.png`), CHECKER);
-        const json = join(repo, '.tmp', `${id}.pxsig.json`);
-        let r = spawnSync(
-          rustBin,
-          ['capture', join(repo, '.tmp', `${id}.png`), '--out', json, '--grid', '16'],
-          { encoding: 'utf8' }
-        );
-        assert.equal(r.status, 0, r.stderr);
-        mkdirSync(dirname(sig(id)), { recursive: true });
-        if (id === ids.legacy) copyFileSync(json, sig(id));
-        else {
-          const args = ['pack', json, '--out', sig(id), '--entry', JSON.stringify({ id })];
-          if (!noImage.includes(id)) args.push('--image', join(repo, '.tmp', `${id}.png`));
-          r = spawnSync(rustBin, args, { encoding: 'utf8' });
-          assert.equal(r.status, 0, r.stderr);
-        }
-      } else if (id === ids.legacy) w(sig(id), JSON.stringify({ version: 1, legacy: true }));
+      if (signed) for (const [p, data] of signed.get(id) ?? []) w(join(repo, p), data);
+      else if (id === ids.legacy) w(sig(id), JSON.stringify({ version: 1, legacy: true }));
       else w(sig(id), fakePsig(id, { image: !noImage.includes(id) }));
     }
     if (id !== ids.noRender) w(latest(id), id === ids.unrecoverable ? BROKEN : CHECKER);

@@ -11,26 +11,17 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { chromium } from 'playwright';
 import { renderStories } from '../src/lib/capture.mjs';
 import { fetchStoryIndex } from '../src/lib/integrity.mjs';
 import { serverStatus } from '../src/lib/repair/apply.mjs';
 import { isSocketError, navErrorCode, RETRY_MS, retryOnce } from '../src/lib/retry.mjs';
 import { dropFirst, fakeStorybook } from './server-helpers.mjs';
 import { freePort } from './server-proc.mjs';
+import { hasChromium } from './chromium.mjs';
 import { skipUnless } from './strict.mjs';
 
 /** @import { Server } from 'node:http' */
-
-/** @type {import('playwright').BrowserType | null} */
-let chromium = null;
-try {
-  const pw = await import('playwright');
-  const b = await pw.chromium.launch();
-  await b.close();
-  chromium = pw.chromium;
-} catch {
-  chromium = null;
-}
 
 const STATUS = { running: false, queued: 0 };
 
@@ -193,7 +184,7 @@ async function render(drop, entries) {
   const sb = await fakeStorybook([], { drop });
   const out = mkdtempSync(join(tmpdir(), 'pxsig-retry-'));
   // Every test that calls this is skipped when Chromium is missing.
-  const browser = await /** @type {NonNullable<typeof chromium>} */ (chromium).launch();
+  const browser = await chromium.launch();
   try {
     const { results } = await renderStories(browser, entries, out, {
       baseUrl: sb.url,
@@ -210,7 +201,7 @@ async function render(drop, entries) {
 
 test(
   'render: a navigation whose connection was reset is retried once on a fresh page',
-  { skip: skipUnless(chromium, 'no Chromium') },
+  { skip: skipUnless(hasChromium, 'no Chromium') },
   async () => {
     const { results, requests } = await render(1, stories.slice(0, 2));
     assert.deepEqual(
@@ -226,7 +217,7 @@ test(
 
 test(
   'render: a navigation that fails twice fails its entry only; the next entry renders',
-  { skip: skipUnless(chromium, 'no Chromium') },
+  { skip: skipUnless(hasChromium, 'no Chromium') },
   async () => {
     const { results } = await render(2, stories.slice(0, 2));
     // Chromium names a reset connection several ways (RESET, EMPTY_RESPONSE, SOCKET_NOT_CONNECTED
@@ -239,7 +230,7 @@ test(
 
 test(
   "render: Storybook's error screen is an answer, not retried",
-  { skip: skipUnless(chromium, 'no Chromium') },
+  { skip: skipUnless(hasChromium, 'no Chromium') },
   async () => {
     const { results, requests } = await render(0, [stories[2]]);
     assert.ok(results[0].error, 'the error screen is a render error');

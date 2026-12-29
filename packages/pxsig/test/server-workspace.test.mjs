@@ -172,7 +172,7 @@ test(
     try {
       // GET /__pxsig/status answers JSON (docs/server.md).
       const s = /** @type {{ workspaceId?: string }} */ (
-        await (await fetch(`${S.base}/__pxsig/status`)).json()
+        await (await fetch(`${S.url}/__pxsig/status`)).json()
       );
       assert.equal(s.workspaceId, workspaceId(f.repo));
     } finally {

@@ -193,7 +193,7 @@ async function liveData() {
     const S = await serve({ ...f, env: { ...f.env, PXSIG_DASHBOARD_DIR: dash } });
     try {
       const get = async (/** @type {string} */ what) => {
-        const res = await fetch(`${S.base}/__pxsig/${what}`);
+        const res = await fetch(`${S.url}/__pxsig/${what}`);
         assert.equal(res.status, 200, `${what}:\n${S.log()}`);
         return /** @type {Record<string, unknown>} */ (await res.json());
       };

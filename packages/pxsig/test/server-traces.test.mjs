@@ -12,12 +12,11 @@ import { mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { runIntegrity } from '../src/serve/integrity.mjs';
 import { traceCache } from '../src/serve/traces.mjs';
 import { fixture, hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 /** @import { ProjectState } from '../src/serve/projects.mjs' */
 /** @import { ManifestEntry } from '../src/types.js' */
@@ -100,17 +99,8 @@ test(
     // An edit newer than every verdict, so passes trace it.
     const now = Date.now() / 1000;
     utimesSync(join(f.repo, 'src/components/Alpha/Alpha.stories.tsx'), now, now);
-    const app = createPxsigServer({
-      ws: findWorkspace({ cwd: f.repo }),
-      flags: {},
-      port: 0,
-      open: false,
-    });
+    const { app, srv, S } = await startInProcess(f);
     try {
-      await app.start();
-      const { srv } = app;
-      const S = [...srv.states.values()][0];
-      await S.integrityDone;
       let calls = 0;
       const trace = srv.trace;
       srv.trace = (m, p) => (calls++, trace(m, p));

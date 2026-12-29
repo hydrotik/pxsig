@@ -1,7 +1,9 @@
 /**
  * guard-server.test.mjs — `pxsig serve` enforcing lib/guard.mjs: decisions an agent posts, from
  * another site or through another host are refused while the dashboard gets through, and the MCP
- * server's pxsig_review rejects through the server.
+ * server's pxsig_review rejects through the server. One test imports the server instead of
+ * spawning it, so it can wait for the startup integrity pass and then check that a refused
+ * decision changed no file in the project.
  *
  *   node --test packages/pxsig/test/guard-server.test.mjs
  *
@@ -9,13 +11,21 @@
  */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
-import { NEEDS_LINK_CODE, NEEDS_PERSON, readToken, tokenFile } from '../src/lib/guard.mjs';
+import {
+  NEEDS_LINK,
+  NEEDS_LINK_CODE,
+  NEEDS_PERSON,
+  readToken,
+  tokenFile,
+} from '../src/lib/guard.mjs';
 import { fixture, hasRust, rustBin, testEnv, testHome } from './fixture.mjs';
-import { src, raw, dashboardCookie, serve } from './guard-helpers.mjs';
+import { src, raw, dashboardCookie } from './guard-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { serve } from './server-helpers.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 /** @import { CheckRow, ManifestEntry } from '../src/types.js' */
 /** @import { ToolResult } from './guard-helpers.mjs' */
 
@@ -33,7 +43,7 @@ test(
       /** @type {ManifestEntry} */ (f.manifest.stories.find((e) => e.id === id)).sig
     );
     const original = readFileSync(sig);
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     try {
       // The server writes its tokens before it prints its URL (serve() waits for that line).
       const token = /** @type {string} */ (readToken(f.repo, S.url));
@@ -323,6 +333,51 @@ test(
   }
 );
 
+/**
+ * Every file under `dir` and its bytes, but the store lock (its heartbeat rewrites it) and the
+ * server's own record and token files under node_modules/.cache.
+ * @param {string} dir
+ */
+function files(dir) {
+  /** @type {Map<string, string>} */
+  const out = new Map();
+  for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+    if (!e.isFile()) continue;
+    const file = join(e.parentPath, e.name);
+    const rel = relative(dir, file).split('\\').join('/');
+    if (rel.startsWith('node_modules/.cache/') || rel.endsWith('reports/.lock')) continue;
+    out.set(rel, readFileSync(file).toString('base64'));
+  }
+  return out;
+}
+
+test(
+  'in process, on port 0: an approve without the link cookie or a token is 403 and changes no file',
+  { skip: skipUnless(hasRust, 'Rust binary not built') },
+  async () => {
+    const f = fixture();
+    // The startup integrity pass, which writes the ledger, is done before the picture is taken.
+    const { app, srv, port, post, browser } = await startInProcess(f);
+    try {
+      assert.ok(srv.url, 'listening');
+      assert.ok(port > 0, `a free port, not 0: ${srv.url}`);
+      const before = files(f.repo);
+      // A script (no origin, no token), then the dashboard's own page opened without the link.
+      for (const [headers, error] of /** @type {[Record<string, string>, string][]} */ ([
+        [{}, NEEDS_PERSON],
+        [browser, NEEDS_LINK],
+      ])) {
+        const r = await post('approve', { id: f.ids.changed }, headers);
+        assert.equal(r.status, 403, r.text);
+        assert.equal(r.json().error, error);
+      }
+      assert.deepEqual(files(f.repo), before, 'no file changed');
+    } finally {
+      await app.stop();
+    }
+  }
+);
+
 test(
   "the MCP server's pxsig_review rejects through the server, logged as via: mcp; it cannot clear or reject over a person's accept",
   { skip: skipUnless(hasRust, 'Rust binary not built') },
@@ -337,7 +392,7 @@ test(
       baseline: [],
     };
     writeFileSync(checkPath, JSON.stringify(check));
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     const mcp = spawn(process.execPath, [join(src, 'mcp.mjs')], {
       cwd: f.repo,
       stdio: ['pipe', 'pipe', 'ignore'],

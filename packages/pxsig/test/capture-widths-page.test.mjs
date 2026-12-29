@@ -17,20 +17,13 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { PNG } from 'pngjs';
 import { renderStories } from '../src/lib/capture.mjs';
+import { hasChromium } from './chromium.mjs';
 import { tempDir } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
 import { howDiffer } from './text-helpers.mjs';
 /** @import { PlannedEntry } from '../src/lib/capture/plan.mjs' */
 
 const require = createRequire(import.meta.url);
-const chromium = await (async () => {
-  try {
-    await (await require('playwright').chromium.launch()).close();
-    return true;
-  } catch {
-    return null;
-  }
-})();
 
 // One column, two from 600px, four from 1000px; the note says the width the story measured when
 // it mounted (and never again), as a component that measures itself does.
@@ -116,7 +109,7 @@ function entries() {
 
 test(
   "a story's widths render on one page, each as a fresh context at that viewport captures it",
-  { skip: skipUnless(chromium, 'no Chromium') },
+  { skip: skipUnless(hasChromium, 'no Chromium') },
   async (t) => {
     const sb = await standIn();
     const browser = await require('playwright').chromium.launch();

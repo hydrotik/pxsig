@@ -12,6 +12,7 @@ import { record } from '../src/lib/approvals.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
 import { buildSnapshot, envSummary, SNAPSHOT_FORMAT } from '../src/snapshot.mjs';
 import { fixture, hasRust, rustBin, tempDir, testEnv, testHome } from './fixture.mjs';
+import { gitFixture, must } from './git-fixture.mjs';
 import { skipUnless } from './strict.mjs';
 
 /** @import { ManifestEntry } from '../src/types.js' */
@@ -25,22 +26,6 @@ import { skipUnless } from './strict.mjs';
  */
 
 const src = fileURLToPath(new URL('../src/', import.meta.url));
-// A person's name and email on every commit: the snapshot may contain neither.
-const AUTHOR = {
-  GIT_AUTHOR_NAME: 'Secret Person',
-  GIT_AUTHOR_EMAIL: 'secret@example.com',
-  GIT_COMMITTER_NAME: 'Secret Person',
-  GIT_COMMITTER_EMAIL: 'secret@example.com',
-};
-/**
- * @param {string} cwd
- * @param {...string} args
- */
-const must = (cwd, ...args) => {
-  const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...AUTHOR } });
-  assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`);
-  return (r.stdout ?? '').trim();
-};
 /**
  * @param {string} repo
  * @param {string[]} args
@@ -74,20 +59,7 @@ const open = (repo) => openProject({ cwd: repo, env: { PXSIG_BIN: rustBin } });
 const skip = { skip: skipUnless(hasRust, 'Rust binary not built') };
 
 /** The fixture as a git repository on `main`, every entry logged as a first baseline. */
-function repoFixture() {
-  const f = fixture({ withSigs: true });
-  made.push(f.repo);
-  rmSync(join(f.repo, '.git'), { recursive: true, force: true });
-  must(f.repo, 'init', '-q', '-b', 'main');
-  must(f.repo, 'config', 'commit.gpgsign', 'false');
-  must(f.repo, 'config', 'core.autocrlf', 'false');
-  const P = open(f.repo);
-  for (const e of f.manifest.stories)
-    record(P, e, { batch: 'b0-cli', via: 'cli', reason: 'first baselines', before: null });
-  must(f.repo, 'add', '-A');
-  must(f.repo, 'commit', '-q', '-m', 'base');
-  return { ...f, P };
-}
+const repoFixture = () => gitFixture();
 /**
  * @param {Snapshot} snap
  * @param {string} id

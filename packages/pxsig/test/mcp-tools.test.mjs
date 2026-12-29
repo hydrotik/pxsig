@@ -245,7 +245,7 @@ test(
     const sb = await fakeStorybook(f.index.stories);
     const S = await serve(f, { storybook: sb.url });
     t.after(async () => (await S.stop(), sb.close()));
-    const { json } = mcp(f, t, S.base);
+    const { json } = mcp(f, t, S.url);
     const before = new Map(
       JSON.parse(readFileSync(join(f.px, 'reports', 'check.json'), 'utf8')).rows.map(
         (/** @type {{ id: string, checkedAt: string }} */ r) => [r.id, r.checkedAt]

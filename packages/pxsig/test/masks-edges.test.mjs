@@ -170,8 +170,9 @@ const paintStories = {
  * @param {import('node:test').TestContext} t
  * @param {Record<string, string>} stories
  * @param {string} [head] the stand-in page's head (a style that moves the story root)
+ * @param {number} [concurrency] pages rendering at once (a check renders on up to eight)
  */
-async function capture(t, stories, head = '') {
+async function capture(t, stories, head = '', concurrency = 1) {
   const sb = await standIn(stories, head);
   const pw = await import('playwright');
   const browser = await pw.chromium.launch({ args: [...CHROMIUM_ARGS] });
@@ -185,7 +186,7 @@ async function capture(t, stories, head = '') {
     browser,
     ids.map((id) => ({ id })),
     dir,
-    { baseUrl: sb.url, viewport: [400, 200], settleMs: 0, project: {} }
+    { baseUrl: sb.url, viewport: [400, 200], settleMs: 0, project: {}, concurrency }
   );
   for (const r of results) assert.ok(!r.error, String(r.error));
   return {
@@ -288,7 +289,8 @@ test(
       for (let d = 0; d < 10; d++) stories[`badge-${name}--d${d}`] = badge(d, margin, shift);
     // Content past the touched pixels is still content outside its box (mask-overflow.mjs).
     stories['badge-past--d4'] = badge(4, 4.5, -2);
-    const c = await capture(t, stories);
+    // 21 stories, each its own page load: on four pages at once (a check renders on up to eight).
+    const c = await capture(t, stories, '', 4);
     for (const [name] of variants) {
       const ids = [...Array(10).keys()].map((d) => `badge-${name}--d${d}`);
       for (const id of ids) assert.deepEqual(c.record(id).problems ?? [], [], `${id}: no problem`);

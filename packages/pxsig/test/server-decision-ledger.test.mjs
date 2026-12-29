@@ -12,27 +12,17 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { paths, sha256File } from '../src/lib/approvals.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture, hasRust } from './fixture.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 test(
   'Mark reviewed and its undo move the ledger’s unreviewed count',
   { skip: hasRust ? false : 'Rust binary not built' },
   async (t) => {
     const f = fixture({ t });
-    const app = createPxsigServer({
-      ws: findWorkspace({ cwd: f.repo }),
-      flags: {},
-      port: 0,
-      open: false,
-    });
+    const { app, srv, S } = await startInProcess(f);
     try {
-      await app.start();
-      const { srv } = app;
-      const S = [...srv.states.values()][0];
-      await S.integrityDone;
       const count = () => S.integrity?.summary?.unreviewed?.count ?? 0;
       /** The count once the debounced pass after a decision has run, or the last one seen. */
       const settle = async (/** @type {number} */ want) => {

@@ -50,12 +50,12 @@ test(
       assert.equal(rejected.status, 200, JSON.stringify(rejected.body));
       const q = '?project=fixture';
       const answers = {
-        status: await (await fetch(`${S.base}/__pxsig/status`)).text(),
-        projects: await (await fetch(`${S.base}/__pxsig/projects`)).text(),
-        data: await (await fetch(`${S.base}/__pxsig/data${q}`)).text(),
-        integrity: await (await fetch(`${S.base}/__pxsig/integrity${q}`)).text(),
-        events: await head(`${S.base}/__pxsig/events`),
-        report: await (await fetch(`${S.base}/report/`)).text(),
+        status: await (await fetch(`${S.url}/__pxsig/status`)).text(),
+        projects: await (await fetch(`${S.url}/__pxsig/projects`)).text(),
+        data: await (await fetch(`${S.url}/__pxsig/data${q}`)).text(),
+        integrity: await (await fetch(`${S.url}/__pxsig/integrity${q}`)).text(),
+        events: await head(`${S.url}/__pxsig/events`),
+        report: await (await fetch(`${S.url}/report/`)).text(),
       };
       assert.ok(JSON.parse(answers.data).rejections.visual[f.ids.changed], 'with the rejection');
       const forbidden = [f.repo, realpathSync(f.repo), homedir()].flatMap((p) => [

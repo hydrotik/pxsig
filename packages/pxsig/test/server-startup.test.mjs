@@ -68,7 +68,7 @@ test(
     const f = fixture();
     const S = await serve(f);
     const info = serverFile(f.repo);
-    const files = [info, tokenFile(f.repo, S.base), tokenFile(f.repo, S.base, 'mcp')];
+    const files = [info, tokenFile(f.repo, S.url), tokenFile(f.repo, S.url, 'mcp')];
     try {
       for (const file of files) assert.ok(existsSync(file), 'written once the server listens');
     } finally {
@@ -119,7 +119,7 @@ test(
     const S = await serve(f, { storybook: sb.url, args: ['--watch'] });
     t.after(() => S.stop());
     assert.match(S.log(), /\[serve\] fixture: watching src — edits re-check affected entries/);
-    const ev = await events(S.base);
+    const ev = await events(S.url);
     t.after(() => ev.close());
     await logged(() => ev.seen.map((e) => e.event).join(' '), /hello/, 5000);
     const file = 'src/components/Alpha/Alpha.stories.tsx';

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { envId } from '../src/lib/env.mjs';
+import { hasChromium } from './chromium.mjs';
 import { hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
 /** @import { EnvBrowser, EnvFields, EnvRecord } from '../src/types.js' */
@@ -100,13 +101,5 @@ export function stubBrowser({
   };
 }
 
-let chromium = false;
-try {
-  const pw = await import('playwright');
-  await (await pw.chromium.launch()).close();
-  chromium = true;
-} catch {
-  chromium = false;
-}
 export const needs =
-  skipUnless(hasRust, 'Rust binary not built') || skipUnless(chromium, 'no Chromium');
+  skipUnless(hasRust, 'Rust binary not built') || skipUnless(hasChromium, 'no Chromium');

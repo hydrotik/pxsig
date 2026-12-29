@@ -12,12 +12,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildData } from '../src/report.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
 import { a11yReview } from '../src/serve/a11y.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture, hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 /**
  * @typedef {{ id: string, approved?: unknown }} Row
@@ -30,17 +29,8 @@ test(
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async () => {
     const f = fixture();
-    const app = createPxsigServer({
-      ws: findWorkspace({ cwd: f.repo }),
-      flags: {},
-      port: 0,
-      open: false,
-    });
+    const { app, srv, S } = await startInProcess(f);
     try {
-      await app.start();
-      const { srv } = app;
-      const S = [...srv.states.values()][0];
-      await S.integrityDone;
       /** @type {ReviewEvent[]} */
       const events = [];
       srv.broadcast = (event, data = {}) => {

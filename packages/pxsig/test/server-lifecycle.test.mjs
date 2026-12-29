@@ -33,7 +33,7 @@ test(
     const before = readdirSync(reports).sort();
     const S = await serve(f);
     try {
-      const r = await fetch(`${S.base}/__pxsig/integrity?fresh=1`);
+      const r = await fetch(`${S.url}/__pxsig/integrity?fresh=1`);
       assert.equal(r.status, 200, 'the ledger is computed and served from memory');
       // GET /__pxsig/integrity answers the ledger as JSON.
       assert.ok(/** @type {{ entries: unknown[] }} */ (await r.json()).entries.length);

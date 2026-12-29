@@ -14,11 +14,10 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { readHeader } from '../src/lib/psig.mjs';
 import { textFindings } from '../src/lib/text/doctor.mjs';
-import { findWorkspace } from '../src/lib/workspace.mjs';
-import { createPxsigServer } from '../src/serve/create.mjs';
 import { review } from '../src/serve/review.mjs';
 import { fixture, markChanged, hasRust } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
+import { startInProcess } from './server-inprocess.mjs';
 
 const RECORD = {
   v: 1,
@@ -45,17 +44,8 @@ async function approveWith(text) {
   writeFileSync(cfgFile, JSON.stringify(cfg, null, 2));
   const id = f.ids.a11y;
   writeFileSync(join(f.px, 'renders', 'latest', `${id}.boxes.json`), JSON.stringify(RECORD));
-  const app = createPxsigServer({
-    ws: findWorkspace({ cwd: f.repo }),
-    flags: {},
-    port: 0,
-    open: false,
-  });
+  const { app, srv, S } = await startInProcess(f);
   try {
-    await app.start();
-    const { srv } = app;
-    const S = [...srv.states.values()][0];
-    await S.integrityDone;
     const entry = await review(srv, S, 'approve', id, { via: 'cli' });
     assert.equal(entry?.state, 'approved');
     const e = S.manifest.stories.find((s) => s.id === id);

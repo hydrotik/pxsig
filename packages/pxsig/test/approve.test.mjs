@@ -5,8 +5,7 @@ import { strict as assert } from 'node:assert';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { detectAgent } from '../src/lib/agents.mjs';
+import { fileURLToPath } from 'node:url';
 import {
   paths,
   readLog,
@@ -20,6 +19,7 @@ import { classify } from '../src/lib/shape.mjs';
 import { openProject } from '../src/lib/workspace.mjs';
 import { fixture, hashTree, hasRust, png, rustBin, testEnv, testHome } from './fixture.mjs';
 import { skipUnless } from './strict.mjs';
+import { asPerson } from './person.mjs';
 
 const src = fileURLToPath(new URL('../src/', import.meta.url));
 const { repo, sig } = fixture({ withSigs: hasRust });
@@ -205,7 +205,7 @@ test(
   }
 );
 
-test('approve apply refuses a plan naming an entry the manifest no longer has, writing nothing', () => {
+test('approve apply refuses a plan naming an entry the manifest no longer has, writing nothing', async () => {
   const P = openProject({ cwd: repo, env: { PXSIG_BIN: rustBin } });
   const real = {
     id: 'components-alpha--default',
@@ -239,30 +239,9 @@ test('approve apply refuses a plan naming an entry the manifest no longer has, w
   mkdirSync(P.store.reports, { recursive: true });
   const planFile = join(P.store.reports, 'stale-plan.json');
   writeFileSync(planFile, JSON.stringify(plan));
-  // A person at a terminal: TTYs (a preload, as a file URL for Windows), no CI and no assistant markers.
-  const preload = join(repo, 'tty-preload.mjs');
-  writeFileSync(preload, 'process.stdin.isTTY = true;\nprocess.stdout.isTTY = true;\n');
-  /** @type {Record<string, string | undefined>} */
-  const env = {
-    ...testEnv(testHome),
-    PXSIG_URL: 'http://127.0.0.1:1',
-    PXSIG_BIN: rustBin,
-    PXSIG_FORMAT: 'plain',
-  };
-  delete env.CI;
-  for (let a = detectAgent(env); a; a = detectAgent(env)) delete env[a.variable];
   const before = { store: hashTree(P.store.root), log: readLog(P).length };
-  const r = spawnSync(
-    process.execPath,
-    ['--import', pathToFileURL(preload).href, join(src, 'cli.mjs'), 'approve', 'apply', planFile],
-    {
-      cwd: repo,
-      encoding: 'utf8',
-      input: '',
-      timeout: 20_000,
-      env,
-    }
-  );
+  // A person at a terminal (person.mjs).
+  const r = await asPerson(repo, ['approve', 'apply', planFile], { timeout: 20_000 });
   assert.equal(r.status, 2, `${r.stdout}${r.stderr}`);
   assert.match(
     r.stderr,

@@ -3,7 +3,7 @@
 // names), and store files a merge left conflicted. Fixture projects in real git repositories.
 import { spawnSync } from 'node:child_process';
 import { strict as assert } from 'node:assert';
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -16,19 +16,12 @@ import {
   mergeBase,
   record,
 } from '../src/lib/approvals.mjs';
-import { openProject } from '../src/lib/workspace.mjs';
-import { fixture, hasRust, rustBin, tempDir, testEnv, testHome } from './fixture.mjs';
+import { hasRust, rustBin, tempDir, testEnv, testHome } from './fixture.mjs';
+import { AUTHOR, gitFixture, must } from './git-fixture.mjs';
 import { skipUnless } from './strict.mjs';
 /** @import { ManifestEntry } from '../src/types.js' */
 
 const src = fileURLToPath(new URL('../src/', import.meta.url));
-// A person's name and email on every commit: nothing pxsig prints may contain them.
-const AUTHOR = {
-  GIT_AUTHOR_NAME: 'Secret Person',
-  GIT_AUTHOR_EMAIL: 'secret@example.com',
-  GIT_COMMITTER_NAME: 'Secret Person',
-  GIT_COMMITTER_EMAIL: 'secret@example.com',
-};
 /**
  * @param {string} cwd
  * @param {string[]} args
@@ -36,15 +29,6 @@ const AUTHOR = {
 const git = (cwd, ...args) => {
   const r = spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, ...AUTHOR } });
   return { ok: r.status === 0, out: (r.stdout ?? '').trim(), err: r.stderr };
-};
-/**
- * @param {string} cwd
- * @param {string[]} args
- */
-const must = (cwd, ...args) => {
-  const r = git(cwd, ...args);
-  assert.ok(r.ok, `git ${args.join(' ')}: ${r.err}`);
-  return r.out;
 };
 /**
  * @param {string} repo
@@ -65,27 +49,11 @@ const cli = (repo, args) =>
     },
   });
 
-/** The fixture as a git repository on `main`, with every baseline logged unless `log` is false. */
-function repoFixture({ log = true } = {}) {
-  const f = fixture({ withSigs: true });
-  rmSync(join(f.repo, '.git'), { recursive: true, force: true });
-  must(f.repo, 'init', '-q', '-b', 'main');
-  must(f.repo, 'config', 'commit.gpgsign', 'false');
-  must(f.repo, 'config', 'core.autocrlf', 'false');
-  const P = openProject({ cwd: f.repo, env: { PXSIG_BIN: rustBin } });
-  if (log)
-    for (const e of f.manifest.stories)
-      record(P, e, { batch: 'b0-cli', via: 'cli', reason: 'first baselines', before: null });
-  must(f.repo, 'add', '-A');
-  must(f.repo, 'commit', '-q', '-m', 'base');
-  return { ...f, P };
-}
-
 test(
   'approve verify is strict by default: a baseline with no log line fails, --no-strict reports it',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   () => {
-    const f = repoFixture({ log: false });
+    const f = gitFixture({ log: false });
     let r = cli(f.repo, ['approve', 'verify']);
     assert.equal(r.status, 1, r.stdout + r.stderr);
     assert.match(r.stdout, /baselines have no approval log line/);
@@ -117,7 +85,7 @@ test(
   'approve verify --since: the log may only be appended to',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   () => {
-    const f = repoFixture();
+    const f = gitFixture();
     must(f.repo, 'checkout', '-q', '-b', 'pr');
     // The fixture's manifest lists ids.ok.
     const e = /** @type {ManifestEntry} */ (f.manifest.stories.find((x) => x.id === f.ids.ok));
@@ -145,7 +113,7 @@ test(
   'approve verify --suite and --all-suites; a suite not in the checkout is listed, not failed',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   () => {
-    const f = repoFixture();
+    const f = gitFixture();
     const cfg = JSON.parse(readFileSync(join(f.repo, 'pxsig.config.json'), 'utf8'));
     writeFileSync(
       join(f.repo, 'pxsig.config.json'),
@@ -166,7 +134,7 @@ test(
   'approve verify --since: lines written since 0.7.6 (a ref, no reason) after old lines (a reason)',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   () => {
-    const f = repoFixture();
+    const f = gitFixture();
     // The base's lines carry a reason (record before 0.7.6 wrote it on the line); appended as is.
     const e = /** @type {ManifestEntry} */ (f.manifest.stories.find((x) => x.id === f.ids.ok));
     const [first] = readFileSync(f.P.store.approvals, 'utf8').split('\n');
@@ -238,7 +206,7 @@ test(
     assert.match(md({ rewritten: true }), /the approval log was rewritten/);
     assert.doesNotMatch(md(null), /Baselines changed/);
     // From git: the lines a branch appended since its merge base.
-    const f = repoFixture();
+    const f = gitFixture();
     must(f.repo, 'checkout', '-q', '-b', 'pr');
     record(f.P, f.manifest.stories[0], {
       batch: 'b2-dashboard',
@@ -263,7 +231,7 @@ test(
   'approve log --trace points at the commit and the pull request, and shows no names',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   () => {
-    const f = repoFixture();
+    const f = gitFixture();
     must(f.repo, 'checkout', '-q', '-b', 'feature');
     record(f.P, f.manifest.stories[0], {
       batch: 'b3-dashboard',
@@ -308,7 +276,7 @@ test(
   'a store file a merge left conflicted stops check and is a doctor setup error',
   { skip: skipUnless(hasRust, 'Rust binary not built') },
   async () => {
-    const f = repoFixture();
+    const f = gitFixture();
     // The fixture's manifest lists ids.ok.
     const e = /** @type {ManifestEntry} */ (f.manifest.stories.find((x) => x.id === f.ids.ok));
     const sig = join(f.repo, e.sig);

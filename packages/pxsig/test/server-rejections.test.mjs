@@ -111,7 +111,7 @@ test(
       // /data carries the open rejections with their reasons, and the paragraph for an assistant
       // (Copy for an agent); /status none of the reasons.
       const data = /** @type {Record<string, any>} */ (
-        await (await fetch(`${S.base}/__pxsig/data?project=fixture`)).json()
+        await (await fetch(`${S.url}/__pxsig/data?project=fixture`)).json()
       );
       const { prompt, ...served } = data.rejections.visual[id];
       assert.deepEqual(served, open);
@@ -120,7 +120,7 @@ test(
         /^pxsig rejected components-beta--default \(fixture\): "the block is too dark"\./
       );
       assert.equal(data.review[id].note, 'the block is too dark');
-      const status = await (await fetch(`${S.base}/__pxsig/status`)).text();
+      const status = await (await fetch(`${S.url}/__pxsig/status`)).text();
       assert.ok(!status.includes('too dark'), 'no reason in /status');
       assert.equal(JSON.parse(status).review[id].state, 'rejected');
 
@@ -166,13 +166,13 @@ test(
     const f = fixture({ t });
     const S = await serve(f);
     try {
-      const token = /** @type {string} */ (readToken(f.repo, S.base, 'mcp'));
+      const token = /** @type {string} */ (readToken(f.repo, S.url, 'mcp'));
       /**
        * @param {string} action
        * @param {unknown} body
        */
       const mcp = async (action, body) => {
-        const r = await fetch(`${S.base}/__pxsig/${action}`, {
+        const r = await fetch(`${S.url}/__pxsig/${action}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-pxsig-token': token },
           body: JSON.stringify(body),

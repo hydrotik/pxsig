@@ -11,8 +11,9 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fixture, hasRust } from './fixture.mjs';
-import { raw, serve } from './guard-helpers.mjs';
+import { raw } from './guard-helpers.mjs';
 import { skipUnless } from './strict.mjs';
+import { serve } from './server-helpers.mjs';
 
 const skip = skipUnless(hasRust, 'Rust binary not built');
 
@@ -24,7 +25,7 @@ const dataOf = async (port) => {
 };
 
 test('the lock holder says storeHeld: true', { skip }, async () => {
-  const S = await serve(fixture());
+  const S = await serve(fixture(), { dashboard: true });
   try {
     assert.equal((await dataOf(S.port)).storeHeld, true);
   } finally {
@@ -41,7 +42,7 @@ test(
       join(f.px, 'reports', '.lock'),
       `${JSON.stringify({ pid: process.pid, startedAt: new Date().toISOString(), host: hostname(), holder: 'serve', command: 'pxsig serve', url: 'http://127.0.0.1:1' })}\n`
     );
-    const S = await serve(f);
+    const S = await serve(f, { dashboard: true });
     try {
       const d = await dataOf(S.port);
       assert.equal(d.storeHeld, false);

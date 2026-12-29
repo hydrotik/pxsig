@@ -143,7 +143,7 @@ test(
     const proc = spawn(process.execPath, [join(src, 'mcp.mjs')], {
       cwd: f.repo,
       stdio: ['pipe', 'pipe', 'ignore'],
-      env: { ...f.env, PXSIG_URL: S.base, PXSIG_BIN: rustBin, PXSIG_WORKSPACE: '' },
+      env: { ...f.env, PXSIG_URL: S.url, PXSIG_BIN: rustBin, PXSIG_WORKSPACE: '' },
     });
     t.after(() => proc.kill());
     const answer = new Promise((ok) => {

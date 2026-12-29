@@ -47,7 +47,7 @@ test(
     const f = fixture();
     const S = await serve(f);
     try {
-      const r = await data(S.base, '?project=fixture');
+      const r = await data(S.url, '?project=fixture');
       assert.equal(r.status, 200, JSON.stringify(r.body));
       assert.match(/** @type {string} */ (r.headers.get('content-type')), /^application\/json/);
       assert.equal(r.headers.get('cache-control'), 'no-store');
@@ -77,25 +77,25 @@ test(
       assert.deepEqual(Object.keys(d.sigs).sort(), f.manifest.stories.map((e) => e.id).sort());
       assert.equal(d.sigs[f.ids.ok], `/p/fixture/sig/${f.ids.ok}`);
       // The signature link answers the baseline's header.
-      const sig = await fetch(`${S.base}${d.sigs[f.ids.ok]}`);
+      const sig = await fetch(`${S.url}${d.sigs[f.ids.ok]}`);
       assert.equal(sig.status, 200);
       assert.equal(/** @type {{ format: string }} */ (await sig.json()).format, 'psig');
 
       // One project: naming it is optional.
-      const only = await data(S.base);
+      const only = await data(S.url);
       assert.equal(only.status, 200);
       assert.equal(only.body.project, 'fixture');
 
       // Live: a report written after the server started is what the next request reads.
       report.rows.find((/** @type {{ id: string }} */ x) => x.id === f.ids.ok).pass = false;
       writeFileSync(join(f.px, 'reports', 'check.json'), JSON.stringify(report));
-      const again = await data(S.base, '?project=fixture');
+      const again = await data(S.url, '?project=fixture');
       assert.equal(again.body.check.rows.find((x) => x.id === f.ids.ok)?.pass, false);
 
       // A reject with a reason: the open rejection carries the paragraph Copy for an agent copies
       // (lib/rejections/prompt.mjs), store-relative, with no absolute path.
       assert.equal((await S.post('reject', { id: f.ids.ok, note: 'the icon moved' })).status, 200);
-      const open = (await data(S.base, '?project=fixture')).body.rejections?.visual[f.ids.ok];
+      const open = (await data(S.url, '?project=fixture')).body.rejections?.visual[f.ids.ok];
       assert.equal(open?.note, 'the icon moved');
       assert.match(
         String(open?.prompt),
@@ -122,7 +122,7 @@ test(
     const S = await serve(f);
     try {
       for (const name of ['nope', '../x', '..%2F..%2Fx', 'fixture/../fixture']) {
-        const r = await data(S.base, `?project=${name}`);
+        const r = await data(S.url, `?project=${name}`);
         const shown = decodeURIComponent(name);
         assert.equal(r.status, 404, name);
         assert.equal(r.body.error, `no project "${shown}" (projects: fixture)`, name);

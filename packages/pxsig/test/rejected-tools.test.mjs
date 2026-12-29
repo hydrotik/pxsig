@@ -280,7 +280,7 @@ test(
     const id = f.ids.changed;
     const S = await serve(f);
     const was = { url: process.env.PXSIG_URL, ws: process.env.PXSIG_WORKSPACE };
-    process.env.PXSIG_URL = S.base;
+    process.env.PXSIG_URL = S.url;
     process.env.PXSIG_WORKSPACE = f.repo;
     try {
       const review = tool('pxsig_review');
