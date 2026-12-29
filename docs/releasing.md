@@ -257,7 +257,8 @@ PXSIG_LIVE_BIN="$PWD/target/linux/release/pxsig" pnpm screens:check
   commit) is rewritten at the HTTP boundary (`scripts/live/volatile.mjs`), strictly: a listed field
   that goes missing, or a time, port, duration or commit no rule rewrites, fails the step and names
   the field. The base's commit is a hash of the example's files, so a dependency bump to an example
-  (Dependabot) changes no live screen.
+  (Dependabot) changes no live screen. A row's long tasks (main-thread tasks over 50 ms), which
+  depend on how fast the machine is, are left out of its `runtime`.
 - A request the live server drops while it is meant to be up (a reset connection, `ECONNRESET`) is
   aborted, so the page sees it fail, never answered: its step fails, and the run ends as an error
   (exit 2) naming the request, never as a screen to review. After the Offline step stops the

@@ -47,8 +47,8 @@ export interface LiveFeature {
 export interface ScrubRule {
   /** Dotted path; `[]` walks every element of an array, `*` every value of an object. */
   path: string;
-  /** time: FIXED_TIME · rank: FIXED_TIME − 60 min + k min, k the value's rank in the run · text: every time in it FIXED_TIME · ms: 1,000 · url: the dead URL (path kept) · report: a gate report's versions and environments fixed, its text and link made again · batch: a batch name's time fixed. */
-  kind: 'time' | 'rank' | 'text' | 'ms' | 'url' | 'commit' | 'report' | 'batch';
+  /** time: FIXED_TIME · rank: FIXED_TIME − 60 min + k min, k the value's rank in the run · text: every time in it FIXED_TIME · ms: 1,000 · url: the dead URL (path kept) · report: a gate report's versions and environments fixed, its text and link made again · batch: a batch name's time fixed · longtasks: a row's `runtime` without its long tasks, removed when they were all of it. */
+  kind: 'time' | 'rank' | 'text' | 'ms' | 'url' | 'commit' | 'report' | 'batch' | 'longtasks';
   /** Absent or null is allowed (otherwise the path must be present). */
   optional?: boolean;
 }
