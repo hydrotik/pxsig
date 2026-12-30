@@ -43,3 +43,14 @@ test("another command's flag, or no command, is a usage error", (t) => {
     /^usage: /
   );
 });
+
+test('an empty value is a usage error: --from "" is not the current folder', (t) => {
+  assert.match(
+    usageError(t, () => noiseArgs(['compare', '--from', ''])),
+    /^usage: /m
+  );
+  assert.match(
+    usageError(t, () => noiseArgs(['render', '--label', 'a', '--out', 'o', '--build', ''])),
+    /^usage: /m
+  );
+});

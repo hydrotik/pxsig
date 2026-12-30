@@ -26,8 +26,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile, load } from '../packages/pxsig/src/lib/react/worker.mjs';
 import { findPeer } from '../packages/pxsig/src/lib/react/peers.mjs';
-import { flags } from './lib/flags.mjs';
-import { FLAGS, USAGE, compareCorpus, isFlow, parserOf, table } from './lib/react-parity.mjs';
+import { USAGE, parityArgs } from './lib/react-parity-flags.mjs';
+import { compareCorpus, isFlow, parserOf, table } from './lib/react-parity.mjs';
 
 /** @import { CompileResult } from '../packages/pxsig/src/types/react.js' */
 /** @import { CorpusParity } from './lib/react-parity.mjs' */
@@ -126,7 +126,7 @@ function oxc(engine, files) {
 }
 
 async function main() {
-  const { values: opt } = flags(process.argv.slice(2), FLAGS, USAGE);
+  const opt = parityArgs(process.argv.slice(2));
   if (opt.fetch) return fetchFixtures(opt.fetch);
   const { engine, fixtures } = opt;
   assert.ok(engine, USAGE);

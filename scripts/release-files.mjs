@@ -89,7 +89,8 @@ export function checkSums(dir) {
 const USAGE = 'usage: release-files.mjs --artifacts <dir> --out <dir> | --check <dir>';
 
 /**
- * The command line (lib/flags.mjs): `--check <dir>`, or `--artifacts <dir> --out <dir>`.
+ * The command line (lib/flags.mjs): `--check <dir>`, or `--artifacts <dir> --out <dir>`; an empty
+ * value is a usage error.
  * @param {string[]} argv the arguments after the script
  */
 export function filesArgs(argv) {
@@ -98,7 +99,7 @@ export function filesArgs(argv) {
     { check: { type: 'string' }, artifacts: { type: 'string' }, out: { type: 'string' } },
     USAGE
   );
-  if (!values.check && (!values.artifacts || !values.out)) {
+  if (Object.values(values).includes('') || (!values.check && (!values.artifacts || !values.out))) {
     console.error(USAGE);
     process.exit(2);
   }

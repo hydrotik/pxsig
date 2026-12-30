@@ -100,14 +100,25 @@ export function syncCatalog(from, to = CATALOG_DIR) {
   };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const usage = 'usage: node scripts/sync-catalog.mjs --from <hydrotik checkout>';
-  const { from } = flags(process.argv.slice(2), { from: { type: 'string' } }, usage).values;
+const USAGE = 'usage: node scripts/sync-catalog.mjs --from <hydrotik checkout>';
+
+/**
+ * The command line (lib/flags.mjs): the checkout `--from` names; without one, or given an empty
+ * one, a usage error (exit 2).
+ * @param {string[]} argv the arguments after the script
+ * @returns {string}
+ */
+export function catalogArgs(argv) {
+  const { from } = flags(argv, { from: { type: 'string' } }, USAGE).values;
   if (!from) {
-    console.error(usage);
+    console.error(USAGE);
     process.exit(2);
   }
-  const r = syncCatalog(resolve(from));
+  return from;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const r = syncCatalog(resolve(catalogArgs(process.argv.slice(2))));
   (r.ok ? console.log : console.error)(`[sync-catalog] ${r.message}`);
   process.exit(r.ok ? 0 : 1);
 }

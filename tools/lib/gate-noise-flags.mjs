@@ -1,7 +1,7 @@
 /**
  * gate-noise-flags.mjs — tools/gate-noise.mjs's command line: `render` or `compare`, then that
  * command's flags, read with scripts/lib/flags.mjs (a flag without its value, `--out --runs 2`
- * among them, or an unknown flag is a usage error, exit 2).
+ * among them, a flag given an empty value or an unknown flag is a usage error, exit 2).
  */
 import { flags } from '../../scripts/lib/flags.mjs';
 
@@ -33,5 +33,9 @@ export function noiseArgs(argv) {
     process.exit(2);
   }
   const { values } = flags(rest, COMMANDS[cmd], USAGE);
+  if (Object.values(values).includes('')) {
+    console.error(USAGE);
+    process.exit(2);
+  }
   return { cmd, flags: /** @type {Record<string, string | undefined>} */ (values) };
 }

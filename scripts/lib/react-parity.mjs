@@ -3,8 +3,7 @@
  * per function (scripts/react-parity.mjs runs both). Pure: no files, no processes.
  *
  * A function is matched by the line it starts on. "Same compile result" is the parity gate's
- * measure (both compiled it, or neither did); every function whose outcome differs is listed. The
- * script's flags are here too, so a test can read them.
+ * measure (both compiled it, or neither did); every function whose outcome differs is listed.
  */
 
 /** @import { CompileResult, ReactFunction } from '../../packages/pxsig/src/types/react.js' */
@@ -13,18 +12,6 @@
  * @typedef {{ files: number, functions: number, compiledSame: number, outcomeSame: number,
  *   differences: string[] }} CorpusParity
  */
-
-/** scripts/react-parity.mjs's flags (lib/flags.mjs): `--engine --update` is a usage error. */
-export const FLAGS = /** @type {const} */ ({
-  fetch: { type: 'string' },
-  engine: { type: 'string' },
-  fixtures: { type: 'string' },
-  update: { type: 'boolean' },
-});
-export const USAGE = [
-  'usage: node scripts/react-parity.mjs --fetch <dir>',
-  '       node scripts/react-parity.mjs --engine <pxsig> [--fixtures <dir>] [--update]',
-].join('\n');
 
 /** Babel's parser plugins for a file, by extension: the engine's `react-plan` `parser`. */
 export function parserOf(/** @type {string} */ path) {

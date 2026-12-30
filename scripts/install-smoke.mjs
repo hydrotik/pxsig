@@ -38,7 +38,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rustBinary } from '../packages/pxsig/src/lib/workspace/peers.mjs';
-import { smokeArgs } from './lib/install-smoke.mjs';
+import { smokeArgs } from './lib/install-smoke-flags.mjs';
 import { png as pngOf } from './lib/png.mjs';
 import { npmCli, packRelease } from './pack-release.mjs';
 

@@ -34,7 +34,7 @@ import { scenarioServer } from '../packages/pxsig/src/dashboard-check/server.mjs
 import { sampleSignatures } from '../packages/pxsig/src/dashboard-check/signatures.mjs';
 import { FIRST_CHANGE, LABEL, showcaseData } from './lib/showcase-data.mjs';
 import { compressPng } from './lib/png.mjs';
-import { showcaseArgs } from './lib/showcase-shots.mjs';
+import { showcaseArgs } from './lib/showcase-shots-flags.mjs';
 import { WORKFLOW_SHOTS } from './lib/workflow-graphic.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));

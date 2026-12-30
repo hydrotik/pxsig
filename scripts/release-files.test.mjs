@@ -89,3 +89,8 @@ test('the command line: a flag followed by another flag is a usage error, not it
     /^usage: release-files\.mjs/m
   );
 });
+
+test('the command line: an empty --check is a usage error, not the copy it would fall back to', (t) => {
+  const stderr = usageError(t, () => filesArgs(['--check', '', '--artifacts', 'a', '--out', 'o']));
+  assert.match(stderr, /^usage: release-files\.mjs/m);
+});
