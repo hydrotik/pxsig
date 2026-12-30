@@ -33,16 +33,12 @@ import { isDashboardBuild } from '../packages/pxsig/src/dashboard-check.mjs';
 import { scenarioServer } from '../packages/pxsig/src/dashboard-check/server.mjs';
 import { sampleSignatures } from '../packages/pxsig/src/dashboard-check/signatures.mjs';
 import { FIRST_CHANGE, LABEL, showcaseData } from './lib/showcase-data.mjs';
-import { flags } from './lib/flags.mjs';
 import { compressPng } from './lib/png.mjs';
+import { showcaseArgs } from './lib/showcase-shots.mjs';
 import { WORKFLOW_SHOTS } from './lib/workflow-graphic.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
-const { values: opt } = flags(
-  process.argv.slice(2),
-  { serve: { type: 'boolean' }, out: { type: 'string' }, raw: { type: 'boolean' } },
-  'usage: node scripts/showcase-shots.mjs [--serve] [--out <dir>] [--raw]'
-);
+const opt = showcaseArgs(process.argv.slice(2));
 const out = resolve(opt.out ?? join(repo, 'docs', 'product-shots'));
 const dist = join(repo, 'packages', 'pxsig', 'dist', 'dashboard');
 if (!isDashboardBuild(dist)) throw new Error('build the dashboard first: pnpm build:dashboard');

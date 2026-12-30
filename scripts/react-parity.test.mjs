@@ -8,6 +8,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { flags } from './lib/flags.mjs';
+import { usageError } from './lib/test-flags.mjs';
 import {
   FLAGS,
   USAGE,
@@ -92,11 +93,6 @@ test('flags: --engine takes its value, and never the next flag', (t) => {
   const { values } = flags(['--engine', 'pxsig', '--update'], FLAGS, USAGE);
   assert.equal(values.engine, 'pxsig');
   assert.equal(values.update, true);
-  const exit = t.mock.method(process, 'exit', (/** @type {number} */ code) => {
-    throw new Error(`exit ${code}`);
-  });
-  const error = t.mock.method(console, 'error', () => {});
-  assert.throws(() => flags(['--engine', '--update'], FLAGS, USAGE), /^Error: exit 2$/);
-  assert.equal(exit.mock.callCount(), 1);
-  assert.match(String(error.mock.calls[0].arguments[0]), /'--engine' argument is ambiguous/);
+  const stderr = usageError(t, () => flags(['--engine', '--update'], FLAGS, USAGE));
+  assert.match(stderr, /'--engine' argument is ambiguous/);
 });
