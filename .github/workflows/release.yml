@@ -521,7 +521,8 @@ jobs:
     runs-on: ubuntu-latest
     needs: [verify, pack]
     if: needs.verify.outputs.dry_run != 'true'
-    # The `release` environment admits only main and v* refs (infra/github), with no reviewer.
+    # The `release` environment is defined in infra/github/environments.tf to admit only main and
+    # v* tags, with no reviewer.
     environment: release
     permissions:
       contents: write # attach the files to the GitHub release
