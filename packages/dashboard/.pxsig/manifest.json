@@ -2692,6 +2692,70 @@
       "a11y": false
     },
     {
+      "id": "inspector--runtime-1@dark",
+      "story": "inspector--runtime-1",
+      "mode": "dark",
+      "state": null,
+      "sig": ".pxsig/baselines/inspector/inspector--runtime-1@dark.psig",
+      "importPath": "src/ui/features/inspector-runtime.ts",
+      "globals": "",
+      "colorScheme": "dark",
+      "viewport": [
+        1280,
+        900
+      ],
+      "browser": "chromium",
+      "a11y": false
+    },
+    {
+      "id": "inspector--runtime-1@light",
+      "story": "inspector--runtime-1",
+      "mode": "light",
+      "state": null,
+      "sig": ".pxsig/baselines/inspector/inspector--runtime-1@light.psig",
+      "importPath": "src/ui/features/inspector-runtime.ts",
+      "globals": "",
+      "colorScheme": "light",
+      "viewport": [
+        1280,
+        900
+      ],
+      "browser": "chromium",
+      "a11y": false
+    },
+    {
+      "id": "inspector--runtime-2@dark",
+      "story": "inspector--runtime-2",
+      "mode": "dark",
+      "state": null,
+      "sig": ".pxsig/baselines/inspector/inspector--runtime-2@dark.psig",
+      "importPath": "src/ui/features/inspector-runtime.ts",
+      "globals": "",
+      "colorScheme": "dark",
+      "viewport": [
+        1280,
+        900
+      ],
+      "browser": "chromium",
+      "a11y": false
+    },
+    {
+      "id": "inspector--runtime-2@light",
+      "story": "inspector--runtime-2",
+      "mode": "light",
+      "state": null,
+      "sig": ".pxsig/baselines/inspector/inspector--runtime-2@light.psig",
+      "importPath": "src/ui/features/inspector-runtime.ts",
+      "globals": "",
+      "colorScheme": "light",
+      "viewport": [
+        1280,
+        900
+      ],
+      "browser": "chromium",
+      "a11y": false
+    },
+    {
       "id": "live--open-1@dark",
       "story": "live--open-1",
       "mode": "dark",
