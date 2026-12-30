@@ -151,7 +151,7 @@ export function InspectorSide({
         act={act}
       />
 
-      <Runtime row={row} gate={data.check?.summary?.runtimeGate} />
+      {row.runtime ? <Runtime row={row} gate={data.check?.summary?.runtimeGate} /> : null}
 
       {embedded ? null : <ReactPart data={data} row={row} onGo={onGo} />}
 
