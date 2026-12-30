@@ -13,6 +13,7 @@ import {
   MAX_CHARS,
   mergeRuntime,
   messageOf,
+  MALFORMED,
   readOf,
   runtimeCounts,
   tailOf,
@@ -21,6 +22,7 @@ import {
   runtimeRefused,
   runtimeText,
 } from '../src/lib/runtime.mjs';
+import { BIDI_CLASS } from '../src/lib/bidi.mjs';
 import { renderStories } from '../src/lib/capture/render.mjs';
 import { readRuntime } from '../src/lib/capture/runtime.mjs';
 import { buildRow, summarize } from '../src/lib/rows.mjs';
@@ -56,7 +58,7 @@ test('a message: substitutions, the first line, bounded', () => {
   assert.equal(messageOf([]), '');
 });
 
-test('a message: escape sequences, control and bidirectional characters go, a lone \\r or U+2028 ends the line', () => {
+test('a message: the first line, then escape sequences, control and bidirectional characters go; a lone \\r or U+2028 ends the line', () => {
   const none = localRoots({ home: null, workspace: null });
   const cases = [
     ['\x1b[31mred\x1b[0m boom\rfake line\x07\x00', 'red boom'],
@@ -68,15 +70,45 @@ test('a message: escape sequences, control and bidirectional characters go, a lo
     ['one\x85two', 'one'],
     ['one\r\ntwo', 'one'],
     ['a\tb\vc\fd', 'a b c d'],
-    ['bell\x07 del\x7f c1\x90 nul\x00 esc\x1b end', 'bell del c1 nul esc end'],
-    // Bidirectional marks, overrides and isolates (lib/bidi.mjs) reorder what a reader sees.
+    ['bell\x07 del\x7f c1\x91 nul\x00 esc\x1b', 'bell del c1 nul esc'],
+    // The first line is cut before escape sequences go: one never reaches into the next line.
+    ['a\x1b]0;t\nsecond\x07third', 'a'],
+    ['a\x1b[31\nb', 'a'],
+    // A control string without its terminator ends at the line's end (the hook's 1000-character
+    // cut through an OSC 8 link), or at the next ESC.
+    ['see \x1b]8;;https://x/y', 'see'],
+    ['see \x1b]8;;https://x/y\x1b[1mbold', 'see bold'],
+    // Every ECMA-48 form: other escape sequences, and DCS, SOS, PM, APC up to ST, also as C1.
+    ['a\x1b(Bb\x1b7c\x1b8d\x1b=e\x1b#8f', 'abcdef'],
+    ['a\x1bPq#0;2\x1b\\b\x1bXsos\x1b\\c\x1b^pm\x1b\\d\x1b_apc\x1b\\e', 'abcde'],
+    ['a\x90dcs\x9cb\x98sos\x9cc\x9epm\x9cd\x9fapc\x9ce\x9dosc\x07f', 'abcdef'],
+    // Unicode's Bidi_Control characters (lib/bidi.mjs) reorder what a reader sees.
     ['a\u202eb\u202cc \u2066d\u2069 \u200ee\u200f', 'abc d e'],
-    ['\u2067\u2068f\u202a\u202b\u202dg', 'fg'],
+    ['\u2067\u2068f\u202a\u202b\u202dg\u061c', 'fg'],
     // A page cannot write the placeholders the folders are replaced with.
     ['\x01H\x01/x.js', 'H/x.js'],
   ];
   for (const [input, kept] of cases)
     assert.equal(messageOf([input], none), kept, JSON.stringify(input));
+  // Linear in the line's length, whatever the line: 200,000 characters of each form.
+  for (const unit of [
+    '\x1b[',
+    '\x1b[1',
+    '\x1b]',
+    '\x1b]x',
+    '\x1bP',
+    '\x9b',
+    '\x9d',
+    '\x1b(',
+    '\x1b ',
+  ]) {
+    const t0 = performance.now();
+    messageOf([unit.repeat(Math.ceil(200_000 / unit.length))], none);
+    assert.ok(
+      performance.now() - t0 < 500,
+      `${JSON.stringify(unit)}: ${performance.now() - t0} ms`
+    );
+  }
   // Substituted values are cleaned too.
   assert.equal(messageOf(['%s!', '\x1b[2Jboom'], none), 'boom!');
   assert.equal(messageOf(['\x1b[31m%s\x1b[0m', 'x\u0000y'], none), 'xy');
@@ -313,11 +345,18 @@ test("a read that is not the hook's shape is unread, never a throw", async () =>
   assert.equal(big?.errors.length, KEEP);
   assert.equal(big?.errors[0].parts.length, 8);
   assert.equal(big?.errors[0].parts[0].length, 1000);
-  // The page's read: a replaced hook is null (unread), as a failed read is.
+  // The page's read: a replaced hook is MALFORMED (unread, below), apart from no read at all.
   const page = (/** @type {unknown} */ v) =>
     /** @type {import('playwright').Page} */ (/** @type {unknown} */ ({ evaluate: async () => v }));
-  assert.equal(await readRuntime(page({ errors: 'x', warnings: [] })), null);
+  assert.equal(await readRuntime(page({ errors: 'x', warnings: [] })), MALFORMED);
+  assert.equal(await readRuntime(page(null)), null);
   assert.deepEqual(await readRuntime(page(ok)), ok);
+  assert.deepEqual(runtimeOf(MALFORMED), { errors: [], warnings: [], unread: true });
+  // A malformed window read before a reload marks the last story unread, and asks for a fresh page.
+  assert.deepEqual(tailOf([MALFORMED]), {
+    runtime: { errors: [], warnings: [], unread: true },
+    fresh: true,
+  });
 });
 
 test("a switch's windows: added to the last story; one not in the hook's shape is unread and asks for a fresh page", () => {
@@ -582,4 +621,23 @@ test('React development warnings, as React 18 and 19 log them, are warnings', ()
     false
   );
   assert.equal(isReactDevWarning(undefined), false);
+});
+
+test("the bidirectional controls are Unicode's Bidi_Control, exactly", () => {
+  const ours = new RegExp(`^[${BIDI_CLASS}]$`);
+  const unicode = /^\p{Bidi_Control}$/u;
+  /** @type {number[]} */
+  const differ = [];
+  for (let cp = 0; cp <= 0x10ffff; cp++) {
+    if (cp >= 0xd800 && cp <= 0xdfff) continue;
+    const ch = String.fromCodePoint(cp);
+    if (ours.test(ch) !== unicode.test(ch)) differ.push(cp);
+  }
+  assert.deepEqual(differ, []);
+  assert.equal(
+    Array.from({ length: 0x3000 }, (_, cp) => String.fromCodePoint(cp)).filter((c) =>
+      unicode.test(c)
+    ).length,
+    12
+  );
 });

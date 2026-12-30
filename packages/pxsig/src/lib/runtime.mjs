@@ -179,28 +179,33 @@ const lastSegment = (p) => {
 const urlSegment = (u) => lastSegment(u.replace(/^[^:]+:\/\/[^/?#]*/, '')) || '<url>';
 
 /**
- * A terminal's escape sequences: CSI (`ESC [`, or C1 `\x9b`, up to its final byte: colours,
- * cursor moves, a screen clear) and OSC (`ESC ]` or `\x9d`, up to BEL or `ESC \`: a title, a
- * link). Libraries colour the errors they forward to the console, and the colour holds no text.
+ * ECMA-48 escape sequences, removed from a message's first line (they hold no text: libraries
+ * colour the errors they forward to the console): a control sequence (CSI: `ESC [` or `\x9b`,
+ * parameter and intermediate bytes, up to its final byte, such as a colour or a cursor move); a
+ * control string (OSC `ESC ]` or `\x9d`, a title or a link; DCS `ESC P` or `\x90`; SOS `ESC X` or
+ * `\x98`; PM `ESC ^` or `\x9e`; APC `ESC _` or `\x9f`) up to its terminator, BEL, ST (`ESC \` or
+ * `\x9c`), or the next ESC or the line's end when there is none; and any other escape sequence,
+ * `ESC`, intermediate bytes (`\x20-\x2f`) and a final byte (`\x30-\x7e`), such as `ESC ( B` or
+ * `ESC 7`. Each part is a single character class run, so the time is linear in the line's length.
  */
-const ANSI_RE =
+const ESCAPE_RE =
   // oxlint-disable-next-line no-control-regex -- matching escape sequences is the point
-  /(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?|(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?/g;
+  /(?:\x1b\[|\x9b)[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]?|(?:\x1b[\]PX^_]|[\x90\x98\x9d-\x9f])[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?|\x1b[\x20-\x2f]*[\x30-\x7e]/g;
 /** Where a line ends: `\n`, `\r` alone or before `\n`, NEL, U+2028 and U+2029. */
 const LINE_END = /\r\n?|[\n\x85\u2028\u2029]/;
-/** Bidirectional controls (lib/bidi.mjs): they reorder what a reader sees. */
+/** Unicode's Bidi_Control characters (lib/bidi.mjs): they reorder what a reader sees. */
 const BIDI_RE = new RegExp(`[${BIDI_CLASS}]`, 'g');
 /** C0 controls, DEL and C1 controls (tab, vertical tab and form feed become spaces first). */
 // oxlint-disable-next-line no-control-regex -- control characters are what this removes
 const CONTROL_RE = /[\x00-\x1f\x7f-\x9f]/g;
 
 /**
- * One message, as the row keeps it: the console's substitutions applied, terminal escape sequences
- * removed, the first line, tabs as spaces and the other control characters and the bidirectional
- * controls removed (a terminal acts on them, XML forbids most, the bidirectional ones reorder what a
- * reader sees; they hold no text), the home and workspace folders replaced (`~`,
- * `<workspace>`, wherever they occur), then URLs, absolute paths and local hosts reduced as above,
- * at most `MAX_CHARS` characters.
+ * One message, as the row keeps it: the console's substitutions applied, the first line, its
+ * escape sequences (`ESCAPE_RE`) removed, tabs as spaces, the other control characters and the
+ * bidirectional controls removed (a terminal acts on the controls, XML 1.0 forbids the C0 ones, the
+ * bidirectional ones reorder what a reader sees; none holds text), the home and workspace folders
+ * replaced (`~`, `<workspace>`, wherever they occur), then URLs, absolute paths and local hosts
+ * reduced as above, at most `MAX_CHARS` characters.
  * @param {readonly string[]} parts the call's arguments, as the page wrote them
  * @param {LocalRoots} [roots] default: `localRoots()`
  */
@@ -216,7 +221,9 @@ export function messageOf(parts, roots = (defaultRoots ??= localRoots())) {
     return i < rest.length ? rest[i++] : m;
   });
   if (i < rest.length) text = [text, ...rest.slice(i)].join(' ');
-  let line = (text.replace(ANSI_RE, '').trim().split(LINE_END)[0] ?? '')
+  // The first line first: an escape sequence never reaches past it.
+  let line = (text.trim().split(LINE_END)[0] ?? '')
+    .replace(ESCAPE_RE, '')
     .replace(/[\t\v\f]/g, ' ')
     .replace(CONTROL_RE, '')
     .replace(BIDI_RE, '')
@@ -283,6 +290,12 @@ export function readOf(v) {
     longestMs,
   };
 }
+
+/**
+ * What lib/capture/runtime.mjs `readRuntime` gives for a read that is not the hook's shape (a
+ * story replaced it), as against null for no read: `runtimeOf` and `tailOf` make it `unread`.
+ */
+export const MALFORMED = Object.freeze({ malformed: /** @type {const} */ (true) });
 
 /** What a row says when its page's messages could not be read: one warning. */
 const UNREAD = () => ({ errors: [], warnings: [], unread: /** @type {const} */ (true) });

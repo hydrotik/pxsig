@@ -23,8 +23,8 @@ const UNSAFE = new RegExp(String.raw`[\u0000-\u001f\u007f-\u009f\u2028\u2029${BI
 export const REASON_MAX = 500;
 
 /**
- * A reason as stored: one line of plain text. Control characters, line breaks and bidirectional
- * overrides become a space, runs of spaces one, the ends are trimmed and the rest is cut at `max`
+ * A reason as stored: one line of plain text. Control characters, line breaks and Unicode's
+ * bidirectional controls (lib/bidi.mjs) become a space, runs of spaces one, the ends are trimmed and the rest is cut at `max`
  * characters (as a reader counts them). Nothing left (or not a string): no reason, null.
  * @param {unknown} v
  * @param {number} [max]

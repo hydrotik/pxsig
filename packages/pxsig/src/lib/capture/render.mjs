@@ -15,7 +15,14 @@ import { captureEntry } from './entry.mjs';
 import { contextOf, planGroups, steal } from './plan.mjs';
 import { installSeededRandom, RANDOM_SEED } from './seeded-random.mjs';
 import { readRuntime, runtimeHook } from './runtime.mjs';
-import { localRoots, mergeRuntime, REACT_DEV_WARNINGS, runtimeOf, tailOf } from '../runtime.mjs';
+import {
+  localRoots,
+  MALFORMED,
+  mergeRuntime,
+  REACT_DEV_WARNINGS,
+  runtimeOf,
+  tailOf,
+} from '../runtime.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
 /** @import { RenderResult, RuntimeRead, RuntimeSignals } from '../../types.js' */
 /** @import { FailedRequest } from './requests.mjs' */
@@ -218,6 +225,8 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
      * @param {ReturnType<typeof cfgOf>} cfg
      */
     const openContext = async (cfg) => {
+      // Until the new page is open: a throw on the way leaves the next entry to open its own.
+      ctxKey = null;
       loadedGlobals = null;
       last = null;
       await context?.close();
@@ -291,8 +300,11 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
               // since is this story's failed attempt, added to what its page load says.
               const before = last !== null || sw ? await readRuntime(page) : null;
               if (sw) failedSwitch = runtimeOf(before, roots);
-              else addTail([before]);
+              // A window not in the hook's shape is `unread` (runtimeOf, tailOf): this story loads
+              // on a fresh page.
+              const fresh = sw ? before === MALFORMED : addTail([before]);
               last = null;
+              if (fresh) await openContext(cfg);
               const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(storyId)}&viewMode=story${g ? `&globals=${g}` : ''}`;
               // A connection that broke (lib/retry.mjs NAV_CODES, e.g. Windows' ERR_NO_BUFFER_SPACE) is
               // retried once on a fresh page; an answer (an HTTP error, Storybook's error screen) never.
@@ -333,15 +345,15 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
               },
               run
             ).finally(() => capturing--);
-            // Unread (a page stuck mid-navigation): an alert, and the next entry starts on a fresh page,
-            // so nothing this page says later is counted against it.
+            // Unread (a page stuck mid-navigation, a hook a story replaced): an alert, and the next
+            // entry starts on a fresh page, so nothing this page says later is counted against it.
             const read = await readRuntime(page);
             const runtime = read
               ? runtimeOf(read, roots)
               : { errors: [], warnings: [], unread: /** @type {const} */ (true) };
             const own = mergeRuntime(failedSwitch, runtime);
             if (own) results[i].runtime = own;
-            if (read) last = i;
+            if (read && read !== MALFORMED) last = i;
             else ctxKey = null;
             // Leave nothing behind for the next story on this page: pointer, focus, scroll.
             if (fastSwitch) await resetPage(page);

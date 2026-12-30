@@ -612,14 +612,19 @@ key.
 `source` is `exception` (an uncaught error), `rejection` (an unhandled promise rejection),
 `console`, or, among the warnings, `react` (a React development warning, below). Each message is its
 first line with the console's `%s` substitutions applied, at most 200 characters. A line ends at
-`\n`, `\r`, NEL, U+2028 or U+2029. Terminal escape sequences (CSI, such as a colour, and OSC, such
-as a title or a link) are removed, a tab, vertical tab or form feed becomes a space, and the other
-control characters (C0, DEL, C1) and the bidirectional marks, embeddings, overrides and isolates
-(U+200E, U+200F, U+202A-U+202E, U+2066-U+2069) are removed: a terminal acts on the controls, XML
-forbids most of them, the bidirectional ones reorder what a reader sees, and none holds text.
-This user's home folder and the project's workspace folder are replaced wherever they occur in it: as written, with
-either `/` or `\` between their parts (or `%2F`, `%5C`, as `encodeURIComponent` writes them, `\/`,
-or two backslashes inside the folder, as `JSON.stringify` writes an object), with any other
+`\n`, `\r`, NEL, U+2028 or U+2029, and the first line is cut before anything is removed from it.
+Then its ECMA-48 escape sequences are removed: a control sequence (CSI, `ESC [` or `0x9B`, up to
+its final byte, such as a colour or a cursor move), a control string (OSC, such as a title or a
+link, DCS, SOS, PM and APC, as `ESC` and a letter or as their C1 characters) up to its terminator
+(BEL or ST) or, without one, to the next `ESC` or the line's end, and any other escape sequence
+(`ESC`, intermediate bytes `0x20`-`0x2F`, a final byte `0x30`-`0x7E`, such as `ESC ( B`). A tab,
+vertical tab or form feed becomes a space, and the other control characters (C0, DEL, C1) and
+Unicode's Bidi_Control characters (U+061C, U+200E, U+200F, U+202A-U+202E, U+2066-U+2069) are
+removed: a terminal acts on the controls, XML 1.0 forbids the C0 ones, the bidirectional ones
+reorder what a reader sees, and none holds text. This user's home folder and the project's
+workspace folder are replaced wherever they occur in it: as written, with either `/` or `\`
+between their parts (or `%2F`, `%5C`, as `encodeURIComponent` writes them, `\/`, or two
+backslashes inside the folder, as `JSON.stringify` writes an object), with any other
 character percent-encoded (`%20`, `%27`), with a typographic apostrophe for a straight one, and in
 any letter case on macOS and Windows. This can also shorten a longer sibling name: with the home
 folder `/srv/jan`, `/srv/jane/x.js` becomes `~e/x.js` before the path is cut. Either folder alone
