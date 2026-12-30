@@ -15,23 +15,29 @@ export const NO_SERVER = 'http://127.0.0.1:1';
 
 /**
  * Run `src/<script> …args` in `cwd` as a person would, with `input` on stdin and `url` as
- * PXSIG_URL. Async, so a server in this process can answer the CLI. `out` is stdout and stderr in
- * the order they arrived.
+ * PXSIG_URL, `env` added to its environment. Async, so a server in this process can answer the
+ * CLI. `out` is stdout and stderr in the order they arrived.
  * @param {string} cwd a fixture's repository: the preload is written there
  * @param {string[]} args
- * @param {{ input?: string, url?: string, script?: string, timeout?: number }} [opts]
+ * @param {{ input?: string, url?: string, script?: string, timeout?: number, env?: Record<string, string> }} [opts]
  * @returns {Promise<{ status: number | null, stdout: string, stderr: string, out: string }>}
  */
 export function asPerson(
   cwd,
   args,
-  { input = '', url = NO_SERVER, script = 'cli.mjs', timeout = 60_000 } = {}
+  { input = '', url = NO_SERVER, script = 'cli.mjs', timeout = 60_000, env: extra = {} } = {}
 ) {
   const preload = join(cwd, 'tty-preload.mjs');
   if (!existsSync(preload))
     writeFileSync(preload, 'process.stdin.isTTY = true;\nprocess.stdout.isTTY = true;\n');
   /** @type {Record<string, string | undefined>} */
-  const env = { ...testEnv(testHome), PXSIG_URL: url, PXSIG_BIN: rustBin, PXSIG_FORMAT: 'plain' };
+  const env = {
+    ...testEnv(testHome),
+    PXSIG_URL: url,
+    PXSIG_BIN: rustBin,
+    PXSIG_FORMAT: 'plain',
+    ...extra,
+  };
   delete env.CI;
   for (let a = detectAgent(env); a; a = detectAgent(env)) delete env[a.variable];
   const child = spawn(

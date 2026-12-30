@@ -9,6 +9,7 @@ import { readinessPath } from '../src/lib/enforcement.mjs';
 import { record } from '../src/lib/approvals.mjs';
 import { hasRust, rustBin, tempDir, testEnv, testHome } from './fixture.mjs';
 import { gitFixture } from './git-fixture.mjs';
+import { asPerson } from './person.mjs';
 import { src } from './enforcement-helpers.mjs';
 import { skipUnless } from './strict.mjs';
 
@@ -155,5 +156,21 @@ test(
     const c = f.cli(['config']);
     assert.match(c.stdout, /Enforcement/);
     assert.match(c.stdout, /stale\s*\|\s*warn\s*\|\s*project config/);
+  }
+);
+
+test(
+  'a PXSIG_ENFORCEMENT that does not resolve stops check --update as it stops check, before rendering',
+  { skip: skipUnless(hasRust, 'Rust binary not built') },
+  async () => {
+    const f = repoFixture();
+    for (const args of [['--all'], ['--all', '--update']]) {
+      const r = await asPerson(f.repo, args, {
+        script: 'check.mjs',
+        env: { PXSIG_ENFORCEMENT: 'bogus' },
+      });
+      assert.equal(r.status, 2, `${args.join(' ')}: ${r.out}`);
+      assert.match(r.stderr, /\[check\] PXSIG_ENFORCEMENT takes "enforce"; got "bogus"/);
+    }
   }
 );

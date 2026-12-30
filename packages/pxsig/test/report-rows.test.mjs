@@ -8,7 +8,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { updateCheckRows } from '../src/serve/report-rows.mjs';
+import { serverGate, updateCheckRows } from '../src/serve/report-rows.mjs';
+import { proj } from './enforcement-helpers.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'pxsig-report-rows-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -92,4 +93,22 @@ test('a decision leaves the manifest; so does a project whose manifest did not l
   const none = state('failed-created', null, { stories: [] });
   updateCheckRows(none, (r) => fresh.get(r.id), fresh, timing);
   assert.equal(read(none).manifest, undefined);
+});
+
+test("the server's gate: a PXSIG_ENFORCEMENT that does not resolve is said and enforced; a bug is thrown", (t) => {
+  const said = t.mock.method(console, 'error', () => {});
+  const before = process.env.PXSIG_ENFORCEMENT;
+  process.env.PXSIG_ENFORCEMENT = 'bogus';
+  try {
+    const S = /** @type {any} */ ({ name: 'p', P: proj(undefined) });
+    assert.equal(serverGate(S), 'enforce');
+    assert.match(
+      String(said.mock.calls[0].arguments[0]),
+      /PXSIG_ENFORCEMENT takes "enforce"; got "bogus"/
+    );
+    assert.throws(() => serverGate(/** @type {any} */ ({ name: 'p', P: null })), TypeError);
+  } finally {
+    if (before === undefined) delete process.env.PXSIG_ENFORCEMENT;
+    else process.env.PXSIG_ENFORCEMENT = before;
+  }
 });

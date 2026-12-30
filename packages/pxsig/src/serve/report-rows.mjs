@@ -6,7 +6,7 @@ import { readJson, writeJson } from '../lib/files.mjs';
 import { dropStaleRows, summarize, withGate } from '../lib/rows.mjs';
 import { envSummary } from '../lib/env.mjs';
 import { driftSummary, warnAt } from '../lib/drift.mjs';
-import { resolveEnforcement } from '../lib/enforcement.mjs';
+import { EnforcementError, resolveEnforcement } from '../lib/enforcement.mjs';
 import { rowWithCauses } from '../lib/mask-words.mjs';
 /** @import { CheckRow, EnvRecord } from '../types.js' */
 /** @import { CheckReport, CheckTiming } from '../types/t5.js' */
@@ -97,13 +97,17 @@ export function updateCheckRows(
 
 /**
  * The runtime gate a server re-check runs with: the project's (PXSIG_ENFORCEMENT applies), or
- * `enforce`, its default, when the enforcement block does not resolve.
+ * `enforce`, its default, when PXSIG_ENFORCEMENT does not resolve, the only setting that can fail
+ * here (the server passes no flags, and an invalid enforcement block stops the project's load):
+ * said on the server's log with why, as `pxsig check` says it before it stops.
  * @param {ProjectState} S
  */
-function serverGate(S) {
+export function serverGate(S) {
   try {
     return resolveEnforcement(S.P).gates.runtime;
-  } catch {
+  } catch (e) {
+    if (!(e instanceof EnforcementError)) throw e;
+    console.error(`[serve] ${S.name}: ${e.message}; the runtime gate is recorded as enforce`);
     return 'enforce';
   }
 }
