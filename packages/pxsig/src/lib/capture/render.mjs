@@ -102,15 +102,8 @@ async function resetPage(page) {
  * A width suite's entries (`width`, `group`) render on one page per story file, resized to each
  * width and remounted (plan.mjs), story → state → width ascending; a page left with no work takes
  * the back half of the largest such unit another page is on (`steal`).
- * Each result carries what its page said at runtime (`runtime`, runtime.mjs), a failed render's too:
- * from its page load, or from the moment Storybook emits `storyChanged` for it on a switch, until
- * the next entry's starts on that page, so its teardown is its own. Counted for a neighbouring
- * entry instead: what it says later (a timer that fires once the next story renders), what it logs
- * before its first render on a `forceRemount` (a width entry) and its teardown on a page that never
- * emits `storyChanged` count for the next entry; what the next story's file logs while Storybook
- * imports it, before `storyChanged`, counts for this one (the last story). A switch that never renders the next story credits the last story only with
- * what it said before the switch began and, if Storybook emitted `storyChanged`, its teardown; the
- * rest (its import, a loader that threw) is the next story's, which is loaded again.
+ * Each result carries what its page said at runtime (`runtime`, runtime.mjs), a failed render's
+ * too; which entry a message counts for: docs/spec.md, "Runtime signals".
  * A page whose window could not be read is `unread` (a warning).
  * `browser` is a Browser (chromium) or a `browserPool()`.
  *
