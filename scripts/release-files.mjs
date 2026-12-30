@@ -27,6 +27,7 @@ import {
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { flags } from './lib/flags.mjs';
 
 export const SUMS = 'SHA256SUMS';
 /** @param {string} path */
@@ -85,26 +86,40 @@ export function checkSums(dir) {
   return { ok: !bad.length && !missing.length, bad, missing };
 }
 
+const USAGE = 'usage: release-files.mjs --artifacts <dir> --out <dir> | --check <dir>';
+
+/**
+ * The command line (lib/flags.mjs): `--check <dir>`, or `--artifacts <dir> --out <dir>`; an empty
+ * value is a usage error.
+ * @param {string[]} argv the arguments after the script
+ */
+export function filesArgs(argv) {
+  const { values } = flags(
+    argv,
+    { check: { type: 'string' }, artifacts: { type: 'string' }, out: { type: 'string' } },
+    USAGE
+  );
+  if (Object.values(values).includes('') || (!values.check && (!values.artifacts || !values.out))) {
+    console.error(USAGE);
+    process.exit(2);
+  }
+  return values;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const args = process.argv.slice(2);
-  /** @param {string} k */
-  const opt = (k) => (args.includes(k) ? args[args.indexOf(k) + 1] : null);
+  const { check, artifacts, out } = filesArgs(process.argv.slice(2));
   try {
-    if (opt('--check')) {
-      // Checked on the line above.
-      const r = checkSums(/** @type {string} */ (opt('--check')));
+    if (check) {
+      const r = checkSums(check);
       for (const n of r.bad) console.error(`[release-files] ${n}: checksum does not match`);
       for (const n of r.missing) console.error(`[release-files] ${n}: missing`);
       console.log(r.ok ? `[release-files] ok · ${SUMS} matches` : '[release-files] failed');
       process.exit(r.ok ? 0 : 1);
     }
-    const [artifacts, out] = [opt('--artifacts'), opt('--out')];
-    if (!artifacts || !out) {
-      console.error('usage: release-files.mjs --artifacts <dir> --out <dir> | --check <dir>');
-      process.exit(2);
-    }
-    const bins = copyBinaries(artifacts, out);
-    const sums = writeSums(out);
+    // filesArgs exits without both.
+    const [from, to] = /** @type {[string, string]} */ ([artifacts, out]);
+    const bins = copyBinaries(from, to);
+    const sums = writeSums(to);
     console.log(`[release-files] ${bins.length} binaries; ${SUMS}:\n${sums}`);
   } catch (e) {
     // copyBinaries/writeSums throw an Error; the fs calls a Node system error (an Error too).

@@ -25,6 +25,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { USAGE, noiseArgs } from './lib/gate-noise-flags.mjs';
 import { compareAll, markdown, pngs } from './lib/noise-compare.mjs';
 import { DEFAULTS } from '../packages/pxsig/src/lib/workspace/layers.mjs';
 import { rustBinary } from '../packages/pxsig/src/lib/workspace/peers.mjs';
@@ -34,11 +35,7 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const bin = rustBinary();
 const log = (/** @type {string} */ m) => console.log(`[gate-noise] ${m}`);
 
-/** @type {Record<string, string>} */
-const flags = {};
-const [cmd, ...rest] = process.argv.slice(2);
-for (let i = 0; i < rest.length; i++)
-  if (rest[i].startsWith('--')) flags[rest[i].slice(2)] = rest[i + 1] ?? '';
+const { cmd, flags } = noiseArgs(process.argv.slice(2));
 
 /** Copy the renders in `from` into `to`; returns how many. */
 function copyPngs(/** @type {string} */ from, /** @type {string} */ to) {
@@ -151,9 +148,7 @@ function renderDashboard(out, runs, prebuilt) {
 async function render() {
   const label = flags.label ?? '';
   if (!/^[a-z0-9-]{1,40}$/.test(label) || !flags.out) {
-    console.error(
-      'usage: gate-noise.mjs render --label <a-z0-9-> --out <dir> [--runs 2] [--build <dashboard>]'
-    );
+    console.error(USAGE);
     process.exit(2);
   }
   const out = resolve(flags.out);
@@ -187,10 +182,4 @@ function compare() {
 }
 
 if (cmd === 'render') await render();
-else if (cmd === 'compare') compare();
-else {
-  console.error(
-    'usage: node tools/gate-noise.mjs render --label <name> --out <dir> | compare --from <dir>'
-  );
-  process.exit(2);
-}
+else compare();

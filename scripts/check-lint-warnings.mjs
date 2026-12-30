@@ -20,13 +20,19 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { flags } from './lib/flags.mjs';
 import { countWarnings, ratchet, total } from './lib/lint-ratchet.mjs';
 /** @import { OxlintDiagnostic, RatchetBaseline } from './types.js' */
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const baselinePath = join(repoRoot, 'scripts', 'lint-warnings-baseline.json');
-const update = process.argv.includes('--update');
-const init = process.argv.includes('--init');
+const {
+  values: { update, init },
+} = flags(
+  process.argv.slice(2),
+  { update: { type: 'boolean', default: false }, init: { type: 'boolean', default: false } },
+  'usage: node scripts/check-lint-warnings.mjs [--update | --init]'
+);
 // oxlint's own launcher, run by this Node: no shell and no package-manager shim on any OS.
 const oxlint = join(
   dirname(createRequire(import.meta.url).resolve('oxlint/package.json')),

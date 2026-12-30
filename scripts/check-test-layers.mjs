@@ -18,6 +18,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { flags } from './lib/flags.mjs';
 import { aggregate, declared, failures, lowered, report } from './lib/test-layers.mjs';
 /** @import { LayerBaseline, LayerRecord } from './lib/test-layers.mjs' */
 
@@ -28,13 +29,18 @@ const DESCRIPTION =
   'run higher, and no other file may run above in process unless it has a `test-layer: <layer> — ' +
   '<reason>` line. Lower with `node scripts/check-test-layers.mjs <dir> --update` in its own ' +
   'commit. See scripts/check-test-layers.mjs.';
-const MODES = ['--report', '--update', '--init'];
+const MODES = /** @type {const} */ (['report', 'update', 'init']);
+const usage = `[test-layers] usage: check-test-layers.mjs <dir> [${MODES.map((m) => `--${m}`).join(' | ')}]`;
 
-const argv = process.argv.slice(2);
-const dirs = argv.filter((a) => !a.startsWith('--'));
-const mode = argv.filter((a) => a.startsWith('--'));
-if (dirs.length !== 1 || mode.length > 1 || mode.some((m) => !MODES.includes(m))) {
-  console.error(`[test-layers] usage: check-test-layers.mjs <dir> [${MODES.join(' | ')}]`);
+const { values, positionals: dirs } = flags(
+  process.argv.slice(2),
+  Object.fromEntries(MODES.map((m) => [m, { type: /** @type {const} */ ('boolean') }])),
+  usage,
+  { positionals: true }
+);
+const mode = MODES.filter((m) => values[m]).map((m) => `--${m}`);
+if (dirs.length !== 1 || mode.length > 1) {
+  console.error(usage);
   process.exit(2);
 }
 const dir = dirs[0];

@@ -57,8 +57,17 @@ import { rendersSteps } from './examples/renders.mjs';
 import { volatileSteps } from './examples/volatile.mjs';
 import { runCustomUi } from './examples/custom-ui.mjs';
 import { notNew } from './examples/verdicts.mjs';
+import { flags } from './lib/flags.mjs';
 
-const which = process.argv.slice(2).find((a) => !a.startsWith('--'));
+const {
+  values: { fresh },
+  positionals: [which],
+} = flags(
+  process.argv.slice(2),
+  { fresh: { type: 'boolean', default: false } },
+  'usage: node scripts/examples-test.mjs [single-package|monorepo|custom-ui] [--fresh]',
+  { positionals: true }
+);
 
 /**
  * @param {string} name
@@ -68,7 +77,7 @@ async function run(name, { projects, storybookDir, change }) {
   log(`${name}: staging`);
   const dir = stage(name);
   log(`${name}: pnpm install in ${dir}`);
-  install(dir);
+  install(dir, { fresh });
   const build = () => pnpm(['build-storybook'], dir, { stdio: 'inherit' });
   build();
   const server = await serveStatic(join(dir, storybookDir, 'storybook-static'));
@@ -216,6 +225,6 @@ const examples = {
 
 for (const [name, cfg] of Object.entries(examples))
   if (!which || which === name) await run(name, cfg);
-if (!which || which === 'custom-ui') runCustomUi();
+if (!which || which === 'custom-ui') runCustomUi({ fresh });
 console.log(failureCount() ? `[examples] ${failureCount()} failed` : '[examples] all passed');
 process.exit(failureCount() ? 1 : 0);

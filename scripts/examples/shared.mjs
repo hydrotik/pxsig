@@ -138,17 +138,15 @@ export function stage(name, { base: fixed } = {}) {
   return dir;
 }
 
-/** `--fresh`: install the examples unpinned (the newest versions their ranges allow). */
-export const fresh = process.argv.includes('--fresh');
-
 /**
- * Install a staged example from its committed pnpm-lock.yaml (`--frozen-lockfile`), or unpinned
- * with `--fresh`. A workspace example installs as a workspace; another one ignores any workspace
- * above it. `browser: false`: no browser for the example's Playwright (it renders elsewhere).
+ * Install a staged example from its committed pnpm-lock.yaml (`--frozen-lockfile`), or with
+ * `fresh` unpinned (the newest versions its ranges allow: examples-test.mjs `--fresh`). A
+ * workspace example installs as a workspace; another one ignores any workspace above it.
+ * `browser: false`: no browser for the example's Playwright (it renders elsewhere).
  * @param {string} dir
- * @param {{ browser?: boolean }} [opts]
+ * @param {{ browser?: boolean, fresh?: boolean }} [opts]
  */
-export function install(dir, { browser = true } = {}) {
+export function install(dir, { browser = true, fresh = false } = {}) {
   const ws = existsSync(join(dir, 'pnpm-workspace.yaml'));
   pnpm(
     [

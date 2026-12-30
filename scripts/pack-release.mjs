@@ -98,8 +98,7 @@ const versionOf = (dir) =>
  * @param {boolean} [o.placeholder] with `stage`, a pxsig with no built dashboard gets a
  *   placeholder dist/dashboard/classic/ (an index.html, as a release dry run without a dashboard
  *   source packs, and an assets/ folder with one stylesheet)
- * @returns {{ pxsig: string, cli: string[], addon: string, dirs: { pxsig: string, addon: string } }}
- *   the tarballs' paths and the package folders packed
+ * @returns {{ pxsig: string, cli: string[], addon: string }} the tarballs' paths
  */
 export function packRelease({
   version,
@@ -174,7 +173,7 @@ export function packRelease({
   if (publint)
     for (const f of [pxsig, addon])
       run(process.execPath, [publint, 'run', f, '--level', 'warning', '--strict']);
-  return { pxsig, cli: rest, addon, dirs };
+  return { pxsig, cli: rest, addon };
 }
 
 const USAGE = `usage: node scripts/pack-release.mjs --version <x.y.z> --artifacts <dir> --cli-dist <dir> --out <dir>

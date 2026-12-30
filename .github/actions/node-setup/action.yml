@@ -1,6 +1,8 @@
-# The preamble of every job that runs pxsig's Node code, after actions/checkout (a local action is
-# read from the checkout): pnpm, Node with pnpm's store cached, the workspace installed, and when
-# asked, this run's engine and Chromium. Every action it uses is pinned to a commit
+# The preamble of the jobs outside release.yml that install the workspace on the runner, after
+# actions/checkout (a local action is read from the checkout): pnpm, Node with pnpm's store
+# cached, the workspace installed, and when asked, this run's engine and Chromium. release.yml
+# does not use it: its dashboard and dashboard-drift jobs set up pnpm, Node and the install
+# themselves, with no store cache. Every action it uses is pinned to a commit
 # (scripts/workflow-pins.test.mjs reads this file too).
 name: Node setup
 description: pnpm, Node and the workspace install; optionally the engine artifact and Chromium
