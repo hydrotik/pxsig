@@ -26,7 +26,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compile, load } from '../packages/pxsig/src/lib/react/worker.mjs';
 import { findPeer } from '../packages/pxsig/src/lib/react/peers.mjs';
-import { compareCorpus, isFlow, parserOf, table } from './lib/react-parity.mjs';
+import { flags } from './lib/flags.mjs';
+import { FLAGS, USAGE, compareCorpus, isFlow, parserOf, table } from './lib/react-parity.mjs';
 
 /** @import { CompileResult } from '../packages/pxsig/src/types/react.js' */
 /** @import { CorpusParity } from './lib/react-parity.mjs' */
@@ -37,12 +38,6 @@ const expectedPath = join(repo, 'scripts', 'react-parity.json');
 const expected = /** @type {Expected} */ (JSON.parse(readFileSync(expectedPath, 'utf8')));
 const OPTIONS = { compilationMode: 'infer', target: '19', environment: {}, lint: true };
 const EXT = /\.(jsx?|tsx?)$/;
-
-/** @param {string} name */
-const arg = (name) => {
-  const i = process.argv.indexOf(name);
-  return i > 0 ? process.argv[i + 1] : undefined;
-};
 
 /** @param {string} dir @param {string[]} args */
 function git(dir, args) {
@@ -131,11 +126,10 @@ function oxc(engine, files) {
 }
 
 async function main() {
-  const fetchTo = arg('--fetch');
-  if (fetchTo) return fetchFixtures(fetchTo);
-  const engine = arg('--engine');
-  assert.ok(engine, 'usage: react-parity.mjs --engine <pxsig> [--fixtures <dir>] [--update]');
-  const fixtures = arg('--fixtures');
+  const { values: opt } = flags(process.argv.slice(2), FLAGS, USAGE);
+  if (opt.fetch) return fetchFixtures(opt.fetch);
+  const { engine, fixtures } = opt;
+  assert.ok(engine, USAGE);
   /** @type {Record<string, Map<string, string>>} */
   const corpora = {
     examples: corpus(
@@ -155,7 +149,7 @@ async function main() {
   console.log(report);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
-  if (process.argv.includes('--update')) {
+  if (opt.update) {
     writeFileSync(
       expectedPath,
       `${JSON.stringify({ ...expected, corpora: { ...expected.corpora, ...got } }, null, 2)}\n`

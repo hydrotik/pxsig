@@ -1,12 +1,22 @@
 /**
  * react-parity.test.mjs — the parity report's comparison (scripts/lib/react-parity.mjs): functions
- * matched by line, the compile result and the outcome counted, every difference listed.
+ * matched by line, the compile result and the outcome counted, every difference listed; and the
+ * script's flags.
  *
  *   node --test scripts/react-parity.test.mjs
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareCorpus, isFlow, parserOf, percent, table } from './lib/react-parity.mjs';
+import { flags } from './lib/flags.mjs';
+import {
+  FLAGS,
+  USAGE,
+  compareCorpus,
+  isFlow,
+  parserOf,
+  percent,
+  table,
+} from './lib/react-parity.mjs';
 
 /** @import { CompileResult, ReactFunction } from '../packages/pxsig/src/types/react.js' */
 
@@ -76,4 +86,17 @@ test('parser plugins by extension, and Flow files left out', () => {
   assert.ok(isFlow('x/flow-types.js', ''));
   assert.ok(isFlow('x/a.js', '// @flow\n'));
   assert.ok(!isFlow('overflow/a.js', 'const a = 1;'));
+});
+
+test('flags: --engine takes its value, and never the next flag', (t) => {
+  const { values } = flags(['--engine', 'pxsig', '--update'], FLAGS, USAGE);
+  assert.equal(values.engine, 'pxsig');
+  assert.equal(values.update, true);
+  const exit = t.mock.method(process, 'exit', (/** @type {number} */ code) => {
+    throw new Error(`exit ${code}`);
+  });
+  const error = t.mock.method(console, 'error', () => {});
+  assert.throws(() => flags(['--engine', '--update'], FLAGS, USAGE), /^Error: exit 2$/);
+  assert.equal(exit.mock.callCount(), 1);
+  assert.match(String(error.mock.calls[0].arguments[0]), /'--engine' argument is ambiguous/);
 });

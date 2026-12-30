@@ -24,6 +24,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from './json-schema.mjs';
+import { flags } from './lib/flags.mjs';
 /** @import { CatalogRecord, JsonSchema } from './types.js' */
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
@@ -100,10 +101,10 @@ export function syncCatalog(from, to = CATALOG_DIR) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const i = process.argv.indexOf('--from');
-  const from = i > 0 ? process.argv[i + 1] : undefined;
+  const usage = 'usage: node scripts/sync-catalog.mjs --from <hydrotik checkout>';
+  const { from } = flags(process.argv.slice(2), { from: { type: 'string' } }, usage).values;
   if (!from) {
-    console.error('usage: node scripts/sync-catalog.mjs --from <hydrotik checkout>');
+    console.error(usage);
     process.exit(2);
   }
   const r = syncCatalog(resolve(from));

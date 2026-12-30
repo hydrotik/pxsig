@@ -20,6 +20,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { flags } from './lib/flags.mjs';
 
 export const SHOTS_DIR = 'docs/product-shots';
 export const RECORD = 'shots.json';
@@ -96,10 +97,10 @@ export function gitChangedScreens(root, since) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const i = process.argv.indexOf('--tag');
-  const tag = i >= 0 ? process.argv[i + 1] : undefined;
+  const usage = 'usage: check-shots.mjs --tag vX.Y.Z';
+  const { tag } = flags(process.argv.slice(2), { tag: { type: 'string' } }, usage).values;
   if (!tag || !SEMVER.test(tag)) {
-    console.error('usage: check-shots.mjs --tag vX.Y.Z');
+    console.error(usage);
     process.exit(2);
   }
   const root = fileURLToPath(new URL('..', import.meta.url));

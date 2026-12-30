@@ -70,3 +70,10 @@ test('an unknown flag is a usage error, exit 2', () => {
   assert.equal(r.status, 2, r.stderr);
   assert.match(r.stderr, /Unknown option '--sinc'/);
 });
+
+test('showcase-shots: --out followed by another flag is a usage error, not a folder named --raw', () => {
+  const r = run('scripts/showcase-shots.mjs', ['--out', '--raw']);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /'--out' argument is ambiguous/);
+  assert.match(r.stderr, /^usage: node scripts\/showcase-shots\.mjs/m);
+});

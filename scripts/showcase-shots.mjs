@@ -33,19 +33,17 @@ import { isDashboardBuild } from '../packages/pxsig/src/dashboard-check.mjs';
 import { scenarioServer } from '../packages/pxsig/src/dashboard-check/server.mjs';
 import { sampleSignatures } from '../packages/pxsig/src/dashboard-check/signatures.mjs';
 import { FIRST_CHANGE, LABEL, showcaseData } from './lib/showcase-data.mjs';
+import { flags } from './lib/flags.mjs';
 import { compressPng } from './lib/png.mjs';
 import { WORKFLOW_SHOTS } from './lib/workflow-graphic.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
-const argv = process.argv.slice(2);
-const usage = () => {
-  console.error('usage: node scripts/showcase-shots.mjs [--serve] [--out <dir>] [--raw]');
-  process.exit(2);
-};
-const outAt = argv.indexOf('--out');
-if (outAt >= 0 && !argv[outAt + 1]) usage();
-for (const a of argv) if (a.startsWith('--') && !['--serve', '--out', '--raw'].includes(a)) usage();
-const out = resolve(outAt >= 0 ? argv[outAt + 1] : join(repo, 'docs', 'product-shots'));
+const { values: opt } = flags(
+  process.argv.slice(2),
+  { serve: { type: 'boolean' }, out: { type: 'string' }, raw: { type: 'boolean' } },
+  'usage: node scripts/showcase-shots.mjs [--serve] [--out <dir>] [--raw]'
+);
+const out = resolve(opt.out ?? join(repo, 'docs', 'product-shots'));
 const dist = join(repo, 'packages', 'pxsig', 'dist', 'dashboard');
 if (!isDashboardBuild(dist)) throw new Error('build the dashboard first: pnpm build:dashboard');
 // pxsig's own Playwright and pngjs (its dependencies), required from its package.
@@ -75,7 +73,7 @@ try {
     posts: [],
   });
   const url = `${server.base}/report/`;
-  if (argv.includes('--serve')) {
+  if (opt.serve) {
     log(`dashboard with mock data: ${url}  (Ctrl+C to stop)`);
     log('approve, reject and check are answered and dropped: nothing is stored');
     await new Promise(() => {});
@@ -309,7 +307,7 @@ async function shoot(url) {
 async function save(page, name, clip) {
   const file = join(out, name);
   writeFileSync(file, await page.screenshot(clip ? { clip } : {}));
-  if (!argv.includes('--raw')) compressPng(file);
+  if (!opt.raw) compressPng(file);
   log(
     `${file.startsWith(repo) ? file.slice(repo.length) : name} · ${(statSync(file).size / 1024).toFixed(0)} KB`
   );

@@ -7,12 +7,15 @@ import { join } from 'node:path';
 /** @import { BuildStamp, DashboardCheckAnswer, GapsAnswer } from '../types-release.js' */
 import { log, expect, pxsig, stage, install } from './shared.mjs';
 
-/** The dashboard rebuilt on a plain UI adapter, from the installed pxsig. */
-export function runCustomUi() {
+/**
+ * The dashboard rebuilt on a plain UI adapter, from the installed pxsig.
+ * @param {{ fresh?: boolean }} [opts] `fresh`: install unpinned (examples-test.mjs `--fresh`)
+ */
+export function runCustomUi({ fresh = false } = {}) {
   const name = 'custom-ui';
   log(`${name}: staging`);
   const dir = stage(name);
-  install(dir);
+  install(dir, { fresh });
   let r = pxsig(['dashboard', 'gaps', '--json'], dir);
   // `dashboard gaps --json`'s answer.
   const g = /** @type {GapsAnswer} */ (JSON.parse(r.stdout || '{}'));
