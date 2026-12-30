@@ -46,11 +46,11 @@ const summaries = {
     'bar',
     copy,
     [
-      { way: 'CLI process', v: 3 },
-      { way: 'Server request', v: 120 },
+      { pages: '1 page', v: 100 },
+      { pages: '4 pages', v: 40 },
     ],
     one,
-    'way',
+    'pages',
     ms
   ),
   groups: chartSummary(

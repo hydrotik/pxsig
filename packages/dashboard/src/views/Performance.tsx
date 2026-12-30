@@ -50,8 +50,6 @@ export function Performance({ data }: { data: Data }) {
   const capWall = b.capture?.rustWallMs;
   const capInternal = b.capture?.rustInternalMs;
   const cli = b.perCall?.rustMs;
-  const serve = b.perCall?.serveMs;
-  const perCall = ok(cli) && ok(serve);
   const rss = b.memory?.rustPeakRssBytes;
   const bin = b.footprint?.rustBinaryBytes;
   const cards = [
@@ -78,15 +76,7 @@ export function Performance({ data }: { data: Data }) {
           },
         ]
       : []),
-    ...(perCall
-      ? [
-          {
-            label: t('diagnostics.performance.perCall'),
-            value: `${callMs(cli)} → ${callMs(serve)}`,
-            unit: fmt.x(cli / serve),
-          },
-        ]
-      : []),
+    ...(ok(cli) ? [{ label: t('diagnostics.performance.perCall'), value: callMs(cli) }] : []),
     ...(ok(rss) ? [{ label: t('diagnostics.performance.memory'), value: mb(rss) }] : []),
     ...(ok(bin) ? [{ label: t('diagnostics.performance.binary'), value: mb(bin) }] : []),
     ...(c
@@ -99,7 +89,7 @@ export function Performance({ data }: { data: Data }) {
         ]
       : []),
   ];
-  if (!threads.length && !renders.length && !ok(capWall) && !perCall)
+  if (!threads.length && !renders.length && !ok(capWall) && !ok(cli))
     return (
       <div className={s.empty}>
         {tx('diagnostics.performance.noResults', { command: <Cmd>node tools/bench.mjs</Cmd> })}
@@ -223,36 +213,6 @@ export function Performance({ data }: { data: Data }) {
           </CardContent>
         </Card>
       </div>
-      {perCall ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>{t('diagnostics.performance.perCallTitle')}</CardTitle>
-            <CardDescription>
-              {tx('diagnostics.performance.perCallDescription', {
-                count: b.perCall?.samples ?? '?',
-                command: <Cmd>pxsig serve</Cmd>,
-              })}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <HBars
-              data={[
-                { way: t('diagnostics.performance.cli'), ms: Number(cli.toFixed(2)) },
-                { way: t('diagnostics.performance.server'), ms: Number(serve.toFixed(2)) },
-              ]}
-              category="way"
-              series={[{ key: 'ms', label: t('diagnostics.performance.perCallSeries') }]}
-              format={(v) => `${v} ms`}
-              height={6}
-              label={t('diagnostics.performance.perCallTitle')}
-              summary={{
-                summary: (v) => t('diagnostics.performance.perCallSummary', v),
-                noData: t('diagnostics.performance.perCallNoData'),
-              }}
-            />
-          </CardContent>
-        </Card>
-      ) : null}
     </div>
   );
 }

@@ -284,7 +284,7 @@ const bench = {
   runs: 3,
   check: { rust: { warm: { internalMs: 12, wallMs: 20 }, cold: { internalMs: 30, wallMs: 45 } } },
   capture: { rustWallMs: 30, rustInternalMs: 25 },
-  perCall: { rustMs: 1, serveMs: 2, samples: 10 },
+  perCall: { rustMs: 1, samples: 10 },
   memory: { rustPeakRssBytes: 12_000_000 },
   footprint: { rustBinaryBytes: 5_000_000 },
   render: {
