@@ -10,15 +10,18 @@
  *
  * render: each suite rendered `--runs` times on this machine, into <out>/<suite>/run<n>/<id>.png,
  * with <out>/meta.json (the label, OS, architecture, Chromium and GPU class; no host or user name)
- * and <out>/<suite>/settings.json (grid, cell policy, gate). Suites:
+ * and <out>/<suite>/settings.json (grid, cell policy, gate); for the example, each run's check rows'
+ * `runtime` in <out>/example/run<n>.runtime.json (lib/noise-runtime.mjs). Suites:
  *   example    examples/single-package, staged and built as scripts/examples-test.mjs does, rendered
  *              by `pxsig check --full` on an empty store (every entry NEW: renders, no baseline);
  *   dashboard  the dashboard's fixture screens, `pxsig dashboard check`, both themes: the build
  *              `--build` names, else this repository's own (`pnpm build:dashboard`: the hydrotik
  *              design system at the pinned commit, scripts/dashboard-build.mjs).
  * compare: every machine folder under --from (each has a meta.json), scored by the engine
- * (lib/noise-compare.mjs). Writes the numbers as JSON and the tables as Markdown (append; GitHub's
- * job summary when --summary is $GITHUB_STEP_SUMMARY). Never writes a baseline into a store.
+ * (lib/noise-compare.mjs), and the runtime gate on the same stories where the runs kept their
+ * `runtime` (lib/noise-runtime.mjs). Writes the numbers as JSON and the tables as Markdown
+ * (append; GitHub's job summary when --summary is $GITHUB_STEP_SUMMARY). Never writes a baseline
+ * into a store.
  */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -27,6 +30,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { USAGE, noiseArgs } from './lib/gate-noise-flags.mjs';
 import { compareAll, markdown, pngs } from './lib/noise-compare.mjs';
+import { clearRun, runtimeFile, runtimeRecord } from './lib/noise-runtime.mjs';
 import { DEFAULTS } from '../packages/pxsig/src/lib/workspace/layers.mjs';
 import { rustBinary } from '../packages/pxsig/src/lib/workspace/peers.mjs';
 /** @import { Machine, Settings } from './lib/noise-compare.mjs' */
@@ -73,13 +77,22 @@ async function renderExample(out, runs) {
     const m = ex.pxsig(['manifest', ...project], dir);
     if (m.status !== 0) throw new Error(`manifest → ${m.status}\n${m.stdout}\n${m.stderr}`);
     for (let i = 1; i <= runs; i++) {
-      rmSync(join(store, 'renders'), { recursive: true, force: true });
+      // The renders and the reports read below go, so each run's are its own (a check that stops
+      // early fails those reads rather than keeping the run before's).
+      clearRun(store);
       // Every entry is NEW (no baseline): exit 1, with every render on disk.
       const r = ex.pxsig(['check', '--full', ...project, '--no-a11y'], dir);
       if (r.status !== 0 && r.status !== 1)
         throw new Error(`check → ${r.status}\n${r.stdout}\n${r.stderr}`);
       const n = copyPngs(join(store, 'renders', 'latest'), join(out, `run${i}`));
-      log(`example: run ${i}, ${n} renders`);
+      // What this run's pages said (the rows' `runtime`), for the runtime gate's false positives.
+      const written = /** @type {Parameters<typeof runtimeRecord>[0]} */ (
+        JSON.parse(readFileSync(join(store, 'reports', 'check.json'), 'utf8'))
+      );
+      const rt = runtimeRecord(written);
+      writeFileSync(runtimeFile(join(out, `run${i}`)), JSON.stringify(rt, null, 2));
+      const errs = rt.rows.filter((r) => r.runtime?.errors.length).length;
+      log(`example: run ${i}, ${n} renders, ${errs} with a runtime error`);
     }
     // What the check wrote (pxsig's own files): its settings and the render environment.
     const run = /** @type {Settings} */ (
