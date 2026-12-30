@@ -20,6 +20,7 @@ import {
   runtimeTotals,
   signals,
   verdict,
+  cell,
 } from '../tools/lib/noise-runtime.mjs';
 
 /** @typedef {import('../tools/lib/noise-runtime.mjs').RuntimeRecord} RuntimeRecord */
@@ -326,4 +327,11 @@ test('clearRun removes what render reads after a run, and keeps the manifest', (
   assert.equal(existsSync(join(store, 'reports', 'history.ndjson')), true);
   // On a fresh store, nothing to remove.
   clearRun(join(store, 'none'));
+});
+
+test('a Markdown cell escapes backslashes before pipes, and folds line breaks', () => {
+  assert.equal(cell('a|b'), 'a\\|b');
+  assert.equal(cell('a\\|b'), 'a\\\\\\|b');
+  assert.equal(cell('C:\\x'), 'C:\\\\x');
+  assert.equal(cell('one\ntwo'), 'one two');
 });

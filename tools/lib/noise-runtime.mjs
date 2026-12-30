@@ -264,8 +264,9 @@ export function runtimeTotals(runs, scenarios) {
 }
 /** @typedef {ReturnType<typeof runtimeTotals>} RuntimeTotals */
 
-/** Markdown cells hold no pipe or line break. */
-const cell = (/** @type {string} */ s) => s.replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+/** Markdown cells hold no pipe or line break: backslashes are escaped first, then pipes. */
+export const cell = (/** @type {string} */ s) =>
+  s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
 
 /**
  * The report's runtime tables, for its Markdown.
