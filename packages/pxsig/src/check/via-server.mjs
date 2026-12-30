@@ -9,6 +9,7 @@ import { spawnSync } from '../lib/spawn.mjs';
 import { readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { relPath } from '../lib/paths.mjs';
+import { readToken, TOKEN_HEADER } from '../lib/guard.mjs';
 import { HANDOFF_ENV } from '../lib/lock.mjs';
 import { reactConfig } from '../lib/react/config.mjs';
 import { failedLine, failedText, failingRows } from '../lib/rows.mjs';
@@ -48,6 +49,38 @@ export function comparedWith(S) {
     .filter(Boolean)
     .map((f) => (isAbsolute(f) ? relPath(P.workspaceRoot, f) : f));
   return { changed: files, ...off };
+}
+
+/**
+ * The check's `POST /__pxsig/check`: what to check, what it compares with, and the runtime gate
+ * this run resolved (`runtimeGate`), which the server records in check.json for it. A gate a
+ * person's `--warn` set goes with the CLI's token, so the server records it although it is weaker
+ * than the server's own (serve/report-rows.mjs `recordedGate`).
+ * @param {CheckSetup} S
+ * @param {string} url the server's
+ * @param {string[]} ids
+ * @param {string[]} stories
+ * @param {(root: string, url: string) => string | null} [token] lib/guard.mjs `readToken`
+ * @returns {RequestInit}
+ */
+export function checkRequest(S, url, ids, stories, token = readToken) {
+  const { P, enf } = S;
+  // `enf` is null only under --update, which never hands the run to a server.
+  const { gates, layers } = /** @type {NonNullable<typeof enf>} */ (enf);
+  const t = layers.runtime === '--warn' ? token(P.workspaceRoot, url) : null;
+  return {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(t ? { [TOKEN_HEADER]: t } : {}) },
+    body: JSON.stringify({
+      project: P.name,
+      ...(S.suite ? { suite: S.suite } : {}),
+      ids,
+      stories,
+      via: 'check',
+      ...comparedWith(S),
+      runtimeGate: gates.runtime,
+    }),
+  };
 }
 
 /**
@@ -251,18 +284,7 @@ export async function viaServer(S, url, ids, stories = [], notes = []) {
   );
   // A Response, or (the server did not answer) this stand-in without a status.
   const post = /** @type {Response | { ok: false, status?: undefined, statusText: string }} */ (
-    await fetch(`${url}/__pxsig/check`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        project: P.name,
-        ...(S.suite ? { suite: S.suite } : {}),
-        ids,
-        stories,
-        via: 'check',
-        ...comparedWith(S),
-      }),
-    }).catch(
+    await fetch(`${url}/__pxsig/check`, checkRequest(S, url, ids, stories)).catch(
       // fetch rejects with an Error (a TypeError) when the server does not answer.
       (/** @type {Error} */ e) => ({ ok: false, statusText: e.message })
     )

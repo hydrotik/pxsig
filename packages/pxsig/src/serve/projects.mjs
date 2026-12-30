@@ -54,7 +54,7 @@ import { traceCache } from './traces.mjs';
  * @property {ReactState} react the React analysis (serve/react.mjs)
  * @property {AbortController | null} cancel stops the running check (`check/cancel`)
  * @property {boolean} measure the next check run counts React renders (Measure renders)
- * @property {Map<string, { compare: import('./check-compare.mjs').Compare | null, ids: Set<string> }>} batches
+ * @property {Map<string, { compare: import('./check-compare.mjs').Compare | null, gate: string | null, ids: Set<string> }>} batches
  *   the queued checks by what they compare with, in the order queued (serve/check-compare.mjs)
  * @property {Map<string, ProjectState>} [suites] the suites opened so far (serve/suites.mjs)
  * @property {string} [suite] a suite's state: its name (serve/suites.mjs)

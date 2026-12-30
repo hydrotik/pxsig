@@ -1,9 +1,10 @@
 /**
  * guard-server.test.mjs — `pxsig serve` enforcing lib/guard.mjs: decisions an agent posts, from
  * another site or through another host are refused while the dashboard gets through, and the MCP
- * server's pxsig_review rejects through the server. One test imports the server instead of
- * spawning it, so it can wait for the startup integrity pass and then check that a refused
- * decision changed no file in the project.
+ * server's pxsig_review rejects through the server. Two tests import the server instead of
+ * spawning it: one waits for the startup integrity pass and then checks that a refused decision
+ * changed no file in the project, the other that a check with a runtime gate that is not a setting
+ * queues nothing.
  *
  *   node --test packages/pxsig/test/guard-server.test.mjs
  *
@@ -350,6 +351,25 @@ function files(dir) {
   }
   return out;
 }
+
+test(
+  'in process: a check whose runtime gate is not a setting is 400 and queues nothing',
+  { skip: skipUnless(hasRust, 'Rust binary not built') },
+  async () => {
+    const f = fixture();
+    const { app, S, post } = await startInProcess(f);
+    try {
+      for (const runtimeGate of ['bogus', 7, null]) {
+        const r = await post('check', { ids: [f.ids.changed], runtimeGate });
+        assert.equal(r.status, 400, r.text);
+        assert.equal(r.json().error, 'runtimeGate takes off, warn, enforce');
+        assert.equal(S.queued.size, 0, 'nothing queued');
+      }
+    } finally {
+      await app.stop();
+    }
+  }
+);
 
 test(
   'in process, on port 0: an approve without the link cookie or a token is 403 and changes no file',

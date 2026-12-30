@@ -23,7 +23,7 @@ import { needLock } from './projects.mjs';
 import { baseOf, nextQueued, suiteTag } from './suites.mjs';
 import { busy, serialise } from './serialise.mjs';
 import { rejectionsAfterCheck } from './rejections.mjs';
-import { updateCheckRows } from './report-rows.mjs';
+import { recordedGate, serverGate, updateCheckRows } from './report-rows.mjs';
 import { compareKeys, queueBatch, startCompare, takeBatch } from './check-compare.mjs';
 import { historyExtra } from '../check/react.mjs';
 /**
@@ -235,7 +235,7 @@ export async function runChecks(srv, S) {
         : full
           ? { affected: null, react: undefined }
           : null;
-      updateCheckRows(S, (r) => fresh.get(r.id), fresh, timing, envs, keys);
+      updateCheckRows(S, (r) => fresh.get(r.id), fresh, timing, envs, keys, batch.gate);
       // Open rejections outlive the decisions dropped above: a pass closes one, else it gains the check.
       rejectionsAfterCheck(srv, S, fresh.values());
       const failing = failingRows(fresh.values());
@@ -315,9 +315,11 @@ export const keepDecisions = (S, entries, rows) =>
  * @param {ProjectState} S
  * @param {RequestBody} body `{ ids?, story?, stories?, all?, via? }`
  * @param {Compare | null} [compare] `since` / `changed`, checked (serve/check-compare.mjs)
+ * @param {{ person?: boolean }} [by] whether a person sent it (the gate it gives is recorded then,
+ *   even when weaker than the server's: serve/report-rows.mjs `recordedGate`)
  * @returns {Promise<Enqueued>}
  */
-export async function enqueue(srv, S, body, compare = null) {
+export async function enqueue(srv, S, body, compare = null, { person = false } = {}) {
   needLock(srv, S);
   // Select against the manifest on disk: entries added since the server started (or since the
   // last check) would otherwise be dropped as unknown. A running check keeps the one it started with.
@@ -366,7 +368,14 @@ export async function enqueue(srv, S, body, compare = null) {
   const inManifest = new Set(S.manifest.stories.map((e) => e.id));
   const queued = [...ids].filter((id) => inManifest.has(id));
   // In the batch of what they compare with: the run that takes it compares with that alone.
-  queueBatch(S, queued, compare);
+  queueBatch(
+    S,
+    queued,
+    compare,
+    body.runtimeGate === undefined
+      ? null
+      : recordedGate(body.runtimeGate, { person, own: serverGate(S) })
+  );
   // Measure renders: the run that takes these counts React renders.
   if (body.renders === true && queued.length) S.measure = true;
   void runChecks(srv, S);
