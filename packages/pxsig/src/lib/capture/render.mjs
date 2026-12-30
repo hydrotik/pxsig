@@ -14,15 +14,8 @@ import { textSettings } from '../text/config.mjs';
 import { captureEntry } from './entry.mjs';
 import { contextOf, planGroups, steal } from './plan.mjs';
 import { installSeededRandom, RANDOM_SEED } from './seeded-random.mjs';
-import { readRuntime, runtimeHook } from './runtime.mjs';
-import {
-  localRoots,
-  mergeRuntime,
-  REACT_DEV_WARNINGS,
-  runtimeOf,
-  tailOf,
-  UNREADABLE,
-} from '../runtime.mjs';
+import { HOOK_OPTIONS, readRuntime, runtimeHook } from './runtime.mjs';
+import { localRoots, mergeRuntime, runtimeOf, tailOf, UNREADABLE } from '../runtime.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
 /** @import { RenderResult, RuntimeSignals } from '../../types.js' */
 /** @import { FailedRequest } from './requests.mjs' */
@@ -246,10 +239,7 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
         colorScheme: /** @type {'light' | 'dark'} */ (cfg.scheme),
       });
       await context.addInitScript(installSeededRandom, RANDOM_SEED);
-      await context.addInitScript(
-        runtimeHook,
-        REACT_DEV_WARNINGS.map((re) => re.source)
-      );
+      await context.addInitScript(runtimeHook, HOOK_OPTIONS);
       if (counting) {
         await context.addInitScript(reactHook);
         await context.addInitScript(reactProbe);

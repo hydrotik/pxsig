@@ -240,6 +240,8 @@ test('status reports the server as down and counts every entry', async () => {
   const total = Object.values(s.counts).reduce((a, b) => a + b, 0);
   assert.equal(total, s.entries);
   assert.deepEqual(s.approvals, { level: 'standard' });
+  // check.json's summary counts, none in the fixture.
+  assert.deepEqual(s.runtime, { errors: 0, warnings: 0 });
 });
 
 test('list filters by state and component', async () => {

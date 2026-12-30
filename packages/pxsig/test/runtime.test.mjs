@@ -1,19 +1,20 @@
 // Runtime signals (lib/runtime.mjs): a story page's messages made bounded and free of local paths,
-// a row's `runtime`, two of them merged, its counts and lines, the runtime gate (an error fails even when the pixels
-// pass; warnings never do; `off` fails nothing) and the renders `check --update` refuses. In process.
+// a row's `runtime`, two of them merged, its counts and lines, the runtime gate (an error fails even
+// when the pixels pass; warnings never do; `off` fails nothing) and the renders `check --update`
+// refuses; and the page hook (lib/capture/runtime.mjs), on a stub `window`. In process.
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  isReactDevWarning,
   KEEP,
   localRoots,
   MAX_CHARS,
   mergeRuntime,
   messageOf,
   readOf,
+  rowRuntimeCounts,
   runtimeCounts,
   tailOf,
   runtimeLines,
@@ -24,7 +25,7 @@ import {
 } from '../src/lib/runtime.mjs';
 import { BIDI_CLASS } from '../src/lib/bidi.mjs';
 import { renderStories, switchStory } from '../src/lib/capture/render.mjs';
-import { readRuntime } from '../src/lib/capture/runtime.mjs';
+import { HOOK_OPTIONS, readRuntime, runtimeHook } from '../src/lib/capture/runtime.mjs';
 import { buildRow, summarize } from '../src/lib/rows.mjs';
 import {
   checkCounts,
@@ -34,7 +35,7 @@ import {
   resolveEnforcement,
 } from '../src/lib/enforcement.mjs';
 import { proj } from './enforcement-helpers.mjs';
-/** @import { RuntimeRead, RuntimeSignals } from '../src/types.js' */
+/** @import { CheckRow, RuntimeRead, RuntimeSignals } from '../src/types.js' */
 
 /** @param {Partial<RuntimeRead>} r @returns {RuntimeRead} */
 const read = (r) => ({
@@ -546,6 +547,22 @@ test("a render worker closes its context however its loop ends, a throw outside 
   assert.deepEqual([thrown.opened, thrown.closed], [1, 1]);
 });
 
+test("a row's runtime counts, as the engine counts them (test/fixtures/runtime-counts.json)", () => {
+  /** @type {{ cases: { why: string, row: CheckRow, counts: [number, number] }[] }} */
+  const { cases } = JSON.parse(
+    readFileSync(new URL('fixtures/runtime-counts.json', import.meta.url), 'utf8')
+  );
+  assert.ok(cases.length >= 6);
+  for (const c of cases) {
+    const { errors, warnings } = rowRuntimeCounts(c.row);
+    assert.deepEqual([errors, warnings], c.counts, c.why);
+  }
+  // What the check's summary counts: the rows, checked ones only.
+  const s = summarize(cases.map((c) => c.row));
+  assert.equal(s.runtimeErrors, cases.filter((c) => c.counts[0] > 0).length);
+  assert.equal(s.runtimeWarnings, cases.filter((c) => c.counts[0] === 0 && c.counts[1] > 0).length);
+});
+
 const entry = { id: 'a--b@light', story: 'a--b', mode: 'light' };
 const passing = { id: entry.id, pass: true, metrics: { ssim: 1 }, color: null };
 const boom = /** @type {RuntimeSignals} */ ({
@@ -681,7 +698,44 @@ test('two runtimes merged: lists capped with the rest counted, long tasks added,
   assert.deepEqual(runtimeCounts(m), { errors: 13, warnings: 5 });
 });
 
-test('React development warnings, as React 18 and 19 log them, are warnings', () => {
+/**
+ * Run `fn` on the page hook as the page has it (`runtimeHook` with `HOOK_OPTIONS`), on a stub
+ * `window` here, with the console the hook wraps silenced; answers the hook's read.
+ * @param {() => void} fn
+ * @returns {RuntimeRead}
+ */
+function runHook(fn) {
+  const g = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (globalThis));
+  const { error, warn } = console;
+  console.error = console.warn = () => {};
+  g.window = { addEventListener() {} };
+  try {
+    runtimeHook(HOOK_OPTIONS);
+    fn();
+    return /** @type {NonNullable<Window['__pxsigRuntime']>} */ (window.__pxsigRuntime).take();
+  } finally {
+    console.error = error;
+    console.warn = warn;
+    delete g.window;
+  }
+}
+
+/**
+ * Each call's arguments through the hook's `console.error`: the errors' messages and the
+ * warnings' sources.
+ * @param {unknown[][]} calls
+ */
+const logged = (calls) => {
+  const read = runHook(() => {
+    for (const args of calls) console.error(...args);
+  });
+  return {
+    errors: read.errors.map((m) => m.parts[0]),
+    warnings: read.warnings.map((m) => m.source),
+  };
+};
+
+test("React development warnings, as React 18 and 19 log them, are the page hook's warnings", () => {
   const react = [
     // React 19: the format string, as React passes it to console.error
     'Each child in a list should have a unique "key" prop.%s%s See https://react.dev/link/warning-keys for more information.',
@@ -714,7 +768,8 @@ test('React development warnings, as React 18 and 19 log them, are warnings', ()
     // A message already formatted, a value in place of %s
     'An update to Card inside a test was not wrapped in act(...).',
   ];
-  for (const m of react) assert.equal(isReactDevWarning(m), true, m);
+  // One window per message: a window keeps KEEP of each kind.
+  for (const m of react) assert.deepEqual(logged([[m]]), { errors: [], warnings: ['react'] }, m);
   const errors = [
     // An app's own errors, `Warning` mid-text, another library's `Warning: `, and React messages
     // not on the list (Maximum update depth exceeded stays an error on purpose), or that React
@@ -730,12 +785,26 @@ test('React development warnings, as React 18 and 19 log them, are warnings', ()
     'Each child must be a string',
     '',
   ];
-  for (const m of errors) assert.equal(isReactDevWarning(m), false, m);
-  assert.equal(
-    isReactDevWarning(new Error('Each child in a list should have a unique "key" prop.')),
-    false
-  );
-  assert.equal(isReactDevWarning(undefined), false);
+  for (const first of [
+    ...errors,
+    new Error('Each child in a list should have a unique "key" prop.'),
+    undefined,
+  ])
+    assert.deepEqual(logged([[first]]).warnings.length, 0, String(first));
+  // ...and each is an error.
+  assert.equal(logged(errors.slice(0, KEEP).map((m) => [m])).errors.length, KEEP);
+});
+
+test('the page hook keeps what a row keeps: KEEP messages per kind, the rest counted', () => {
+  const read = runHook(() => {
+    for (let i = 0; i < KEEP + 5; i++) console.error(`e${i}`);
+    console.warn('w', 'x'.repeat(5000), ...Array.from({ length: 20 }, () => 'p'));
+  });
+  assert.equal(read.errors.length, KEEP);
+  assert.equal(read.errorCount, KEEP + 5);
+  assert.equal(read.warnings[0].parts.length, 8);
+  assert.equal(read.warnings[0].parts[1].length, 1000);
+  assert.deepEqual(readOf(read), read, "the hook's read is one readOf takes as it is");
 });
 
 test("the bidirectional controls are Unicode's Bidi_Control, exactly", () => {

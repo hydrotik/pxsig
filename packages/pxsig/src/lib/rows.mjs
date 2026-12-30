@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { runtimeCounts } from './runtime.mjs';
+import { rowRuntimeCounts } from './runtime.mjs';
 /** @import { CheckRow, CheckSummary, EngineResult, ManifestEntry, RenderResult } from '../types.js' */
 /** @import { RenderCounts } from '../types/react.js' */
 
@@ -146,9 +146,9 @@ export function summarize(rows, extra = /** @type {X} */ ({})) {
     // Entries whose page had a runtime error (the runtime gate), and those with warnings only.
     ...(checked.some((r) => r.runtime)
       ? {
-          runtimeErrors: checked.filter((r) => runtimeCounts(r.runtime).errors > 0).length,
+          runtimeErrors: checked.filter((r) => rowRuntimeCounts(r).errors > 0).length,
           runtimeWarnings: checked.filter((r) => {
-            const c = runtimeCounts(r.runtime);
+            const c = rowRuntimeCounts(r);
             return !c.errors && c.warnings > 0;
           }).length,
         }

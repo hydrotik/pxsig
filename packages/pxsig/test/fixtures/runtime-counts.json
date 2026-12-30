@@ -1,0 +1,74 @@
+{
+  "about": "Rows with their runtime counts, [errors, warnings]: lib/runtime.mjs rowRuntimeCounts and crates/pxsig-cli/src/report_runtime.rs counts both read this file (docs/spec.md, \"Runtime signals\").",
+  "cases": [
+    { "why": "no runtime", "row": { "id": "a", "pass": true }, "counts": [0, 0] },
+    {
+      "why": "listed errors and the ones only counted",
+      "row": {
+        "id": "b",
+        "pass": true,
+        "runtime": {
+          "errors": [{ "source": "exception", "message": "TypeError: x is undefined" }],
+          "warnings": [],
+          "more": { "errors": 2, "warnings": 0 }
+        }
+      },
+      "counts": [3, 0]
+    },
+    {
+      "why": "warnings, more warnings and every long task",
+      "row": {
+        "id": "c",
+        "pass": true,
+        "runtime": {
+          "errors": [],
+          "warnings": [
+            { "source": "console", "message": "deprecated" },
+            {
+              "source": "react",
+              "message": "Each child in a list should have a unique \"key\" prop."
+            }
+          ],
+          "more": { "errors": 0, "warnings": 1 },
+          "longTasks": { "count": 2, "longestMs": 140 }
+        }
+      },
+      "counts": [0, 5]
+    },
+    {
+      "why": "a page not read is one warning",
+      "row": {
+        "id": "d",
+        "pass": true,
+        "runtime": { "errors": [], "warnings": [], "unread": true }
+      },
+      "counts": [0, 1]
+    },
+    {
+      "why": "errors and warnings together",
+      "row": {
+        "id": "e",
+        "pass": false,
+        "runtime": {
+          "errors": [{ "source": "console", "message": "boom" }],
+          "warnings": [{ "source": "console", "message": "careful" }],
+          "unread": true
+        }
+      },
+      "counts": [1, 2]
+    },
+    {
+      "why": "a skipped row's runtime is an earlier check's: it counts for nothing",
+      "row": {
+        "id": "f",
+        "skipped": true,
+        "pass": true,
+        "runtime": {
+          "errors": [{ "source": "console", "message": "old" }],
+          "warnings": [{ "source": "console", "message": "old" }]
+        }
+      },
+      "counts": [0, 0]
+    }
+  ]
+}

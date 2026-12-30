@@ -120,18 +120,11 @@ export const REACT_DEV_WARNINGS = [
   /^Failed (?:%s|prop|context) type: /,
 ];
 
-/**
- * Whether a `console.error` call is one of React's development warnings (`REACT_DEV_WARNINGS`).
- * @param {unknown} first the call's first argument
- */
-export function isReactDevWarning(first) {
-  if (typeof first !== 'string') return false;
-  const format = first.startsWith('Warning: ') ? first.slice('Warning: '.length) : first;
-  return REACT_DEV_WARNINGS.some((re) => re.test(format));
-}
-
 /** Messages kept per kind and entry; the rest are only counted. */
 export const KEEP = 10;
+/** Arguments the page keeps of a message, and characters of each (lib/capture/runtime.mjs). */
+export const READ_PARTS = 8;
+export const READ_PART_CHARS = 1000;
 /** Characters kept of a message's first line. */
 export const MAX_CHARS = 200;
 
@@ -263,8 +256,9 @@ const isCount = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0
 
 /**
  * A read as the page returned it, if it has the shape the hook writes (lib/capture/runtime.mjs),
- * bounded as the hook bounds it; null otherwise. The hook is a writable property of the page's
- * `window`, so a story can replace it: such a read counts as not read (`unread`), never as a throw.
+ * bounded as the hook bounds it (`KEEP`, `READ_PARTS`, `READ_PART_CHARS`); null otherwise. The
+ * hook is a writable property of the page's `window`, so a story can replace it: such a read
+ * counts as not read (`unread`), never as a throw.
  * @param {unknown} v
  * @returns {RuntimeRead | null}
  */
@@ -283,7 +277,7 @@ export function readOf(v) {
       if (!Array.isArray(parts) || !parts.every((p) => typeof p === 'string')) return null;
       out.push({
         source: /** @type {RuntimeRead['errors'][number]['source']} */ (source),
-        parts: parts.slice(0, 8).map((p) => p.slice(0, 1000)),
+        parts: parts.slice(0, READ_PARTS).map((p) => p.slice(0, READ_PART_CHARS)),
       });
     }
     return out;
@@ -417,6 +411,15 @@ export function runtimeCounts(rt) {
   };
 }
 
+/**
+ * A row's runtime counts: `runtimeCounts` of its `runtime`, nothing for a skipped row (its
+ * `runtime` is an earlier check's, and the counts are of the checked rows: docs/spec.md, "Runtime
+ * signals"). The engine's `counts` (crates/pxsig-cli/src/report_runtime.rs) is the same rule, held
+ * to it by test/fixtures/runtime-counts.json.
+ * @param {{ skipped?: boolean, runtime?: RuntimeSignals | null }} row
+ */
+export const rowRuntimeCounts = (row) => runtimeCounts(row.skipped ? undefined : row.runtime);
+
 /** @param {number} n @param {string} one @param {string} many */
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -429,7 +432,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function runtimeLines(rows, { off = false } = {}) {
   /** @type {string[]} */
   const out = [];
-  const withErrors = rows.filter((r) => runtimeCounts(r.runtime).errors > 0);
+  const withErrors = rows.filter((r) => rowRuntimeCounts(r).errors > 0);
   for (const r of withErrors.slice(0, 20)) {
     const rt = /** @type {RuntimeSignals} */ (r.runtime);
     const n = runtimeCounts(rt).errors;
@@ -443,7 +446,7 @@ export function runtimeLines(rows, { off = false } = {}) {
       `[check] runtime: ${plural(withErrors.length, 'entry', 'entries')} with errors; the runtime gate is off (enforcement.gates.runtime), so they do not fail the check`
     );
   const warned = rows.filter(
-    (r) => runtimeCounts(r.runtime).errors === 0 && runtimeCounts(r.runtime).warnings > 0
+    (r) => rowRuntimeCounts(r).errors === 0 && rowRuntimeCounts(r).warnings > 0
   );
   if (warned.length)
     out.push(
@@ -463,7 +466,7 @@ export function runtimeText(rows) {
   let errors = 0;
   let warnings = 0;
   for (const r of rows) {
-    const c = runtimeCounts(r.runtime);
+    const c = rowRuntimeCounts(r);
     errors += c.errors;
     warnings += c.warnings;
   }
