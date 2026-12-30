@@ -1,8 +1,9 @@
 /**
  * What a story's page said at runtime while it rendered and settled: errors (uncaught exceptions,
- * unhandled promise rejections, `console.error`) and warnings (`console.warn`, main-thread tasks
- * over 50 ms). The check's `runtime` gate fails an entry with an error (lib/enforcement); warnings
- * are alerts only.
+ * unhandled promise rejections, `console.error` other than a React development warning) and
+ * warnings (`console.warn`, React development warnings logged with `console.error`, source `react`,
+ * and main-thread tasks over 50 ms). The check's `runtime` gate fails an entry with an error
+ * (lib/enforcement); warnings are alerts only.
  *
  * `runtimeHook` is an init script: it keeps the page's messages from its first script on, in
  * windows (long tasks only from Storybook's `storyPrepared` for the story, not the page's boot).

@@ -1,8 +1,9 @@
 /**
  * The inspector's Runtime section (side/Side.tsx, before React): what the story's page said while
  * it rendered, from the check (`row.runtime`): each error (an uncaught exception, an unhandled
- * rejection, a `console.error`) in the danger tone, each warning (`console.warn`), the long tasks
- * and a page whose messages could not be read in the warning tone, first lines only. What the
+ * rejection, a `console.error` other than a React development warning) in the danger tone, each
+ * warning (`console.warn`, a React development warning), the long tasks and a page whose messages
+ * could not be read in the warning tone, first lines only. What the
  * errors do follows the runtime gate the check ran with (`gate`: enforce fails the check, warn
  * would, off does not); a skipped row's are an earlier check's, and it says so. Warnings are
  * alerts. Absent when the page said nothing.
