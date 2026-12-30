@@ -9,10 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   KEEP,
-  localRoots,
-  MAX_CHARS,
   mergeRuntime,
-  messageOf,
   readOf,
   rowRuntimeCounts,
   runtimeCounts,
@@ -23,6 +20,7 @@ import {
   runtimeText,
   UNREADABLE,
 } from '../src/lib/runtime.mjs';
+import { localRoots, MAX_CHARS, messageOf } from '../src/lib/runtime-message.mjs';
 import { BIDI_CLASS } from '../src/lib/bidi.mjs';
 import { renderStories, switchStory } from '../src/lib/capture/render.mjs';
 import { HOOK_OPTIONS, readRuntime, runtimeHook } from '../src/lib/capture/runtime.mjs';
