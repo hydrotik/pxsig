@@ -13,25 +13,27 @@ import { execFile, spawnSync } from './spawn.mjs';
 import { appendLine, readLines } from './files.mjs';
 import { stamp } from './approvals/stamp.mjs';
 import { shortPath, toPosix } from './paths.mjs';
+import { BIDI_CLASS } from './bidi.mjs';
+
+/** What a reason never keeps: control characters, line breaks and bidirectional controls. */
+// oxlint-disable-next-line no-control-regex -- control characters are what this removes
+const UNSAFE = new RegExp(String.raw`[\u0000-\u001f\u007f-\u009f\u2028\u2029${BIDI_CLASS}]`, 'g');
 
 /** An approve or prune reason's limit, in characters. */
 export const REASON_MAX = 500;
 
 /**
- * A reason as stored: one line of plain text. Control characters, line breaks and bidirectional
- * overrides become a space, runs of spaces one, the ends are trimmed and the rest is cut at `max`
- * characters (as a reader counts them). Nothing left (or not a string): no reason, null.
+ * A reason as stored: one line of plain text. Control characters, line breaks and Unicode's
+ * bidirectional controls (lib/bidi.mjs) become a space, runs of spaces one, the ends are trimmed
+ * and the rest is cut at `max` characters (as a reader counts them). Nothing left (or not a
+ * string): no reason, null.
  * @param {unknown} v
  * @param {number} [max]
  * @returns {string | null}
  */
 export function reasonText(v, max = REASON_MAX) {
   if (typeof v !== 'string') return null;
-  const one = v
-    // oxlint-disable-next-line no-control-regex -- control characters are what this removes
-    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const one = v.replace(UNSAFE, ' ').replace(/\s+/g, ' ').trim();
   // Characters as a reader sees them (grapheme clusters): an emoji is never cut in half.
   const chars = Array.from(new Intl.Segmenter().segment(one), (g) => g.segment);
   return chars.slice(0, max).join('').trim() || null;

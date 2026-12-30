@@ -12,11 +12,23 @@ fn rows(v: &Value) -> Vec<&Value> {
         .unwrap_or_default()
 }
 
+/// `s` as XML text or an attribute value: `& < > "` escaped, and the characters XML 1.0 forbids
+/// even as references (C0 controls other than tab, line feed and carriage return, U+FFFE, U+FFFF)
+/// dropped, so no text from a story makes junit.xml ill-formed.
 pub(crate) fn esc_xml(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\t' | '\n' | '\r' => out.push(c),
+            '\u{0}'..='\u{1f}' | '\u{fffe}' | '\u{ffff}' => {}
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// `s` as Markdown text in a table cell or a line: HTML, inline code, links, images, emphasis and
@@ -430,6 +442,16 @@ mod tests {
         // Outside a table a `|` in code stays as it is.
         assert_eq!(code_md("a|b"), "`a|b`");
         assert_eq!(code_md("``"), "``` `` ```");
+    }
+
+    #[test]
+    fn xml_text_drops_what_xml_forbids() {
+        assert_eq!(
+            esc_xml(
+                "a\u{1b}[31m<b>\u{0}\u{7}\u{b}\u{c}\u{1f}\u{fffe}\u{ffff}&\"c\"\t\n\r\u{7f}\u{85}é"
+            ),
+            "a[31m&lt;b&gt;&amp;&quot;c&quot;\t\n\r\u{7f}\u{85}é"
+        );
     }
 
     #[test]

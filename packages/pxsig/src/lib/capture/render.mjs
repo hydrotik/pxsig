@@ -15,9 +15,16 @@ import { captureEntry } from './entry.mjs';
 import { contextOf, planGroups, steal } from './plan.mjs';
 import { installSeededRandom, RANDOM_SEED } from './seeded-random.mjs';
 import { readRuntime, runtimeHook } from './runtime.mjs';
-import { localRoots, mergeRuntime, REACT_DEV_WARNINGS, runtimeOf } from '../runtime.mjs';
+import {
+  localRoots,
+  mergeRuntime,
+  REACT_DEV_WARNINGS,
+  runtimeOf,
+  tailOf,
+  UNREADABLE,
+} from '../runtime.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
-/** @import { RenderResult, RuntimeRead, RuntimeSignals } from '../../types.js' */
+/** @import { RenderResult, RuntimeSignals } from '../../types.js' */
 /** @import { FailedRequest } from './requests.mjs' */
 /** @import { BrowserSource, PxsigBrowser, RenderEntry, RenderOptions, RenderOutput, StorybookPreview } from '../../types/t4.js' */
 /** @import { PlannedEntry } from './plan.mjs' */
@@ -28,23 +35,29 @@ import { localRoots, mergeRuntime, REACT_DEV_WARNINGS, runtimeOf } from '../runt
  * its components start over (an open menu, a size it measured); module state, storage and args
  * stay on the page. `tail`: the runtime windows taken as the switch starts and once Storybook has
  * torn the last story down (it emits `storyChanged` then, before the next story renders), which
- * belong to the last story; the next story's window starts there.
+ * belong to the last story; the next story's window starts there. A window that could not be taken
+ * (no hook, a `take` that throws or gives nothing) and a switch whose script failed are
+ * lib/runtime.mjs `UNREADABLE`: the last story is `unread`.
  * @param {Page} page
  * @param {string} storyId
  * @param {boolean} [remount]
- * @returns {Promise<{ rendered: boolean, tail: RuntimeRead[] }>}
+ * @returns {Promise<{ rendered: boolean, tail: unknown[] }>}
  */
-async function switchStory(page, storyId, remount = false) {
+export async function switchStory(page, storyId, remount = false) {
   return page
     .evaluate(
       ({ id, again }) =>
         new Promise(
-          (/** @type {(r: { rendered: boolean, tail: RuntimeRead[] }) => void} */ resolve) => {
-            /** @type {RuntimeRead[]} */
+          (/** @type {(r: { rendered: boolean, tail: unknown[] }) => void} */ resolve) => {
+            /** @type {unknown[]} */
             const tail = [];
+            // null: a window that could not be taken (a story deleted or replaced the hook).
             const take = () => {
-              const r = window.__pxsigRuntime?.take();
-              if (r) tail.push(r);
+              try {
+                tail.push(window.__pxsigRuntime?.take() ?? null);
+              } catch {
+                tail.push(null);
+              }
             };
             const pv = window.__STORYBOOK_PREVIEW__;
             if (!pv?.channel) return resolve({ rendered: false, tail });
@@ -71,7 +84,8 @@ async function switchStory(page, storyId, remount = false) {
         ),
       { id: storyId, again: remount }
     )
-    .catch(() => ({ rendered: false, tail: [] }));
+    .then(({ rendered, tail }) => ({ rendered, tail: tail.map((w) => w ?? UNREADABLE) }))
+    .catch(() => ({ rendered: false, tail: [UNREADABLE] }));
 }
 
 /** @param {Page} page */
@@ -196,158 +210,182 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
     // The last entry rendered on this page: what its page says after its read is added to it.
     /** @type {number | null} */
     let last = null;
-    /** @param {readonly (RuntimeRead | null)[]} tail */
+    /**
+     * Add what the last story's page said after its read to it; true when a window could not be
+     * read (lib/runtime.mjs `tailOf`): the next entry then starts on a fresh page.
+     * @param {readonly unknown[]} tail
+     */
     const addTail = (tail) => {
-      if (last === null) return;
-      const r = results[last];
-      for (const w of tail) if (w) r.runtime = mergeRuntime(r.runtime, runtimeOf(w, roots));
-      if (!r.runtime) delete r.runtime;
+      const { runtime, fresh } = tailOf(tail, roots);
+      if (last !== null) {
+        const r = results[last];
+        r.runtime = mergeRuntime(r.runtime, runtime);
+        if (!r.runtime) delete r.runtime;
+      }
+      return fresh;
     };
     // The current entry's failed requests (a story's module that never loaded), said with its error.
     /** @type {FailedRequest[]} */
     const failed = [];
-    for (;;) {
-      if (signal?.aborted) break;
-      // The next unit; once there are none, part of a width unit another page is still on.
-      const unit = next < queue.length ? queue[next++] : steal(active, stories);
-      if (!unit) break;
-      active.add(unit);
-      loadedGlobals = null; // a new story file starts on a fresh page load
-      while (unit.length) {
-        if (signal?.aborted) break;
-        // Taken from the front, so a page that steals from this unit takes what is left.
-        const i = /** @type {number} */ (unit.shift());
-        const e = stories[i];
-        const cfg = cfgOf(e);
-        const storyId = e.story ?? e.id;
-        const png = join(outDir, `${e.id}.png`);
-        const t = performance.now();
-        // What this story's failed switch said (its import, a loader that threw): its own.
-        /** @type {RuntimeSignals | undefined} */
-        let failedSwitch;
-        try {
-          if (ctxKey !== cfg.key) {
-            loadedGlobals = null;
-            last = null;
-            await context?.close();
-            const b = await pool.get(cfg.browser);
-            context = await b.newContext({
-              viewport: { width: cfg.vp[0], height: cfg.vp[1] },
-              deviceScaleFactor: 1,
-              reducedMotion: 'reduce',
-              // `light` or `dark` (schema `$defs/mode`).
-              colorScheme: /** @type {'light' | 'dark'} */ (cfg.scheme),
-            });
-            await context.addInitScript(installSeededRandom, RANDOM_SEED);
-            await context.addInitScript(
-              runtimeHook,
-              REACT_DEV_WARNINGS.map((re) => re.source)
-            );
-            if (counting) {
-              await context.addInitScript(reactHook);
-              await context.addInitScript(reactProbe);
-            }
-            page = await context.newPage();
-            watchRequests(page, failed);
-            ctxKey = cfg.key;
-          }
-          // Only a width entry's page can be at another size: resize it in place.
-          const size = page.viewportSize();
-          if (size && (size.width !== cfg.vp[0] || size.height !== cfg.vp[1]))
-            await page.setViewportSize({ width: cfg.vp[0], height: cfg.vp[1] });
-          failed.length = 0;
-          const g = e.globals ?? globals;
-          // Switch stories inside the loaded preview (~40 ms) instead of reloading the
-          // Storybook bundle (~600 ms). A new page, new globals or a failed switch reloads.
-          const canSwitch = fastSwitch && loadedGlobals === g;
-          // A switch keeps the page: its render counters start again, and its runtime window (switchStory).
-          if (canSwitch && counting) await page.evaluate(RESET_RENDERS).catch(() => {});
-          // A width entry never reuses the mount of an earlier width: it remounts its story.
-          const sw = canSwitch ? await switchStory(page, storyId, e.width != null) : null;
-          addTail(sw?.tail ?? []);
-          const switched = sw?.rendered === true;
-          if (!switched) {
-            // What the last story's page said after its read, before this load replaces it. After a
-            // switch that never rendered, the last story's is only `sw.tail`: what the page said
-            // since is this story's failed attempt, added to what its page load says.
-            const before = last !== null || sw ? await readRuntime(page) : null;
-            if (sw) failedSwitch = runtimeOf(before, roots);
-            else addTail([before]);
-            last = null;
-            const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(storyId)}&viewMode=story${g ? `&globals=${g}` : ''}`;
-            // A connection that broke (lib/retry.mjs NAV_CODES, e.g. Windows' ERR_NO_BUFFER_SPACE) is
-            // retried once on a fresh page; an answer (an HTTP error, Storybook's error screen) never.
-            const { value: resp } = await retryOnce(
-              () => page.goto(url, { waitUntil: 'networkidle', timeout: 30000 }),
-              {
-                when: (err) => navErrorCode(err) !== null,
-                before: async () => {
-                  await page.close().catch(() => {});
-                  page = await /** @type {BrowserContext} */ (context).newPage();
-                  if (e.width != null)
-                    await page.setViewportSize({ width: cfg.vp[0], height: cfg.vp[1] });
-                  watchRequests(page, failed);
-                },
-              }
-            ).catch((err) => {
-              // A page whose navigation failed is left on chrome-error://, and the next entry's
-              // navigation on it is interrupted: the next entry starts on a fresh context and page.
-              ctxKey = null;
-              throw err;
-            });
-            if (resp && !resp.ok()) throw new Error(`HTTP ${resp.status()}`);
-            loadedGlobals = g;
-            reloads++;
-          }
-          capturing++;
-          results[i] = await captureEntry(
-            page,
-            e,
-            {
-              storyId,
-              png,
-              browser: cfg.browser,
-              fresh: !switched,
-              failed,
-              t,
-              concurrency: capturing,
-            },
-            run
-          ).finally(() => capturing--);
-          // Unread (a page stuck mid-navigation): an alert, and the next entry starts on a fresh page,
-          // so nothing this page says later is counted against it.
-          const read = await readRuntime(page);
-          const runtime = read
-            ? runtimeOf(read, roots)
-            : { errors: [], warnings: [], unread: /** @type {const} */ (true) };
-          const own = mergeRuntime(failedSwitch, runtime);
-          if (own) results[i].runtime = own;
-          if (read) last = i;
-          else ctxKey = null;
-          // Leave nothing behind for the next story on this page: pointer, focus, scroll.
-          if (fastSwitch) await resetPage(page);
-        } catch (err) {
-          // What the page said before it failed (a story that threw): context for the error. The next
-          // entry adds nothing to it: an unread one is no alert beside the error.
-          last = null;
-          const runtime = mergeRuntime(
-            failedSwitch,
-            page ? runtimeOf(await readRuntime(page), roots) : undefined
-          );
-          results[i] = {
-            id: e.id,
-            png: null,
-            ms: performance.now() - t,
-            // Playwright, captureEntry and the throws above reject with an Error.
-            error: /** @type {Error} */ (err).message.split('\n')[0],
-            ...(runtime ? { runtime } : {}),
-          };
-        }
-        onEntry?.(++done, e);
+    /**
+     * A new context and page for `cfg` (the last one closed): nothing a page said before counts.
+     * @param {ReturnType<typeof cfgOf>} cfg
+     */
+    const openContext = async (cfg) => {
+      // Until the new page is open: a throw on the way leaves the next entry to open its own.
+      ctxKey = null;
+      loadedGlobals = null;
+      last = null;
+      await context?.close();
+      const b = await pool.get(cfg.browser);
+      context = await b.newContext({
+        viewport: { width: cfg.vp[0], height: cfg.vp[1] },
+        deviceScaleFactor: 1,
+        reducedMotion: 'reduce',
+        // `light` or `dark` (schema `$defs/mode`).
+        colorScheme: /** @type {'light' | 'dark'} */ (cfg.scheme),
+      });
+      await context.addInitScript(installSeededRandom, RANDOM_SEED);
+      await context.addInitScript(
+        runtimeHook,
+        REACT_DEV_WARNINGS.map((re) => re.source)
+      );
+      if (counting) {
+        await context.addInitScript(reactHook);
+        await context.addInitScript(reactProbe);
       }
-      active.delete(unit);
+      page = await context.newPage();
+      watchRequests(page, failed);
+      ctxKey = cfg.key;
+    };
+    // Closed however the loop ends: a throw outside an entry's own handler too.
+    try {
+      for (;;) {
+        if (signal?.aborted) break;
+        // The next unit; once there are none, part of a width unit another page is still on.
+        const unit = next < queue.length ? queue[next++] : steal(active, stories);
+        if (!unit) break;
+        active.add(unit);
+        loadedGlobals = null; // a new story file starts on a fresh page load
+        while (unit.length) {
+          if (signal?.aborted) break;
+          // Taken from the front, so a page that steals from this unit takes what is left.
+          const i = /** @type {number} */ (unit.shift());
+          const e = stories[i];
+          const cfg = cfgOf(e);
+          const storyId = e.story ?? e.id;
+          const png = join(outDir, `${e.id}.png`);
+          const t = performance.now();
+          // What this story's failed switch said (its import, a loader that threw): its own.
+          /** @type {RuntimeSignals | undefined} */
+          let failedSwitch;
+          try {
+            if (ctxKey !== cfg.key) await openContext(cfg);
+            // Only a width entry's page can be at another size: resize it in place.
+            const size = page.viewportSize();
+            if (size && (size.width !== cfg.vp[0] || size.height !== cfg.vp[1]))
+              await page.setViewportSize({ width: cfg.vp[0], height: cfg.vp[1] });
+            failed.length = 0;
+            const g = e.globals ?? globals;
+            // Switch stories inside the loaded preview (~40 ms) instead of reloading the
+            // Storybook bundle (~600 ms). A new page, new globals or a failed switch reloads.
+            const canSwitch = fastSwitch && loadedGlobals === g;
+            // A switch keeps the page: its render counters start again, and its runtime window (switchStory).
+            if (canSwitch && counting) await page.evaluate(RESET_RENDERS).catch(() => {});
+            // A width entry never reuses the mount of an earlier width: it remounts its story.
+            let sw = canSwitch ? await switchStory(page, storyId, e.width != null) : null;
+            // A window that could not be read (a story replaced the hook, the switch's script
+            // failed): the last story is `unread`, and this one starts on a fresh page.
+            if (addTail(sw?.tail ?? [])) {
+              await openContext(cfg);
+              sw = null;
+            }
+            const switched = sw?.rendered === true;
+            if (!switched) {
+              // What the last story's page said after its read, before this load replaces it. After a
+              // switch that never rendered, the last story's is only `sw.tail`: what the page said
+              // since is this story's failed attempt, added to what its page load says.
+              const before = last !== null || sw ? await readRuntime(page) : null;
+              if (sw) failedSwitch = runtimeOf(before, roots);
+              // A window that could not be read is `unread` (runtimeOf, tailOf): this story loads
+              // on a fresh page.
+              const fresh = sw ? before === UNREADABLE : addTail([before]);
+              last = null;
+              if (fresh) await openContext(cfg);
+              const url = `${baseUrl}/iframe.html?id=${encodeURIComponent(storyId)}&viewMode=story${g ? `&globals=${g}` : ''}`;
+              // A connection that broke (lib/retry.mjs NAV_CODES, e.g. Windows' ERR_NO_BUFFER_SPACE) is
+              // retried once on a fresh page; an answer (an HTTP error, Storybook's error screen) never.
+              const { value: resp } = await retryOnce(
+                () => page.goto(url, { waitUntil: 'networkidle', timeout: 30000 }),
+                {
+                  when: (err) => navErrorCode(err) !== null,
+                  before: async () => {
+                    await page.close().catch(() => {});
+                    page = await /** @type {BrowserContext} */ (context).newPage();
+                    if (e.width != null)
+                      await page.setViewportSize({ width: cfg.vp[0], height: cfg.vp[1] });
+                    watchRequests(page, failed);
+                  },
+                }
+              ).catch((err) => {
+                // A page whose navigation failed is left on chrome-error://, and the next entry's
+                // navigation on it is interrupted: the next entry starts on a fresh context and page.
+                ctxKey = null;
+                throw err;
+              });
+              if (resp && !resp.ok()) throw new Error(`HTTP ${resp.status()}`);
+              loadedGlobals = g;
+              reloads++;
+            }
+            capturing++;
+            results[i] = await captureEntry(
+              page,
+              e,
+              {
+                storyId,
+                png,
+                browser: cfg.browser,
+                fresh: !switched,
+                failed,
+                t,
+                concurrency: capturing,
+              },
+              run
+            ).finally(() => capturing--);
+            // Unread (a page stuck mid-navigation, a hook a story replaced): an alert, and the next
+            // entry starts on a fresh page, so nothing this page says later is counted against it.
+            const read = await readRuntime(page);
+            const own = mergeRuntime(failedSwitch, runtimeOf(read, roots));
+            if (own) results[i].runtime = own;
+            if (read !== UNREADABLE) last = i;
+            else ctxKey = null;
+            // Leave nothing behind for the next story on this page: pointer, focus, scroll.
+            if (fastSwitch) await resetPage(page);
+          } catch (err) {
+            // What the page said before it failed (a story that threw): context for the error. The
+            // next entry adds nothing to it, and starts on a fresh page when this window could not
+            // be read.
+            last = null;
+            const read = page ? await readRuntime(page) : null;
+            if (read === UNREADABLE) ctxKey = null;
+            const runtime = mergeRuntime(failedSwitch, runtimeOf(read, roots));
+            results[i] = {
+              id: e.id,
+              png: null,
+              ms: performance.now() - t,
+              // Playwright, captureEntry and the throws above reject with an Error.
+              error: /** @type {Error} */ (err).message.split('\n')[0],
+              ...(runtime ? { runtime } : {}),
+            };
+          }
+          onEntry?.(++done, e);
+        }
+        active.delete(unit);
+      }
+    } finally {
+      // Set inside openContext: TypeScript would narrow it to its first value, null, here.
+      await /** @type {BrowserContext | null} */ (context)?.close();
     }
-    await context?.close();
   }
 
   await Promise.all(Array.from({ length: Math.max(1, concurrency) }, worker));

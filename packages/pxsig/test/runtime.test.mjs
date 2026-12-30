@@ -2,6 +2,9 @@
 // a row's `runtime`, two of them merged, its counts and lines, the runtime gate (an error fails even when the pixels
 // pass; warnings never do; `off` fails nothing) and the renders `check --update` refuses. In process.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   isReactDevWarning,
@@ -10,12 +13,18 @@ import {
   MAX_CHARS,
   mergeRuntime,
   messageOf,
+  readOf,
   runtimeCounts,
+  tailOf,
   runtimeLines,
   runtimeOf,
   runtimeRefused,
   runtimeText,
+  UNREADABLE,
 } from '../src/lib/runtime.mjs';
+import { BIDI_CLASS } from '../src/lib/bidi.mjs';
+import { renderStories, switchStory } from '../src/lib/capture/render.mjs';
+import { readRuntime } from '../src/lib/capture/runtime.mjs';
 import { buildRow, summarize } from '../src/lib/rows.mjs';
 import {
   checkCounts,
@@ -47,6 +56,70 @@ test('a message: substitutions, the first line, bounded', () => {
   assert.equal(long.length, MAX_CHARS);
   assert.ok(long.endsWith('…'));
   assert.equal(messageOf([]), '');
+});
+
+test('a message: its first line with text once escape sequences, control and bidirectional characters go; a lone \\r or U+2028 ends a line', () => {
+  const none = localRoots({ home: null, workspace: null });
+  const cases = [
+    ['\x1b[31mred\x1b[0m boom\rfake line\x07\x00', 'red boom'],
+    ['\x1b[1;31mTypeError\x1b[39;22m: x is undefined', 'TypeError: x is undefined'],
+    ['\x1b]0;title\x07a \x1b]8;;https://x/y\x1b\\link\x1b]8;;\x1b\\ b', 'a link b'],
+    ['\x9b2Jcleared', 'cleared'],
+    ['one\u2028two', 'one'],
+    ['one\u2029two', 'one'],
+    ['one\x85two', 'one'],
+    ['one\r\ntwo', 'one'],
+    ['a\tb\vc\fd', 'a b c d'],
+    ['bell\x07 del\x7f c1\x91 nul\x00 esc\x1b', 'bell del c1 nul esc'],
+    // The first line is cut before escape sequences go: one never reaches into the next line.
+    ['a\x1b]0;t\nsecond\x07third', 'a'],
+    ['a\x1b[31\nb', 'a'],
+    // A line that holds no text once cleaned is skipped: the message is the first one with text.
+    ['\x1b[0m\nreal message', 'real message'],
+    ['\x1b[2K\rLoading', 'Loading'],
+    ['\x85text', 'text'],
+    ['  \x07 \n\t\u202e\r\nlast\nnot this', 'last'],
+    ['\x1b[0m\n\x07', ''],
+    // A control string without its terminator ends at the line's end (the hook's 1000-character
+    // cut through an OSC 8 link), or at the next ESC.
+    ['see \x1b]8;;https://x/y', 'see'],
+    ['see \x1b]8;;https://x/y\x1b[1mbold', 'see bold'],
+    // Every ECMA-48 form: other escape sequences, and DCS, SOS, PM, APC up to ST, also as C1.
+    ['a\x1b(Bb\x1b7c\x1b8d\x1b=e\x1b#8f', 'abcdef'],
+    ['a\x1bPq#0;2\x1b\\b\x1bXsos\x1b\\c\x1b^pm\x1b\\d\x1b_apc\x1b\\e', 'abcde'],
+    ['a\x90dcs\x9cb\x98sos\x9cc\x9epm\x9cd\x9fapc\x9ce\x9dosc\x07f', 'abcdef'],
+    // Unicode's Bidi_Control characters (lib/bidi.mjs) reorder what a reader sees.
+    ['a\u202eb\u202cc \u2066d\u2069 \u200ee\u200f', 'abc d e'],
+    ['\u2067\u2068f\u202a\u202b\u202dg\u061c', 'fg'],
+    // A page cannot write the placeholders the folders are replaced with.
+    ['\x01H\x01/x.js', 'H/x.js'],
+  ];
+  for (const [input, kept] of cases)
+    assert.equal(messageOf([input], none), kept, JSON.stringify(input));
+  // Linear in the line's length, whatever the line: 200,000 characters of each form.
+  for (const unit of [
+    '\x1b[',
+    '\x1b[1',
+    '\x1b]',
+    '\x1b]x',
+    '\x1bP',
+    '\x9b',
+    '\x9d',
+    '\x1b(',
+    '\x1b ',
+    '\x1b[0m\n',
+    '\n',
+  ]) {
+    const t0 = performance.now();
+    messageOf([unit.repeat(Math.ceil(200_000 / unit.length))], none);
+    assert.ok(
+      performance.now() - t0 < 500,
+      `${JSON.stringify(unit)}: ${performance.now() - t0} ms`
+    );
+  }
+  // Substituted values are cleaned too.
+  assert.equal(messageOf(['%s!', '\x1b[2Jboom'], none), 'boom!');
+  assert.equal(messageOf(['\x1b[31m%s\x1b[0m', 'x\u0000y'], none), 'xy');
 });
 
 test('a message: a URL keeps its last path segment, or is <url> without a path', () => {
@@ -242,6 +315,237 @@ test("a row's runtime: nothing said is no key; errors and warnings capped, the r
   });
 });
 
+test("a read that is not the hook's shape is unread, never a throw", async () => {
+  const ok = read({ errors: [{ source: 'console', parts: ['x'] }] });
+  assert.deepEqual(readOf(ok), ok);
+  const bad = [
+    'x',
+    42,
+    [],
+    { ...ok, errors: 'x' },
+    { ...ok, warnings: undefined },
+    { ...ok, errors: [{ source: 'console', parts: [42] }] },
+    { ...ok, errors: [{ source: 'console', parts: 'x' }] },
+    { ...ok, errors: [{ source: 'other', parts: ['x'] }] },
+    { ...ok, errors: [null] },
+    { ...ok, errorCount: '3' },
+    { ...ok, errorCount: -1 },
+    { ...ok, warningCount: 1.5 },
+    { ...ok, longTasks: '3' },
+    { ...ok, longTasks: Number.POSITIVE_INFINITY },
+    { ...ok, longestMs: Number.NaN },
+    { ...ok, longestMs: '60' },
+  ];
+  for (const b of bad) {
+    assert.equal(readOf(b), null, JSON.stringify(b));
+    assert.deepEqual(runtimeOf(b), { errors: [], warnings: [], unread: true }, JSON.stringify(b));
+  }
+  // Bounded as the hook bounds it: 10 messages, 8 parts of 1000 characters.
+  const big = readOf(
+    read({
+      errors: Array.from({ length: 30 }, () => ({
+        source: 'console',
+        parts: Array.from({ length: 20 }, () => 'y'.repeat(5000)),
+      })),
+      errorCount: 30,
+    })
+  );
+  assert.equal(big?.errors.length, KEEP);
+  assert.equal(big?.errors[0].parts.length, 8);
+  assert.equal(big?.errors[0].parts[0].length, 1000);
+  assert.deepEqual(runtimeOf(UNREADABLE), { errors: [], warnings: [], unread: true });
+  // A window that could not be read before a reload marks the last story unread, and asks for a
+  // fresh page.
+  assert.deepEqual(tailOf([UNREADABLE]), {
+    runtime: { errors: [], warnings: [], unread: true },
+    fresh: true,
+  });
+});
+
+/**
+ * Run a page-side function as Playwright would, against a stub `window`.
+ * @param {Record<string, unknown>} win
+ */
+const pageOn = (win) =>
+  /** @type {import('playwright').Page} */ (
+    /** @type {unknown} */ ({
+      evaluate: async (/** @type {(a: unknown) => unknown} */ fn, /** @type {unknown} */ arg) => {
+        const g = /** @type {Record<string, unknown>} */ (globalThis);
+        g.window = win;
+        try {
+          return await fn(arg);
+        } finally {
+          delete g.window;
+        }
+      },
+    })
+  );
+/** A hook whose `take` gives `v`, or throws when `v` is an Error. */
+const hookGiving = (/** @type {unknown} */ v) => ({
+  take() {
+    if (v instanceof Error) throw v;
+    return v;
+  },
+});
+const rejecting = /** @type {import('playwright').Page} */ (
+  /** @type {unknown} */ ({
+    evaluate: async () => {
+      throw new Error('Target page, context or browser has been closed');
+    },
+  })
+);
+
+test('a window read before a reload: every way it fails is UNREADABLE, as a malformed one', async (t) => {
+  const ok = read({ errors: [{ source: 'console', parts: ['x'] }], errorCount: 1 });
+  assert.deepEqual(await readRuntime(pageOn({ __pxsigRuntime: hookGiving(ok) })), ok);
+  const failing = {
+    'a rejected evaluate': rejecting,
+    'no hook': pageOn({}),
+    'a hook set to null': pageOn({ __pxsigRuntime: null }),
+    'a hook replaced with {}': pageOn({ __pxsigRuntime: {} }),
+    'a take that throws': pageOn({ __pxsigRuntime: hookGiving(new Error('take')) }),
+    'a take that gives nothing': pageOn({ __pxsigRuntime: hookGiving(undefined) }),
+    'a malformed window': pageOn({ __pxsigRuntime: hookGiving({ errors: 'x', warnings: [] }) }),
+  };
+  for (const [how, page] of Object.entries(failing))
+    assert.equal(await readRuntime(page), UNREADABLE, how);
+  // A read that takes over 2 s.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const hung = readRuntime(
+    /** @type {import('playwright').Page} */ (
+      /** @type {unknown} */ ({ evaluate: () => new Promise(() => {}) })
+    )
+  );
+  const settled = () =>
+    Promise.race([hung, new Promise((ok) => setImmediate(() => ok('pending')))]);
+  t.mock.timers.tick(1999);
+  assert.equal(await settled(), 'pending');
+  t.mock.timers.tick(1);
+  assert.equal(await settled(), UNREADABLE);
+});
+
+test("a story switch's windows: every way one fails is UNREADABLE, so the last story is unread on a fresh page", async () => {
+  const ok = read({ warnings: [{ source: 'console', parts: ['teardown'] }], warningCount: 1 });
+  /** A loaded preview that renders whatever it is asked to, emitting `storyChanged` first. */
+  const preview = (/** @type {Record<string, unknown>} */ extra) => {
+    /** @type {Record<string, Function[]>} */
+    const on = {};
+    const pv = {
+      currentRender: { id: 'a--old' },
+      channel: {
+        on: (/** @type {string} */ n, /** @type {Function} */ f) => (on[n] ??= []).push(f),
+        off: (/** @type {string} */ n, /** @type {Function} */ f) => {
+          on[n] = (on[n] ?? []).filter((x) => x !== f);
+        },
+        emit: (/** @type {string} */ _n, /** @type {{ storyId: string }} */ { storyId }) => {
+          for (const f of on.storyChanged ?? []) f();
+          pv.currentRender = { id: storyId };
+          for (const f of on.storyRendered ?? []) f();
+        },
+      },
+    };
+    return pageOn({ __STORYBOOK_PREVIEW__: pv, ...extra });
+  };
+  // Read: one window as the switch starts, one once the last story is torn down.
+  const good = await switchStory(preview({ __pxsigRuntime: hookGiving(ok) }), 'a--new');
+  assert.deepEqual(good, { rendered: true, tail: [ok, ok] });
+  assert.equal(tailOf(good.tail).fresh, false);
+  const failing = {
+    'a rejected evaluate': rejecting,
+    'no hook': preview({}),
+    'a hook set to null': preview({ __pxsigRuntime: null }),
+    'a hook replaced with {}': preview({ __pxsigRuntime: {} }),
+    'a take that throws': preview({ __pxsigRuntime: hookGiving(new Error('take')) }),
+    'a take that gives nothing': preview({ __pxsigRuntime: hookGiving(undefined) }),
+  };
+  for (const [how, page] of Object.entries(failing)) {
+    const sw = await switchStory(page, 'a--new');
+    assert.ok(sw.tail.length > 0 && sw.tail.every((w) => w === UNREADABLE), how);
+    assert.deepEqual(
+      tailOf(sw.tail),
+      { runtime: { errors: [], warnings: [], unread: true }, fresh: true },
+      how
+    );
+  }
+});
+
+test("a switch's windows: added to the last story; one not in the hook's shape is unread and asks for a fresh page", () => {
+  const ok = read({ warnings: [{ source: 'console', parts: ['late'] }] });
+  assert.deepEqual(tailOf([]), { runtime: undefined, fresh: false });
+  assert.deepEqual(tailOf([null, ok, undefined]), {
+    runtime: { errors: [], warnings: [{ source: 'console', message: 'late' }] },
+    fresh: false,
+  });
+  assert.deepEqual(tailOf([ok, { errors: 'x' }]), {
+    runtime: {
+      errors: [],
+      warnings: [{ source: 'console', message: 'late' }],
+      unread: true,
+    },
+    fresh: true,
+  });
+});
+
+/**
+ * A browser whose context and page answer just enough of renderStories: every navigation fails
+ * (an entry's own error), and `closed` counts the contexts closed.
+ */
+function stubBrowser() {
+  const page = {
+    on() {},
+    viewportSize: () => ({ width: 900, height: 600 }),
+    goto: async () => {
+      throw new Error('no Storybook here');
+    },
+    evaluate: async () => null,
+    close: async () => {},
+  };
+  const b = {
+    opened: 0,
+    closed: 0,
+    newContext: async () => {
+      b.opened++;
+      return {
+        addInitScript: async () => {},
+        newPage: async () => page,
+        close: async () => {
+          b.closed++;
+        },
+      };
+    },
+  };
+  return b;
+}
+
+test("a render worker closes its context however its loop ends, a throw outside an entry's handler too", async (t) => {
+  const out = mkdtempSync(join(tmpdir(), 'pxsig-runtime-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const stories = [{ id: 'a--b' }, { id: 'a--c' }];
+  const done = stubBrowser();
+  const r = await renderStories(/** @type {never} */ (done), stories, out);
+  assert.deepEqual(
+    r.results.map((x) => x.error),
+    ['no Storybook here', 'no Storybook here']
+  );
+  // The stub page's reads give nothing: a render that threw carries `unread` beside its error.
+  assert.deepEqual(
+    r.results.map((x) => x.runtime),
+    [0, 1].map(() => ({ errors: [], warnings: [], unread: true }))
+  );
+  // A failed navigation starts the next entry on a fresh context: two opened, both closed.
+  assert.deepEqual([done.opened, done.closed], [2, 2]);
+  const thrown = stubBrowser();
+  await assert.rejects(
+    renderStories(/** @type {never} */ (thrown), stories, out, {
+      onEntry: () => {
+        throw new Error('onEntry');
+      },
+    }),
+    /onEntry/
+  );
+  assert.deepEqual([thrown.opened, thrown.closed], [1, 1]);
+});
+
 const entry = { id: 'a--b@light', story: 'a--b', mode: 'light' };
 const passing = { id: entry.id, pass: true, metrics: { ssim: 1 }, color: null };
 const boom = /** @type {RuntimeSignals} */ ({
@@ -432,4 +736,23 @@ test('React development warnings, as React 18 and 19 log them, are warnings', ()
     false
   );
   assert.equal(isReactDevWarning(undefined), false);
+});
+
+test("the bidirectional controls are Unicode's Bidi_Control, exactly", () => {
+  const ours = new RegExp(`^[${BIDI_CLASS}]$`);
+  const unicode = /^\p{Bidi_Control}$/u;
+  /** @type {number[]} */
+  const differ = [];
+  for (let cp = 0; cp <= 0x10ffff; cp++) {
+    if (cp >= 0xd800 && cp <= 0xdfff) continue;
+    const ch = String.fromCodePoint(cp);
+    if (ours.test(ch) !== unicode.test(ch)) differ.push(cp);
+  }
+  assert.deepEqual(differ, []);
+  assert.equal(
+    Array.from({ length: 0x3000 }, (_, cp) => String.fromCodePoint(cp)).filter((c) =>
+      unicode.test(c)
+    ).length,
+    12
+  );
 });

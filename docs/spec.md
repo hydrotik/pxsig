@@ -610,11 +610,24 @@ key.
 ```
 
 `source` is `exception` (an uncaught error), `rejection` (an unhandled promise rejection),
-`console`, or, among the warnings, `react` (a React development warning, below). Each message is its
-first line with the console's `%s` substitutions applied, at most 200 characters. This user's home
-folder and the project's workspace folder are replaced wherever they occur in it: as written, with
-either `/` or `\` between their parts (or `%2F`, `%5C`, as `encodeURIComponent` writes them, `\/`,
-or two backslashes inside the folder, as `JSON.stringify` writes an object), with any other
+`console`, or, among the warnings, `react` (a React development warning, below). Each message is
+the first of its lines that is not empty once cleaned (below), with the console's `%s`
+substitutions applied, at most 200 characters: a line that only resets a colour or clears the
+terminal's line (`ESC [ 0 m`, `ESC [ 2 K` before `\r`) is skipped. A line ends at `\n`, `\r`, NEL,
+U+2028 or U+2029, and the message is cut into lines before anything is removed from them. From a
+line, its ECMA-48 escape sequences are removed: a control sequence (CSI, `ESC [` or `0x9B`, up to
+its final byte, such as a colour or a cursor move), a control string (OSC, such as a title or a
+link, DCS, SOS, PM and APC, as `ESC` and `]`, `P`, `X`, `^` or `_`, or as their C1 characters) up
+to its terminator (BEL or ST) or, without one, to the next `ESC` or the line's end, and any other
+escape sequence (`ESC`, intermediate bytes `0x20`-`0x2F`, a final byte `0x30`-`0x7E`, such as
+`ESC ( B`). A tab, vertical tab or form feed becomes a space, and the other control characters
+(C0, DEL, C1) and Unicode's Bidi_Control characters (U+061C, U+200E, U+200F, U+202A-U+202E,
+U+2066-U+2069) are removed, then the line is trimmed: a terminal acts on the controls, XML 1.0
+forbids the C0 ones, the bidirectional ones reorder what a reader sees, and none holds text. This
+user's home folder and the project's
+workspace folder are replaced wherever they occur in it: as written, with either `/` or `\`
+between their parts (or `%2F`, `%5C`, as `encodeURIComponent` writes them, `\/`, or two
+backslashes inside the folder, as `JSON.stringify` writes an object), with any other
 character percent-encoded (`%20`, `%27`), with a typographic apostrophe for a straight one, and in
 any letter case on macOS and Windows. This can also shorten a longer sibling name: with the home
 folder `/srv/jan`, `/srv/jane/x.js` becomes `~e/x.js` before the path is cut. Either folder alone
@@ -635,11 +648,13 @@ Storybook emits `storyPrepared` for the story (just before it renders it) to the
 entry's window, so the page's boot (the bundle loading, the preview starting, the story file's
 import) alerts on no story. On a page without that event every long task in the window counts.
 
-When the page's messages cannot be read (the read fails or takes over 2 s), the row has
+When the page's messages cannot be read (the read fails, as when a story deleted or replaced
+`window.__pxsigRuntime`, takes over 2 s, or is not the shape pxsig's page hook writes), once its
+capture is done, before a reload, during a story switch or after a render that failed, the row has
 `unread: true` and counts one warning, and the next entry starts on a fresh page. What the page
 logged in that window is lost: an error in it is not counted, and the entry passes the runtime
-gate with that one warning. A render that failed keeps what its page said before it failed,
-beside its `error`.
+gate with that one warning. A render that failed keeps what its page said before it failed beside
+its `error`, or carries `unread: true` beside it when its page could not be read.
 
 Errors fail the check through the `runtime` gate ([configuration.md](configuration.md#enforcement)),
 even when the pixels pass; the row's `pass` stays the pixel verdict. Warnings, long tasks and
