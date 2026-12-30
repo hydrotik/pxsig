@@ -6,18 +6,18 @@
  */
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { dashboardSource } from '../src/lib/dashboard-source.mjs';
+import { dashboardSource, load } from '../src/lib/dashboard-source.mjs';
 import { checkAdapter } from '../src/dashboard-check/adapter.mjs';
 import { tempDir } from './fixture.mjs';
 
 const src = dashboardSource();
-const load = (/** @type {string} */ f) => import(pathToFileURL(join(src, f)).href);
-/** @type {import('../src/types/t4.js').DashboardBuildConfig} */
-const { resolveAdapter } = await load('build-config.mjs');
-/** @type {import('../src/types/t4.js').DashboardUiTools} */
-const { readConformance } = await load('ui-tools.mjs');
+const { resolveAdapter } = /** @type {import('../src/types/t4.js').DashboardBuildConfig} */ (
+  await load(src, 'build-config.mjs')
+);
+const { readConformance } = /** @type {import('../src/types/t4.js').DashboardUiTools} */ (
+  await load(src, 'ui-tools.mjs')
+);
 const at = (/** @type {Partial<Parameters<typeof checkAdapter>[0]>} */ o) =>
   checkAdapter({
     spec: undefined,
