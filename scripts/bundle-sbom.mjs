@@ -9,31 +9,49 @@
  *   node scripts/bundle-sbom.mjs --dashboard <dir> --sbom <file.cdx.json> [--base <dir>]
  *   node scripts/bundle-sbom.mjs --dashboard <dir> --list [--base <dir>]
  *
- * The packages are read from the module paths the unminified build keeps as comments
- * (`// ../../node_modules/.pnpm/<name>@<version>_<peers>/node_modules/<name>/…`). A licence comes
- * from the dashboard's BUILD.json (`bundled`, written by scripts/build-record.mjs when the bundle
- * was built), else from the package's package.json at that path resolved against --base (the
- * folder the build ran in; default packages/dashboard). A run replaces the components an earlier
- * run added, and the output is sorted, so the same inputs give the same file.
+ * The packages are the dashboard's BUILD.json `bundled` list (scripts/build-record.mjs), which this
+ * repository's build takes from its module graph (`bundledGraphPlugin` below: every module inside a
+ * node_modules folder, by the package.json it belongs to), together with the module paths the
+ * unminified build keeps as comments (`// ../../node_modules/.pnpm/<name>@<version>_<peers>/…`, or
+ * `// node_modules/<name>/…` with no version). Which files each package is in comes from BUILD.json
+ * (the module graph's chunks and assets), else from which files' module paths name it. A
+ * version or licence a comment's path does not give comes from BUILD.json, else from the package's
+ * package.json at that path resolved against --base (the folder the build ran in; default
+ * packages/dashboard). A run replaces the components an earlier run added, and the output is
+ * sorted, so the same inputs give the same file.
  * Node >= 22, no dependencies. Exit 1 on a failure, 2 on a usage error.
  *
- * @typedef {{ name: string, version: string | null, path: string, license?: string | null, files?: string[] }} Bundled
+ * @typedef {{ name: string, version: string | null, path?: string, license?: string | null, files?: string[] }} Bundled
  * @typedef {{ ref: string, dependsOn?: string[] }} CdxDependency
  * @typedef {{ 'bom-ref'?: string, purl?: string, [key: string]: unknown }} CdxComponent
  * @typedef {{ components?: CdxComponent[], dependencies?: CdxDependency[], [key: string]: unknown }} Cdx
  */
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const REF_PREFIX = 'pxsig-dashboard|';
+/**
+ * The module graph's package list, which `bundledGraphPlugin` writes at the top of the build's
+ * output folder and scripts/build-record.mjs reads into BUILD.json and removes: it never ships.
+ */
+export const GRAPH_FILE = '.bundled.json';
 const defaultBase = fileURLToPath(new URL('../packages/dashboard', import.meta.url));
 
 // <prefix>node_modules/.pnpm/<key>/node_modules/<name>/  — a pnpm store path; the key starts with
 // the name (`/` as `+`), `@`, the version, then `_<peers>` when the package has peers.
 const PNPM =
   /([^\s"'`()]*?node_modules\/\.pnpm\/([^/\s"'`]+)\/node_modules\/((?:@[^/\s"'`]+\/)?[^/\s"'`]+))\//g;
-// <prefix>node_modules/<name>/ outside the pnpm store (an npm or yarn layout): no version in it.
+// <prefix>node_modules/<name>/ outside the pnpm store (an npm or yarn layout, or a
+// pnpm build whose bundler writes the path through the link): no version in it.
 const FLAT =
   /([^\s"'`()]*?(?<!\.pnpm\/[^/\s]+\/)node_modules\/((?:@[^/.\s"'`][^/\s"'`]*\/)?[^/.\s"'`][^/\s"'`]*))\//g;
 
@@ -83,8 +101,141 @@ export function licenseOf(pj) {
 }
 
 /**
+ * The package a module of a build belongs to: below the last node_modules folder of the module's
+ * real path, the nearest package.json upward whose `name` is the name that path gives
+ * (`node_modules/<name>/` or `node_modules/@<scope>/<name>/`). Null for a module outside any
+ * node_modules folder (this repository's own source, a linked workspace package), a virtual module,
+ * or one whose package.json cannot be found.
+ * @param {string} id  a module id, as the bundler gives it (an absolute path, maybe with a query)
+ * @returns {{ name: string, version: string | null, license: string | null } | null}
+ */
+export function packageOf(id) {
+  const path = id.split('?')[0];
+  if (path.startsWith('\0') || !isAbsolute(path) || !existsSync(path)) return null;
+  const real = realpathSync(path);
+  const parts = real.split(sep);
+  const at = parts.lastIndexOf('node_modules');
+  if (at < 0 || at + 1 >= parts.length - 1) return null;
+  const scoped = parts[at + 1].startsWith('@');
+  const name = scoped ? `${parts[at + 1]}/${parts[at + 2]}` : parts[at + 1];
+  const top = parts.slice(0, at + 1).join(sep);
+  for (let dir = dirname(real); dir.length > top.length; dir = dirname(dir)) {
+    const file = join(dir, 'package.json');
+    if (!existsSync(file)) continue;
+    /** @type {{ name?: unknown, version?: unknown, license?: unknown, licenses?: unknown }} */
+    let pj;
+    try {
+      // a package.json: `name` and `version` are strings when set
+      pj = /** @type {typeof pj} */ (JSON.parse(readFileSync(file, 'utf8')));
+    } catch {
+      continue;
+    }
+    if (pj.name !== name) continue; // a nested package.json (`{ "type": "module" }`) or another package
+    return {
+      name,
+      version: typeof pj.version === 'string' ? pj.version : null,
+      license: licenseOf(pj),
+    };
+  }
+  return null;
+}
+
+/** @typedef {{ name: string, version: string | null, license: string | null, files: string[] }} GraphPackage */
+
+/**
+ * The packages that modules belong to (`packageOf`), one per name and version, sorted, each with
+ * the output files its modules are in (sorted).
+ * @param {Iterable<[id: string, file: string]>} placed  a module id and an output file that holds it
+ * @returns {GraphPackage[]}
+ */
+export function graphPackages(placed) {
+  /** @type {Map<string, GraphPackage>} */
+  const found = new Map();
+  for (const [id, file] of placed) {
+    const p = packageOf(id);
+    if (!p) continue;
+    const key = `${p.name}@${p.version ?? ''}`;
+    const had = found.get(key) ?? { ...p, files: [] };
+    if (!had.files.includes(file)) had.files.push(file);
+    found.set(key, had);
+  }
+  return [...found.values()]
+    .map((p) => ({ ...p, files: p.files.sort(cmp) }))
+    .sort((a, b) => cmp(a.name, b.name) || cmp(a.version ?? '', b.version ?? ''));
+}
+
+/** A stylesheet request: its code goes to the build's CSS files, not to the chunk's script. */
+const CSS = /\.(css|less|sass|scss|styl|stylus|pcss|postcss|sss)(\?|$)/;
+
+/**
+ * @typedef {{ type: 'chunk', fileName: string, modules?: Record<string, { renderedLength: number }>, viteMetadata?: { importedCss?: Set<string> } }} PlacedChunk
+ * @typedef {{ type: 'asset', fileName: string, originalFileNames?: string[] }} PlacedAsset
+ */
+
+/**
+ * Where a bundle put each module: a chunk's modules with code are in its script, its stylesheets
+ * in the CSS files Vite gives for the chunk (with `cssCodeSplit: false`, none: then the bundle's
+ * CSS files); an asset (a font, an image) is the source file it was emitted from, resolved
+ * against `root`. Files are named relative to `rel` (where the list is written).
+ * @param {Record<string, PlacedChunk | PlacedAsset>} bundle
+ * @param {{ root: string, dir: string, rel: string }} at  the build's root, its output folder
+ * @returns {[id: string, file: string][]}
+ */
+export function placedModules(bundle, { root, dir, rel }) {
+  const name = (/** @type {string} */ f) => relative(rel, join(dir, f)).split(sep).join('/');
+  const all = Object.values(bundle);
+  const cssFiles = all.filter((c) => c.type === 'asset' && c.fileName.endsWith('.css'));
+  /** @type {[string, string][]} */
+  const out = [];
+  for (const c of all) {
+    if (c.type === 'asset') {
+      for (const o of c.originalFileNames ?? []) out.push([resolve(root, o), name(c.fileName)]);
+      continue;
+    }
+    const css = [...(c.viteMetadata?.importedCss ?? [])];
+    const styles = css.length ? css : cssFiles.map((a) => a.fileName);
+    for (const [id, m] of Object.entries(c.modules ?? {})) {
+      if (!(m.renderedLength > 0)) continue;
+      if (CSS.test(id)) for (const f of styles) out.push([id, name(f)]);
+      else out.push([id, name(c.fileName)]);
+    }
+  }
+  return out;
+}
+
+/**
+ * A Vite (rolldown or Rollup) plugin that writes, once the bundle is written, `graphPackages` of
+ * every module and asset the bundle holds to `file` (JSON), each package's files relative to the
+ * folder `file` is in. For this repository's build only (packages/dashboard/vite.config.mjs): it
+ * gives BUILD.json its `bundled` list, whatever module paths the bundler writes into the bundle as
+ * comments.
+ * @param {string} file
+ */
+export function bundledGraphPlugin(file) {
+  let root = process.cwd();
+  return {
+    name: 'pxsig-bundled-packages',
+    /** @param {{ root: string }} config */
+    configResolved(config) {
+      root = config.root;
+    },
+    /**
+     * @param {{ dir?: string }} options
+     * @param {Record<string, PlacedChunk | PlacedAsset>} bundle
+     */
+    writeBundle(options, bundle) {
+      const rel = dirname(file);
+      const placed = placedModules(bundle, { root, dir: options.dir ?? rel, rel });
+      mkdirSync(rel, { recursive: true });
+      writeFileSync(file, `${JSON.stringify(graphPackages(placed), null, 2)}\n`);
+    },
+  };
+}
+
+/**
  * Fills in `version` (flat paths) and `license` from each package's package.json under `base`,
- * where it exists; `known` (BUILD.json's `bundled`) is used first.
+ * where it exists; `known` (BUILD.json's `bundled`) is used first: a path with no version takes
+ * the version of the one known entry of that name, when there is exactly one.
  * @param {Bundled[]} pkgs
  * @param {string} base
  * @param {Bundled[]} [known]
@@ -96,15 +247,17 @@ export function resolvePackages(pkgs, base, known = []) {
       /** @typedef {{ version?: string, license?: unknown, licenses?: unknown }} PackageJson */
       /** @type {PackageJson | null} */
       let pj = null;
-      const file = resolve(base, p.path, 'package.json');
-      if (existsSync(file)) {
+      const file = p.path ? resolve(base, p.path, 'package.json') : null;
+      if (file && existsSync(file)) {
         try {
           pj = /** @type {PackageJson} */ (JSON.parse(readFileSync(file, 'utf8')));
         } catch {
           // an unreadable package.json leaves the licence unknown
         }
       }
-      const version = p.version ?? pj?.version ?? null;
+      const named = known.filter((x) => x.name === p.name && x.version);
+      const version =
+        p.version ?? (named.length === 1 ? named[0].version : null) ?? pj?.version ?? null;
       const k = known.find((x) => x.name === p.name && x.version === version);
       return { ...p, version, license: k?.license ?? (pj ? licenseOf(pj) : null) };
     })
@@ -209,7 +362,11 @@ export function dashboardPackages(dir, base = defaultBase) {
   const filesOf = (p) =>
     files
       .filter((_, i) =>
-        perFile[i].some((q) => q.name === p.name && (p.version === null || q.version === p.version))
+        perFile[i].some(
+          (q) =>
+            q.name === p.name &&
+            (p.version === null || q.version === null || q.version === p.version)
+        )
       )
       .map((f) => `dist/dashboard/${f}`);
   /** @type {Bundled[]} */
@@ -217,7 +374,8 @@ export function dashboardPackages(dir, base = defaultBase) {
   const record = join(dir, 'BUILD.json');
   if (existsSync(record)) {
     try {
-      // BUILD.json as scripts/build-record.mjs writes it: `bundled` lists name, version, licence.
+      // BUILD.json as scripts/build-record.mjs writes it: `bundled` lists name, version, licence
+      // and, from the module graph, the files each package is in.
       known =
         /** @type {{ bundled?: Bundled[] }} */ (JSON.parse(readFileSync(record, 'utf8'))).bundled ??
         [];
@@ -226,8 +384,24 @@ export function dashboardPackages(dir, base = defaultBase) {
     }
   }
   const file = `dist/dashboard/${files.find((f) => f === 'assets/app.js') ?? files.find((f) => f.endsWith('app.js')) ?? files[0] ?? ''}`;
-  const found = bundledPackages(text).map((p) => ({ ...p, files: filesOf(p) }));
-  return { file, packages: resolvePackages(found, base, known) };
+  const found = resolvePackages(bundledPackages(text), base, known);
+  const has = (/** @type {Bundled} */ k) =>
+    found.some((p) => p.name === k.name && p.version === k.version);
+  // A path that gave no version, and BUILD.json names that package's versions: those stand for it.
+  const kept = found.filter((p) => p.version || !known.some((k) => k.name === p.name && k.version));
+  // Packages the module graph found that no comment names (BUILD.json `bundled`).
+  const added = known
+    .filter((k) => !has(k))
+    .map((k) => ({ name: k.name, version: k.version ?? null, license: k.license ?? null }));
+  const packages = [...kept, ...added]
+    .map((p) => {
+      // The module graph's files (BUILD.json, relative to the dashboard), else the module paths'.
+      const graph = known.find((k) => k.name === p.name && k.version === p.version)?.files;
+      const files = graph?.length ? graph.map((g) => `dist/dashboard/${g}`) : filesOf(p);
+      return { ...p, files: files.length ? files : [file] };
+    })
+    .sort((a, b) => cmp(a.name, b.name) || cmp(a.version ?? '', b.version ?? ''));
+  return { file, packages };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {

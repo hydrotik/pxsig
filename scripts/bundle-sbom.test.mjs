@@ -2,18 +2,23 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   appendBundled,
+  bundledGraphPlugin,
   bundledPackages,
   dashboardPackages,
+  GRAPH_FILE,
+  graphPackages,
   licenseOf,
+  packageOf,
   REF_PREFIX,
+  resolvePackages,
 } from './bundle-sbom.mjs';
-import { buildRecord, format, gitState } from './build-record.mjs';
+import { buildRecord, format, gitState, graphList } from './build-record.mjs';
 
 const script = fileURLToPath(new URL('./bundle-sbom.mjs', import.meta.url));
 const store = '../../node_modules/.pnpm';
@@ -287,6 +292,191 @@ test('BUILD.json records the design-system commit, a dirty tree, the lock hashes
     assert.deepEqual(JSON.parse(text), r);
     assert.match(text, /\n {4}\{"name":"@scope\/ui","version":"1\.9\.0","license":"MIT"\},\n/);
     assert.ok(!text.includes(root) && !text.includes(dirname(root)), 'no paths');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+/**
+ * A node_modules tree as a build resolves it: a pnpm store holding a package with a nested
+ * package.json, a scoped package, one whose package.json names another package, a link to the
+ * store from a flat node_modules, and a source file outside node_modules.
+ */
+function graphFixture() {
+  const root = mkdtempSync(join(tmpdir(), 'pxsig-bundle-graph-'));
+  /** @param {string} rel @param {string} text */
+  const put = (rel, text) => {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text);
+  };
+  const charts = 'node_modules/.pnpm/charts@3.7.0_redux@5.0.1/node_modules/charts';
+  put(
+    `${charts}/package.json`,
+    JSON.stringify({ name: 'charts', version: '3.7.0', license: 'MIT' })
+  );
+  put(`${charts}/es6/package.json`, JSON.stringify({ type: 'module' }));
+  put(`${charts}/es6/index.js`, '');
+  const ui = 'node_modules/.pnpm/@scope+ui@1.9.0/node_modules/@scope/ui';
+  put(
+    `${ui}/package.json`,
+    JSON.stringify({ name: '@scope/ui', version: '1.9.0', licenses: [{ type: 'ISC' }] })
+  );
+  put(`${ui}/esm/Button.mjs`, '');
+  put('node_modules/odd/package.json', JSON.stringify({ name: 'other', version: '1.0.0' }));
+  put('node_modules/odd/index.js', '');
+  put('src/App.tsx', '');
+  const fonts = 'node_modules/.pnpm/@fonts+inter@5.2.8/node_modules/@fonts/inter';
+  put(
+    `${fonts}/package.json`,
+    JSON.stringify({ name: '@fonts/inter', version: '5.2.8', license: 'OFL-1.1' })
+  );
+  put(`${fonts}/index.css`, '');
+  put(`${fonts}/files/inter-latin.woff2`, '');
+  mkdirSync(join(root, 'app', 'node_modules'), { recursive: true });
+  symlinkSync(join(root, charts), join(root, 'app', 'node_modules', 'charts'), 'junction');
+  return {
+    root,
+    ids: {
+      charts: join(root, charts, 'es6', 'index.js'),
+      linked: join(root, 'app', 'node_modules', 'charts', 'es6', 'index.js'),
+      ui: `${join(root, ui, 'esm', 'Button.mjs')}?inline`,
+      odd: join(root, 'node_modules', 'odd', 'index.js'),
+      own: join(root, 'src', 'App.tsx'),
+      css: join(root, fonts, 'index.css'),
+      // an asset's source as the bundle names it: relative to the build's root (app/)
+      font: `../${fonts}/files/inter-latin.woff2`,
+    },
+  };
+}
+
+test('a module belongs to the package whose package.json names it, by its real path', () => {
+  const { root, ids } = graphFixture();
+  try {
+    const charts = { name: 'charts', version: '3.7.0', license: 'MIT' };
+    assert.deepEqual(packageOf(ids.charts), charts, 'the nested { "type": "module" } is skipped');
+    assert.deepEqual(packageOf(ids.linked), charts, 'a link is followed to the store');
+    assert.deepEqual(packageOf(ids.ui), { name: '@scope/ui', version: '1.9.0', license: 'ISC' });
+    assert.equal(packageOf(ids.odd), null, 'a package.json that names another package');
+    assert.equal(packageOf(ids.own), null, 'outside node_modules');
+    assert.equal(packageOf('\0vite/preload-helper.js'), null, 'a virtual module');
+    assert.equal(packageOf(join(root, 'node_modules', 'gone', 'x.js')), null, 'no such file');
+    assert.deepEqual(
+      graphPackages(
+        [ids.charts, ids.linked, ids.ui, ids.odd, ids.own].map((id) => [id, 'assets/app.js'])
+      ).map((p) => `${p.name}@${p.version}`),
+      ['@scope/ui@1.9.0', 'charts@3.7.0']
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('the build plugin lists the packages in the bundle with the files that hold them', () => {
+  const { root, ids } = graphFixture();
+  try {
+    const file = join(root, 'out', GRAPH_FILE);
+    const plugin = bundledGraphPlugin(file);
+    plugin.configResolved({ root: join(root, 'app') });
+    plugin.writeBundle(
+      { dir: join(root, 'out', 'classic') },
+      {
+        'assets/app.js': {
+          type: 'chunk',
+          fileName: 'assets/app.js',
+          modules: {
+            [ids.charts]: { renderedLength: 10 },
+            [ids.ui]: { renderedLength: 0 },
+            [ids.own]: { renderedLength: 5 },
+            // a stylesheet: its code is in the build's CSS file, not in the script
+            [ids.css]: { renderedLength: 93 },
+          },
+        },
+        'assets/inter-latin.woff2': {
+          type: 'asset',
+          fileName: 'assets/inter-latin.woff2',
+          originalFileNames: [ids.font],
+        },
+        'assets/style.css': {
+          type: 'asset',
+          fileName: 'assets/style.css',
+          originalFileNames: ['style.css'],
+        },
+      }
+    );
+    assert.deepEqual(graphList(join(root, 'out')), [
+      {
+        name: '@fonts/inter',
+        version: '5.2.8',
+        license: 'OFL-1.1',
+        files: ['classic/assets/inter-latin.woff2', 'classic/assets/style.css'],
+      },
+      { name: 'charts', version: '3.7.0', license: 'MIT', files: ['classic/assets/app.js'] },
+    ]);
+    assert.equal(graphList(root), null);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('a path with no version takes it from BUILD.json when one entry has that name', () => {
+  const flat = [{ name: 'immer', version: null, path: 'node_modules/immer' }];
+  /** @param {{ name: string, version: string, license: string }[]} known */
+  const one = (known) => resolvePackages(flat, '/nowhere', known)[0];
+  assert.deepEqual(one([{ name: 'immer', version: '11.1.4', license: 'MIT' }]), {
+    ...flat[0],
+    version: '11.1.4',
+    license: 'MIT',
+  });
+  const two = [
+    { name: 'immer', version: '10.2.0', license: 'MIT' },
+    { name: 'immer', version: '11.1.4', license: 'MIT' },
+  ];
+  assert.equal(one(two).version, null, 'two versions, nothing on disk: no version');
+  const { root, dash } = fixture();
+  try {
+    // A flat path for immer and BUILD.json's two versions: both are listed, the path's files theirs.
+    writeFileSync(join(dash, 'assets', 'app.js'), '// node_modules/immer/dist/immer.mjs\n');
+    writeFileSync(
+      join(dash, 'BUILD.json'),
+      JSON.stringify({
+        bundled: [
+          ...two,
+          {
+            name: 'fonts',
+            version: '5.2.8',
+            license: 'OFL-1.1',
+            files: ['classic/assets/style.css'],
+          },
+        ],
+      })
+    );
+    assert.deepEqual(
+      dashboardPackages(dash, join(root, 'none')).packages.map((p) => [
+        `${p.name}@${p.version}`,
+        p.license,
+        p.files,
+      ]),
+      [
+        // the module graph's files, from BUILD.json
+        ['fonts@5.2.8', 'OFL-1.1', ['dist/dashboard/classic/assets/style.css']],
+        ['immer@10.2.0', 'MIT', ['dist/dashboard/assets/app.js']],
+        ['immer@11.1.4', 'MIT', ['dist/dashboard/assets/app.js']],
+      ]
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("BUILD.json takes the module graph's list over the module paths", () => {
+  const { root, base, dash } = fixture();
+  try {
+    const graph = [
+      { name: 'charts', version: '3.7.0', license: 'MIT', files: ['classic/assets/app.js'] },
+    ];
+    assert.deepEqual(buildRecord({ outDir: dash, adapter: 'plain', base, graph }).bundled, graph);
+    writeFileSync(join(dash, GRAPH_FILE), JSON.stringify(graph));
+    assert.deepEqual(buildRecord({ outDir: dash, adapter: 'plain', base }).bundled, graph);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

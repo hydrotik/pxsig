@@ -18,18 +18,21 @@
  *   lockSha256    this repository's pnpm-lock.yaml sha256
  *   node          the Node version that ran the build
  *   builtAt       SOURCE_DATE_EPOCH when set, else now (ISO 8601, UTC)
- *   bundled       the third-party packages in the bundle: name, version, licence
- *                 (scripts/bundle-sbom.mjs, which reads it back for the release SBOM)
+ *   bundled       the third-party packages in the bundle: name, version, licence and `files`
+ *                 (the files under the dashboard each is in). Taken from the build's module graph (the output folder's .bundled.json, which vite.config.mjs's
+ *                 bundle-sbom.mjs `bundledGraphPlugin` writes and this script removes), else from the
+ *                 module paths in the bundle (scripts/bundle-sbom.mjs, which reads the list back for
+ *                 the release SBOM)
  * No path, URL or user name is recorded. Exit 1 on a failure.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveAdapter } from '../packages/dashboard/build-config.mjs';
 import { pxsigSource, sourceFields } from '../packages/pxsig/src/lib/build-identity.mjs';
-import { dashboardPackages } from './bundle-sbom.mjs';
+import { dashboardPackages, GRAPH_FILE } from './bundle-sbom.mjs';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 /** The pxsig version this checkout builds the dashboard for. */
@@ -63,6 +66,21 @@ export function gitState(dir) {
 }
 
 /**
+ * The module graph's package list the build left in `outDir` (bundle-sbom.mjs GRAPH_FILE), or null.
+ * @param {string} outDir
+ * @returns {import('./bundle-sbom.mjs').GraphPackage[] | null}
+ */
+export function graphList(outDir) {
+  const file = join(outDir, GRAPH_FILE);
+  // bundle-sbom.mjs graphPackages, as JSON: name, version, licence, files.
+  return existsSync(file)
+    ? /** @type {import('./bundle-sbom.mjs').GraphPackage[]} */ (
+        JSON.parse(readFileSync(file, 'utf8'))
+      )
+    : null;
+}
+
+/**
  * The record for a dashboard built into `outDir`.
  * @param {object} o
  * @param {string} o.outDir
@@ -72,6 +90,7 @@ export function gitState(dir) {
  * @param {string} [o.sourceDateEpoch]  SOURCE_DATE_EPOCH (seconds)
  * @param {string} [o.base]             the folder the build ran in (module paths are relative to it)
  * @param {import('../packages/pxsig/src/lib/build-identity.mjs').SourceState | null} [o.source]  this checkout's state (pxsigSource)
+ * @param {import('./bundle-sbom.mjs').GraphPackage[] | null} [o.graph]  the module graph's packages (graphList); null: read from the bundle's module paths
  */
 export function buildRecord({
   outDir,
@@ -81,6 +100,7 @@ export function buildRecord({
   sourceDateEpoch,
   base,
   source = pxsigSource(),
+  graph = graphList(outDir),
 }) {
   const ds = dsSource && existsSync(dsSource) ? gitState(dsSource) : null;
   const when = sourceDateEpoch ? new Date(Number(sourceDateEpoch) * 1000) : new Date();
@@ -93,11 +113,15 @@ export function buildRecord({
     lockSha256: sha256File(lockFile),
     node: process.version,
     builtAt: when.toISOString(),
-    bundled: dashboardPackages(outDir, base).packages.map(({ name, version, license }) => ({
-      name,
-      version,
-      license: license ?? null,
-    })),
+    // From the module graph with the files each package is in; else from the bundle's module
+    // paths, which bundle-sbom.mjs reads again for the files.
+    bundled: graph
+      ? graph.map(({ name, version, license, files }) => ({ name, version, license, files }))
+      : dashboardPackages(outDir, base).packages.map(({ name, version, license }) => ({
+          name,
+          version,
+          license: license ?? null,
+        })),
   };
 }
 
@@ -125,13 +149,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       sourceDateEpoch: process.env.SOURCE_DATE_EPOCH,
     });
     writeFileSync(join(outDir, 'BUILD.json'), format(record));
+    rmSync(join(outDir, GRAPH_FILE), { force: true });
+    const unknown = record.bundled.filter((b) => !b.version || !b.license).map((b) => b.name);
     const ds = record.designSystem;
     console.log(
       `[build-record] BUILD.json: adapter ${record.adapter}, ${record.bundled.length} bundled packages` +
         (record.commit
           ? `, pxsig ${record.commit}${record.dirty ? ` (with uncommitted changes ${String(record.changes).slice(0, 7)})` : ''}`
           : `, pxsig ${record.pxsig} (no checkout)`) +
-        (ds ? `, design system ${ds.commit}${ds.dirty ? ' (with uncommitted changes)' : ''}` : '')
+        (ds ? `, design system ${ds.commit}${ds.dirty ? ' (with uncommitted changes)' : ''}` : '') +
+        (unknown.length ? `; no version or licence found for ${unknown.join(', ')}` : '')
     );
   } catch (e) {
     // fs, git and resolveAdapter throw an Error.
