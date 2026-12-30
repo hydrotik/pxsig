@@ -4,7 +4,7 @@ import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
@@ -12,6 +12,7 @@ import {
   dsDir,
   dsSource,
   ensureDesignSystem,
+  fetchArgs,
   installCommand,
   isBuilt,
   readPin,
@@ -19,6 +20,7 @@ import {
   stampFile,
 } from './ds-fetch.mjs';
 import { checkout, ENV, git, tmp, twoCommits } from './lib/test-git.mjs';
+import { usageError } from './lib/test-flags.mjs';
 
 const script = fileURLToPath(new URL('./ds-fetch.mjs', import.meta.url));
 /** A throwaway design-system repository with two commits; returns it and their SHAs. */
@@ -186,4 +188,22 @@ test('started by pnpm, the install runs pnpm’s script through Node; on Windows
   assert.ok(c.args.includes('--ignore-pnpmfile'));
   assert.equal(c.shell, false);
   assert.equal(installCommand({}, 'win32').shell, true);
+});
+
+test('the command line: --pin, and --repo with its value, never the next flag', (t) => {
+  const here = fileURLToPath(new URL('..', import.meta.url));
+  assert.deepEqual(fetchArgs([]), { pin: false, repo: here });
+  assert.deepEqual(fetchArgs(['--pin', '--repo', '/x']), { pin: true, repo: resolve('/x') });
+  assert.match(
+    usageError(t, () => fetchArgs(['--repo', '--pin'])),
+    /'--repo' argument is ambiguous/
+  );
+  assert.match(
+    usageError(t, () => fetchArgs(['--repo='])),
+    /^usage: ds-fetch\.mjs/m
+  );
+  assert.match(
+    usageError(t, () => fetchArgs(['extra'])),
+    /Unexpected argument 'extra'/
+  );
 });

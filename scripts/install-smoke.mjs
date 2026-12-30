@@ -38,6 +38,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rustBinary } from '../packages/pxsig/src/lib/workspace/peers.mjs';
+import { smokeArgs } from './lib/install-smoke.mjs';
 import { png as pngOf } from './lib/png.mjs';
 import { npmCli, packRelease } from './pack-release.mjs';
 
@@ -60,19 +61,8 @@ function fail(m) {
   process.exit(1);
 }
 
-let engine = rustBinary();
-let keep = false;
-const argv = process.argv.slice(2);
-for (let i = 0; i < argv.length; i++) {
-  if (argv[i] === '--keep') keep = true;
-  else if (argv[i] === '--engine' && argv[i + 1]) engine = resolve(argv[++i]);
-  else {
-    console.error(
-      `[install-smoke] unknown argument: ${argv[i]}\nusage: node scripts/install-smoke.mjs [--engine <pxsig binary>] [--keep]`
-    );
-    process.exit(2);
-  }
-}
+const { engine: named, keep } = smokeArgs(process.argv.slice(2));
+const engine = named ? resolve(named) : rustBinary();
 if (!existsSync(engine)) fail(`no engine at ${engine} (cargo build --release, or --engine)`);
 
 let npm = '';

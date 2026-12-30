@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkSums, copyBinaries, writeSums } from './release-files.mjs';
+import { checkSums, copyBinaries, filesArgs, writeSums } from './release-files.mjs';
+import { usageError } from './lib/test-flags.mjs';
 
 const script = fileURLToPath(new URL('./release-files.mjs', import.meta.url));
 
@@ -73,4 +74,18 @@ test('an artifacts folder without binaries is an error', () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('the command line: a flag followed by another flag is a usage error, not its value', (t) => {
+  assert.deepEqual({ ...filesArgs(['--check', 'd']) }, { check: 'd' });
+  assert.deepEqual(
+    { ...filesArgs(['--artifacts', 'a', '--out', 'o']) },
+    { artifacts: 'a', out: 'o' }
+  );
+  const stderr = usageError(t, () => filesArgs(['--artifacts', '--out', 'o']));
+  assert.match(stderr, /'--artifacts' argument is ambiguous/);
+  assert.match(
+    usageError(t, () => filesArgs(['--out', 'o'])),
+    /^usage: release-files\.mjs/m
+  );
 });

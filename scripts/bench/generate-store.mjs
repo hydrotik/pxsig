@@ -31,6 +31,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { storyNameFromExport, toId } from '../../packages/pxsig/src/lib/integrity.mjs';
 import { rustBinary } from '../../packages/pxsig/src/lib/workspace.mjs';
+import { flags } from '../lib/flags.mjs';
 import { CHANGED, IMAGE, psig, rng, sha, template } from './fixtures.mjs';
 
 /** @import { BenchEntry, GeneratedStore } from './types.js' */
@@ -443,15 +444,26 @@ export function generateStore(dir, { seed = 1, bin = rustBinary() } = {}) {
   };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const dir = args.find((a) => !a.startsWith('--'));
-  const seedAt = args.indexOf('--seed');
-  if (!dir) {
-    console.error('usage: node scripts/bench/generate-store.mjs <dir> [--seed 1]');
+const USAGE = 'usage: node scripts/bench/generate-store.mjs <dir> [--seed 1]';
+
+/**
+ * The command line (lib/flags.mjs): the folder, and `--seed` (1 when not given).
+ * @param {string[]} argv the arguments after the script
+ */
+export function storeArgs(argv) {
+  const { values, positionals } = flags(argv, { seed: { type: 'string' } }, USAGE, {
+    positionals: true,
+  });
+  if (!positionals[0]) {
+    console.error(USAGE);
     process.exit(2);
   }
-  const r = generateStore(resolve(dir), { seed: seedAt >= 0 ? Number(args[seedAt + 1]) : 1 });
+  return { dir: positionals[0], seed: Number(values.seed ?? 1) };
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const { dir, seed } = storeArgs(process.argv.slice(2));
+  const r = generateStore(resolve(dir), { seed });
   console.log(
     `[bench] ${r.dir}: ${r.entries} entries, ${r.matrix} in the matrix suite, ${r.renders} renders, ${r.storyFiles} story files`
   );

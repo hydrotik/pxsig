@@ -44,6 +44,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { packagesIn } from '../packages/dashboard/src/ui/adapters/hydrotik/vite.mjs';
 import { behind, describe } from './lib/ds-behind.mjs';
+import { flags } from './lib/flags.mjs';
 import { scrubSource } from './lib/ds-scrub.mjs';
 
 const here = fileURLToPath(new URL('..', import.meta.url));
@@ -325,17 +326,29 @@ export function reportBehind({ repo = here, env = process.env, log = console.log
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const args = process.argv.slice(2);
-  const at = args.indexOf('--repo');
-  const repo = at >= 0 ? resolve(args[at + 1] ?? '') : here;
-  const rest = at < 0 ? args : args.filter((_, i) => i !== at && i !== at + 1);
-  if ((at >= 0 && !args[at + 1]) || rest.some((a) => a !== '--pin')) {
-    console.error('usage: ds-fetch.mjs [--pin] [--repo <checkout>]');
+const USAGE = 'usage: ds-fetch.mjs [--pin] [--repo <checkout>]';
+
+/**
+ * The command line (lib/flags.mjs): `--pin`, and the checkout `--repo` names (else this one).
+ * @param {string[]} argv the arguments after the script
+ */
+export function fetchArgs(argv) {
+  const { values } = flags(
+    argv,
+    { pin: { type: 'boolean', default: false }, repo: { type: 'string' } },
+    USAGE
+  );
+  if (values.repo === '') {
+    console.error(USAGE);
     process.exit(2);
   }
+  return { pin: values.pin, repo: values.repo === undefined ? here : resolve(values.repo) };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const { pin, repo } = fetchArgs(process.argv.slice(2));
   try {
-    if (rest.includes('--pin')) console.log(readPin(repo));
+    if (pin) console.log(readPin(repo));
     else {
       const dir = ensureDesignSystem({ repo });
       if (!isBuilt(dir))

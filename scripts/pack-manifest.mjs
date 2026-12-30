@@ -29,6 +29,7 @@ import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, posix, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { darkSources, leftLinks, lightOnly, versionLinks } from './lib/doc-links.mjs';
+import { flags } from './lib/flags.mjs';
 
 /** Keys a published package.json leaves out. */
 export const DEV_ONLY = ['scripts', 'devDependencies'];
@@ -148,11 +149,15 @@ function badLinks(tgz, listed) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const args = process.argv.slice(2);
-  const check = args[0] === '--check';
-  const targets = check ? args.slice(1) : args;
+  const usage = 'usage: pack-manifest.mjs <package dir>... | --check <tgz>...';
+  const {
+    values: { check },
+    positionals: targets,
+  } = flags(process.argv.slice(2), { check: { type: 'boolean', default: false } }, usage, {
+    positionals: true,
+  });
   if (!targets.length) {
-    console.error('usage: pack-manifest.mjs <package dir>... | --check <tgz>...');
+    console.error(usage);
     process.exit(2);
   }
   let failed = 0;
