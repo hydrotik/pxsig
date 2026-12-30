@@ -678,9 +678,17 @@ prop types. The list is `REACT_DEV_WARNINGS` in `packages/pxsig/src/lib/runtime.
 (`Maximum update depth exceeded` among them, on purpose), and every exception and unhandled
 rejection stays an error.
 `summary.runtimeErrors` counts the rows with an error and `summary.runtimeWarnings` the rows with
-warnings only, and `summary.runtimeGate` the gate's setting, all present when any checked row has
-`runtime`. `check --update` writes no baseline from a render with an error unless the gate is `off`
-for that run.
+warnings only, and `summary.runtimeGate` is the gate's setting the latest check ran with, all
+present when any checked row has `runtime`. A check handed to a running server records the gate
+`pxsig check` resolved (its flags, environment and config); the server records a gate weaker than
+its own only when a person sent it (the CLI's token, which `pxsig check` sends with a person's
+`--warn`, or the dashboard link), and a re-check of its own (a watched file, the dashboard)
+records the server's setting. The server reads `pxsig.config.json` when it
+starts ([server.md](server.md)), so a runtime gate lowered in the config after it started is
+recorded as the server's setting until it restarts, while the check exits by its own. The key
+covers every row, so a partial re-check's gate stands for the rows an earlier check wrote too.
+`check --update` writes no baseline from a render with an error unless the gate is `off` for that
+run.
 
 A retry re-renders only entries whose pixels failed, so a passing entry is rendered once and one
 error fails it. A retried entry's `runtime` holds its first render's messages and every retry's,

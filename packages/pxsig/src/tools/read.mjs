@@ -28,7 +28,6 @@ import { rejectedEntry, rejectionImages } from './rejected.mjs';
 import { maskDetail } from './masks.mjs';
 import { NO_MASK_FIX } from '../lib/assistants.mjs';
 import { readManifest } from '../lib/manifest-read.mjs';
-import { runtimeCounts } from '../lib/runtime.mjs';
 
 /** @import { EntryArgs, ListArgs, McpContent, ProjectArg } from '../types/t6.js' */
 
@@ -85,12 +84,7 @@ export const readTools = /** @type {const} */ ([
       const byComponent = {};
       let a11yViolations = 0;
       let a11yNew = 0;
-      const runtime = { errors: 0, warnings: 0 };
       for (const r of check.rows) {
-        // A skipped row's `runtime` is an earlier check's, as its verdict is.
-        const rt = runtimeCounts(r.skipped ? undefined : r.runtime);
-        if (rt.errors) runtime.errors++;
-        else if (rt.warnings) runtime.warnings++;
         const st = stateOf(r, review);
         counts[st] = (counts[st] ?? 0) + 1;
         if (PROBLEMS.has(st))
@@ -123,7 +117,11 @@ export const readTools = /** @type {const} */ ([
         counts,
         problems: [...PROBLEMS].reduce((n, s) => n + (counts[s] ?? 0), 0),
         a11y: { violations: a11yViolations, new: a11yNew },
-        runtime,
+        // Of the checked rows, as the check counted them (lib/rows.mjs `summarize`).
+        runtime: {
+          errors: check.summary?.runtimeErrors ?? 0,
+          warnings: check.summary?.runtimeWarnings ?? 0,
+        },
         mostChanged: Object.entries(byComponent)
           .sort((a, b) => b[1] - a[1])
           .slice(0, 15)

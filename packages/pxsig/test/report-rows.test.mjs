@@ -1,14 +1,19 @@
 /**
  * check.json as the server rewrites it (serve/report-rows.mjs `updateCheckRows`): a check of every
  * entry records the gate it ran with in `manifest`, as the CLI check does, for Help › Gate; a check.json
- * the server creates gets the CLI's other manifest keys. No server.
+ * the server creates gets the CLI's other manifest keys; a re-check records the runtime gate the
+ * check ran with (the one `pxsig check` sent, check/via-server.mjs `checkRequest`). No server.
  */
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { updateCheckRows } from '../src/serve/report-rows.mjs';
+import { checkRequest } from '../src/check/via-server.mjs';
+import { resolveEnforcement } from '../src/lib/enforcement.mjs';
+import { TOKEN_HEADER } from '../src/lib/guard.mjs';
+import { recordedGate, serverGate, updateCheckRows } from '../src/serve/report-rows.mjs';
+import { person, proj } from './enforcement-helpers.mjs';
 
 const dir = mkdtempSync(join(tmpdir(), 'pxsig-report-rows-'));
 after(() => rmSync(dir, { recursive: true, force: true }));
@@ -92,4 +97,83 @@ test('a decision leaves the manifest; so does a project whose manifest did not l
   const none = state('failed-created', null, { stories: [] });
   updateCheckRows(none, (r) => fresh.get(r.id), fresh, timing);
   assert.equal(read(none).manifest, undefined);
+});
+
+// The runtime gate check.json records: the one the check ran with.
+/** @type {Map<string, import('../src/types.js').CheckRow>} */
+const errored = new Map([
+  [
+    'a@light',
+    {
+      id: 'a@light',
+      pass: true,
+      runtime: { errors: [{ source: 'exception', message: 'Error: boom' }], warnings: [] },
+    },
+  ],
+]);
+
+test("a re-check records the runtime gate the check sent, else the server's own", () => {
+  const sent = state('gate-sent', null, { stories, gate, ...keys });
+  updateCheckRows(sent, (r) => errored.get(r.id), errored, null, null, null, 'warn');
+  assert.equal(read(sent).summary.runtimeGate, 'warn');
+  // A re-check without one (the server's watcher, a dashboard check): the server's own.
+  const own = state('gate-own', null, { stories, gate, ...keys });
+  own.P = proj(undefined);
+  updateCheckRows(own, (r) => errored.get(r.id), errored);
+  assert.equal(read(own).summary.runtimeGate, 'enforce');
+  // A decision keeps the last check's: one key for every row, the latest check's gate.
+  updateCheckRows(sent, (r) => ({ ...r, approved: { at: 't', batch: 'b' } }));
+  assert.equal(read(sent).summary.runtimeGate, 'warn');
+});
+
+test("a sent gate weaker than the server's is recorded only when a person sent it", () => {
+  assert.equal(recordedGate('warn', { person: true, own: 'enforce' }), 'warn');
+  assert.equal(recordedGate('off', { person: true, own: 'enforce' }), 'off');
+  assert.equal(recordedGate('warn', { person: false, own: 'enforce' }), null);
+  assert.equal(recordedGate('off', { person: false, own: 'warn' }), null);
+  // As strict as the server's own, or stricter: as sent, from anyone.
+  assert.equal(recordedGate('enforce', { person: false, own: 'warn' }), 'enforce');
+  assert.equal(recordedGate('warn', { person: false, own: 'warn' }), 'warn');
+  assert.equal(recordedGate('off', { person: false, own: 'off' }), 'off');
+  // Not a setting: nothing (the route answers 400 before this).
+  assert.equal(recordedGate('bogus', { person: true, own: 'off' }), null);
+  assert.equal(recordedGate(undefined, { person: true, own: 'off' }), null);
+});
+
+test("pxsig check sends the runtime gate it resolved; a person's --warn goes with the CLI token", () => {
+  const P = proj(undefined);
+  const setup = (/** @type {import('../src/types.js').Flags} */ flags) =>
+    /** @type {import('../src/check/setup.mjs').CheckSetup} */ (
+      /** @type {unknown} */ ({
+        P,
+        flags,
+        str: () => undefined,
+        enf: resolveEnforcement(P, { flags, env: {}, ...person }),
+      })
+    );
+  const token = () => 'tok';
+  const warn = checkRequest(setup({ warn: 'runtime' }), 'http://127.0.0.1:1', ['a'], [], token);
+  assert.equal(JSON.parse(/** @type {string} */ (warn.body)).runtimeGate, 'warn');
+  assert.equal(/** @type {Record<string, string>} */ (warn.headers)[TOKEN_HEADER], 'tok');
+  const plain = checkRequest(setup({}), 'http://127.0.0.1:1', ['a'], [], token);
+  assert.equal(JSON.parse(/** @type {string} */ (plain.body)).runtimeGate, 'enforce');
+  assert.equal(/** @type {Record<string, string>} */ (plain.headers)[TOKEN_HEADER], undefined);
+});
+
+test("the server's gate: a PXSIG_ENFORCEMENT that does not resolve is said and enforced; a bug is thrown", (t) => {
+  const said = t.mock.method(console, 'error', () => {});
+  const before = process.env.PXSIG_ENFORCEMENT;
+  process.env.PXSIG_ENFORCEMENT = 'bogus';
+  try {
+    const S = /** @type {any} */ ({ name: 'p', P: proj(undefined) });
+    assert.equal(serverGate(S), 'enforce');
+    assert.match(
+      String(said.mock.calls[0].arguments[0]),
+      /PXSIG_ENFORCEMENT takes "enforce"; got "bogus"/
+    );
+    assert.throws(() => serverGate(/** @type {any} */ ({ name: 'p', P: null })), TypeError);
+  } finally {
+    if (before === undefined) delete process.env.PXSIG_ENFORCEMENT;
+    else process.env.PXSIG_ENFORCEMENT = before;
+  }
 });

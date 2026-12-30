@@ -1,5 +1,5 @@
 /** What a check's rows would fail on, per gate (enforcement.mjs). */
-import { runtimeCounts } from '../runtime.mjs';
+import { rowRuntimeCounts } from '../runtime.mjs';
 /** @import { CheckRow } from '../../types.js' */
 /** @import { Finding } from '../../types/t2.js' */
 
@@ -36,7 +36,7 @@ export function checkFindings(rows) {
     count: a11y,
     what: a11y === 1 ? 'entry with new a11y violations' : 'entries with new a11y violations',
   });
-  const runtime = checked.filter((r) => runtimeCounts(r.runtime).errors > 0).length;
+  const runtime = checked.filter((r) => rowRuntimeCounts(r).errors > 0).length;
   found.push({
     gate: 'runtime',
     exit: runtime ? 1 : 0,

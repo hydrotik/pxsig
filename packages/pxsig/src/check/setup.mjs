@@ -133,9 +133,12 @@ export function openCheck(argv) {
       `${conflicted.length} store files are conflicted (a merge or rebase is not finished): ${conflicted.slice(0, 5).join(', ')}${conflicted.length > 5 ? ', …' : ''}. Take main's version of each baseline (\`git checkout --ours <file>\` during a rebase, \`--theirs\` during a merge), keep both sides' lines of a log, then \`pxsig check --since main\` and approve what changed again (docs/ci.md, "Rebasing with baselines").`
     );
   // Warn mode: which gates this run enforces (only committed config, or a person's --warn, lowers one).
-  const enf = flags.update
-    ? null
-    : resolveOrExit(P, { flags }, (m) => console.error(`[check] ${m}`));
+  // Resolved under --update too, so what resolveEnforcement refuses (a PXSIG_ENFORCEMENT other than
+  // `enforce`, an unknown gate in --warn or --enforce, --warn without a person at a terminal) stops
+  // it as it stops a check; an invalid enforcement block already stopped the project's load. There
+  // only the runtime gate applies (check/update.mjs).
+  const resolved = resolveOrExit(P, { flags }, (m) => console.error(`[check] ${m}`));
+  const enf = flags.update ? null : resolved;
   const lead = enf && leadLine(enf);
   if (lead) console.log(`[pxsig] ${lead}`);
   if (!existsSync(rustBin))

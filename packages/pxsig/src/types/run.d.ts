@@ -125,9 +125,12 @@ export interface RuntimeRead {
  * are alerts. Absent when the page said nothing.
  */
 export interface RuntimeSignals {
-  /** Uncaught exceptions, unhandled rejections and `console.error`: the first 10. */
+  /**
+   * Uncaught exceptions, unhandled rejections and `console.error` other than a React development
+   * warning: the first 10.
+   */
   errors: RuntimeMessage[];
-  /** `console.warn`: the first 10. */
+  /** `console.warn` and React development warnings (`console.error`, source `react`): the first 10. */
   warnings: RuntimeMessage[];
   /** How many more there were than the lists keep. */
   more?: { errors: number; warnings: number };
@@ -165,9 +168,8 @@ export interface RenderResult {
   /** The text record this render wrote beside its PNG (`text` on); never in check.json. */
   text?: import('./text.js').TextCapture;
   /** The fonts this render drew its text in (Chromium; lib/capture/fonts.mjs); never in check.json. */
-  fonts?:
-    | import('./fonts.js').UsedFonts
-    | null /** What the page said at runtime (lib/capture/runtime.mjs); absent when it said nothing. */;
+  fonts?: import('./fonts.js').UsedFonts | null;
+  /** What the page said at runtime (lib/capture/runtime.mjs); absent when it said nothing. */
   runtime?: RuntimeSignals;
 }
 

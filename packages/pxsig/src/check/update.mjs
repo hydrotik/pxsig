@@ -92,15 +92,9 @@ export async function update(S, sel, prep, run, cmp) {
     }
   }
   // A render whose page had a runtime error is no baseline, unless the runtime gate is off for this
-  // run (config, PXSIG_ENFORCEMENT, --warn/--enforce, as a check resolves it). An enforcement block
-  // that does not resolve leaves the gate at its default, enforce.
-  /** @type {string} */
-  let runtimeGate = 'enforce';
-  try {
-    runtimeGate = resolveEnforcement(P, { flags }).gates.runtime;
-  } catch {
-    // keep enforce
-  }
+  // run (config, PXSIG_ENFORCEMENT, --warn/--enforce, as a check resolves it; check/setup.mjs
+  // stopped the run before rendering when that does not resolve).
+  const runtimeGate = resolveEnforcement(P, { flags }).gates.runtime;
   const noBaseline = runtimeRefused(
     results.filter((r) => r.id && ok.includes(r.id)),
     runtimeGate

@@ -5,7 +5,8 @@
  * the check without a server adds for them: `affected` and `react` in check.json (the React
  * Compiler compared with the merge base) and the history line's `react` counts. Queued checks are
  * batched by what they compare with: each run takes one batch, so it compares with the ref (or the
- * files) its requests asked for; the checks with neither are one batch of their own.
+ * files) its requests asked for; the checks with neither are one batch of their own. They are
+ * batched by the runtime gate their request gave too, so each run records the gate it ran with.
  */
 import { filesFault, refFault } from '../lib/git-ref.mjs';
 import { reactBlock } from '../check/react.mjs';
@@ -93,15 +94,18 @@ const keyOf = (compare) =>
       );
 
 /**
- * Queue `ids` in the batch of what they compare with (`S.queued` holds every queued id).
+ * Queue `ids` in the batch of what they compare with and the runtime gate to record
+ * (`S.queued` holds every queued id).
  * @param {ProjectState} S
  * @param {string[]} ids
  * @param {Compare | null} compare
+ * @param {string | null} [gate] the runtime gate the request gave, as recorded (serve/report-rows.mjs
+ *   `recordedGate`); null: the server's own
  */
-export function queueBatch(S, ids, compare) {
+export function queueBatch(S, ids, compare, gate = null) {
   if (!ids.length) return;
-  const key = keyOf(compare);
-  const batch = S.batches.get(key) ?? { compare, ids: new Set() };
+  const key = JSON.stringify([keyOf(compare), gate]);
+  const batch = S.batches.get(key) ?? { compare, gate, ids: new Set() };
   S.batches.set(key, batch);
   for (const id of ids) {
     batch.ids.add(id);
@@ -112,7 +116,7 @@ export function queueBatch(S, ids, compare) {
 /**
  * The next run's batch, the one queued first, taken off the queue; `S.queued` keeps the others' ids.
  * @param {ProjectState} S
- * @returns {{ ids: string[], compare: Compare | null }}
+ * @returns {{ ids: string[], compare: Compare | null, gate: string | null }}
  */
 export function takeBatch(S) {
   const first = S.batches.entries().next();
@@ -120,10 +124,10 @@ export function takeBatch(S) {
   if (first.done) {
     const ids = [...S.queued];
     S.queued = new Set();
-    return { ids, compare: null };
+    return { ids, compare: null, gate: null };
   }
   const [key, batch] = first.value;
   S.batches.delete(key);
   S.queued = new Set([...S.batches.values()].flatMap((b) => [...b.ids]));
-  return { ids: [...batch.ids], compare: batch.compare };
+  return { ids: [...batch.ids], compare: batch.compare, gate: batch.gate };
 }

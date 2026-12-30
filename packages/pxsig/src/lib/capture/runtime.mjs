@@ -1,8 +1,9 @@
 /**
  * What a story's page said at runtime while it rendered and settled: errors (uncaught exceptions,
- * unhandled promise rejections, `console.error`) and warnings (`console.warn`, main-thread tasks
- * over 50 ms). The check's `runtime` gate fails an entry with an error (lib/enforcement); warnings
- * are alerts only.
+ * unhandled promise rejections, `console.error` other than a React development warning) and
+ * warnings (`console.warn`, React development warnings logged with `console.error`, source `react`,
+ * and main-thread tasks over 50 ms). The check's `runtime` gate fails an entry with an error
+ * (lib/enforcement); warnings are alerts only.
  *
  * `runtimeHook` is an init script: it keeps the page's messages from its first script on, in
  * windows (long tasks only from Storybook's `storyPrepared` for the story, not the page's boot).
@@ -14,20 +15,46 @@
  */
 /** @import { Page } from 'playwright' */
 /** @import { RuntimeRead } from '../../types.js' */
-import { readOf, UNREADABLE } from '../runtime.mjs';
+import {
+  KEEP,
+  READ_PARTS,
+  READ_PART_CHARS,
+  REACT_DEV_WARNINGS,
+  readOf,
+  UNREADABLE,
+} from '../runtime.mjs';
 
 /**
- * The init script (`context.addInitScript`). Self-contained: Playwright sends its source.
- * @param {string[]} [reactWarnings] lib/runtime.mjs `REACT_DEV_WARNINGS`' sources: a
- *   `console.error` whose first argument (without React 18's `Warning: `) matches one is a warning
+ * What `runtimeHook` is installed with (render.mjs): lib/runtime.mjs's React development warnings
+ * and its bounds, so the page keeps what a row keeps.
  */
-export function runtimeHook(reactWarnings = []) {
+export const HOOK_OPTIONS = {
+  react: REACT_DEV_WARNINGS.map((re) => /** @type {[string, string]} */ ([re.source, re.flags])),
+  keep: KEEP,
+  parts: READ_PARTS,
+  chars: READ_PART_CHARS,
+};
+
+/**
+ * The init script (`context.addInitScript`). Self-contained: Playwright sends its source, and
+ * `HOOK_OPTIONS` as its argument.
+ * @param {{ react?: [source: string, flags: string][], keep?: number, parts?: number, chars?: number }} [opts]
+ *   `react`: patterns as `[source, flags]`; a `console.error` whose first argument (without React
+ *   18's `Warning: `) matches one is a warning. `keep`: messages kept per kind and window, the rest
+ *   only counted; `parts`, `chars`: arguments kept per message, characters kept per argument
+ */
+export function runtimeHook({
+  react: patterns = [],
+  keep = 10,
+  parts: maxParts = 8,
+  chars = 1000,
+} = {}) {
   if (window.__pxsigRuntime) return;
   /** @type {RegExp[]} */
   const react = [];
-  for (const src of reactWarnings)
+  for (const [src, flags] of patterns)
     try {
-      react.push(new RegExp(src));
+      react.push(new RegExp(src, flags));
     } catch {
       // a pattern this browser cannot read: that warning stays an error
     }
@@ -37,7 +64,6 @@ export function runtimeHook(reactWarnings = []) {
     const f = first.startsWith('Warning: ') ? first.slice(9) : first;
     return react.some((re) => re.test(f));
   };
-  const KEEP_RAW = 10;
   /** @type {NonNullable<Window['__pxsigRuntime']>} */
   const s = {
     errors: [],
@@ -91,8 +117,11 @@ export function runtimeHook(reactWarnings = []) {
     try {
       if (list === 'errors') s.errorCount++;
       else s.warningCount++;
-      if (s[list].length < KEEP_RAW)
-        s[list].push({ source, parts: parts.slice(0, 8).map((p) => str(p).slice(0, 1000)) });
+      if (s[list].length < keep)
+        s[list].push({
+          source,
+          parts: parts.slice(0, maxParts).map((p) => str(p).slice(0, chars)),
+        });
     } catch {
       // never into the page
     }

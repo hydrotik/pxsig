@@ -33,6 +33,7 @@ import {
   NEEDS_LINK_CODE,
   NEEDS_LINK_RUN,
   NEEDS_PERSON,
+  personVia,
   refuseRead,
   sameOriginPage,
 } from '../lib/guard.mjs';
@@ -40,6 +41,7 @@ import { approving, LINK_EXPIRED } from '../lib/dashboard-link.mjs';
 import { buildData } from '../report.mjs';
 import { enqueue } from './checks.mjs';
 import { compareOf } from './check-compare.mjs';
+import { RUNTIME_GATES } from './report-rows.mjs';
 /** @import { Compare } from './check-compare.mjs' */
 import { gateReportRoutes } from './gate-report.mjs';
 import { json, otherOrigin, readBody } from './http.mjs';
@@ -342,9 +344,10 @@ const table = [
       },
     },
   ],
-  // POST /__pxsig/check {ids?|story?|stories?|all?, suite?, renders?, since?|changed?, react?}: queue renders +
-  // engine checks, answer 202; `renders: true` (Measure renders, the link only) counts React renders
-  // in that run; `since` / `changed` compare as `pxsig check --since` does (400 when not valid)
+  // POST /__pxsig/check {ids?|story?|stories?|all?, suite?, renders?, since?|changed?, react?, runtimeGate?}:
+  // queue renders + engine checks, answer 202; `renders: true` (Measure renders, the link only)
+  // counts React renders in that run; `since` / `changed` compare as `pxsig check --since` does (400
+  // when not valid); `runtimeGate`: the gate `pxsig check` ran with, recorded (400 when not a setting)
   [
     'check',
     {
@@ -366,6 +369,19 @@ const table = [
         const compares = targets.map((S) => compareOf(body, S));
         const bad = compares.find((c) => 'error' in c);
         if (bad && 'error' in bad) return json(res, 400, { error: bad.error });
+        // The runtime gate `pxsig check` ran with: one of the settings, or refused.
+        if (
+          body.runtimeGate !== undefined &&
+          !(/** @type {readonly unknown[]} */ (RUNTIME_GATES).includes(body.runtimeGate))
+        )
+          return json(res, 400, { error: `runtimeGate takes ${RUNTIME_GATES.join(', ')}` });
+        const person = !!personVia({
+          headers: cx.req.headers,
+          tokens: srv.tokens,
+          links: srv.links,
+          port: /** @type {AddressInfo} */ (srv.server.address()).port,
+          ownOrigin: `http://${cx.req.headers.host}`,
+        });
         const results = [];
         for (const [i, S] of targets.entries())
           results.push(
@@ -373,7 +389,8 @@ const table = [
               srv,
               S,
               body,
-              /** @type {{ compare: Compare | null }} */ (compares[i]).compare
+              /** @type {{ compare: Compare | null }} */ (compares[i]).compare,
+              { person }
             )
           );
         const queued = results.flatMap((r) => r.queued);

@@ -6,8 +6,10 @@
 use crate::report::{code_md, esc_md, esc_xml};
 use serde_json::Value;
 
-/// A checked row's errors and warnings, the ones listed and the ones only counted (every long
-/// task is one warning, and so is a page whose messages could not be read), as packages/pxsig/src/lib/runtime.mjs `runtimeCounts` counts them.
+/// A row's errors and warnings, the ones listed and the ones only counted (every long task is one
+/// warning, and so is a page whose messages could not be read); nothing for a skipped row. The
+/// rule of packages/pxsig/src/lib/runtime.mjs `rowRuntimeCounts` and the dashboard's
+/// `runtimeCounts`: all three are tested on packages/pxsig/test/fixtures/runtime-counts.json.
 pub fn counts(r: &Value) -> (u64, u64) {
     if r["skipped"] == Value::Bool(true) {
         return (0, 0);
@@ -44,11 +46,6 @@ pub fn first_error(r: &Value) -> String {
     } else {
         first.to_string()
     }
-}
-
-/// The entries with an error, failing the check unless the gate is off.
-pub fn failing<'a>(rows: &[&'a Value], v: &Value) -> Vec<&'a Value> {
-    rows.iter().copied().filter(|r| fails(r, v)).collect()
 }
 
 /// `summary.md`'s runtime part, below the table: the entries with errors (the first 30, each with
@@ -211,6 +208,23 @@ mod tests {
         assert_eq!(counts(&rs[3]), (0, 0), "a skipped row counts for nothing");
         assert_eq!(counts(&rs[4]), (0, 1), "a page not read is one warning");
         assert_eq!(first_error(&rs[0]), "TypeError: <x> is undefined (+1 more)");
+    }
+
+    #[test]
+    fn counts_follow_the_shared_fixture() {
+        // The rows Node's `rowRuntimeCounts` is tested on too, with what each counts.
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packages/pxsig/test/fixtures/runtime-counts.json");
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let cases = v["cases"].as_array().unwrap();
+        assert!(cases.len() >= 6);
+        for c in cases {
+            let want = (
+                c["counts"][0].as_u64().unwrap(),
+                c["counts"][1].as_u64().unwrap(),
+            );
+            assert_eq!(counts(&c["row"]), want, "{}", c["why"]);
+        }
     }
 
     #[test]

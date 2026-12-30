@@ -1,8 +1,8 @@
 /**
  * render-requests.test.mjs — what a render's page did, beside its image (lib/capture/render.mjs): a
  * render whose Storybook preview never starts names the requests that failed, and every render
- * carries what its page said at runtime (lib/capture/runtime.mjs): an error fails the runtime gate,
- * a warning is an alert. Real Chromium; skipped without.
+ * carries what its page said at runtime (lib/capture/runtime.mjs): its errors and its warnings (the
+ * gate's verdict on them: runtime.test.mjs, in process). Real Chromium; skipped without.
  *
  *   node --test packages/pxsig/test/render-requests.test.mjs
  */
@@ -12,9 +12,6 @@ import { test } from 'node:test';
 import { tempDir } from './fixture.mjs';
 import { needs } from './server-helpers.mjs';
 import { renderOn, standIn } from './text-helpers.mjs';
-import { buildRow } from '../src/lib/rows.mjs';
-import { checkFindings, outcome, resolveEnforcement } from '../src/lib/enforcement.mjs';
-import { proj } from './enforcement-helpers.mjs';
 
 test(
   'the Storybook preview did not start: the entry names the request that failed',
@@ -51,7 +48,7 @@ test(
 );
 
 test(
-  'a story that throws, rejects and calls console.error renders, and fails the runtime gate',
+  'a story that throws, rejects and calls console.error renders, and those are its errors',
   { skip: needs },
   async (t) => {
     const sb = await standIn({
@@ -75,25 +72,11 @@ test(
       'exception: Error: boom in Card.tsx',
       'rejection: Error: nope',
     ]);
-    // The pixels pass; the error alone fails the check (exit 1).
-    const row = buildRow(
-      { id: 'a--throws' },
-      { id: 'a--throws', pass: true, metrics: { ssim: 1 }, color: null },
-      r,
-      null,
-      {},
-      null
-    );
-    assert.equal(row.pass, true);
-    assert.equal(
-      outcome(resolveEnforcement(proj(undefined), { env: {} }), checkFindings([row])).exit,
-      1
-    );
   }
 );
 
 test(
-  'a story that only warns (console.warn, a long task) is an alert: the runtime gate passes',
+  'a story that only warns (console.warn, a React development warning, a long task) has warnings only',
   { skip: needs },
   async (t) => {
     const sb = await standIn({
@@ -128,18 +111,6 @@ test(
     assert.ok((warn.runtime?.longTasks?.count ?? 0) >= 1, JSON.stringify(warn.runtime));
     assert.ok((warn.runtime?.longTasks?.longestMs ?? 0) >= 100);
     assert.equal(quiet.runtime, undefined, 'a page that said nothing has no runtime');
-    const row = buildRow(
-      { id: 'a--warns' },
-      { id: 'a--warns', pass: true, metrics: { ssim: 1 }, color: null },
-      warn,
-      null,
-      {},
-      null
-    );
-    assert.equal(
-      outcome(resolveEnforcement(proj(undefined), { env: {} }), checkFindings([row])).exit,
-      0
-    );
   }
 );
 

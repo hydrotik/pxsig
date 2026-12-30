@@ -6,7 +6,7 @@ import { readJson, writeJson } from '../lib/files.mjs';
 import { dropStaleRows, summarize, withGate } from '../lib/rows.mjs';
 import { envSummary } from '../lib/env.mjs';
 import { driftSummary, warnAt } from '../lib/drift.mjs';
-import { resolveEnforcement } from '../lib/enforcement.mjs';
+import { EnforcementError, resolveEnforcement } from '../lib/enforcement.mjs';
 import { rowWithCauses } from '../lib/mask-words.mjs';
 /** @import { CheckRow, EnvRecord } from '../types.js' */
 /** @import { CheckReport, CheckTiming } from '../types/t5.js' */
@@ -22,6 +22,8 @@ import { rowWithCauses } from '../lib/mask-words.mjs';
  * @param {CheckTiming | null} [timing]
  * @param {Record<string, EnvRecord> | null} [envs]
  * @param {Record<string, unknown> | null} [keys] top-level keys a compared check sets (`affected`, `react`)
+ * @param {string | null} [sentGate] the runtime gate the check's request gave (`recordedGate`): what
+ *   a re-check records instead of the server's own
  * @returns {Written} the report as written, and the ids of the rows it dropped
  */
 export function updateCheckRows(
@@ -30,7 +32,8 @@ export function updateCheckRows(
   fresh = new Map(),
   timing = null,
   envs = null,
-  keys = null
+  keys = null,
+  sentGate = null
 ) {
   // Whether the project's run manifest loaded (one that failed holds only `stories`).
   const M = S.manifest;
@@ -69,11 +72,16 @@ export function updateCheckRows(
   // Timings describe one run: a full re-check replaces them; a partial one leaves the last full
   // run's (the Duration card and Diagnostics read them against `checked`).
   // The runtime counts are present only while a row has `runtime`: recounted, never carried over.
-  // A re-check records the runtime gate it resolves; a decision keeps the last check's.
+  // A re-check records the runtime gate it ran with (the one `pxsig check` sent, else the server's
+  // own); a decision keeps the last check's. One key for every row: the latest check's gate.
   const { runtimeErrors: _e, runtimeWarnings: _w, runtimeGate: lastGate, ...last } = check.summary;
   const counted = summarize(check.rows);
   const runtimeGate =
-    counted.runtimeErrors === undefined ? undefined : fresh.size ? serverGate(S) : lastGate;
+    counted.runtimeErrors === undefined
+      ? undefined
+      : fresh.size
+        ? (sentGate ?? serverGate(S))
+        : lastGate;
   check.summary = {
     ...last,
     ...counted,
@@ -97,15 +105,39 @@ export function updateCheckRows(
 
 /**
  * The runtime gate a server re-check runs with: the project's (PXSIG_ENFORCEMENT applies), or
- * `enforce`, its default, when the enforcement block does not resolve.
+ * `enforce`, its default, when PXSIG_ENFORCEMENT does not resolve, the only setting that can fail
+ * here (the server passes no flags, and an invalid enforcement block stops the project's load):
+ * said on the server's log with why, as `pxsig check` says it before it stops.
  * @param {ProjectState} S
  */
-function serverGate(S) {
+export function serverGate(S) {
   try {
     return resolveEnforcement(S.P).gates.runtime;
-  } catch {
+  } catch (e) {
+    if (!(e instanceof EnforcementError)) throw e;
+    console.error(`[serve] ${S.name}: ${e.message}; the runtime gate is recorded as enforce`);
     return 'enforce';
   }
+}
+
+/** The runtime gate's settings, strictest last. */
+export const RUNTIME_GATES = /** @type {const} */ (['off', 'warn', 'enforce']);
+
+/**
+ * The runtime gate a check's request gave (`runtimeGate` in `POST /__pxsig/check`: the gate
+ * `pxsig check` resolved from its flags, environment and config), as a re-check records it: as
+ * sent when it is as strict as the server's own or stricter, or when a person sent it (the CLI's
+ * token, which `pxsig check` sends with a person's `--warn`, or the dashboard link); else null, and
+ * the server records its own, so a script or an assistant posting without the CLI's token or the
+ * link cannot record a weaker gate than the server's. Nothing sent: null.
+ * @param {unknown} sent already checked to be one of `RUNTIME_GATES` (the route refuses others)
+ * @param {{ person: boolean, own: string }} by `own`: the server's gate (`serverGate`)
+ * @returns {string | null}
+ */
+export function recordedGate(sent, { person, own }) {
+  const rank = (/** @type {unknown} */ g) => RUNTIME_GATES.indexOf(/** @type {never} */ (g));
+  if (rank(sent) < 0) return null;
+  return person || rank(sent) >= rank(own) ? /** @type {string} */ (sent) : null;
 }
 
 /**

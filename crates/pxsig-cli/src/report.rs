@@ -107,7 +107,7 @@ pub fn markdown(v: &Value, link_base: Option<&str>) -> String {
     let mut out = advisory_lead(v);
     let head = if fail > 0 {
         "❌ pxsig: visual changes need review"
-    } else if !crate::report_runtime::failing(&rs, v).is_empty() {
+    } else if rs.iter().any(|r| crate::report_runtime::fails(r, v)) {
         "❌ pxsig: runtime errors need a fix"
     } else {
         "✅ pxsig: no visual changes"
