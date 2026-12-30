@@ -97,6 +97,7 @@ export async function build(
         vanillaExtractPlugin,
         root: src,
         viteVersion: vite.version,
+        parse: vite.parseSync,
         format,
       }),
     outDir

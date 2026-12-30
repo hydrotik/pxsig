@@ -1,7 +1,7 @@
 /**
  * build-config.mjs's adapter choice: each rule of `adapterSpec`, in order, and what `from` says;
  * the built-in plain adapter, and that it matches the copy in examples/custom-ui; an adapter's
- * class prefixes.
+ * class prefixes; the JSDoc comments third-party modules lose, and which modules lose them.
  */
 import assert from 'node:assert/strict';
 import {
@@ -18,11 +18,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { parseSync } from 'vite';
 import {
   adapterSpec,
+  blankJsdoc,
   builtinAdapters,
   classIdentifiers,
   resolveAdapter,
+  thirdPartyJsdocPlugin,
 } from '../build-config.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -152,4 +155,79 @@ test("an adapter's class prefixes name the classes its design system's styleshee
     "vanilla-extract's own default for a hash that starts with a digit"
   );
   assert.equal(name({ hash: 'x0', filePath: rel('../ds-other/a.css.ts') }), 'x0', 'a sibling');
+});
+
+test('JSDoc comments are blanked in place; strings, templates, regexps and notes stay', () => {
+  const code = [
+    '/** Adds. */',
+    "const s = '/** in a string */';",
+    'const t = `/** in a template ${s} */`;',
+    'const r = /\\/**x/g;',
+    '/**',
+    ' * Two lines.',
+    ' */',
+    'function f() { return /** @type {number} */ (1) / 2; }',
+    '/*! legal */ /** @license MIT */ /** @preserve */ /* plain */ /** Copyright (c) A. */',
+    'const p = /*#__PURE__*/ f(); const q = /** @__PURE__ */ f();',
+    '/** @__NO_SIDE_EFFECTS__ */ function g() {}',
+    "import(/* webpackChunkName: 'x' */ './x.js'); /** istanbul ignore next */",
+    '',
+  ].join('\n');
+  const out = /** @type {string} */ (blankJsdoc(code, 'a.js', parseSync));
+  assert.equal(out.length, code.length, 'every position stays');
+  assert.equal(out.split('\n').length, code.split('\n').length, 'and every line break');
+  for (const gone of ['Adds.', 'Two lines.', '@type'])
+    assert.ok(!out.includes(gone), `${gone} is blanked`);
+  for (const kept of [
+    "'/** in a string */'",
+    '`/** in a template ${s} */`',
+    '/\\/**x/g',
+    '/*! legal */',
+    '/** @license MIT */',
+    '/** @preserve */',
+    '/* plain */',
+    '/** Copyright (c) A. */',
+    '/*#__PURE__*/',
+    '/** @__PURE__ */',
+    '/** @__NO_SIDE_EFFECTS__ */',
+    "/* webpackChunkName: 'x' */",
+    '/** istanbul ignore next */',
+  ])
+    assert.ok(out.includes(kept), `${kept} stays`);
+  assert.equal(blankJsdoc('const a = 1; /* plain */', 'a.js', parseSync), null, 'nothing to blank');
+  assert.equal(
+    blankJsdoc('/** a */ const = ;', 'a.js', parseSync),
+    null,
+    'code that does not parse'
+  );
+  assert.ok(
+    blankJsdoc('/** a */ const x = <b>{1}</b>;', 'a.jsx', parseSync)?.startsWith(
+      `${' '.repeat(8)} const`
+    ),
+    'JSX, by the file name'
+  );
+});
+
+test("only third-party modules lose their JSDoc, not ours or the design system's", () => {
+  const { transform } = thirdPartyJsdocPlugin(parseSync);
+  const code = '/** doc */ export const a = 1;';
+  const out = (/** @type {string} */ id) => transform(code, id)?.code ?? null;
+  assert.equal(
+    out('/r/node_modules/.pnpm/x@1.0.0/node_modules/x/index.js'),
+    `${' '.repeat(10)} export const a = 1;`
+  );
+  assert.ok(out('C:\\r\\node_modules\\x\\index.mjs?v=1'), 'a Windows path, with a query');
+  assert.equal(out('/r/packages/dashboard/src/app.tsx'), null, 'ours');
+  assert.equal(
+    out('/r/target/design-system/packages/design-system/src/a.ts'),
+    null,
+    'the design system'
+  );
+  assert.equal(
+    out('/r/node_modules/@hydrotik/design-system/dist/a.js'),
+    null,
+    'and when installed'
+  );
+  assert.equal(out('/r/node_modules/x/style.css'), null, 'not a script');
+  assert.equal(out('\0/r/node_modules/x/index.js?commonjs-proxy'), null, 'a virtual module');
 });

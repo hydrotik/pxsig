@@ -328,6 +328,7 @@ export interface DashboardBuildConfig {
     vanillaExtractPlugin: unknown;
     root?: string;
     viteVersion?: string;
+    parse?: unknown;
     format?: 'es' | 'iife';
   }) => Promise<Record<string, unknown>>;
 }
