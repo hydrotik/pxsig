@@ -25,8 +25,9 @@
   story rendered ([spec.md](../docs/spec.md#runtime-signals)): `runtime.errors` (exceptions,
   rejections, `console.error`) and `runtime.warnings` (`console.warn` and React's development
   warnings), the first 10 of each as
-  first lines, with the home and workspace folders written `~` and `<workspace>` and URLs,
-  absolute paths and local hosts reduced as spec.md says, plus
+  first lines, with the home and workspace folders written `~` and `<workspace>`, URLs,
+  absolute paths and local hosts reduced, and terminal escape sequences, other control characters
+  and bidirectional controls removed, as spec.md says, plus
   `longTasks` (main-thread tasks over 50 ms from the story's render on, not the page's boot) and
   `unread` (the page's messages could not be read). Warnings, long tasks and `unread` are alerts
   that never fail. The check's summary line counts them, `summary.runtimeErrors` and
