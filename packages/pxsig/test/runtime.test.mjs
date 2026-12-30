@@ -10,12 +10,14 @@ import {
   MAX_CHARS,
   mergeRuntime,
   messageOf,
+  readOf,
   runtimeCounts,
   runtimeLines,
   runtimeOf,
   runtimeRefused,
   runtimeText,
 } from '../src/lib/runtime.mjs';
+import { readRuntime } from '../src/lib/capture/runtime.mjs';
 import { buildRow, summarize } from '../src/lib/rows.mjs';
 import {
   checkCounts,
@@ -47,6 +49,29 @@ test('a message: substitutions, the first line, bounded', () => {
   assert.equal(long.length, MAX_CHARS);
   assert.ok(long.endsWith('…'));
   assert.equal(messageOf([]), '');
+});
+
+test('a message: escape sequences and control characters go, a lone \\r or U+2028 ends the line', () => {
+  const none = localRoots({ home: null, workspace: null });
+  const cases = [
+    ['\x1b[31mred\x1b[0m boom\rfake line\x07\x00', 'red boom'],
+    ['\x1b[1;31mTypeError\x1b[39;22m: x is undefined', 'TypeError: x is undefined'],
+    ['\x1b]0;title\x07a \x1b]8;;https://x/y\x1b\\link\x1b]8;;\x1b\\ b', 'a link b'],
+    ['\x9b2Jcleared', 'cleared'],
+    ['one\u2028two', 'one'],
+    ['one\u2029two', 'one'],
+    ['one\x85two', 'one'],
+    ['one\r\ntwo', 'one'],
+    ['a\tb\vc\fd', 'a b c d'],
+    ['bell\x07 del\x7f c1\x90 nul\x00 esc\x1b end', 'bell del c1 nul esc end'],
+    // A page cannot write the placeholders the folders are replaced with.
+    ['\x01H\x01/x.js', 'H/x.js'],
+  ];
+  for (const [input, kept] of cases)
+    assert.equal(messageOf([input], none), kept, JSON.stringify(input));
+  // Substituted values are cleaned too.
+  assert.equal(messageOf(['%s!', '\x1b[2Jboom'], none), 'boom!');
+  assert.equal(messageOf(['\x1b[31m%s\x1b[0m', 'x\u0000y'], none), 'xy');
 });
 
 test('a message: a URL keeps its last path segment, or is <url> without a path', () => {
@@ -240,6 +265,51 @@ test("a row's runtime: nothing said is no key; errors and warnings capped, the r
     warnings: [],
     longTasks: { count: 1, longestMs: 60 },
   });
+});
+
+test("a read that is not the hook's shape is unread, never a throw", async () => {
+  const ok = read({ errors: [{ source: 'console', parts: ['x'] }] });
+  assert.deepEqual(readOf(ok), ok);
+  const bad = [
+    'x',
+    42,
+    [],
+    { ...ok, errors: 'x' },
+    { ...ok, warnings: undefined },
+    { ...ok, errors: [{ source: 'console', parts: [42] }] },
+    { ...ok, errors: [{ source: 'console', parts: 'x' }] },
+    { ...ok, errors: [{ source: 'other', parts: ['x'] }] },
+    { ...ok, errors: [null] },
+    { ...ok, errorCount: '3' },
+    { ...ok, errorCount: -1 },
+    { ...ok, warningCount: 1.5 },
+    { ...ok, longTasks: '3' },
+    { ...ok, longTasks: Number.POSITIVE_INFINITY },
+    { ...ok, longestMs: Number.NaN },
+    { ...ok, longestMs: '60' },
+  ];
+  for (const b of bad) {
+    assert.equal(readOf(b), null, JSON.stringify(b));
+    assert.deepEqual(runtimeOf(b), { errors: [], warnings: [], unread: true }, JSON.stringify(b));
+  }
+  // Bounded as the hook bounds it: 10 messages, 8 parts of 1000 characters.
+  const big = readOf(
+    read({
+      errors: Array.from({ length: 30 }, () => ({
+        source: 'console',
+        parts: Array.from({ length: 20 }, () => 'y'.repeat(5000)),
+      })),
+      errorCount: 30,
+    })
+  );
+  assert.equal(big?.errors.length, KEEP);
+  assert.equal(big?.errors[0].parts.length, 8);
+  assert.equal(big?.errors[0].parts[0].length, 1000);
+  // The page's read: a replaced hook is null (unread), as a failed read is.
+  const page = (/** @type {unknown} */ v) =>
+    /** @type {import('playwright').Page} */ (/** @type {unknown} */ ({ evaluate: async () => v }));
+  assert.equal(await readRuntime(page({ errors: 'x', warnings: [] })), null);
+  assert.deepEqual(await readRuntime(page(ok)), ok);
 });
 
 const entry = { id: 'a--b@light', story: 'a--b', mode: 'light' };

@@ -611,7 +611,11 @@ key.
 
 `source` is `exception` (an uncaught error), `rejection` (an unhandled promise rejection),
 `console`, or, among the warnings, `react` (a React development warning, below). Each message is its
-first line with the console's `%s` substitutions applied, at most 200 characters. This user's home
+first line with the console's `%s` substitutions applied, at most 200 characters. A line ends at
+`\n`, `\r`, NEL, U+2028 or U+2029. Terminal escape sequences (CSI, such as a colour, and OSC, such
+as a title or a link) are removed, a tab, vertical tab or form feed becomes a space, and the other
+control characters (C0, DEL, C1) are removed: a terminal acts on them, XML forbids most of them, and
+they hold no text. This user's home
 folder and the project's workspace folder are replaced wherever they occur in it: as written, with
 either `/` or `\` between their parts (or `%2F`, `%5C`, as `encodeURIComponent` writes them, `\/`,
 or two backslashes inside the folder, as `JSON.stringify` writes an object), with any other
@@ -635,7 +639,8 @@ Storybook emits `storyPrepared` for the story (just before it renders it) to the
 entry's window, so the page's boot (the bundle loading, the preview starting, the story file's
 import) alerts on no story. On a page without that event every long task in the window counts.
 
-When the page's messages cannot be read (the read fails or takes over 2 s), the row has
+When the page's messages cannot be read (the read fails, takes over 2 s, or is not the shape
+pxsig's page hook writes, as when a story replaced `window.__pxsigRuntime`), the row has
 `unread: true` and counts one warning, and the next entry starts on a fresh page. What the page
 logged in that window is lost: an error in it is not counted, and the entry passes the runtime
 gate with that one warning. A render that failed keeps what its page said before it failed,

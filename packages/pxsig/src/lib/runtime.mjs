@@ -178,9 +178,25 @@ const lastSegment = (p) => {
 const urlSegment = (u) => lastSegment(u.replace(/^[^:]+:\/\/[^/?#]*/, '')) || '<url>';
 
 /**
- * One message, as the row keeps it: the console's substitutions applied, the first line, the home
- * and workspace folders replaced (`~`, `<workspace>`, wherever they occur), then URLs, absolute
- * paths and local hosts reduced as above, at most `MAX_CHARS` characters.
+ * A terminal's escape sequences: CSI (`ESC [`, or C1 `\x9b`, up to its final byte: colours,
+ * cursor moves, a screen clear) and OSC (`ESC ]` or `\x9d`, up to BEL or `ESC \`: a title, a
+ * link). Libraries colour the errors they forward to the console, and the colour holds no text.
+ */
+const ANSI_RE =
+  // oxlint-disable-next-line no-control-regex -- matching escape sequences is the point
+  /(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?|(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?/g;
+/** Where a line ends: `\n`, `\r` alone or before `\n`, NEL, U+2028 and U+2029. */
+const LINE_END = /\r\n?|[\n\x85\u2028\u2029]/;
+/** C0 controls, DEL and C1 controls (tab, vertical tab and form feed become spaces first). */
+// oxlint-disable-next-line no-control-regex -- control characters are what this removes
+const CONTROL_RE = /[\x00-\x1f\x7f-\x9f]/g;
+
+/**
+ * One message, as the row keeps it: the console's substitutions applied, terminal escape sequences
+ * removed, the first line, tabs as spaces and the other control characters removed (a terminal acts
+ * on them and XML forbids most; they hold no text), the home and workspace folders replaced (`~`,
+ * `<workspace>`, wherever they occur), then URLs, absolute paths and local hosts reduced as above,
+ * at most `MAX_CHARS` characters.
  * @param {readonly string[]} parts the call's arguments, as the page wrote them
  * @param {LocalRoots} [roots] default: `localRoots()`
  */
@@ -196,7 +212,10 @@ export function messageOf(parts, roots = (defaultRoots ??= localRoots())) {
     return i < rest.length ? rest[i++] : m;
   });
   if (i < rest.length) text = [text, ...rest.slice(i)].join(' ');
-  let line = text.trim().split(/\r?\n/)[0] ?? '';
+  let line = (text.replace(ANSI_RE, '').trim().split(LINE_END)[0] ?? '')
+    .replace(/[\t\v\f]/g, ' ')
+    .replace(CONTROL_RE, '')
+    .trim();
   // Placeholders first: a path that starts with one is cut to its last segment like any other.
   for (const [re, mark] of roots) line = line.replace(re, mark);
   const clean = line
@@ -214,14 +233,66 @@ export function messageOf(parts, roots = (defaultRoots ??= localRoots())) {
   return clean.length > MAX_CHARS ? `${clean.slice(0, MAX_CHARS - 1)}…` : clean;
 }
 
+const SOURCES = new Set(['exception', 'rejection', 'console', 'react']);
+/** @param {unknown} n */
+const isCount = (n) => Number.isSafeInteger(n) && /** @type {number} */ (n) >= 0;
+
 /**
- * The row's `runtime` from a read: undefined when nothing was read or nothing was said.
- * @param {RuntimeRead | null | undefined} read
+ * A read as the page returned it, if it has the shape the hook writes (lib/capture/runtime.mjs),
+ * bounded as the hook bounds it; null otherwise. The hook is a writable property of the page's
+ * `window`, so a story can replace it: such a read counts as not read (`unread`), never as a throw.
+ * @param {unknown} v
+ * @returns {RuntimeRead | null}
+ */
+export function readOf(v) {
+  if (typeof v !== 'object' || v === null) return null;
+  const r = /** @type {Record<string, unknown>} */ (v);
+  /** @param {unknown} list */
+  const messages = (list) => {
+    if (!Array.isArray(list)) return null;
+    /** @type {RuntimeRead['errors']} */
+    const out = [];
+    for (const m of list.slice(0, KEEP)) {
+      if (typeof m !== 'object' || m === null) return null;
+      const { source, parts } = /** @type {{ source?: unknown, parts?: unknown }} */ (m);
+      if (typeof source !== 'string' || !SOURCES.has(source)) return null;
+      if (!Array.isArray(parts) || !parts.every((p) => typeof p === 'string')) return null;
+      out.push({
+        source: /** @type {RuntimeRead['errors'][number]['source']} */ (source),
+        parts: parts.slice(0, 8).map((p) => p.slice(0, 1000)),
+      });
+    }
+    return out;
+  };
+  const errors = messages(r.errors);
+  const warnings = messages(r.warnings);
+  const { errorCount, warningCount, longTasks, longestMs } = r;
+  if (!errors || !warnings || ![errorCount, warningCount, longTasks].every(isCount)) return null;
+  if (typeof longestMs !== 'number' || !Number.isFinite(longestMs) || longestMs < 0) return null;
+  return {
+    errors,
+    warnings,
+    errorCount: /** @type {number} */ (errorCount),
+    warningCount: /** @type {number} */ (warningCount),
+    longTasks: /** @type {number} */ (longTasks),
+    longestMs,
+  };
+}
+
+/** What a row says when its page's messages could not be read: one warning. */
+const UNREAD = () => ({ errors: [], warnings: [], unread: /** @type {const} */ (true) });
+
+/**
+ * The row's `runtime` from a read: undefined when nothing was read or nothing was said, `unread`
+ * when the read is not the hook's shape (`readOf`).
+ * @param {unknown} value the page's read
  * @param {LocalRoots} [roots] the folders its messages must not name (`localRoots`)
  * @returns {RuntimeSignals | undefined}
  */
-export function runtimeOf(read, roots) {
-  if (!read) return undefined;
+export function runtimeOf(value, roots) {
+  if (value === null || value === undefined) return undefined;
+  const read = readOf(value);
+  if (!read) return UNREAD();
   const pick = (/** @type {RuntimeRead['errors']} */ list) =>
     list.slice(0, KEEP).map((m) => ({ source: m.source, message: messageOf(m.parts, roots) }));
   const errors = pick(read.errors ?? []);

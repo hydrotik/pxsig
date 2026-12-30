@@ -14,6 +14,7 @@
  */
 /** @import { Page } from 'playwright' */
 /** @import { RuntimeRead } from '../../types.js' */
+import { readOf } from '../runtime.mjs';
 
 /**
  * The init script (`context.addInitScript`). Self-contained: Playwright sends its source.
@@ -158,7 +159,8 @@ export function runtimeHook(reactWarnings = []) {
 
 /**
  * Take the page's window, never failing a render: null when it could not be read (no hook, the
- * read failed, or took over 2 s: a page left mid-navigation by an error).
+ * read failed, or took over 2 s: a page left mid-navigation by an error) or is not the hook's
+ * shape (lib/runtime.mjs `readOf`).
  * @param {Page} page
  * @returns {Promise<RuntimeRead | null>}
  */
@@ -174,7 +176,7 @@ export async function readRuntime(page) {
       page.evaluate(() => window.__pxsigRuntime?.take() ?? null).catch(() => null),
       late,
     ]);
-    return read ?? null;
+    return readOf(read);
   } finally {
     clearTimeout(timer);
   }

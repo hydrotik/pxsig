@@ -254,6 +254,20 @@ mod tests {
             off.contains("<system-out>runtime errors (the runtime gate is off): TypeError"),
             "{off}"
         );
+        // A control character in a message (an ESC from a coloured error) leaves it well-formed.
+        let esc = json!({ "rows": [{ "id": "a", "pass": true, "runtime": {
+            "errors": [{ "source": "console", "message": "\u{1b}[31mTypeError\u{1b}[0m: x" }],
+            "warnings": [] } }] });
+        let x = junit(&esc);
+        assert!(
+            !x.chars()
+                .any(|c| c.is_control() && !matches!(c, '\t' | '\n' | '\r')),
+            "{x:?}"
+        );
+        assert!(
+            x.contains("<failure message=\"runtime error: [31mTypeError[0m: x\">"),
+            "{x}"
+        );
         let warn = junit(&v(Some("warn")));
         assert!(
             warn.contains("<property name=\"pxsig.enforcement.runtime\" value=\"warn\"/>")
