@@ -98,6 +98,59 @@ export interface EngineResult {
   [metric: string]: unknown;
 }
 
+/** One message a story's page said at runtime, as a row keeps it (lib/capture/runtime.mjs). */
+export interface RuntimeMessage {
+  /**
+   * `exception`: uncaught; `rejection`: an unhandled promise rejection; `console`: a console call;
+   * `react`: a React development warning logged with `console.error` (a warning, never an error).
+   */
+  source: 'exception' | 'rejection' | 'console' | 'react';
+  /** The first line, at most 200 characters, URLs, absolute paths and local hosts reduced (lib/runtime.mjs). */
+  message: string;
+}
+
+/** What `READ_RUNTIME` reads from the page: the messages as written, and the long tasks. */
+export interface RuntimeRead {
+  errors: { source: RuntimeMessage['source']; parts: string[] }[];
+  warnings: { source: RuntimeMessage['source']; parts: string[] }[];
+  /** Every error and warning, the ones not kept included. */
+  errorCount: number;
+  warningCount: number;
+  longTasks: number;
+  longestMs: number;
+}
+
+/**
+ * A row's `runtime` (docs/spec.md, "Runtime signals"): errors fail the `runtime` gate, warnings
+ * are alerts. Absent when the page said nothing.
+ */
+export interface RuntimeSignals {
+  /** Uncaught exceptions, unhandled rejections and `console.error`: the first 10. */
+  errors: RuntimeMessage[];
+  /** `console.warn`: the first 10. */
+  warnings: RuntimeMessage[];
+  /** How many more there were than the lists keep. */
+  more?: { errors: number; warnings: number };
+  /** Main-thread tasks over 50 ms from Storybook's `storyPrepared` for the story on (Chromium): warnings. */
+  longTasks?: { count: number; longestMs: number };
+  /** The page's messages could not be read (the read failed or took over 2 s): one warning. */
+  unread?: true;
+}
+
+declare global {
+  interface Window {
+    /** The story's runtime messages and long tasks (lib/capture/runtime.mjs `runtimeHook`). */
+    __pxsigRuntime?: Pick<RuntimeRead, 'errors' | 'warnings' | 'errorCount' | 'warningCount'> & {
+      /** When long tasks start counting (`performance.now()`): the window's start (0 on a page load), or Storybook's last `storyPrepared` since. */
+      from: number;
+      /** Each long task's start and duration, ms. */
+      long: [number, number][];
+      /** This window's messages and long tasks; a new window starts. */
+      take: () => RuntimeRead;
+    };
+  }
+}
+
 /** One render, as the renderer (lib/capture.mjs) reports it. */
 export interface RenderResult {
   id?: string;
@@ -112,7 +165,10 @@ export interface RenderResult {
   /** The text record this render wrote beside its PNG (`text` on); never in check.json. */
   text?: import('./text.js').TextCapture;
   /** The fonts this render drew its text in (Chromium; lib/capture/fonts.mjs); never in check.json. */
-  fonts?: import('./fonts.js').UsedFonts | null;
+  fonts?:
+    | import('./fonts.js').UsedFonts
+    | null /** What the page said at runtime (lib/capture/runtime.mjs); absent when it said nothing. */;
+  runtime?: RuntimeSignals;
 }
 
 /** One row of check.json: the engine's result, the render and the review state of an entry. */
@@ -136,6 +192,8 @@ export interface CheckRow {
   renders?: import('./react.js').RenderCounts | null;
   /** The React probe's summary at capture (`perf.probe`, docs/spec.md "Performance record"). */
   perf?: import('./perf.js').PerfRow | null;
+  /** What the page said at runtime (docs/spec.md, "Runtime signals"); absent when it said nothing. */
+  runtime?: RuntimeSignals;
   js?: unknown;
   skipped?: boolean;
   /** Approved in review since this verdict (the server marks the row; the next check clears it). */
@@ -210,6 +268,11 @@ export interface CheckSummary {
   modes: (string | undefined)[];
   /** Entries React was still committing at capture; present when renders were counted. */
   renderAlerts?: number;
+  /** Entries whose page had a runtime error, and those with warnings only; present when any row has `runtime`. */
+  runtimeErrors?: number;
+  runtimeWarnings?: number;
+  /** The runtime gate's setting (`enforce`, `warn`, `off`), beside the counts. */
+  runtimeGate?: string;
   /** Passing entries whose render differs from the baseline (0.7.7 and later). */
   drift?: DriftSummary;
 }

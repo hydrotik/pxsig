@@ -227,9 +227,9 @@ export interface TraceRow {
 // --- enforcement (lib/enforcement.mjs; docs/configuration.md#enforcement) -----------------------
 
 /** A gate warn mode can be set for. */
-export type GateName = 'visual' | 'a11y' | 'verify' | 'env' | 'doctor' | 'stale';
+export type GateName = 'visual' | 'a11y' | 'verify' | 'env' | 'doctor' | 'stale' | 'runtime';
 
-/** A gate's setting for a run: `off` is the a11y gate's only. */
+/** A gate's setting for a run: `off` is the a11y and runtime gates' only. */
 export type GateSetting = 'enforce' | 'warn' | 'off';
 
 /** What `resolveEnforcement` reads of a project (tests pass a stand-in with only this). */

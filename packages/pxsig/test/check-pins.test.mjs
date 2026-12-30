@@ -159,7 +159,8 @@ test(
       /^\[check\] project fixture · 15 entries · store \.pxsig$/,
       /^\[check\] rendered 2 entries in \d+\.\d s on 8 pages · \d+ page loads$/,
       /^\[check\] Rust check: 2 entries, 2 failed, \d+ cached · \d+ ms engine \(\d+ ms process\)$/,
-      /^\[check\] 2 checked · 0 pass · 2 changed · 0 flaky · 13 skipped · a11y \d+ violations \(\d+ new\) · \d+\.\d s total$/,
+      // A runtime part when a page logged a task over 50 ms (a slow machine); never an error here.
+      /^\[check\] 2 checked · 0 pass · 2 changed · 0 flaky · 13 skipped · a11y \d+ violations \(\d+ new\)(?: · runtime 0 errors, \d+ warnings?)? · \d+\.\d s total$/,
       /^\[check\] wrote \.pxsig\/reports\/check\.json, summary\.md, junit\.xml$/,
     ];
     let at = 0;

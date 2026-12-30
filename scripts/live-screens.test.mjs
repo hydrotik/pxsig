@@ -141,6 +141,46 @@ test('the scrub is strict: a missing field and a leftover time, port, duration o
   assert.deepEqual(sc.scrub('status', { dashboard: 42 }), ['status: dashboard is not a URL']);
 });
 
+test("a row's long tasks are left out, and a runtime they were all of", () => {
+  const row = (/** @type {unknown} */ runtime) => ({ id: 'a--b@light', renderMs: 5, runtime });
+  const body = {
+    generatedAt: '2026-11-04T02:40:38.573Z',
+    check: {
+      generatedAt: '2026-11-04T02:40:38.573Z',
+      summary: { renderWallMs: 1, rustEngineMs: 2, totalMs: 3 },
+      rows: [
+        row({ errors: [], warnings: [], longTasks: { count: 1, longestMs: 87 } }),
+        row({
+          errors: [],
+          warnings: [{ source: 'console', message: 'w' }],
+          longTasks: { count: 2, longestMs: 140 },
+        }),
+        row({ errors: [], warnings: [], unread: true, longTasks: { count: 1, longestMs: 60 } }),
+        { id: 'c--d@light', renderMs: 5 },
+      ],
+    },
+    history: [],
+    storybook: { baseUrl: 'http://127.0.0.1:52601' },
+  };
+  assert.deepEqual(scrubber().scrub('data', body), []);
+  const [only, warned, unread, none] = /** @type {Record<string, unknown>[]} */ (body.check.rows);
+  assert.equal('runtime' in only, false, 'long tasks alone: no Runtime section');
+  assert.deepEqual(warned.runtime, { errors: [], warnings: [{ source: 'console', message: 'w' }] });
+  assert.deepEqual(unread.runtime, { errors: [], warnings: [], unread: true });
+  assert.equal('runtime' in none, false);
+  // What the runtime keeps is still checked: a time in a kept message fails the step.
+  const rows = (/** @type {unknown[]} */ r) => ({ ...body, check: { ...body.check, rows: r } });
+  const kept = rows([
+    row({ errors: [{ source: 'console', message: 'at 2026-11-04T02:40:38.573Z' }], warnings: [] }),
+  ]);
+  assert.deepEqual(scrubber().scrub('data', kept), [
+    'data: check.rows[0].runtime.errors[0].message holds a time no rule rewrites',
+  ]);
+  assert.deepEqual(scrubber().scrub('data', rows([row([1])])), [
+    'data: check.rows[0].runtime is not an object',
+  ]);
+});
+
 test('only the answers with something volatile are routed through the scrub', () => {
   assert.equal(routeOf('http://127.0.0.1:5/__pxsig/data?project=x'), 'data');
   assert.equal(routeOf('http://127.0.0.1:5/__pxsig/status'), 'status');

@@ -8,6 +8,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readA11yBaseline } from '../lib/files.mjs';
 import { historyExtra } from './react.mjs';
+import { runtimeCounts } from '../lib/runtime.mjs';
 import { compared } from './steps.mjs';
 import { envPlan } from '../lib/text/env-plan.mjs';
 import { blockedFixes, blockedReasons, LARGE_SHARE, maskChange } from '../lib/mask-words.mjs';
@@ -68,7 +69,12 @@ export async function compare(S, sel, run, react = null, current = {}) {
       // renderStories gives every result its entry's id.
       r.a11y?.violations?.some((v) => !(base[/** @type {string} */ (r.id)] ?? []).includes(v.id))
     ).length;
-    writeFileSync(enfFile, JSON.stringify({ gates: enf.gates, a11yNew }));
+    // The runtime gate's entries (lib/runtime.mjs), none when that gate is off.
+    const runtimeErrors =
+      enf.gates.runtime === 'off'
+        ? 0
+        : results.filter((r) => runtimeCounts(r.runtime).errors > 0).length;
+    writeFileSync(enfFile, JSON.stringify({ gates: enf.gates, a11yNew, runtimeErrors }));
     historyEnf.push('--enforcement', `@${enfFile}`);
   }
   // React: the alerts, newly skipped functions and entries still rendering, on the history line.

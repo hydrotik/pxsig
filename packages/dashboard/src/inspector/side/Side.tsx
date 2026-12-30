@@ -1,8 +1,8 @@
 /**
  * The inspector's side panel (Inspector.tsx): its sections in order. View (in the Storybook panel
  * only), Pixel, Pixel Changes, Masks (a row with masks; before Pixel Changes for a masks-only
- * change, masks.ts), Text (a row with text labels), Metrics, Accessibility, React (not in the
- * panel) and Files, each shown as Inspector.tsx decides from what it computed; nothing else is
+ * change, masks.ts), Text (a row with text labels), Metrics, Accessibility, Runtime (a row whose
+ * page said something while it rendered), React (not in the panel) and Files, each shown as Inspector.tsx decides from what it computed; nothing else is
  * computed here.
  */
 import React from 'react';
@@ -16,6 +16,7 @@ import { MasksSection } from './MasksSection';
 import { MetricsSection } from './MetricsSection';
 import { PixelSection } from './PixelSection';
 import { ReactSection } from './ReactSection';
+import { RuntimeSection } from './RuntimeSection';
 import { TextSection } from './TextSection';
 import { ViewSection } from './ViewSection';
 
@@ -44,6 +45,7 @@ const Metrics = React.memo(MetricsSection);
 const ReactPart = React.memo(ReactSection);
 const Files = React.memo(FilesSection);
 const A11y = React.memo(A11ySection);
+const Runtime = React.memo(RuntimeSection);
 const NO_PACKETS: [string, string][] = [];
 
 export function InspectorSide({
@@ -148,6 +150,8 @@ export function InspectorSide({
         a11yDecision={a11yDecision}
         act={act}
       />
+
+      <Runtime row={row} gate={data.check?.summary?.runtimeGate} />
 
       {embedded ? null : <ReactPart data={data} row={row} onGo={onGo} />}
 

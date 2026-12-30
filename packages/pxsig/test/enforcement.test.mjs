@@ -31,7 +31,7 @@ import { proj, person, robot, at } from './enforcement-helpers.mjs';
 /**
  * What `resolveEnforcement` returns, with its per-gate maps (gate → mode, gate → layer) read by
  * gate name: it fills them for every gate in GATES.
- * @typedef {Record<string, string> & Record<'visual' | 'a11y' | 'verify' | 'env' | 'doctor' | 'stale', string>} PerGate
+ * @typedef {Record<string, string> & Record<'visual' | 'a11y' | 'verify' | 'env' | 'doctor' | 'stale' | 'runtime', string>} PerGate
  * @typedef {import('../src/types/t2.js').Enforcement} Enforcement
  */
 
@@ -44,6 +44,7 @@ test('the built-in defaults: every gate enforced, the a11y gate on a quiet warn'
     env: 'enforce',
     doctor: 'enforce',
     stale: 'enforce',
+    runtime: 'enforce',
   });
   assert.equal(e.layers.a11y, 'built-in');
   assert.deepEqual(e.configured, []);

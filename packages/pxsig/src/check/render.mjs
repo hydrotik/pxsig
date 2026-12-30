@@ -7,6 +7,7 @@ import { rmSync, writeFileSync } from 'node:fs';
 import { renderStories, STORYBOOK_ERROR } from '../lib/capture.mjs';
 import { noBaseline, storybookBroken } from '../lib/rows.mjs';
 import { entryDetail, rendered, retried } from './steps.mjs';
+import { mergeRuntime } from '../lib/runtime.mjs';
 /** @import { CheckSetup, Die } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
 /** @import { Prepared } from './prepare.mjs' */
@@ -126,6 +127,11 @@ export async function retry(S, sel, prep, run, cmp) {
       dir,
       { ...renderOpts, a11y: false, onEntry: (done, entry) => s.tick({ done, total, entry }) }
     );
+    // A retry's page said its own: added to the first render's, so an error in any render fails.
+    for (const r of again.results) {
+      const first = r.id ? render.get(r.id) : undefined;
+      if (first && r.runtime) first.runtime = mergeRuntime(first.runtime, r.runtime);
+    }
     await trimDir(
       dir,
       again.results.filter((r) => r.png).map((r) => r.id)

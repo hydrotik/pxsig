@@ -566,6 +566,16 @@ Copy: `inspector.report`
 
 Files: `src/inspector/GateReport`, `src/inspector/Header`, `src/data/gate-report`
 
+### Runtime
+
+`inspector.runtime` · What the story's page said while pxsig rendered it, from the check: in the side panel, after Accessibility, a Runtime section with each error (an uncaught exception, an unhandled rejection or a console.error, in the danger tone) and each warning (a console.warn, a React development warning (React (dev)), the main-thread tasks over 50 ms, and a page whose messages could not be read, in the warning tone: alerts), first lines only, and how many more there were than the list keeps. The line above the list follows the runtime gate the check ran with: on enforce the errors fail the check even when the pixels pass, on warn they would, and off it says the gate is off; for an entry the last check skipped it says the messages are from an earlier check. Absent when the page said nothing.
+
+Components: `StatusBadge`
+
+Copy: `inspector.sections.runtime`, `inspector.runtime`
+
+Files: `src/inspector/side/RuntimeSection`, `src/inspector/side/Side`
+
 ## Storybook panel
 
 ### Storybook panel

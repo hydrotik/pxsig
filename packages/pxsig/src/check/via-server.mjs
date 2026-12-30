@@ -12,6 +12,7 @@ import { relPath } from '../lib/paths.mjs';
 import { HANDOFF_ENV } from '../lib/lock.mjs';
 import { reactConfig } from '../lib/react/config.mjs';
 import { failedLine, failedText, failingRows } from '../lib/rows.mjs';
+import { runtimeLines, runtimeText } from '../lib/runtime.mjs';
 import { envConfig, strictFromEnv } from '../lib/env.mjs';
 import { readText } from '../lib/text/config.mjs';
 import { reactLines, reactSarif } from './react.mjs';
@@ -301,9 +302,12 @@ export async function viaServer(S, url, ids, stories = [], notes = []) {
   const rows = report.rows.filter((r) => want.has(r.id));
   const failed = failingRows(rows);
   console.log(
-    `[check] ${rows.length} checked via the server · ${rows.filter((r) => r.pass).length} pass · ${failedText(failed)} · ${((Date.now() - t0) / 1000).toFixed(1)} s`
+    `[check] ${rows.length} checked via the server · ${rows.filter((r) => r.pass).length} pass · ${failedText(failed)}${runtimeText(rows)} · ${((Date.now() - t0) / 1000).toFixed(1)} s`
   );
   for (const r of failed.slice(0, 20)) console.log(failedLine(r));
+  // `enf` is null only under --update, which never hands the run to a server.
+  const runtimeOff = /** @type {NonNullable<typeof enf>} */ (enf).gates.runtime === 'off';
+  for (const l of runtimeLines(rows, { off: runtimeOff })) console.log(l);
   // The React lines and `--react-sarif`, as the check here prints and writes them.
   // Only when this run compared: an earlier run's block stays in check.json until the next one.
   const react =

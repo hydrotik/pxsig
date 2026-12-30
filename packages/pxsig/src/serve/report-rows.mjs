@@ -6,6 +6,7 @@ import { readJson, writeJson } from '../lib/files.mjs';
 import { dropStaleRows, summarize, withGate } from '../lib/rows.mjs';
 import { envSummary } from '../lib/env.mjs';
 import { driftSummary, warnAt } from '../lib/drift.mjs';
+import { resolveEnforcement } from '../lib/enforcement.mjs';
 import { rowWithCauses } from '../lib/mask-words.mjs';
 /** @import { CheckRow, EnvRecord } from '../types.js' */
 /** @import { CheckReport, CheckTiming } from '../types/t5.js' */
@@ -67,9 +68,16 @@ export function updateCheckRows(
     console.log(`[serve] ${S.name}: dropped ${dropped.length} rows no longer in the manifest`);
   // Timings describe one run: a full re-check replaces them; a partial one leaves the last full
   // run's (the Duration card and Diagnostics read them against `checked`).
+  // The runtime counts are present only while a row has `runtime`: recounted, never carried over.
+  // A re-check records the runtime gate it resolves; a decision keeps the last check's.
+  const { runtimeErrors: _e, runtimeWarnings: _w, runtimeGate: lastGate, ...last } = check.summary;
+  const counted = summarize(check.rows);
+  const runtimeGate =
+    counted.runtimeErrors === undefined ? undefined : fresh.size ? serverGate(S) : lastGate;
   check.summary = {
-    ...check.summary,
-    ...summarize(check.rows),
+    ...last,
+    ...counted,
+    ...(runtimeGate ? { runtimeGate } : {}),
     ...envSummary(check.rows, check.envs ?? {}),
     ...driftSummary(check.rows, warnAt(S.P.config)),
     ...timing,
@@ -85,6 +93,19 @@ export function updateCheckRows(
   S.quietUntil = Date.now() + 800;
   writeJson(S.checkPath, check);
   return { check, dropped };
+}
+
+/**
+ * The runtime gate a server re-check runs with: the project's (PXSIG_ENFORCEMENT applies), or
+ * `enforce`, its default, when the enforcement block does not resolve.
+ * @param {ProjectState} S
+ */
+function serverGate(S) {
+  try {
+    return resolveEnforcement(S.P).gates.runtime;
+  } catch {
+    return 'enforce';
+  }
 }
 
 /**

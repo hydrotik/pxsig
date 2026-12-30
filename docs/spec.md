@@ -569,6 +569,120 @@ Every output says the labels in the same words (`lib/text/say.mjs`): `pxsig entr
 summary.md, which adds the kind after a changed entry's reasons: `· text: copy, reflow` (none for
 `pixel`), and the dashboard's inspector (a badge in its header and a Text section).
 
+### Runtime signals
+
+While pxsig renders an entry, it keeps what the story's page says: from the page load, or, on a
+story switch, from the moment Storybook emits `storyChanged` for it (the last story is torn down by
+then), until the next entry starts on that page (the interaction, the screenshot, the text record,
+the a11y pass and the story's own teardown included). Some messages count for a neighbouring entry
+instead:
+
+- what a story says later, such as a timer it left that fires once the next story has rendered;
+- what the next story's file logs while Storybook imports it on a switch, which happens before
+  `storyChanged`, counts for the last story (on a page load it counts for that story);
+- what a story logs while a width suite remounts it for the next width (`forceRemount` emits no
+  `storyChanged`);
+- a story's teardown, on a page that never emits `storyChanged` (a preview other than
+  Storybook's).
+
+When a switch never renders the next story (its file does not import, a loader throws), the last
+story keeps only what it said before the switch began and, if Storybook emitted `storyChanged`, its
+teardown. What the page said after counts for the next story, which is then loaded again: its row
+holds that and what its page load says.
+
+A checked row whose page said something has `runtime`; a page that said nothing gives its row no
+key.
+
+```jsonc
+"runtime": {
+  "errors": [                    // uncaught exceptions, unhandled rejections, console.error
+    { "source": "exception", "message": "TypeError: x is undefined" },
+    { "source": "console", "message": "Failed to load the price list" }
+  ],
+  "warnings": [                  // console.warn, React development warnings
+    { "source": "console", "message": "deprecated prop" },
+    { "source": "react", "message": "Each child in a list should have a unique \"key\" prop." }
+  ],
+  // "more": { "errors": 3, "warnings": 0 }: those not listed after the first 10; absent when none
+  "longTasks": { "count": 2, "longestMs": 140 }, // main-thread tasks over 50 ms; absent when none
+  "unread": true                 // the page's messages could not be read; absent when they were
+}
+```
+
+`source` is `exception` (an uncaught error), `rejection` (an unhandled promise rejection),
+`console`, or, among the warnings, `react` (a React development warning, below). Each message is its
+first line with the console's `%s` substitutions applied, at most 200 characters. This user's home
+folder and the project's workspace folder are replaced wherever they occur in it: as written, with
+either `/` or `\` between their parts (or `%2F`, `%5C`, as `encodeURIComponent` writes them, `\/`,
+or two backslashes inside the folder, as `JSON.stringify` writes an object), with any other
+character percent-encoded (`%20`, `%27`), with a typographic apostrophe for a straight one, and in
+any letter case on macOS and Windows. This can also shorten a longer sibling name: with the home
+folder `/srv/jan`, `/srv/jane/x.js` becomes `~e/x.js` before the path is cut. Either folder alone
+becomes `~` or `<workspace>`, and a path that goes on below one is cut to its last segment like any
+other path, a word in parentheses after the folder included (`~ (old)/x.js` becomes `x.js`).
+
+Then a URL becomes its last path segment without query or fragment, or `<url>` when it has no path;
+a URL ends at whitespace, a quote, a parenthesis, an angle bracket or a backtick, so a URL with a
+literal space keeps what follows the space. An absolute path (`/…`, `~/…`, `C:\…`, `\\…`) at
+the start or after whitespace or one of ``( ' " = @ ` [ , : ; < > { | * !`` becomes its last segment
+without query or fragment; a folder's name may hold single spaces, and two spaces or an apostrophe
+end the path. `localhost`, an IPv4 address or `[::1]` with a port becomes `<host>`. Nothing else in
+a message is removed. The first 10 errors and 10 warnings are kept and the rest only counted
+(`more`).
+
+Long tasks come from the page's `PerformanceObserver` (Chromium only), and count from the moment
+Storybook emits `storyPrepared` for the story (just before it renders it) to the end of the
+entry's window, so the page's boot (the bundle loading, the preview starting, the story file's
+import) alerts on no story. On a page without that event every long task in the window counts.
+
+When the page's messages cannot be read (the read fails or takes over 2 s), the row has
+`unread: true` and counts one warning, and the next entry starts on a fresh page. What the page
+logged in that window is lost: an error in it is not counted, and the entry passes the runtime
+gate with that one warning. A render that failed keeps what its page said before it failed,
+beside its `error`.
+
+Errors fail the check through the `runtime` gate ([configuration.md](configuration.md#enforcement)),
+even when the pixels pass; the row's `pass` stays the pixel verdict. Warnings, long tasks and
+`unread` are alerts: they change no exit code.
+
+React logs its development warnings with `console.error`, and only in development builds (a
+production build of the same story logs none of them). The React development warnings listed here
+are recorded as warnings, with source `react`, so they alert; any other `console.error` still fails.
+pxsig recognizes one only by the start of the call's first argument, React's own format string (`%s`
+or a value in its place), after React 18's `Warning: ` prefix: a missing or duplicate `key`,
+`` `key` is not a prop ``, a props object with `key` spread into JSX; an update or a suspended
+resource not wrapped in `act(...)`; an invalid or unknown DOM property, prop, ARIA attribute, event
+handler or attribute value (`Received … for a … attribute`), an unsupported style property;
+invalid DOM nesting (`validateDOMNesting`, `In HTML, … cannot be a child of`); an input switching
+between controlled and uncontrolled, a `value` or `checked` without `onChange`, a `null` `value`;
+`Cannot update a component … while rendering a different component`; the `UNSAFE_` lifecycles in
+strict mode (the renamed ones React already logs with `console.warn`), `defaultProps` on function
+and memo components (React 18.3), `element.ref` and refs on function components; React 18's failed
+prop types. The list is `REACT_DEV_WARNINGS` in `packages/pxsig/src/lib/runtime.mjs`. Every other
+`console.error`, a `Warning: ` from another library included, React's own messages not on that list
+(`Maximum update depth exceeded` among them, on purpose), and every exception and unhandled
+rejection stays an error.
+`summary.runtimeErrors` counts the rows with an error and `summary.runtimeWarnings` the rows with
+warnings only, and `summary.runtimeGate` the gate's setting, all present when any checked row has
+`runtime`. `check --update` writes no baseline from a render with an error unless the gate is `off`
+for that run.
+
+A retry re-renders only entries whose pixels failed, so a passing entry is rendered once and one
+error fails it. A retried entry's `runtime` holds its first render's messages and every retry's,
+so an error in any of them fails it, a flaky entry's included. A message logged on each render is
+counted once per render (two renders: two errors), though the entry still counts once for the
+gate.
+
+`summary.md` lists the entries with errors below its table (the first 30, each with its first
+error), and its head reads "runtime errors need a fix" when they are the only failures and the
+runtime gate is not `off`; the entries with warnings only follow in a collapsed list. In
+`junit.xml` an entry whose pixels pass and whose page had an error is a `<failure>`
+(`runtime error: …`); the errors of an entry that failed on its pixels, or under the gate `off`,
+and every entry's warnings, are its `<system-out>`. With the gate on `warn` the suite carries
+`<property name="pxsig.enforcement.runtime" value="warn"/>`. Under warn mode the history line's
+`wouldFail` is also true when an entry's first render had an error (it is written before the
+retries).
+
 ### React analysis
 
 A full check with `--since` / `--changed` that ran the React Compiler (`pxsig react`'s analysis)

@@ -16,7 +16,10 @@
  * FIXED_TIME − 60 min + k min, so "Last check" still moves forward after a check. Other times become
  * FIXED_TIME, also inside a `text` field (an integrity reason); durations 1,000 ms; URLs the dead
  * URL, their path kept; a commit FIXED_COMMIT. The staged base's commit is a hash of the example's
- * files, so without this a dependency bump to the example would change the live screens.
+ * files, so without this a dependency bump to the example would change the live screens. A row's
+ * long tasks (`runtime.longTasks`, main-thread tasks over 50 ms) depend on how fast the machine is,
+ * so they are left out, and so is a `runtime` they were all of: whether a task went over 50 ms
+ * would otherwise decide whether the inspector shows a Runtime section.
  *
  * Zero dependencies.
  */
@@ -61,6 +64,7 @@ export const RULES = {
     { path: 'check.fullCheckAt', kind: 'rank', optional: true },
     { path: 'check.rows[].checkedAt', kind: 'time', optional: true },
     { path: 'check.rows[].renderMs', kind: 'ms', optional: true },
+    { path: 'check.rows[].runtime', kind: 'longtasks', optional: true },
     { path: 'check.rows[].approved.at', kind: 'time', optional: true },
     { path: 'check.summary.renderWallMs', kind: 'ms' },
     { path: 'check.summary.rustEngineMs', kind: 'ms' },
@@ -182,7 +186,27 @@ export function scrubber() {
           continue;
         }
         if (rule.kind === 'report') problems.push(...fixGateReport(parent, `${route}: ${at}`));
-        else if (rule.kind === 'batch') {
+        else if (rule.kind === 'longtasks') {
+          if (typeof v !== 'object' || Array.isArray(v))
+            problems.push(`${route}: ${at} is not an object`);
+          else {
+            const { longTasks: _l, ...rest } = /** @type {Record<string, unknown>} */ (v);
+            const more = /** @type {{ errors?: number, warnings?: number } | undefined} */ (
+              rest.more
+            );
+            const said =
+              ['errors', 'warnings'].some(
+                (k) => Array.isArray(rest[k]) && /** @type {unknown[]} */ (rest[k]).length
+              ) ||
+              !!more?.errors ||
+              !!more?.warnings ||
+              !!rest.unread;
+            if (said) parent[key] = rest;
+            else delete parent[key];
+          }
+          // Not marked done: what the runtime keeps is still checked for leftovers.
+          continue;
+        } else if (rule.kind === 'batch') {
           if (typeof v !== 'string' || !BATCH.test(v))
             problems.push(`${route}: ${at} is not a batch`);
           else parent[key] = v.replace(BATCH, FIXED_BATCH);

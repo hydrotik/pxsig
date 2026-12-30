@@ -61,8 +61,8 @@ pub struct CheckOpts {
     pub cache: Option<PathBuf>,
     /// Append one line per run (ndjson) for history / trends.
     pub history: Option<PathBuf>,
-    /// Warn mode (`--enforcement @file`, `{ gates, a11yNew }`): the history line records the gates
-    /// and whether the run would have failed. Absent: neither is written.
+    /// Warn mode (`--enforcement @file`, `{ gates, a11yNew, runtimeErrors }`): the history line
+    /// records the gates and whether the run would have failed. Absent: neither is written.
     pub enforcement: Option<Value>,
     /// More keys for the history line (`--history-extra @file`, an object such as
     /// `{ "react": { … } }`); the line's own keys are never replaced.
@@ -418,8 +418,10 @@ fn append_history(
         .collect();
     let mut line = json!({ "at": io::iso_now(), "summary": summary, "rows": per });
     if let Some(e) = enforcement {
-        let would =
-            summary["failed"].as_u64().unwrap_or(0) > 0 || e["a11yNew"].as_u64().unwrap_or(0) > 0;
+        // `runtimeErrors`: the entries whose page had a runtime error (0 with that gate off).
+        let would = summary["failed"].as_u64().unwrap_or(0) > 0
+            || e["a11yNew"].as_u64().unwrap_or(0) > 0
+            || e["runtimeErrors"].as_u64().unwrap_or(0) > 0;
         line["enforcement"] = e["gates"].clone();
         line["wouldFail"] = json!(would);
     }
