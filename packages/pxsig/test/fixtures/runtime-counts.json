@@ -1,5 +1,5 @@
 {
-  "about": "Rows with their runtime counts, [errors, warnings]: lib/runtime.mjs rowRuntimeCounts and crates/pxsig-cli/src/report_runtime.rs counts both read this file (docs/spec.md, \"Runtime signals\").",
+  "about": "Rows with their runtime counts, [errors, warnings]: lib/runtime.mjs rowRuntimeCounts, crates/pxsig-cli/src/report_runtime.rs counts and the dashboard's src/inspector/runtime-counts.ts are each tested on this file (docs/spec.md, \"Runtime signals\").",
   "cases": [
     { "why": "no runtime", "row": { "id": "a", "pass": true }, "counts": [0, 0] },
     {

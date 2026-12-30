@@ -8,8 +8,8 @@ use serde_json::Value;
 
 /// A row's errors and warnings, the ones listed and the ones only counted (every long task is one
 /// warning, and so is a page whose messages could not be read); nothing for a skipped row. The
-/// rule of packages/pxsig/src/lib/runtime.mjs `rowRuntimeCounts`: both are tested on
-/// packages/pxsig/test/fixtures/runtime-counts.json.
+/// rule of packages/pxsig/src/lib/runtime.mjs `rowRuntimeCounts` and the dashboard's
+/// `runtimeCounts`: all three are tested on packages/pxsig/test/fixtures/runtime-counts.json.
 pub fn counts(r: &Value) -> (u64, u64) {
     if r["skipped"] == Value::Bool(true) {
         return (0, 0);

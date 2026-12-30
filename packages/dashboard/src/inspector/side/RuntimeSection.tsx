@@ -12,6 +12,7 @@ import { StatusBadge } from '@ui';
 import { t } from '../../copy';
 import * as s from '../../dashboard.css';
 import type { Row } from '../../data';
+import { runtimeCounts } from '../runtime-counts';
 
 /** The line above the list: what the errors do under `gate`, or that warnings are alerts. */
 function headLine(row: Row, errors: number, gate: string | undefined) {
@@ -25,7 +26,8 @@ function headLine(row: Row, errors: number, gate: string | undefined) {
 export function RuntimeSection({ row, gate }: { row: Row; gate?: string }) {
   const rt = row.runtime;
   if (!rt) return null;
-  const errors = rt.errors.length + (rt.more?.errors ?? 0);
+  // A skipped row's count is nothing; its line says the messages are an earlier check's.
+  const { errors } = runtimeCounts(row);
   return (
     <section className={s.sideSection}>
       <h3 className={s.sectionTitle}>{t('inspector.sections.runtime')}</h3>

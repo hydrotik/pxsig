@@ -414,8 +414,9 @@ export function runtimeCounts(rt) {
 /**
  * A row's runtime counts: `runtimeCounts` of its `runtime`, nothing for a skipped row (its
  * `runtime` is an earlier check's, and the counts are of the checked rows: docs/spec.md, "Runtime
- * signals"). The engine's `counts` (crates/pxsig-cli/src/report_runtime.rs) is the same rule, held
- * to it by test/fixtures/runtime-counts.json.
+ * signals"). The engine's `counts` (crates/pxsig-cli/src/report_runtime.rs) and the dashboard's
+ * `runtimeCounts` (src/inspector/runtime-counts.ts) are the same rule, held to it by
+ * test/fixtures/runtime-counts.json.
  * @param {{ skipped?: boolean, runtime?: RuntimeSignals | null }} row
  */
 export const rowRuntimeCounts = (row) => runtimeCounts(row.skipped ? undefined : row.runtime);
