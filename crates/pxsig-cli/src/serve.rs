@@ -2,10 +2,10 @@
 //! request per line → one JSON response per line. Removes the process start
 //! (~30 ms) from every call the dashboard server and the Storybook addon make.
 //!
-//!   → {"id":1,"method":"compare","params":{"png":"a.png","sig":"a.pxsig.json"}}
-//!   ← {"id":1,"result":{"pass":true,"metrics":{…}}}
+//!   → {"id":1,"method":"diff","params":{"a":"a.png","b":"b.png"}}
+//!   ← {"id":1,"result":{"changed":0,"width":32,…},"ms":0.4}
 //!
-//! Methods: ping · capture · compare (+ outDir: write artifacts) · check · trim · diff · affected.
+//! Methods: ping · capture · check · trim · diff · affected.
 //! Paths are resolved against the process cwd (or `root` where a method takes one).
 
 use std::io::{BufRead, Write};
@@ -86,29 +86,6 @@ fn dispatch(method: &str, p: &Value) -> Result<Value> {
                 p["boxes"].as_str().map(Path::new),
             )?;
             Ok(json!({ "sha256": r.sha256, "grid": r.config.grid, "detail": r.detail.is_some() }))
-        }
-        "compare" => {
-            let sig = PathBuf::from(s(p, "sig")?);
-            let b = batch::load_baseline(&sig)?;
-            let g = gate::resolve(None, &gate::env_spec(), &gate_of(p)?, None);
-            let png = PathBuf::from(s(p, "png")?);
-            let j = batch::judge(
-                &png,
-                &batch::Render::read(&png)?,
-                &b,
-                &g,
-                b.image.as_deref(),
-            )?;
-            // `outDir`: also write the diff artifacts (as `compare --out-dir`).
-            if let Some(out) = p["outDir"].as_str() {
-                io::write_diff_artifacts(
-                    &PathBuf::from(out),
-                    &io::stem_of(&sig),
-                    &j.compare,
-                    &j.row["metrics"],
-                )?;
-            }
-            Ok(j.row)
         }
         "check" => batch::check(&CheckOpts {
             manifest: s(p, "manifest")?.into(),
@@ -232,7 +209,7 @@ mod tests {
     fn a_bad_request_answers_an_error_and_the_loop_keeps_running() {
         let a = answers(&[
             r#"{"id":1,"method":"nope","params":{}}"#,
-            r#"{"id":2,"method":"compare","params":{}}"#,
+            r#"{"id":2,"method":"capture","params":{}}"#,
             r#"{"id":3,"method":"trim"}"#,
             "{not json",
             "",
@@ -245,7 +222,7 @@ mod tests {
         assert_eq!(a[0], json!({ "id": 1, "error": "unknown method `nope`" }));
         assert_eq!(
             a[1],
-            json!({ "id": 2, "error": "missing string param `sig`" })
+            json!({ "id": 2, "error": "missing string param `png`" })
         );
         assert_eq!(
             a[2],

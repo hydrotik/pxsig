@@ -1,6 +1,5 @@
 //! `pxsig serve`'s methods through `dispatch`, as the dashboard server and the addon call them:
-//! capture → compare (a pass, a fail, artifacts on demand), diff, trim, check, and
-//! affected; plus the errors a bad param gives.
+//! capture, diff, trim, check and affected; plus the errors a bad param or a removed method gives.
 
 use super::*;
 use crate::test_fixtures::{png, scratch};
@@ -20,10 +19,9 @@ fn ping_names_the_engine() {
 }
 
 #[test]
-fn capture_then_compare_passes_the_same_render_and_fails_a_changed_one() {
-    let d = scratch("compare", &["png"]);
+fn capture_clamps_the_grid_and_writes_the_detail_channel() {
+    let d = scratch("capture", &["png"]);
     png(&d.join("png/a.png"), 10);
-    png(&d.join("png/b.png"), 220);
     let c = dispatch(
         "capture",
         &json!({ "png": p(&d, "png/a.png"), "out": p(&d, "a.psig"), "grid": 4, "env": { "os": "test" } }),
@@ -33,47 +31,28 @@ fn capture_then_compare_passes_the_same_render_and_fails_a_changed_one() {
     assert_eq!(c["grid"], 8);
     assert_eq!(c["detail"], true);
     assert_eq!(c["sha256"].as_str().unwrap().len(), 64);
+    assert!(d.join("a.psig").is_file());
+}
 
-    let same = dispatch(
+#[test]
+fn compare_is_no_longer_a_method() {
+    // One render against one baseline is the `compare` command; `check` takes a manifest.
+    let d = scratch("no-compare", &["png"]);
+    png(&d.join("png/a.png"), 10);
+    let e = dispatch(
         "compare",
         &json!({ "png": p(&d, "png/a.png"), "sig": p(&d, "a.psig") }),
     )
-    .unwrap();
-    assert_eq!(same["pass"], true, "{same}");
-    assert!(same["metrics"].is_object());
-    // No outDir: no artifacts written.
-    assert!(!d.join("out").exists());
-
-    let changed = dispatch(
-        "compare",
-        &json!({ "png": p(&d, "png/b.png"), "sig": p(&d, "a.psig"), "outDir": p(&d, "out") }),
-    )
-    .unwrap();
-    assert_eq!(changed["pass"], false, "{changed}");
-    assert!(!changed["reasons"].as_array().unwrap().is_empty());
-    // outDir: the diff images the dashboard asks for.
-    let written: Vec<String> = fs::read_dir(d.join("out"))
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .collect();
-    assert!(
-        written.iter().any(|f| f.ends_with(".diff.png")),
-        "{written:?}"
-    );
+    .unwrap_err();
+    assert_eq!(format!("{e:#}"), "unknown method `compare`");
 }
 
 #[test]
 fn a_gate_that_is_not_a_gate_is_an_error() {
     let d = scratch("gate", &["png"]);
-    png(&d.join("png/a.png"), 10);
-    dispatch(
-        "capture",
-        &json!({ "png": p(&d, "png/a.png"), "out": p(&d, "a.psig") }),
-    )
-    .unwrap();
     let e = dispatch(
-        "compare",
-        &json!({ "png": p(&d, "png/a.png"), "sig": p(&d, "a.psig"), "gate": { "threshold": "high" } }),
+        "check",
+        &json!({ "manifest": p(&d, "m.json"), "pngDir": p(&d, "png"), "gate": { "threshold": "high" } }),
     )
     .unwrap_err();
     assert!(format!("{e:#}").contains("expected f64"), "{e:#}");
@@ -200,75 +179,6 @@ fn capture_stores_the_text_record_it_is_given_and_none_without_one() {
     .unwrap();
     let b = pxsig_core::psig::decode(&fs::read(d.join("b.psig")).unwrap()).unwrap();
     assert!(b.sections.is_empty());
-    let _ = fs::remove_dir_all(&d);
-}
-
-/// A masks record beside `png` (`masks.rs`): `(selector, source, box)` each, one element.
-fn masks(png: &Path, list: &[(&str, &str, [u32; 4])]) {
-    let m: Vec<Value> = list
-        .iter()
-        .map(|(s, src, b)| {
-            let px = (b[2] - b[0]) * (b[3] - b[1]);
-            json!({ "selector": s, "source": src, "count": 1, "px": px, "rects": [b] })
-        })
-        .collect();
-    fs::write(
-        png.with_extension("masks.json"),
-        json!({ "v": 1, "masks": m }).to_string(),
-    )
-    .unwrap();
-}
-
-#[test]
-fn compare_weighs_the_masks_as_check_does() {
-    let d = scratch("compare-masks", &["png"]);
-    let a = d.join("png/a.png");
-    png(&a, 10);
-    masks(&a, &[(".clock", "project", [0, 0, 8, 8])]);
-    dispatch(
-        "capture",
-        &json!({ "png": p(&d, "png/a.png"), "out": p(&d, "a.psig") }),
-    )
-    .unwrap();
-    let cmp = || {
-        dispatch(
-            "compare",
-            &json!({ "png": p(&d, "png/a.png"), "sig": p(&d, "a.psig") }),
-        )
-        .unwrap()
-    };
-    // The same pixels and masks: a pass, with the render's masks.
-    let same = cmp();
-    assert_eq!(same["pass"], true, "{same}");
-    assert_eq!(same["masks"][0]["area"], json!(0.0625));
-    assert!(same["masksChanged"].is_null());
-
-    // The same pixels, one mask grown and one added: "masks changed", as `check` says it.
-    masks(
-        &a,
-        &[
-            (".clock", "project", [0, 0, 16, 24]),
-            ("[data-volatile]", "attribute", [20, 20, 22, 22]),
-        ],
-    );
-    let r = cmp();
-    assert_eq!(r["pass"], false, "{r}");
-    assert_eq!(r["metrics"]["identical"], true, "the pixels are the same");
-    assert_eq!(
-        r["masksChanged"],
-        json!({ "added": ["[data-volatile]"], "removed": [], "grew": [".clock"], "moved": [".clock"], "count": [] })
-    );
-    assert_eq!(
-        r["reasons"],
-        json!(["masks changed: 1 added, 1 grew, 1 moved"])
-    );
-    assert_eq!(r["masksBaseline"][0]["area"], json!(0.0625));
-    assert_eq!(r["masksBaseline"][0]["rects"], json!([[0, 0, 8, 8]]));
-    // A mask over a quarter of the capture: listed, never a verdict of its own.
-    assert_eq!(
-        r["masksLarge"],
-        json!([{ "selector": ".clock", "source": "project", "area": 0.375 }])
-    );
     let _ = fs::remove_dir_all(&d);
 }
 

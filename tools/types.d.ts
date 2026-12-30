@@ -65,7 +65,6 @@ export type EngineAnswer<T> = T & { _ms: number };
 export interface EngineMethods {
   ping: Record<string, unknown>;
   check: EngineCheck;
-  compare: Record<string, unknown>;
   diff: EngineDiff;
 }
 
@@ -207,7 +206,7 @@ export interface BenchReport {
   runs: number;
   check?: { rust: Record<number, { internalMs: number; wallMs: number }> };
   capture?: { rustWallMs: number; rustInternalMs: number };
-  perCall?: { rustMs: number; serveMs: number; samples: number };
+  perCall?: { rustMs: number; samples: number };
   memory?: { rustPeakRssBytes: number | null };
   footprint?: { rustBinaryBytes: number };
   render?: {
