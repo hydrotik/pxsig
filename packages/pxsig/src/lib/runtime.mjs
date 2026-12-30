@@ -179,9 +179,10 @@ const lastSegment = (p) => {
 const urlSegment = (u) => lastSegment(u.replace(/^[^:]+:\/\/[^/?#]*/, '')) || '<url>';
 
 /**
- * ECMA-48 escape sequences, removed from a message's first line (they hold no text: libraries
- * colour the errors they forward to the console): a control sequence (CSI: `ESC [` or `\x9b`,
- * parameter and intermediate bytes, up to its final byte, such as a colour or a cursor move); a
+ * ECMA-48 escape sequences, removed from each of a message's lines (`cleanLine`; they hold no
+ * text: libraries colour the errors they forward to the console): a control sequence
+ * (CSI: `ESC [` or `\x9b`, parameter and intermediate bytes, up to its final byte, such as a
+ * colour or a cursor move); a
  * control string (OSC `ESC ]` or `\x9d`, a title or a link; DCS `ESC P` or `\x90`; SOS `ESC X` or
  * `\x98`; PM `ESC ^` or `\x9e`; APC `ESC _` or `\x9f`) up to its terminator, BEL, ST (`ESC \` or
  * `\x9c`), or the next ESC or the line's end when there is none; and any other escape sequence,
@@ -200,10 +201,23 @@ const BIDI_RE = new RegExp(`[${BIDI_CLASS}]`, 'g');
 const CONTROL_RE = /[\x00-\x1f\x7f-\x9f]/g;
 
 /**
- * One message, as the row keeps it: the console's substitutions applied, the first line, its
- * escape sequences (`ESCAPE_RE`) removed, tabs as spaces, the other control characters and the
- * bidirectional controls removed (a terminal acts on the controls, XML 1.0 forbids the C0 ones, the
- * bidirectional ones reorder what a reader sees; none holds text), the home and workspace folders
+ * A line without what holds no text: its escape sequences (`ESCAPE_RE`) removed, tabs as spaces,
+ * the other control characters and the bidirectional controls removed (a terminal acts on the
+ * controls, XML 1.0 forbids the C0 ones, the bidirectional ones reorder what a reader sees), and
+ * trimmed.
+ * @param {string} l one line (no `LINE_END` in it)
+ */
+const cleanLine = (l) =>
+  l
+    .replace(ESCAPE_RE, '')
+    .replace(/[\t\v\f]/g, ' ')
+    .replace(CONTROL_RE, '')
+    .replace(BIDI_RE, '')
+    .trim();
+
+/**
+ * One message, as the row keeps it: the console's substitutions applied, then the first line that
+ * is not empty once cleaned (`cleanLine`), the home and workspace folders
  * replaced (`~`, `<workspace>`, wherever they occur), then URLs, absolute paths and local hosts
  * reduced as above, at most `MAX_CHARS` characters.
  * @param {readonly string[]} parts the call's arguments, as the page wrote them
@@ -221,13 +235,11 @@ export function messageOf(parts, roots = (defaultRoots ??= localRoots())) {
     return i < rest.length ? rest[i++] : m;
   });
   if (i < rest.length) text = [text, ...rest.slice(i)].join(' ');
-  // The first line first: an escape sequence never reaches past it.
-  let line = (text.trim().split(LINE_END)[0] ?? '')
-    .replace(ESCAPE_RE, '')
-    .replace(/[\t\v\f]/g, ' ')
-    .replace(CONTROL_RE, '')
-    .replace(BIDI_RE, '')
-    .trim();
+  // Cut into lines first, so an escape sequence never reaches past one; a line that only coloured
+  // or moved the cursor (`ESC[0m`, `ESC[2K` before `\r`) is empty once cleaned, and skipped. Each
+  // line is cleaned once and the loop stops at the first with text: linear in the text's length.
+  let line = '';
+  for (const l of text.split(LINE_END)) if ((line = cleanLine(l))) break;
   // Placeholders first: a path that starts with one is cut to its last segment like any other.
   for (const [re, mark] of roots) line = line.replace(re, mark);
   const clean = line
@@ -292,17 +304,19 @@ export function readOf(v) {
 }
 
 /**
- * What lib/capture/runtime.mjs `readRuntime` gives for a read that is not the hook's shape (a
- * story replaced it), as against null for no read: `runtimeOf` and `tailOf` make it `unread`.
+ * What lib/capture/runtime.mjs `readRuntime` and render.mjs's story switch give for a window that
+ * could not be read: the read failed (the page navigating, the hook deleted or replaced, a `take`
+ * that throws), took over 2 s, or is not the hook's shape (`readOf`). `runtimeOf` and `tailOf` make
+ * it `unread`, as against null or undefined, no read taken.
  */
-export const MALFORMED = Object.freeze({ malformed: /** @type {const} */ (true) });
+export const UNREADABLE = Object.freeze({ unreadable: /** @type {const} */ (true) });
 
 /** What a row says when its page's messages could not be read: one warning. */
 const UNREAD = () => ({ errors: [], warnings: [], unread: /** @type {const} */ (true) });
 
 /**
- * The row's `runtime` from a read: undefined when nothing was read or nothing was said, `unread`
- * when the read is not the hook's shape (`readOf`).
+ * The row's `runtime` from a read: undefined when no read was taken or nothing was said, `unread`
+ * when the window could not be read (`UNREADABLE`, or anything else not the hook's shape).
  * @param {unknown} value the page's read
  * @param {LocalRoots} [roots] the folders its messages must not name (`localRoots`)
  * @returns {RuntimeSignals | undefined}
@@ -329,9 +343,9 @@ export function runtimeOf(value, roots) {
 
 /**
  * What a story switch's windows add to the last story's `runtime` (render.mjs: what it said after
- * its read and while Storybook tore it down), and whether one was not the hook's shape (`fresh`:
- * the last story is `unread`, and the next entry starts on a fresh page). A missing window adds
- * nothing.
+ * its read and while Storybook tore it down), and whether one could not be read (`UNREADABLE`, or
+ * not the hook's shape; `fresh`: the last story is `unread`, and the next entry starts on a fresh
+ * page). null or undefined, no read taken, adds nothing.
  * @param {readonly unknown[]} tail the windows as the page returned them
  * @param {LocalRoots} [roots]
  * @returns {{ runtime: RuntimeSignals | undefined, fresh: boolean }}

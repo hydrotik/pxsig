@@ -13,7 +13,6 @@ import {
   MAX_CHARS,
   mergeRuntime,
   messageOf,
-  MALFORMED,
   readOf,
   runtimeCounts,
   tailOf,
@@ -21,9 +20,10 @@ import {
   runtimeOf,
   runtimeRefused,
   runtimeText,
+  UNREADABLE,
 } from '../src/lib/runtime.mjs';
 import { BIDI_CLASS } from '../src/lib/bidi.mjs';
-import { renderStories } from '../src/lib/capture/render.mjs';
+import { renderStories, switchStory } from '../src/lib/capture/render.mjs';
 import { readRuntime } from '../src/lib/capture/runtime.mjs';
 import { buildRow, summarize } from '../src/lib/rows.mjs';
 import {
@@ -58,7 +58,7 @@ test('a message: substitutions, the first line, bounded', () => {
   assert.equal(messageOf([]), '');
 });
 
-test('a message: the first line, then escape sequences, control and bidirectional characters go; a lone \\r or U+2028 ends the line', () => {
+test('a message: its first line with text once escape sequences, control and bidirectional characters go; a lone \\r or U+2028 ends a line', () => {
   const none = localRoots({ home: null, workspace: null });
   const cases = [
     ['\x1b[31mred\x1b[0m boom\rfake line\x07\x00', 'red boom'],
@@ -74,6 +74,12 @@ test('a message: the first line, then escape sequences, control and bidirectiona
     // The first line is cut before escape sequences go: one never reaches into the next line.
     ['a\x1b]0;t\nsecond\x07third', 'a'],
     ['a\x1b[31\nb', 'a'],
+    // A line that holds no text once cleaned is skipped: the message is the first one with text.
+    ['\x1b[0m\nreal message', 'real message'],
+    ['\x1b[2K\rLoading', 'Loading'],
+    ['\x85text', 'text'],
+    ['  \x07 \n\t\u202e\r\nlast\nnot this', 'last'],
+    ['\x1b[0m\n\x07', ''],
     // A control string without its terminator ends at the line's end (the hook's 1000-character
     // cut through an OSC 8 link), or at the next ESC.
     ['see \x1b]8;;https://x/y', 'see'],
@@ -101,6 +107,8 @@ test('a message: the first line, then escape sequences, control and bidirectiona
     '\x9d',
     '\x1b(',
     '\x1b ',
+    '\x1b[0m\n',
+    '\n',
   ]) {
     const t0 = performance.now();
     messageOf([unit.repeat(Math.ceil(200_000 / unit.length))], none);
@@ -345,18 +353,120 @@ test("a read that is not the hook's shape is unread, never a throw", async () =>
   assert.equal(big?.errors.length, KEEP);
   assert.equal(big?.errors[0].parts.length, 8);
   assert.equal(big?.errors[0].parts[0].length, 1000);
-  // The page's read: a replaced hook is MALFORMED (unread, below), apart from no read at all.
-  const page = (/** @type {unknown} */ v) =>
-    /** @type {import('playwright').Page} */ (/** @type {unknown} */ ({ evaluate: async () => v }));
-  assert.equal(await readRuntime(page({ errors: 'x', warnings: [] })), MALFORMED);
-  assert.equal(await readRuntime(page(null)), null);
-  assert.deepEqual(await readRuntime(page(ok)), ok);
-  assert.deepEqual(runtimeOf(MALFORMED), { errors: [], warnings: [], unread: true });
-  // A malformed window read before a reload marks the last story unread, and asks for a fresh page.
-  assert.deepEqual(tailOf([MALFORMED]), {
+  assert.deepEqual(runtimeOf(UNREADABLE), { errors: [], warnings: [], unread: true });
+  // A window that could not be read before a reload marks the last story unread, and asks for a
+  // fresh page.
+  assert.deepEqual(tailOf([UNREADABLE]), {
     runtime: { errors: [], warnings: [], unread: true },
     fresh: true,
   });
+});
+
+/**
+ * Run a page-side function as Playwright would, against a stub `window`.
+ * @param {Record<string, unknown>} win
+ */
+const pageOn = (win) =>
+  /** @type {import('playwright').Page} */ (
+    /** @type {unknown} */ ({
+      evaluate: async (/** @type {(a: unknown) => unknown} */ fn, /** @type {unknown} */ arg) => {
+        const g = /** @type {Record<string, unknown>} */ (globalThis);
+        g.window = win;
+        try {
+          return await fn(arg);
+        } finally {
+          delete g.window;
+        }
+      },
+    })
+  );
+/** A hook whose `take` gives `v`, or throws when `v` is an Error. */
+const hookGiving = (/** @type {unknown} */ v) => ({
+  take() {
+    if (v instanceof Error) throw v;
+    return v;
+  },
+});
+const rejecting = /** @type {import('playwright').Page} */ (
+  /** @type {unknown} */ ({
+    evaluate: async () => {
+      throw new Error('Target page, context or browser has been closed');
+    },
+  })
+);
+
+test('a window read before a reload: every way it fails is UNREADABLE, as a malformed one', async (t) => {
+  const ok = read({ errors: [{ source: 'console', parts: ['x'] }], errorCount: 1 });
+  assert.deepEqual(await readRuntime(pageOn({ __pxsigRuntime: hookGiving(ok) })), ok);
+  const failing = {
+    'a rejected evaluate': rejecting,
+    'no hook': pageOn({}),
+    'a hook set to null': pageOn({ __pxsigRuntime: null }),
+    'a hook replaced with {}': pageOn({ __pxsigRuntime: {} }),
+    'a take that throws': pageOn({ __pxsigRuntime: hookGiving(new Error('take')) }),
+    'a take that gives nothing': pageOn({ __pxsigRuntime: hookGiving(undefined) }),
+    'a malformed window': pageOn({ __pxsigRuntime: hookGiving({ errors: 'x', warnings: [] }) }),
+  };
+  for (const [how, page] of Object.entries(failing))
+    assert.equal(await readRuntime(page), UNREADABLE, how);
+  // A read that takes over 2 s.
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const hung = readRuntime(
+    /** @type {import('playwright').Page} */ (
+      /** @type {unknown} */ ({ evaluate: () => new Promise(() => {}) })
+    )
+  );
+  const settled = () =>
+    Promise.race([hung, new Promise((ok) => setImmediate(() => ok('pending')))]);
+  t.mock.timers.tick(1999);
+  assert.equal(await settled(), 'pending');
+  t.mock.timers.tick(1);
+  assert.equal(await settled(), UNREADABLE);
+});
+
+test("a story switch's windows: every way one fails is UNREADABLE, so the last story is unread on a fresh page", async () => {
+  const ok = read({ warnings: [{ source: 'console', parts: ['teardown'] }], warningCount: 1 });
+  /** A loaded preview that renders whatever it is asked to, emitting `storyChanged` first. */
+  const preview = (/** @type {Record<string, unknown>} */ extra) => {
+    /** @type {Record<string, Function[]>} */
+    const on = {};
+    const pv = {
+      currentRender: { id: 'a--old' },
+      channel: {
+        on: (/** @type {string} */ n, /** @type {Function} */ f) => (on[n] ??= []).push(f),
+        off: (/** @type {string} */ n, /** @type {Function} */ f) => {
+          on[n] = (on[n] ?? []).filter((x) => x !== f);
+        },
+        emit: (/** @type {string} */ _n, /** @type {{ storyId: string }} */ { storyId }) => {
+          for (const f of on.storyChanged ?? []) f();
+          pv.currentRender = { id: storyId };
+          for (const f of on.storyRendered ?? []) f();
+        },
+      },
+    };
+    return pageOn({ __STORYBOOK_PREVIEW__: pv, ...extra });
+  };
+  // Read: one window as the switch starts, one once the last story is torn down.
+  const good = await switchStory(preview({ __pxsigRuntime: hookGiving(ok) }), 'a--new');
+  assert.deepEqual(good, { rendered: true, tail: [ok, ok] });
+  assert.equal(tailOf(good.tail).fresh, false);
+  const failing = {
+    'a rejected evaluate': rejecting,
+    'no hook': preview({}),
+    'a hook set to null': preview({ __pxsigRuntime: null }),
+    'a hook replaced with {}': preview({ __pxsigRuntime: {} }),
+    'a take that throws': preview({ __pxsigRuntime: hookGiving(new Error('take')) }),
+    'a take that gives nothing': preview({ __pxsigRuntime: hookGiving(undefined) }),
+  };
+  for (const [how, page] of Object.entries(failing)) {
+    const sw = await switchStory(page, 'a--new');
+    assert.ok(sw.tail.length > 0 && sw.tail.every((w) => w === UNREADABLE), how);
+    assert.deepEqual(
+      tailOf(sw.tail),
+      { runtime: { errors: [], warnings: [], unread: true }, fresh: true },
+      how
+    );
+  }
 });
 
 test("a switch's windows: added to the last story; one not in the hook's shape is unread and asks for a fresh page", () => {
@@ -416,6 +526,11 @@ test("a render worker closes its context however its loop ends, a throw outside 
   assert.deepEqual(
     r.results.map((x) => x.error),
     ['no Storybook here', 'no Storybook here']
+  );
+  // The stub page's reads give nothing: a render that threw carries `unread` beside its error.
+  assert.deepEqual(
+    r.results.map((x) => x.runtime),
+    [0, 1].map(() => ({ errors: [], warnings: [], unread: true }))
   );
   // A failed navigation starts the next entry on a fresh context: two opened, both closed.
   assert.deepEqual([done.opened, done.closed], [2, 2]);

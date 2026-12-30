@@ -95,8 +95,8 @@ const ONLY_SOME_RUNS = {
     /\{ longTasks: \{ count: long, longestMs: /,
   ],
   'check.rows[].runtime.unread': [
-    'lib/capture/render.mjs',
-    /\{ errors: \[\], warnings: \[\], unread: \/\*\* @type \{const\} \*\/ \(true\) \}/,
+    'lib/runtime.mjs',
+    /const UNREAD = \(\) => \(\{ errors: \[\], warnings: \[\], unread: /,
   ],
   // Beside the runtime counts, which only such a row brings.
   'check.summary.runtimeGate': ['check/report.mjs', /\{ runtimeGate: /],
