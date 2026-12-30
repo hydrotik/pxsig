@@ -614,9 +614,10 @@ key.
 first line with the console's `%s` substitutions applied, at most 200 characters. A line ends at
 `\n`, `\r`, NEL, U+2028 or U+2029. Terminal escape sequences (CSI, such as a colour, and OSC, such
 as a title or a link) are removed, a tab, vertical tab or form feed becomes a space, and the other
-control characters (C0, DEL, C1) are removed: a terminal acts on them, XML forbids most of them, and
-they hold no text. This user's home
-folder and the project's workspace folder are replaced wherever they occur in it: as written, with
+control characters (C0, DEL, C1) and the bidirectional marks, embeddings, overrides and isolates
+(U+200E, U+200F, U+202A-U+202E, U+2066-U+2069) are removed: a terminal acts on the controls, XML
+forbids most of them, the bidirectional ones reorder what a reader sees, and none holds text.
+This user's home folder and the project's workspace folder are replaced wherever they occur in it: as written, with
 either `/` or `\` between their parts (or `%2F`, `%5C`, as `encodeURIComponent` writes them, `\/`,
 or two backslashes inside the folder, as `JSON.stringify` writes an object), with any other
 character percent-encoded (`%20`, `%27`), with a typographic apostrophe for a straight one, and in

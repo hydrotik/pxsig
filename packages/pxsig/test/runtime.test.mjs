@@ -56,7 +56,7 @@ test('a message: substitutions, the first line, bounded', () => {
   assert.equal(messageOf([]), '');
 });
 
-test('a message: escape sequences and control characters go, a lone \\r or U+2028 ends the line', () => {
+test('a message: escape sequences, control and bidirectional characters go, a lone \\r or U+2028 ends the line', () => {
   const none = localRoots({ home: null, workspace: null });
   const cases = [
     ['\x1b[31mred\x1b[0m boom\rfake line\x07\x00', 'red boom'],
@@ -69,6 +69,9 @@ test('a message: escape sequences and control characters go, a lone \\r or U+202
     ['one\r\ntwo', 'one'],
     ['a\tb\vc\fd', 'a b c d'],
     ['bell\x07 del\x7f c1\x90 nul\x00 esc\x1b end', 'bell del c1 nul esc end'],
+    // Bidirectional marks, overrides and isolates (lib/bidi.mjs) reorder what a reader sees.
+    ['a\u202eb\u202cc \u2066d\u2069 \u200ee\u200f', 'abc d e'],
+    ['\u2067\u2068f\u202a\u202b\u202dg', 'fg'],
     // A page cannot write the placeholders the folders are replaced with.
     ['\x01H\x01/x.js', 'H/x.js'],
   ];

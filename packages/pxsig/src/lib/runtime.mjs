@@ -5,6 +5,7 @@
  * it. Errors fail the `runtime` gate (lib/enforcement); warnings are alerts only.
  */
 import { homedir } from 'node:os';
+import { BIDI_CLASS } from './bidi.mjs';
 /** @import { CheckRow, RuntimeRead, RuntimeSignals } from '../types.js' */
 
 /** Each local folder as a pattern that finds it in a message, with the placeholder for it. */
@@ -187,14 +188,17 @@ const ANSI_RE =
   /(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]?|(?:\x1b\]|\x9d)[^\x07\x1b\x9c]*(?:\x07|\x1b\\|\x9c)?/g;
 /** Where a line ends: `\n`, `\r` alone or before `\n`, NEL, U+2028 and U+2029. */
 const LINE_END = /\r\n?|[\n\x85\u2028\u2029]/;
+/** Bidirectional controls (lib/bidi.mjs): they reorder what a reader sees. */
+const BIDI_RE = new RegExp(`[${BIDI_CLASS}]`, 'g');
 /** C0 controls, DEL and C1 controls (tab, vertical tab and form feed become spaces first). */
 // oxlint-disable-next-line no-control-regex -- control characters are what this removes
 const CONTROL_RE = /[\x00-\x1f\x7f-\x9f]/g;
 
 /**
  * One message, as the row keeps it: the console's substitutions applied, terminal escape sequences
- * removed, the first line, tabs as spaces and the other control characters removed (a terminal acts
- * on them and XML forbids most; they hold no text), the home and workspace folders replaced (`~`,
+ * removed, the first line, tabs as spaces and the other control characters and the bidirectional
+ * controls removed (a terminal acts on them, XML forbids most, the bidirectional ones reorder what a
+ * reader sees; they hold no text), the home and workspace folders replaced (`~`,
  * `<workspace>`, wherever they occur), then URLs, absolute paths and local hosts reduced as above,
  * at most `MAX_CHARS` characters.
  * @param {readonly string[]} parts the call's arguments, as the page wrote them
@@ -215,6 +219,7 @@ export function messageOf(parts, roots = (defaultRoots ??= localRoots())) {
   let line = (text.replace(ANSI_RE, '').trim().split(LINE_END)[0] ?? '')
     .replace(/[\t\v\f]/g, ' ')
     .replace(CONTROL_RE, '')
+    .replace(BIDI_RE, '')
     .trim();
   // Placeholders first: a path that starts with one is cut to its last segment like any other.
   for (const [re, mark] of roots) line = line.replace(re, mark);
