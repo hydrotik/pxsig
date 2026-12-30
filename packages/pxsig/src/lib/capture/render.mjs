@@ -15,7 +15,7 @@ import { captureEntry } from './entry.mjs';
 import { contextOf, planGroups, steal } from './plan.mjs';
 import { installSeededRandom, RANDOM_SEED } from './seeded-random.mjs';
 import { readRuntime, runtimeHook } from './runtime.mjs';
-import { localRoots, mergeRuntime, REACT_DEV_WARNINGS, runtimeOf } from '../runtime.mjs';
+import { localRoots, mergeRuntime, REACT_DEV_WARNINGS, runtimeOf, tailOf } from '../runtime.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
 /** @import { RenderResult, RuntimeRead, RuntimeSignals } from '../../types.js' */
 /** @import { FailedRequest } from './requests.mjs' */
@@ -196,16 +196,52 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
     // The last entry rendered on this page: what its page says after its read is added to it.
     /** @type {number | null} */
     let last = null;
-    /** @param {readonly (RuntimeRead | null)[]} tail */
+    /**
+     * Add what the last story's page said after its read to it; true when a window was not the
+     * hook's shape (lib/runtime.mjs `tailOf`): the next entry then starts on a fresh page.
+     * @param {readonly unknown[]} tail
+     */
     const addTail = (tail) => {
-      if (last === null) return;
-      const r = results[last];
-      for (const w of tail) if (w) r.runtime = mergeRuntime(r.runtime, runtimeOf(w, roots));
-      if (!r.runtime) delete r.runtime;
+      const { runtime, fresh } = tailOf(tail, roots);
+      if (last !== null) {
+        const r = results[last];
+        r.runtime = mergeRuntime(r.runtime, runtime);
+        if (!r.runtime) delete r.runtime;
+      }
+      return fresh;
     };
     // The current entry's failed requests (a story's module that never loaded), said with its error.
     /** @type {FailedRequest[]} */
     const failed = [];
+    /**
+     * A new context and page for `cfg` (the last one closed): nothing a page said before counts.
+     * @param {ReturnType<typeof cfgOf>} cfg
+     */
+    const openContext = async (cfg) => {
+      loadedGlobals = null;
+      last = null;
+      await context?.close();
+      const b = await pool.get(cfg.browser);
+      context = await b.newContext({
+        viewport: { width: cfg.vp[0], height: cfg.vp[1] },
+        deviceScaleFactor: 1,
+        reducedMotion: 'reduce',
+        // `light` or `dark` (schema `$defs/mode`).
+        colorScheme: /** @type {'light' | 'dark'} */ (cfg.scheme),
+      });
+      await context.addInitScript(installSeededRandom, RANDOM_SEED);
+      await context.addInitScript(
+        runtimeHook,
+        REACT_DEV_WARNINGS.map((re) => re.source)
+      );
+      if (counting) {
+        await context.addInitScript(reactHook);
+        await context.addInitScript(reactProbe);
+      }
+      page = await context.newPage();
+      watchRequests(page, failed);
+      ctxKey = cfg.key;
+    };
     // Closed however the loop ends: a throw outside an entry's own handler too.
     try {
       for (;;) {
@@ -228,31 +264,7 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
           /** @type {RuntimeSignals | undefined} */
           let failedSwitch;
           try {
-            if (ctxKey !== cfg.key) {
-              loadedGlobals = null;
-              last = null;
-              await context?.close();
-              const b = await pool.get(cfg.browser);
-              context = await b.newContext({
-                viewport: { width: cfg.vp[0], height: cfg.vp[1] },
-                deviceScaleFactor: 1,
-                reducedMotion: 'reduce',
-                // `light` or `dark` (schema `$defs/mode`).
-                colorScheme: /** @type {'light' | 'dark'} */ (cfg.scheme),
-              });
-              await context.addInitScript(installSeededRandom, RANDOM_SEED);
-              await context.addInitScript(
-                runtimeHook,
-                REACT_DEV_WARNINGS.map((re) => re.source)
-              );
-              if (counting) {
-                await context.addInitScript(reactHook);
-                await context.addInitScript(reactProbe);
-              }
-              page = await context.newPage();
-              watchRequests(page, failed);
-              ctxKey = cfg.key;
-            }
+            if (ctxKey !== cfg.key) await openContext(cfg);
             // Only a width entry's page can be at another size: resize it in place.
             const size = page.viewportSize();
             if (size && (size.width !== cfg.vp[0] || size.height !== cfg.vp[1]))
@@ -265,8 +277,13 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
             // A switch keeps the page: its render counters start again, and its runtime window (switchStory).
             if (canSwitch && counting) await page.evaluate(RESET_RENDERS).catch(() => {});
             // A width entry never reuses the mount of an earlier width: it remounts its story.
-            const sw = canSwitch ? await switchStory(page, storyId, e.width != null) : null;
-            addTail(sw?.tail ?? []);
+            let sw = canSwitch ? await switchStory(page, storyId, e.width != null) : null;
+            // A window not in the hook's shape (a story replaced it): the last story is `unread`,
+            // and this one starts on a fresh page, as after any read that failed.
+            if (addTail(sw?.tail ?? [])) {
+              await openContext(cfg);
+              sw = null;
+            }
             const switched = sw?.rendered === true;
             if (!switched) {
               // What the last story's page said after its read, before this load replaces it. After a
@@ -350,7 +367,8 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
         active.delete(unit);
       }
     } finally {
-      await context?.close();
+      // Set inside openContext: TypeScript would narrow it to its first value, null, here.
+      await /** @type {BrowserContext | null} */ (context)?.close();
     }
   }
 

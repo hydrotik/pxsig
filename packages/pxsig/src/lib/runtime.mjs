@@ -310,6 +310,28 @@ export function runtimeOf(value, roots) {
 }
 
 /**
+ * What a story switch's windows add to the last story's `runtime` (render.mjs: what it said after
+ * its read and while Storybook tore it down), and whether one was not the hook's shape (`fresh`:
+ * the last story is `unread`, and the next entry starts on a fresh page). A missing window adds
+ * nothing.
+ * @param {readonly unknown[]} tail the windows as the page returned them
+ * @param {LocalRoots} [roots]
+ * @returns {{ runtime: RuntimeSignals | undefined, fresh: boolean }}
+ */
+export function tailOf(tail, roots) {
+  /** @type {RuntimeSignals | undefined} */
+  let runtime;
+  let fresh = false;
+  for (const w of tail) {
+    if (w === null || w === undefined) continue;
+    const read = readOf(w);
+    if (!read) fresh = true;
+    runtime = mergeRuntime(runtime, read ? runtimeOf(read, roots) : UNREAD());
+  }
+  return { runtime, fresh };
+}
+
+/**
  * Two renders' or windows' `runtime` as one (a story's teardown after its read, a retry's render):
  * the lists kept up to `KEEP`, the rest counted, long tasks added up, `unread` if either was.
  * @param {RuntimeSignals | undefined} a

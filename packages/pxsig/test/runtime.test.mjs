@@ -2,6 +2,9 @@
 // a row's `runtime`, two of them merged, its counts and lines, the runtime gate (an error fails even when the pixels
 // pass; warnings never do; `off` fails nothing) and the renders `check --update` refuses. In process.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import {
   isReactDevWarning,
@@ -12,11 +15,13 @@ import {
   messageOf,
   readOf,
   runtimeCounts,
+  tailOf,
   runtimeLines,
   runtimeOf,
   runtimeRefused,
   runtimeText,
 } from '../src/lib/runtime.mjs';
+import { renderStories } from '../src/lib/capture/render.mjs';
 import { readRuntime } from '../src/lib/capture/runtime.mjs';
 import { buildRow, summarize } from '../src/lib/rows.mjs';
 import {
@@ -310,6 +315,78 @@ test("a read that is not the hook's shape is unread, never a throw", async () =>
     /** @type {import('playwright').Page} */ (/** @type {unknown} */ ({ evaluate: async () => v }));
   assert.equal(await readRuntime(page({ errors: 'x', warnings: [] })), null);
   assert.deepEqual(await readRuntime(page(ok)), ok);
+});
+
+test("a switch's windows: added to the last story; one not in the hook's shape is unread and asks for a fresh page", () => {
+  const ok = read({ warnings: [{ source: 'console', parts: ['late'] }] });
+  assert.deepEqual(tailOf([]), { runtime: undefined, fresh: false });
+  assert.deepEqual(tailOf([null, ok, undefined]), {
+    runtime: { errors: [], warnings: [{ source: 'console', message: 'late' }] },
+    fresh: false,
+  });
+  assert.deepEqual(tailOf([ok, { errors: 'x' }]), {
+    runtime: {
+      errors: [],
+      warnings: [{ source: 'console', message: 'late' }],
+      unread: true,
+    },
+    fresh: true,
+  });
+});
+
+/**
+ * A browser whose context and page answer just enough of renderStories: every navigation fails
+ * (an entry's own error), and `closed` counts the contexts closed.
+ */
+function stubBrowser() {
+  const page = {
+    on() {},
+    viewportSize: () => ({ width: 900, height: 600 }),
+    goto: async () => {
+      throw new Error('no Storybook here');
+    },
+    evaluate: async () => null,
+    close: async () => {},
+  };
+  const b = {
+    opened: 0,
+    closed: 0,
+    newContext: async () => {
+      b.opened++;
+      return {
+        addInitScript: async () => {},
+        newPage: async () => page,
+        close: async () => {
+          b.closed++;
+        },
+      };
+    },
+  };
+  return b;
+}
+
+test("a render worker closes its context however its loop ends, a throw outside an entry's handler too", async (t) => {
+  const out = mkdtempSync(join(tmpdir(), 'pxsig-runtime-'));
+  t.after(() => rmSync(out, { recursive: true, force: true }));
+  const stories = [{ id: 'a--b' }, { id: 'a--c' }];
+  const done = stubBrowser();
+  const r = await renderStories(/** @type {never} */ (done), stories, out);
+  assert.deepEqual(
+    r.results.map((x) => x.error),
+    ['no Storybook here', 'no Storybook here']
+  );
+  // A failed navigation starts the next entry on a fresh context: two opened, both closed.
+  assert.deepEqual([done.opened, done.closed], [2, 2]);
+  const thrown = stubBrowser();
+  await assert.rejects(
+    renderStories(/** @type {never} */ (thrown), stories, out, {
+      onEntry: () => {
+        throw new Error('onEntry');
+      },
+    }),
+    /onEntry/
+  );
+  assert.deepEqual([thrown.opened, thrown.closed], [1, 1]);
 });
 
 const entry = { id: 'a--b@light', story: 'a--b', mode: 'light' };
