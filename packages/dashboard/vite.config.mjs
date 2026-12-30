@@ -14,19 +14,25 @@
  * PXSIG_DASHBOARD_OUT), which ships in the `pxsig` npm package and is never committed. It is one
  * classic script in its `classic/` folder: `pxsig serve` serves it, and a static report copies it,
  * as it also opens from disk. Unminified unless PXSIG_DASHBOARD_MINIFY=1 is set.
+ *
+ * This build also lists the third-party packages its module graph bundles, at the top of the
+ * output (scripts/bundle-sbom.mjs `bundledGraphPlugin`), for scripts/build-record.mjs to put in
+ * BUILD.json and remove. `pxsig dashboard build` in a consumer project writes no BUILD.json and
+ * does not add it.
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { version as viteVersion } from 'vite';
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
+import { bundledGraphPlugin, GRAPH_FILE } from '../../scripts/bundle-sbom.mjs';
 import { adapterSpec, dashboardConfig } from './build-config.mjs';
 import { CLASSIC } from './postbuild.mjs';
 import { reactCompiler } from './react-compiler.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export default () => {
+export default async () => {
   const cwd = process.env.INIT_CWD ?? process.cwd();
   if (adapterSpec({ cwd }).from === 'default')
     throw new Error(
@@ -35,7 +41,7 @@ export default () => {
   const out = process.env.PXSIG_DASHBOARD_OUT
     ? path.resolve(process.env.PXSIG_DASHBOARD_OUT)
     : path.resolve(here, '../pxsig/dist/dashboard');
-  return dashboardConfig({
+  const config = await dashboardConfig({
     cwd,
     outDir: path.join(out, CLASSIC),
     format: 'iife',
@@ -46,4 +52,8 @@ export default () => {
     vanillaExtractPlugin,
     viteVersion,
   });
+  return {
+    ...config,
+    plugins: [...config.plugins, bundledGraphPlugin(path.join(out, GRAPH_FILE))],
+  };
 };

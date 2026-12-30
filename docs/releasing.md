@@ -480,12 +480,13 @@ null outside a git checkout),
 the design-system commit with whether its checkout had changes and its
 `pnpm-lock.yaml` sha256, this repository's lockfile sha256, the Node version, the build time
 (`SOURCE_DATE_EPOCH` when set) and the third-party packages compiled into the bundle with their
-versions and licences. Either way the job checks it (`scripts/check-dashboard-build.mjs`): it must
-exist, name the `hydrotik` adapter, list the bundled packages and record a full design-system
+versions and licences (from the build's module graph when the build lists it, else from the bundle's module paths). Either way the job checks it
+(`scripts/check-dashboard-build.mjs`): it must exist, name the `hydrotik` adapter, list the
+bundled packages, each with a version and a licence, leave no `.bundled.json` behind, and record a full design-system
 commit, the one `design-system.json` pins (a release asset too), or the release fails; a checkout with changes is a
 warning. A release asset built with pxsig 0.6.0 or earlier has no `BUILD.json`: rebuild it. The pack job then appends those packages to `pxsig-npm.cdx.json`
-as bundled components (`scripts/bundle-sbom.mjs`, read from the module paths the unminified
-bundle keeps, each with a `pxsig:bundled-in` property for every file it is in), so the npm SBOM
+as bundled components (`scripts/bundle-sbom.mjs`, read from that list, each with a
+`pxsig:bundled-in` property for every file it is in: a script, or a stylesheet and fonts), so the npm SBOM
 covers the dashboard too. The check also fails a dashboard without the classic build
 (`classic/index.html` and `classic/assets/app.js`), or with a second build beside it (an
 `index.html` or `assets/` at the top, which would ship the dashboard twice): a release asset built

@@ -95,3 +95,25 @@ test('a second build beside the classic one fails: the package would ship it twi
       ['index.html at the top', 'assets at the top']
     );
   }));
+
+test('a bundled package with no version or no licence fails, named; so does a leftover package list', () =>
+  inDir((dir) => {
+    write(dir, {
+      ...hydrotik,
+      bundled: [
+        { name: 'react', version: '19.3.1', license: 'MIT' },
+        { name: 'charts', version: null, license: null },
+        { name: '@scope/ui', version: '1.9.0', license: null },
+      ],
+    });
+    assert.deepEqual(
+      checkBuild(dir).errors.map((e) => e.split(' (')[0]),
+      [
+        'BUILD.json: no version for the bundled charts',
+        'BUILD.json: no licence for the bundled charts, @scope/ui',
+      ]
+    );
+    write(dir, hydrotik);
+    writeFileSync(join(dir, '.bundled.json'), '[]');
+    assert.match(checkBuild(dir).errors.join(), /^\.bundled\.json at the top/);
+  }));

@@ -10,14 +10,17 @@
  * Fails (exit 1) when the classic build is missing (classic/index.html and classic/assets/app.js:
  * what `pxsig serve` serves and a static report copies), when a second build sits beside it (an
  * index.html or assets/ at the top: the package would ship the dashboard twice), when BUILD.json is
- * missing or unreadable, has no `bundled` list (the release SBOM
- * reads it, scripts/bundle-sbom.mjs), names another adapter than `--adapter`, or, for a design
+ * missing or unreadable, has no `bundled` list (the release SBOM reads it, scripts/bundle-sbom.mjs)
+ * or one with an entry that has no version or no licence; when the build's package list
+ * (.bundled.json, which build-record.mjs removes) is still there; when it names another adapter
+ * than `--adapter`; or, for a design
  * system adapter, records no full commit of the design system (or not `--commit`). A design system
  * checkout with changes is a warning. Exit 2 on a usage error.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GRAPH_FILE } from './bundle-sbom.mjs';
 
 const SHA = /^[0-9a-f]{40}$/;
 
@@ -65,6 +68,26 @@ export function checkBuild(dir, { adapter = null, commit = null } = {}) {
       );
   if (!Array.isArray(b.bundled))
     errors.push('BUILD.json has no `bundled` list (the SBOM needs it)');
+  else {
+    // build-record.mjs writes each entry as { name, version, license, files? }.
+    const entries = /** @type {{ name?: unknown, version?: unknown, license?: unknown }[]} */ (
+      b.bundled
+    );
+    const name = (/** @type {{ name?: unknown }} */ e) =>
+      typeof e?.name === 'string' ? e.name : JSON.stringify(e);
+    const noVersion = entries.filter((e) => typeof e?.version !== 'string' || !e.version);
+    const noLicence = entries.filter((e) => typeof e?.license !== 'string' || !e.license);
+    if (noVersion.length)
+      errors.push(
+        `BUILD.json: no version for the bundled ${noVersion.map(name).join(', ')} (the SBOM would name them without a version; build again with \`pnpm --filter @pxsig/dashboard build\`)`
+      );
+    if (noLicence.length)
+      errors.push(`BUILD.json: no licence for the bundled ${noLicence.map(name).join(', ')}`);
+  }
+  if (existsSync(join(dir, GRAPH_FILE)))
+    errors.push(
+      `${GRAPH_FILE} at the top: the build did not finish (scripts/build-record.mjs removes it), and the package would ship it`
+    );
   if (typeof b.adapter !== 'string') errors.push('BUILD.json names no adapter');
   else if (adapter && b.adapter !== adapter)
     errors.push(`BUILD.json: built with the ${b.adapter} adapter, not ${adapter}`);
