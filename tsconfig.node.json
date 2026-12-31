@@ -2,7 +2,7 @@
   "//": "The base for the Node packages' own tsconfig.json (pxsig, the Storybook addon, scripts, tools): their JavaScript, typed with JSDoc and checked by tsc (checkJs) and by oxlint --type-aware. Nothing is emitted; the published files are the .mjs as written. `pnpm typecheck` (scripts/typecheck.mjs) runs each and fails on any error.",
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023"],
+    "lib": ["ES2023", "ES2024.String"],
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "allowJs": true,

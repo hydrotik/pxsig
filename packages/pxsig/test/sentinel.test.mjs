@@ -59,6 +59,14 @@ test('the render sentinel recognises Storybook error pages, the Vite overlay and
     assert.equal(storybookSentinel('a--b'), null);
     page(['sb-show-errordisplay'], { msg: 'Unable to index files:\n- ./X.stories.tsx' });
     assert.equal(storybookSentinel('a--b'), 'Storybook error page: Unable to index files:');
+    // A first line cut at 200 code units keeps an emoji across the cut whole or drops it.
+    page(['sb-show-errordisplay'], { msg: `${'x'.repeat(199)}😀tail` });
+    const cut = /** @type {string} */ (storybookSentinel('a--b'));
+    assert.equal(cut, `Storybook error page: ${'x'.repeat(199)}`);
+    page(['sb-show-main'], { overlay: `${'x'.repeat(198)}😀tail`, preview: false });
+    assert.equal(storybookSentinel('a--b'), `Vite error overlay: ${'x'.repeat(198)}😀`);
+    page(['sb-show-main'], { overlay: `${'x'.repeat(199)}😀tail`, preview: false });
+    assert.equal(storybookSentinel('a--b'), `Vite error overlay: ${'x'.repeat(199)}`);
     page(['sb-show-nopreview']);
     assert.match(/** @type {string} */ (storybookSentinel('a--b')), /no preview/);
     page(['sb-show-main'], { current: 'c--d' });
