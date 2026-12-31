@@ -80,10 +80,7 @@ const TYPE_TAG =
 const DIRECTIVE =
   /^(?:\s*(?:@ts-|eslint-|oxlint-|prettier-ignore|[@#]__PURE__|@__NO_SIDE_EFFECTS__)|\/\s*<reference\b)/;
 
-/**
- * @typedef {(file: string, code: string) => { comments: { type: string, value: string, start: number, end: number }[], errors: unknown[] }} Parse
- *   Vite's `parseSync`; `start` and `end` index the string (UTF-16 units)
- */
+/** @import { Parse } from '../packages/dashboard/build-config.mjs' */
 
 /**
  * The UTF-8 bytes of the prose comments in JS or TS `code`, or null when it does not parse.

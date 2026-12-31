@@ -19,10 +19,11 @@
  *   node          the Node version that ran the build
  *   builtAt       SOURCE_DATE_EPOCH when set, else now (ISO 8601, UTC)
  *   bundled       the third-party packages in the bundle: name, version, licence and `files`
- *                 (the files under the dashboard each is in). Taken from the build's module graph (the output folder's .bundled.json, which vite.config.mjs's
- *                 bundle-sbom.mjs `bundledGraphPlugin` writes and this script removes), else from the
- *                 module paths in the bundle (scripts/bundle-sbom.mjs, which reads the list back for
- *                 the release SBOM)
+ *                 (the files under the dashboard each is in). Taken from the build's module graph
+ *                 (the output folder's .bundled.json, which vite.config.mjs's bundle-sbom.mjs
+ *                 `bundledGraphPlugin` writes and this script removes), else from the module paths
+ *                 in the bundle (scripts/bundle-sbom.mjs, which reads the list back for the release
+ *                 SBOM)
  * No path, URL or user name is recorded. Exit 1 on a failure.
  */
 import { execFileSync } from 'node:child_process';

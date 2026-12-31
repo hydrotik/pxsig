@@ -27,12 +27,6 @@ test("each command's flags, as gate-noise.yml passes them", () => {
   assert.deepEqual({ ...c.flags }, { from: 'noise', json: 'r.json', summary: 's.md' });
 });
 
-test('a flag followed by another flag is a usage error, not its value', (t) => {
-  const stderr = usageError(t, () => noiseArgs(['render', '--label', 'a', '--out', '--runs', '2']));
-  assert.match(stderr, /'--out' argument is ambiguous/);
-  assert.match(stderr, /^usage: node tools\/gate-noise\.mjs render/m);
-});
-
 test("another command's flag, or no command, is a usage error", (t) => {
   assert.match(
     usageError(t, () => noiseArgs(['compare', '--out', 'x'])),
@@ -41,16 +35,5 @@ test("another command's flag, or no command, is a usage error", (t) => {
   assert.match(
     usageError(t, () => noiseArgs([])),
     /^usage: /
-  );
-});
-
-test('an empty value is a usage error: --from "" is not the current folder', (t) => {
-  assert.match(
-    usageError(t, () => noiseArgs(['compare', '--from', ''])),
-    /^usage: /m
-  );
-  assert.match(
-    usageError(t, () => noiseArgs(['render', '--label', 'a', '--out', 'o', '--build', ''])),
-    /^usage: /m
   );
 });

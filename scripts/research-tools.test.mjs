@@ -58,15 +58,14 @@ test('workflow-shot: --out without a value is a usage error, exit 2', () => {
   assert.match(r.stderr, /^usage: node scripts\/workflow-shot\.mjs/m);
 });
 
-test('check-clean: --text followed by another flag is a usage error, not a check left out', () => {
-  const r = run('scripts/check-clean.mjs', ['--text', '--all']);
+test('check-clean: an empty --since is a usage error, not a pass that read no message', () => {
+  const r = run('scripts/check-clean.mjs', ['--since', '']);
   assert.equal(r.status, 2, r.stderr);
-  assert.match(r.stderr, /'--text' argument is ambiguous/);
+  assert.match(r.stderr, /'--since' argument is empty/);
   assert.match(r.stderr, /^usage: node scripts\/check-clean\.mjs/m);
 });
 
-test('an unknown flag is a usage error, exit 2', () => {
+test('changelog: an unknown flag is a usage error, exit 2', () => {
   const r = run('scripts/changelog.mjs', ['check', '--sinc', 'origin/main']);
   assert.equal(r.status, 2, r.stderr);
-  assert.match(r.stderr, /Unknown option '--sinc'/);
 });

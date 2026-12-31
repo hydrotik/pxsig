@@ -338,10 +338,6 @@ export function fetchArgs(argv) {
     { pin: { type: 'boolean', default: false }, repo: { type: 'string' } },
     USAGE
   );
-  if (values.repo === '') {
-    console.error(USAGE);
-    process.exit(2);
-  }
   return { pin: values.pin, repo: values.repo === undefined ? here : resolve(values.repo) };
 }
 

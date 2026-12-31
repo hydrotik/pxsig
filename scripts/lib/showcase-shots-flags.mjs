@@ -1,7 +1,6 @@
 /**
  * showcase-shots-flags.mjs — scripts/showcase-shots.mjs's command line, read with lib/flags.mjs:
- * `--out` without its value (`--out --raw` among them), an empty `--out` or an unknown flag is a
- * usage error, exit 2.
+ * `--serve`, `--out <dir>` and `--raw`.
  */
 import { flags } from './flags.mjs';
 
@@ -9,7 +8,7 @@ export const USAGE = 'usage: node scripts/showcase-shots.mjs [--serve] [--out <d
 
 /** @param {string[]} argv the arguments after the script */
 export function showcaseArgs(argv) {
-  const { values } = flags(
+  return flags(
     argv,
     {
       serve: { type: 'boolean', default: false },
@@ -17,10 +16,5 @@ export function showcaseArgs(argv) {
       raw: { type: 'boolean', default: false },
     },
     USAGE
-  );
-  if (values.out === '') {
-    console.error(USAGE);
-    process.exit(2);
-  }
-  return values;
+  ).values;
 }
