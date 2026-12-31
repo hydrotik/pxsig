@@ -7,6 +7,8 @@ import { humanAtTerminal, whyNotPerson } from '../term.mjs';
 export const GATES = ['visual', 'a11y', 'verify', 'env', 'doctor', 'stale', 'runtime'];
 /** The gates that can also be `off`: no gate, the findings still reported. */
 export const CAN_BE_OFF = new Set(['a11y', 'runtime']);
+/** A gate's settings, strictest last (`off` only for the gates in `CAN_BE_OFF`). */
+export const SETTINGS = /** @type {const} */ (['off', 'warn', 'enforce']);
 export const DAY = 86_400_000;
 /** The layers that count as "configured": reviewed config, or a person's `--warn` for this run. */
 export const CONFIGURED = new Set(['project config', 'workspace defaults', '--warn']);
@@ -47,7 +49,7 @@ export function checkEnforcementConfig(e, where = 'enforcement') {
     for (const [g, v] of Object.entries(/** @type {Record<string, unknown>} */ (e.gates))) {
       if (!(/** @type {string[]} */ (GATES).includes(g)))
         bad(`unknown gate "${g}" (gates: ${GATES.join(', ')})`);
-      const ok = CAN_BE_OFF.has(g) ? ['enforce', 'warn', 'off'] : ['enforce', 'warn'];
+      const ok = SETTINGS.filter((x) => x !== 'off' || CAN_BE_OFF.has(g)).reverse();
       if (!(/** @type {unknown[]} */ (ok).includes(v)))
         bad(`gates.${g} must be ${ok.map((x) => `"${x}"`).join(' or ')}`);
     }

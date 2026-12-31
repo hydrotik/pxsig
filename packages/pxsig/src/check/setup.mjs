@@ -190,6 +190,8 @@ export function openCheck(argv) {
     outName,
     kind,
     enf,
+    /** The runtime gate this run resolved (under --update too: check/update.mjs). */
+    runtimeGate: resolved.gates.runtime,
     rust,
   };
 }
