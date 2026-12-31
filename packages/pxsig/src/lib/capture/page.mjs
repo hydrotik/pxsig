@@ -26,6 +26,14 @@ export const STORYBOOK_ERROR = 'storybook-error:';
  */
 export const storybookSentinel = (/** @type {string | { id: string, root?: string }} */ arg) => {
   const { id, root = '#storybook-root' } = typeof arg === 'string' ? { id: arg } : arg;
+  // The first line of a message, at most 200 code units, never cut between the two halves of a
+  // surrogate pair (cutText's rule: this runs in the page, so it cannot import it). A surrogate
+  // the page wrote unpaired stays as it is: writeJson replaces it.
+  const firstLine = (/** @type {string | null | undefined} */ t) => {
+    const l = (t ?? '').trim().split('\n')[0];
+    const c = l.charCodeAt(199);
+    return l.slice(0, c >= 0xd800 && c <= 0xdbff ? 199 : 200);
+  };
   const b = document.body;
   const pv = window.__STORYBOOK_PREVIEW__;
   const overlay = document.querySelector('vite-error-overlay');
@@ -44,16 +52,13 @@ export const storybookSentinel = (/** @type {string | { id: string, root?: strin
       const box =
         overlay.shadowRoot?.querySelector('.message-body') ??
         overlay.shadowRoot?.querySelector('.message');
-      const msg = (box?.textContent ?? '').trim().split('\n')[0].slice(0, 200);
+      const msg = firstLine(box?.textContent);
       return `Vite error overlay${msg ? `: ${msg}` : ''}`;
     }
   }
   if (!pv) return 'the Storybook preview did not start';
   if (b?.classList.contains('sb-show-errordisplay')) {
-    const msg = (document.querySelector('#error-message')?.textContent ?? '')
-      .trim()
-      .split('\n')[0]
-      .slice(0, 200);
+    const msg = firstLine(document.querySelector('#error-message')?.textContent);
     return `Storybook error page${msg ? `: ${msg}` : ''}`;
   }
   if (b?.classList.contains('sb-show-nopreview'))

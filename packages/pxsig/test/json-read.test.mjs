@@ -7,7 +7,7 @@
  * file changed too recently for its stat to show the next write (`keptKey`).
  */
 import assert from 'node:assert/strict';
-import { chmodSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { test } from 'node:test';
 import {
@@ -180,4 +180,20 @@ test('a store file in the workspace is named from its root, one outside it by it
   assert.throws(() => readStoreJson(p, {}, join(ws, 'other')), {
     message: `cannot read .pxsig/a11y.json: ${tail}`,
   });
+});
+
+test('writeJson writes a lone surrogate as U+FFFD, not as an escape the engine refuses', (t) => {
+  const p = join(tempDir('json-read', t), 'check.json');
+  const error =
+    'storybook-error: Storybook error page: lone \ud83d, pair \ud83d\ude00, lone \ude00';
+  for (const pretty of [false, true]) {
+    writeJson(p, { rows: [{ id: 'a--b', error, tags: ['\udbff'] }] }, { pretty });
+    const text = readFileSync(p, 'utf8');
+    assert.doesNotMatch(text, /\\u[dD][89a-fA-F]/, 'no surrogate escape in the file');
+    assert.deepEqual(JSON.parse(text).rows[0], {
+      id: 'a--b',
+      error: 'storybook-error: Storybook error page: lone \ufffd, pair 😀, lone \ufffd',
+      tags: ['\ufffd'],
+    });
+  }
 });

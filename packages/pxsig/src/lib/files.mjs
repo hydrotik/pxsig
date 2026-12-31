@@ -97,14 +97,20 @@ export function writeAtomic(path, data) {
   }
 }
 
+/** Each string value well-formed: a lone surrogate becomes U+FFFD. */
+const wellFormed = (/** @type {string} */ _k, /** @type {unknown} */ v) =>
+  typeof v === 'string' ? v.toWellFormed() : v;
+
 /**
- * A JSON record, written whole.
+ * A JSON record, written whole. A lone surrogate in a string value is written as U+FFFD, not as
+ * a `\ud83d` escape: the engine's JSON reader refuses such an escape, and with it the whole file.
+ * Object keys are written as they are.
  * @param {string} path
  * @param {unknown} value
  * @param {{ pretty?: boolean }} [opts]
  */
 export const writeJson = (path, value, { pretty = false } = {}) =>
-  writeAtomic(path, `${JSON.stringify(value, null, pretty ? 2 : 0)}\n`);
+  writeAtomic(path, `${JSON.stringify(value, wellFormed, pretty ? 2 : 0)}\n`);
 
 /**
  * The UTF-16 byte order a JSON file was saved in, or null. A BOM says so; without one, a JSON
