@@ -5,7 +5,7 @@
  * its counts, and the check's lines about it. Errors fail the `runtime` gate (lib/enforcement);
  * warnings are alerts only.
  */
-import { messageOf } from './runtime-message.mjs';
+import { cutText, messageOf } from './runtime-message.mjs';
 /** @import { CheckRow, RuntimeRead, RuntimeSignals } from '../types.js' */
 /** @import { LocalRoots } from './runtime-message.mjs' */
 
@@ -86,7 +86,7 @@ export function readOf(v) {
       if (!Array.isArray(parts) || !parts.every((p) => typeof p === 'string')) return null;
       out.push({
         source: /** @type {RuntimeRead['errors'][number]['source']} */ (source),
-        parts: parts.slice(0, READ_PARTS).map((p) => p.slice(0, READ_PART_CHARS)),
+        parts: parts.slice(0, READ_PARTS).map((p) => cutText(p, READ_PART_CHARS)),
       });
     }
     return out;
@@ -129,18 +129,18 @@ export function runtimeOf(value, roots) {
   const read = readOf(value);
   if (!read) return UNREAD();
   const pick = (/** @type {RuntimeRead['errors']} */ list) =>
-    list.slice(0, KEEP).map((m) => ({ source: m.source, message: messageOf(m.parts, roots) }));
-  const errors = pick(read.errors ?? []);
-  const warnings = pick(read.warnings ?? []);
-  const moreErrors = Math.max(0, (read.errorCount ?? 0) - errors.length);
-  const moreWarnings = Math.max(0, (read.warningCount ?? 0) - warnings.length);
-  const long = read.longTasks ?? 0;
+    list.map((m) => ({ source: m.source, message: messageOf(m.parts, roots) }));
+  const errors = pick(read.errors);
+  const warnings = pick(read.warnings);
+  const moreErrors = Math.max(0, read.errorCount - errors.length);
+  const moreWarnings = Math.max(0, read.warningCount - warnings.length);
+  const long = read.longTasks;
   if (!errors.length && !warnings.length && !moreErrors && !moreWarnings && !long) return undefined;
   return {
     errors,
     warnings,
     ...(moreErrors || moreWarnings ? { more: { errors: moreErrors, warnings: moreWarnings } } : {}),
-    ...(long ? { longTasks: { count: long, longestMs: Math.round(read.longestMs ?? 0) } } : {}),
+    ...(long ? { longTasks: { count: long, longestMs: Math.round(read.longestMs) } } : {}),
   };
 }
 

@@ -107,6 +107,9 @@ test("a read that is not the hook's shape is unread, never a throw", async () =>
   assert.equal(big?.errors.length, KEEP);
   assert.equal(big?.errors[0].parts.length, 8);
   assert.equal(big?.errors[0].parts[0].length, 1000);
+  // A part is cut on a code point, never inside an emoji's surrogate pair.
+  const emoji = readOf(read({ errors: [{ source: 'console', parts: ['y'.repeat(999) + '😀'] }] }));
+  assert.equal(emoji?.errors[0].parts[0], 'y'.repeat(999));
   assert.deepEqual(runtimeOf(UNREADABLE), { errors: [], warnings: [], unread: true });
   // A window that could not be read before a reload marks the last story unread, and asks for a
   // fresh page.

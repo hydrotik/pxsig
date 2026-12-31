@@ -38,17 +38,12 @@ export const HOOK_OPTIONS = {
 /**
  * The init script (`context.addInitScript`). Self-contained: Playwright sends its source, and
  * `HOOK_OPTIONS` as its argument.
- * @param {{ react?: [source: string, flags: string][], keep?: number, parts?: number, chars?: number }} [opts]
+ * @param {{ react: [source: string, flags: string][], keep: number, parts: number, chars: number }} opts
  *   `react`: patterns as `[source, flags]`; a `console.error` whose first argument (without React
  *   18's `Warning: `) matches one is a warning. `keep`: messages kept per kind and window, the rest
  *   only counted; `parts`, `chars`: arguments kept per message, characters kept per argument
  */
-export function runtimeHook({
-  react: patterns = [],
-  keep = 10,
-  parts: maxParts = 8,
-  chars = 1000,
-} = {}) {
+export function runtimeHook({ react: patterns, keep, parts: maxParts, chars }) {
   if (window.__pxsigRuntime) return;
   /** @type {RegExp[]} */
   const react = [];

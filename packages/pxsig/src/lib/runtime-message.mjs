@@ -75,7 +75,7 @@ export function localRoots({
 /** @type {LocalRoots | null} */
 let defaultRoots = null;
 
-/** Characters kept of a message's first line. */
+/** UTF-16 code units kept of a message's first line, its `…` included. */
 export const MAX_CHARS = 200;
 
 /** `%s`-style substitutions, as console formats its first argument. */
@@ -142,6 +142,23 @@ const BIDI_RE = new RegExp(`[${BIDI_CLASS}]`, 'g');
 /** C0 controls, DEL and C1 controls (tab, vertical tab and form feed become spaces first). */
 // oxlint-disable-next-line no-control-regex -- control characters are what this removes
 const CONTROL_RE = /[\x00-\x1f\x7f-\x9f]/g;
+/**
+ * A surrogate without its other half: no code point, and the engine's JSON reader (serde_json)
+ * refuses check.json when a string holds one.
+ */
+const LONE_SURROGATE_RE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
+
+/**
+ * `s` cut to at most `n` UTF-16 code units, never between the two halves of a surrogate pair (a
+ * code point above U+FFFF, such as most emoji): a cut that would fall there is one unit earlier.
+ * @param {string} s
+ * @param {number} n
+ */
+export const cutText = (s, n) => {
+  if (s.length <= n) return s;
+  const c = s.charCodeAt(n - 1);
+  return s.slice(0, c >= 0xd800 && c <= 0xdbff ? n - 1 : n);
+};
 
 /**
  * A line without what holds no text: its escape sequences (`ESCAPE_RE`) removed, tabs as spaces,
@@ -162,7 +179,8 @@ const cleanLine = (l) =>
  * One message, as the row keeps it: the console's substitutions applied, then the first line that
  * is not empty once cleaned (`cleanLine`), the home and workspace folders
  * replaced (`~`, `<workspace>`, wherever they occur), then URLs, absolute paths and local hosts
- * reduced as above, at most `MAX_CHARS` characters.
+ * reduced as above, a lone surrogate as U+FFFD (`LONE_SURROGATE_RE`), at most `MAX_CHARS` UTF-16
+ * code units (`cutText`, so a code point is never cut in half).
  * @param {readonly string[]} parts the call's arguments, as the page wrote them
  * @param {LocalRoots} [roots] default: `localRoots()`
  */
@@ -196,6 +214,7 @@ export function messageOf(parts, roots = (defaultRoots ??= localRoots())) {
     .split(HOME_MARK)
     .join('~')
     .split(WORKSPACE_MARK)
-    .join('<workspace>');
-  return clean.length > MAX_CHARS ? `${clean.slice(0, MAX_CHARS - 1)}…` : clean;
+    .join('<workspace>')
+    .replace(LONE_SURROGATE_RE, '\ufffd');
+  return clean.length > MAX_CHARS ? `${cutText(clean, MAX_CHARS - 1)}…` : clean;
 }

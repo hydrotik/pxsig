@@ -612,8 +612,9 @@ key.
 `source` is `exception` (an uncaught error), `rejection` (an unhandled promise rejection),
 `console`, or, among the warnings, `react` (a React development warning, below). Each message is
 the first of its lines that is not empty once cleaned (below), with the console's `%s`
-substitutions applied, at most 200 characters: a line that only resets a colour or clears the
-terminal's line (`ESC [ 0 m`, `ESC [ 2 K` before `\r`) is skipped. A line ends at `\n`, `\r`, NEL,
+substitutions applied, at most 200 UTF-16 code units, never cut between the two halves of a
+surrogate pair (a character above U+FFFF, such as most emoji): a line that only resets a colour or
+clears the terminal's line (`ESC [ 0 m`, `ESC [ 2 K` before `\r`) is skipped. A line ends at `\n`, `\r`, NEL,
 U+2028 or U+2029, and the message is cut into lines before anything is removed from them. From a
 line, its ECMA-48 escape sequences are removed: a control sequence (CSI, `ESC [` or `0x9B`, up to
 its final byte, such as a colour or a cursor move), a control string (OSC, such as a title or a
@@ -639,9 +640,10 @@ a URL ends at whitespace, a quote, a parenthesis, an angle bracket or a backtick
 literal space keeps what follows the space. An absolute path (`/…`, `~/…`, `C:\…`, `\\…`) at
 the start or after whitespace or one of ``( ' " = @ ` [ , : ; < > { | * !`` becomes its last segment
 without query or fragment; a folder's name may hold single spaces, and two spaces or an apostrophe
-end the path. `localhost`, an IPv4 address or `[::1]` with a port becomes `<host>`. Nothing else in
-a message is removed. The first 10 errors and 10 warnings are kept and the rest only counted
-(`more`).
+end the path. `localhost`, an IPv4 address or `[::1]` with a port becomes `<host>`. A lone
+surrogate (half of a pair without its other half, which is no character) becomes U+FFFD, so the
+message is well-formed text the engine can read. Nothing else in a message is removed. The first
+10 errors and 10 warnings are kept and the rest only counted (`more`).
 
 Long tasks come from the page's `PerformanceObserver` (Chromium only), and count from the moment
 Storybook emits `storyPrepared` for the story (just before it renders it) to the end of the
