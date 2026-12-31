@@ -23,7 +23,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { version as viteVersion } from 'vite';
+import { parseSync, version as viteVersion } from 'vite';
 import { vanillaExtractPlugin } from '@vanilla-extract/vite-plugin';
 import { bundledGraphPlugin, GRAPH_FILE } from '../../scripts/bundle-sbom.mjs';
 import { adapterSpec, dashboardConfig } from './build-config.mjs';
@@ -51,6 +51,7 @@ export default async () => {
     compiler: reactCompiler(),
     vanillaExtractPlugin,
     viteVersion,
+    parse: parseSync,
   });
   return {
     ...config,

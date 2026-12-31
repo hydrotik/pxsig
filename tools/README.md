@@ -65,6 +65,22 @@ node tools/gate-noise.mjs compare --from noise --json report.json --summary summ
   renders that differ byte for byte, the false positives of each, the lowest SSIM, the most changed
   cells, the largest cell difference, the most detail tiles, and for the color rule the largest
   flat area and cell count at each line, so the margins are visible.
+- **The runtime gate**, on the same stories: `render` keeps, beside each example run's renders, what
+  its check wrote about each story's page (the rows' `runtime` and the summary's runtime counts, in
+  `example/run<n>.runtime.json`; the dashboard's screens have none). Each run first removes the
+  renders, check.json and run manifest it reads, so a check that stops early fails the run rather
+  than leaving the last run's rows. `compare` sets B's rows against A's in each scenario of the
+  example suite: a story whose pixels pass the whole gate and whose page has an error in B that
+  A's page did not have (by message; the count past the first 10 is not compared) is a false
+  positive of the runtime gate; errors in B that A also had are counted apart as consistent, for a
+  person to judge. The tables give the rate over those scenarios; per scenario the false
+  positives, the consistent errors, the gone ones (in A, none in B), and B's stories with a
+  warning, with a long task (and the longest) and with a page not read, whether or not they also
+  have an error; per run the same counts beside the check's summary; and every message with the
+  runs it appeared in, overall and per platform (flaky: some of one platform's runs, not all). A
+  scenario either of whose runs has no record (renders from before this) has `runtime: null` and
+  is left out of the runtime tables and the rate; when no run has one, the report prints "Not
+  recorded" in place of the tables.
 
 ## Scenarios
 
