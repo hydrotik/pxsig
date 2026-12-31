@@ -134,11 +134,22 @@ the end. Never skip them with `--no-verify`.
 ## File size
 
 CI's clean job lists each source or test file (`.js .mjs .cjs .jsx .ts .tsx .rs`, tests, stories and
-scripts included) over 5,000 tokens, bytes / 4 of the file, as a warning on the run:
-`node scripts/check-file-size.mjs`. It runs only in CI and is advisory: a large file never fails the
+scripts included) over 5,000 tokens without prose comments, as a warning on the run:
+`node scripts/check-file-size.mjs`. Tokens are ceil((bytes − prose comment bytes) / 4): prose
+comments are not counted; a JSDoc block's lines from its first type tag on (`@param`, `@returns`,
+`@type`, `@typedef`, `@import` or similar; their descriptions included) and tool directives
+(`@ts-…`, `eslint-…`, `oxlint-…`, `@__PURE__` and the like) are, since they are types and
+instructions, as a `.ts` file's types are syntax. In JS and TS the parser finds the comments; in
+Rust, `//`, `///`, `//!` and `/* */` comments are removed. A JS or TS file that does not parse is
+measured as bytes / 4, comments included, and its line says so. It runs only in CI and is advisory: a large file never fails the
 run. A large file is a question for review: split one by responsibility when that makes it easier
-to read, never only to get under the number. A generated or vendored file goes in the script's
-`EXEMPT` map with its reason.
+to read, never only to get under the number.
+
+The script's `EXCEPTIONS` list holds the files measured otherwise, each with its reason, who
+approved it and the date; the maintainer approves every entry. An entry without a `ceiling`, such
+as a generated file (`approved: 'generated'`), is not counted at all. An entry with a `ceiling` is
+counted, and reported only past that ceiling; one with a `review` date is reported again once that
+date (UTC) has passed.
 
 ## What never goes into this repository
 
