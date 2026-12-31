@@ -1,10 +1,10 @@
 /**
  * guard-server.test.mjs — `pxsig serve` enforcing lib/guard.mjs: decisions an agent posts, from
  * another site or through another host are refused while the dashboard gets through, and the MCP
- * server's pxsig_review rejects through the server. Two tests import the server instead of
+ * server's pxsig_review rejects through the server. Three tests import the server instead of
  * spawning it: one waits for the startup integrity pass and then checks that a refused decision
- * changed no file in the project, the other that a check with a runtime gate that is not a setting
- * queues nothing.
+ * changed no file in the project, the others that a check with a runtime gate that is not a setting
+ * queues nothing and which runtime gate a check's batch records, by who sent it.
  *
  *   node --test packages/pxsig/test/guard-server.test.mjs
  *
@@ -366,6 +366,42 @@ test(
         assert.equal(S.queued.size, 0, 'nothing queued');
       }
     } finally {
+      await app.stop();
+    }
+  }
+);
+
+test(
+  "in process: only a person's check records a runtime gate weaker than the server's; the server's own shares a batch with a re-check that sends none",
+  { skip: skipUnless(hasRust, 'Rust binary not built') },
+  async () => {
+    const f = fixture();
+    const { app, S, post, cli, browser, dashboard } = await startInProcess(f);
+    // A run under way: what is posted stays queued, and its batches can be read.
+    S.running = Promise.resolve();
+    const gates = () => [...S.batches.values()].map((b) => b.gate);
+    try {
+      for (const [headers, gate] of /** @type {[Record<string, string>, string | null][]} */ ([
+        [{}, null],
+        [cli, 'off'],
+        [{ ...browser, ...cli }, null],
+        [dashboard, 'off'],
+      ])) {
+        S.batches.clear();
+        S.queued.clear();
+        const r = await post('check', { ids: [f.ids.changed], runtimeGate: 'off' }, headers);
+        assert.equal(r.status, 202, r.text);
+        assert.deepEqual(gates(), [gate], JSON.stringify(Object.keys(headers)));
+      }
+      S.batches.clear();
+      S.queued.clear();
+      for (const body of [{ runtimeGate: 'enforce' }, {}])
+        assert.equal((await post('check', { ids: [f.ids.changed], ...body }, cli)).status, 202);
+      assert.deepEqual(gates(), [null], 'one batch');
+    } finally {
+      S.running = null;
+      S.batches.clear();
+      S.queued.clear();
       await app.stop();
     }
   }

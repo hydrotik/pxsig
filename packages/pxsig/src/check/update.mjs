@@ -20,7 +20,6 @@ import { retakeable } from './retakeable.mjs';
 import { writeBaselines } from './write-baselines.mjs';
 import { wrote } from './steps.mjs';
 import { runtimeRefused } from '../lib/runtime.mjs';
-import { resolveEnforcement } from '../lib/enforcement.mjs';
 /** @import { CheckSetup, Die } from './setup.mjs' */
 /** @import { Selection } from './select.mjs' */
 /** @import { Prepared } from './prepare.mjs' */
@@ -38,7 +37,7 @@ import { resolveEnforcement } from '../lib/enforcement.mjs';
  * @returns {Promise<never>}
  */
 export async function update(S, sel, prep, run, cmp) {
-  const { P, rust, runPath, pngDir, str, kind, flags } = S;
+  const { P, rust, runPath, pngDir, str, kind, flags, runtimeGate } = S;
   const { entries } = sel;
   const { pool, fence, current } = prep;
   const { results, renderErrors, onlyFile } = run;
@@ -92,9 +91,7 @@ export async function update(S, sel, prep, run, cmp) {
     }
   }
   // A render whose page had a runtime error is no baseline, unless the runtime gate is off for this
-  // run (config, PXSIG_ENFORCEMENT, --warn/--enforce, as a check resolves it; check/setup.mjs
-  // stopped the run before rendering when that does not resolve).
-  const runtimeGate = resolveEnforcement(P, { flags }).gates.runtime;
+  // run (config, PXSIG_ENFORCEMENT, --warn/--enforce, as check/setup.mjs resolved it).
   const noBaseline = runtimeRefused(
     results.filter((r) => r.id && ok.includes(r.id)),
     runtimeGate

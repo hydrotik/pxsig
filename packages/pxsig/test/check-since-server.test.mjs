@@ -3,7 +3,7 @@
  * the ref goes with the check (check/via-server.mjs), the server compares with it as the check
  * without a server does (serve/check-compare.mjs), and check.json gets the same `react` either way;
  * the ref and files a request names are checked as the CLI checks its flags (lib/git-ref.mjs), and a
- * bad one, or a runtime gate that is not a setting, is refused before anything is queued.
+ * bad one is refused before anything is queued.
  *
  *   node --test packages/pxsig/test/check-since-server.test.mjs
  *
@@ -109,9 +109,6 @@ test(
       { changed: ['../outside.tsx'] },
       { changed: ['/etc/passwd'] },
       { since: 'main', changed: ['src/Button/Button.tsx'] },
-      // The runtime gate the check ran with: one of the settings.
-      { runtimeGate: 'bogus' },
-      { runtimeGate: 7 },
     ]) {
       const r = await raw(S.port, {
         method: 'POST',
@@ -120,7 +117,7 @@ test(
         body: { ids: ['button--primary'], ...body },
       });
       assert.equal(r.status, 400, `${JSON.stringify(body)}: ${r.text}`);
-      assert.match(r.json().error, /^(since|changed|git|pass since|runtimeGate)/);
+      assert.match(r.json().error, /^(since|changed|git|pass since)/);
       assert.ok(!r.text.includes(dir), 'no absolute path');
       const status = (await raw(S.port, { path: '/__pxsig/status' })).json();
       assert.ok(!status.running && !status.queued, 'nothing queued');

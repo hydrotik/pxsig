@@ -6,7 +6,7 @@ import { readJson, writeJson } from '../lib/files.mjs';
 import { dropStaleRows, summarize, withGate } from '../lib/rows.mjs';
 import { envSummary } from '../lib/env.mjs';
 import { driftSummary, warnAt } from '../lib/drift.mjs';
-import { EnforcementError, resolveEnforcement } from '../lib/enforcement.mjs';
+import { EnforcementError, resolveEnforcement, SETTINGS } from '../lib/enforcement.mjs';
 import { rowWithCauses } from '../lib/mask-words.mjs';
 /** @import { CheckRow, EnvRecord } from '../types.js' */
 /** @import { CheckReport, CheckTiming } from '../types/t5.js' */
@@ -120,9 +120,6 @@ export function serverGate(S) {
   }
 }
 
-/** The runtime gate's settings, strictest last. */
-export const RUNTIME_GATES = /** @type {const} */ (['off', 'warn', 'enforce']);
-
 /**
  * The runtime gate a check's request gave (`runtimeGate` in `POST /__pxsig/check`: the gate
  * `pxsig check` resolved from its flags, environment and config), as a re-check records it: as
@@ -130,12 +127,13 @@ export const RUNTIME_GATES = /** @type {const} */ (['off', 'warn', 'enforce']);
  * token, which `pxsig check` sends with a person's `--warn`, or the dashboard link); else null, and
  * the server records its own, so a script or an assistant posting without the CLI's token or the
  * link cannot record a weaker gate than the server's. Nothing sent: null.
- * @param {unknown} sent already checked to be one of `RUNTIME_GATES` (the route refuses others)
+ * @param {unknown} sent already checked to be one of `SETTINGS` (lib/enforcement/resolve.mjs; the
+ *   route refuses others)
  * @param {{ person: boolean, own: string }} by `own`: the server's gate (`serverGate`)
  * @returns {string | null}
  */
 export function recordedGate(sent, { person, own }) {
-  const rank = (/** @type {unknown} */ g) => RUNTIME_GATES.indexOf(/** @type {never} */ (g));
+  const rank = (/** @type {unknown} */ g) => SETTINGS.indexOf(/** @type {never} */ (g));
   if (rank(sent) < 0) return null;
   return person || rank(sent) >= rank(own) ? /** @type {string} */ (sent) : null;
 }

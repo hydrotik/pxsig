@@ -38,10 +38,10 @@ import {
   sameOriginPage,
 } from '../lib/guard.mjs';
 import { approving, LINK_EXPIRED } from '../lib/dashboard-link.mjs';
+import { SETTINGS } from '../lib/enforcement.mjs';
 import { buildData } from '../report.mjs';
 import { enqueue } from './checks.mjs';
 import { compareOf } from './check-compare.mjs';
-import { RUNTIME_GATES } from './report-rows.mjs';
 /** @import { Compare } from './check-compare.mjs' */
 import { gateReportRoutes } from './gate-report.mjs';
 import { json, otherOrigin, readBody } from './http.mjs';
@@ -372,9 +372,9 @@ const table = [
         // The runtime gate `pxsig check` ran with: one of the settings, or refused.
         if (
           body.runtimeGate !== undefined &&
-          !(/** @type {readonly unknown[]} */ (RUNTIME_GATES).includes(body.runtimeGate))
+          !(/** @type {readonly unknown[]} */ (SETTINGS).includes(body.runtimeGate))
         )
-          return json(res, 400, { error: `runtimeGate takes ${RUNTIME_GATES.join(', ')}` });
+          return json(res, 400, { error: `runtimeGate takes ${SETTINGS.join(', ')}` });
         const person = !!personVia({
           headers: cx.req.headers,
           tokens: srv.tokens,

@@ -36,6 +36,7 @@ export {
   GATES,
   outcome,
   resolveEnforcement,
+  SETTINGS,
 } from './enforcement/resolve.mjs';
 export {
   describeEnforcement,
