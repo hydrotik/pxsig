@@ -17,6 +17,32 @@ test('a message: substitutions, the first line, bounded', () => {
   assert.equal(messageOf([]), '');
 });
 
+test('a message is well-formed: a cut never splits a surrogate pair, a lone surrogate is U+FFFD', () => {
+  const none = localRoots({ home: null, workspace: null });
+  const wellFormed = (/** @type {string} */ m) =>
+    !/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(m);
+  // The cut, at MAX_CHARS - 1 code units, falls between the emoji's two halves.
+  const cut = messageOf(['x'.repeat(MAX_CHARS - 2) + '😀tail'], none);
+  assert.equal(cut, `${'x'.repeat(MAX_CHARS - 2)}…`);
+  assert.ok(wellFormed(cut));
+  // One unit earlier the whole emoji fits.
+  assert.equal(
+    messageOf(['x'.repeat(MAX_CHARS - 3) + '😀tail'], none),
+    `${'x'.repeat(MAX_CHARS - 3)}😀…`
+  );
+  for (const [logged, kept] of [
+    ['lone \ud800 here', 'lone \ufffd here'],
+    ['lone \udc00 here', 'lone \ufffd here'],
+    ['swapped \udc00\ud800', 'swapped \ufffd\ufffd'],
+    ['end \ud83d', 'end \ufffd'],
+    ['pair 😀 kept', 'pair 😀 kept'],
+  ]) {
+    const m = messageOf([logged], none);
+    assert.equal(m, kept, JSON.stringify(logged));
+    assert.ok(wellFormed(m));
+  }
+});
+
 test('a message: its first line with text once escape sequences, control and bidirectional characters go; a lone \\r or U+2028 ends a line', () => {
   const none = localRoots({ home: null, workspace: null });
   const cases = [
