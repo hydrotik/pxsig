@@ -105,7 +105,7 @@ export interface RuntimeMessage {
    * `react`: a React development warning logged with `console.error` (a warning, never an error).
    */
   source: 'exception' | 'rejection' | 'console' | 'react';
-  /** The first line, at most 200 characters, URLs, absolute paths and local hosts reduced (lib/runtime.mjs). */
+  /** The first line, at most 200 characters, URLs, absolute paths and local hosts reduced (lib/runtime-message.mjs). */
   message: string;
 }
 

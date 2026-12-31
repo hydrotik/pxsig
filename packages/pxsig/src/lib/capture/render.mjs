@@ -15,7 +15,8 @@ import { captureEntry } from './entry.mjs';
 import { contextOf, planGroups, steal } from './plan.mjs';
 import { installSeededRandom, RANDOM_SEED } from './seeded-random.mjs';
 import { HOOK_OPTIONS, readRuntime, runtimeHook } from './runtime.mjs';
-import { localRoots, mergeRuntime, runtimeOf, tailOf, UNREADABLE } from '../runtime.mjs';
+import { mergeRuntime, runtimeOf, tailOf, UNREADABLE } from '../runtime.mjs';
+import { localRoots } from '../runtime-message.mjs';
 /** @import { BrowserContext, Page } from 'playwright' */
 /** @import { RenderResult, RuntimeSignals } from '../../types.js' */
 /** @import { FailedRequest } from './requests.mjs' */
