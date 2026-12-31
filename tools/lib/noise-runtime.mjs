@@ -12,6 +12,7 @@
  */
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { runtimeCounts } from '../../packages/pxsig/src/lib/runtime.mjs';
 /** @import { RuntimeSignals } from '../../packages/pxsig/src/types.js' */
 
 /**
@@ -30,7 +31,9 @@ const LIST = 8;
 
 /**
  * What `render` keeps of a check.json: each checked row's id and `runtime`, and the summary's
- * runtime counts (0 and null when no row had `runtime`, as check.json then leaves them out).
+ * runtime counts (0 and null when no row had `runtime`, as check.json then leaves them out). A
+ * skipped row is left out: its `runtime` is an earlier check's, so the gate counts nothing of it
+ * (lib/runtime.mjs `rowRuntimeCounts`).
  * @param {{ rows?: (RuntimeRow & { skipped?: boolean })[],
  *   summary?: { runtimeErrors?: number, runtimeWarnings?: number, runtimeGate?: string } }} check
  * @returns {RuntimeRecord}
@@ -77,14 +80,16 @@ export function readRuntime(runDir) {
 const text = (/** @type {{ source: string, message: string }} */ m) => `${m.source}: ${m.message}`;
 
 /**
- * One row's signals, its messages as `source: message`, sorted.
+ * One row's signals, its messages as `source: message`, sorted. `errorCount` is the gate's own
+ * count (lib/runtime.mjs `runtimeCounts`); warnings, long tasks and a page not read are kept
+ * apart, where the gate counts each as a warning.
  * @param {RuntimeSignals | undefined} rt
  * @returns {Signals}
  */
 export function signals(rt) {
   return {
     errors: (rt?.errors ?? []).map(text).sort(),
-    errorCount: (rt?.errors.length ?? 0) + (rt?.more?.errors ?? 0),
+    errorCount: runtimeCounts(rt).errors,
     warnings: (rt?.warnings ?? []).map(text).sort(),
     warningCount: (rt?.warnings.length ?? 0) + (rt?.more?.warnings ?? 0),
     longTasks: rt?.longTasks?.count ?? 0,

@@ -11,17 +11,20 @@
  * render: each suite rendered `--runs` times on this machine, into <out>/<suite>/run<n>/<id>.png,
  * with <out>/meta.json (the label, OS, architecture, Chromium and GPU class; no host or user name)
  * and <out>/<suite>/settings.json (grid, cell policy, gate); for the example, each run's check rows'
- * `runtime` in <out>/example/run<n>.runtime.json (lib/noise-runtime.mjs). Suites:
+ * `runtime` in <out>/example/run<n>.runtime.json (lib/noise-runtime.mjs); for the dashboard, each
+ * screen's page exceptions, of the runtime gate's signals the only one its check records, in
+ * <out>/dashboard/run<n>.page-errors.json (lib/noise-page-errors.mjs). Suites:
  *   example    examples/single-package, staged and built as scripts/examples-test.mjs does, rendered
  *              by `pxsig check --full` on an empty store (every entry NEW: renders, no baseline);
  *   dashboard  the dashboard's fixture screens, `pxsig dashboard check`, both themes: the build
  *              `--build` names, else this repository's own (`pnpm build:dashboard`: the hydrotik
  *              design system at the pinned commit, scripts/dashboard-build.mjs).
  * compare: every machine folder under --from (each has a meta.json), scored by the engine
- * (lib/noise-compare.mjs), and the runtime gate on the same stories where the runs kept their
- * `runtime` (lib/noise-runtime.mjs). Writes the numbers as JSON and the tables as Markdown
- * (append; GitHub's job summary when --summary is $GITHUB_STEP_SUMMARY). Never writes a baseline
- * into a store.
+ * (lib/noise-compare.mjs), the runtime gate on the same stories where the runs kept their
+ * `runtime` (lib/noise-runtime.mjs), and the page exceptions that come and go on the same
+ * dashboard screens (lib/noise-page-errors.mjs). Writes the numbers as JSON and the tables as
+ * Markdown (append; GitHub's job summary when --summary is $GITHUB_STEP_SUMMARY). Never writes a
+ * baseline into a store.
  */
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -31,6 +34,7 @@ import { fileURLToPath } from 'node:url';
 import { USAGE, noiseArgs } from './lib/gate-noise-flags.mjs';
 import { compareAll, markdown, pngs } from './lib/noise-compare.mjs';
 import { clearRun, runtimeFile, runtimeRecord } from './lib/noise-runtime.mjs';
+import { pageErrorFile, pageErrorRecord } from './lib/noise-page-errors.mjs';
 import { DEFAULTS } from '../packages/pxsig/src/lib/workspace/layers.mjs';
 import { rustBinary } from '../packages/pxsig/src/lib/workspace/peers.mjs';
 /** @import { Machine, Settings } from './lib/noise-compare.mjs' */
@@ -150,7 +154,15 @@ function renderDashboard(out, runs, prebuilt) {
     // 1: a screen with a finding, its shot still taken. 2: a setup problem.
     if (r.status !== 0 && r.status !== 1) throw new Error(`dashboard check → ${r.status}`);
     const n = copyPngs(join(shots, 'shots', 'adapter'), join(out, `run${i}`));
-    log(`dashboard: run ${i}, ${n} screens`);
+    // Each screen's page exceptions: of the runtime gate's signals, the only one the dashboard
+    // check records.
+    const report = /** @type {Parameters<typeof pageErrorRecord>[0]} */ (
+      JSON.parse(readFileSync(join(shots, 'report.json'), 'utf8'))
+    );
+    const pe = pageErrorRecord(report);
+    writeFileSync(pageErrorFile(join(out, `run${i}`)), JSON.stringify(pe, null, 2));
+    const errs = pe.screens.filter((s) => s.errors.length).length;
+    log(`dashboard: run ${i}, ${n} screens, ${errs} with a page exception`);
   }
   /** @type {Settings} */
   const settings = { grid: 64, minCellPx: 8, detail: true, gate: DEFAULTS.gate };
