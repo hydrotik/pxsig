@@ -5,11 +5,13 @@
 # PXSIG_DS_SOURCE secret). One job then compares, with this checkout's engine, run 1 with run 2 of
 # each job (the same machine) and the two jobs of each OS with each other (machine to machine), with
 # today's rules, the color rule alone and the whole gate, and how close the same content comes to
-# each rule, and the runtime gate's false positives on the example's stories: errors that come and
-# go between runs of the same story (tools/gate-noise.mjs). The tables go to the run's summary
-# page, the numbers to the gate-noise-report artifact. A measurement, never a gate: not a required
-# check, and it never fails on a false positive. Run it before a release that changes the gate's
-# defaults (docs/releasing.md).
+# each rule; the runtime gate's false positives on the example's stories: errors that come and go
+# between runs of the same story; and, on the dashboard's screens, the page exceptions that come and
+# go between runs of the same screen (of the runtime gate's signals, the only one `pxsig dashboard
+# check` records: no console errors, React warnings or long tasks) (tools/gate-noise.mjs). The
+# tables go to the run's summary page, the numbers to the gate-noise-report artifact. A measurement,
+# never a gate: not a required check, and it never fails on a false positive. Run it before a
+# release that changes the gate's defaults (docs/releasing.md).
 name: gate noise
 
 on:

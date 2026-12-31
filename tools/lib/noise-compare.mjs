@@ -5,7 +5,8 @@
  * with today's rules (the gate without the color rule), with the color rule alone (every other rule
  * opened wide, so its measurements are on every row) at its own values and at two lower lines, and
  * with the whole gate. Every failure is a false positive. The runtime gate's, on the same stories,
- * come from what each run's check kept (lib/noise-runtime.mjs).
+ * come from what each run's check kept (lib/noise-runtime.mjs); on the dashboard's screens, only
+ * page exceptions are kept (lib/noise-page-errors.mjs).
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -13,6 +14,12 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { readRuntime, runtimeMarkdown, runtimeScenario, runtimeTotals } from './noise-runtime.mjs';
+import {
+  pageErrorMarkdown,
+  pageErrorScenario,
+  pageErrorTotals,
+  readPageErrors,
+} from './noise-page-errors.mjs';
 
 /**
  * @typedef {{ grid: number, minCellPx: number | null, detail: boolean, gate: Record<string, unknown> }} Settings
@@ -134,6 +141,8 @@ function scenario(bin, from, suite, kind, A, B) {
   const t = rows.today;
   const ra = readRuntime(da);
   const rb = readRuntime(db);
+  const pa = readPageErrors(da);
+  const pb = readPageErrors(db);
   const pixelPass = new Set(rows.gate.filter((r) => r.pass === true).map((r) => r.id));
   return {
     suite,
@@ -170,6 +179,8 @@ function scenario(bin, from, suite, kind, A, B) {
     },
     // The runtime gate on the same stories; null when either run kept no record.
     runtime: ra && rb ? runtimeScenario(ra, rb, ids, pixelPass) : null,
+    // The dashboard's page exceptions on the same screens; null when either run kept no record.
+    pageErrors: pa && pb ? pageErrorScenario(pa, pb) : null,
   };
 }
 /** @typedef {ReturnType<typeof scenario>} Scenario */
@@ -222,12 +233,22 @@ export function compareAll(bin, from) {
       })
     )
   );
+  const pageRuns = machines.flatMap((m) =>
+    runDirs(join(from, m.dir, 'dashboard')).flatMap((run) => {
+      const record = readPageErrors(join(from, m.dir, 'dashboard', run));
+      return record
+        ? [{ platform: `${m.platform}-${m.arch}`, run: `${m.label}/${run}`, record }]
+        : [];
+    })
+  );
+  const dashboard = scenarios.filter((s) => s.suite === 'dashboard');
   return {
     generatedAt: new Date().toISOString(),
     engine: spawnSync(bin, ['--version'], { encoding: 'utf8' }).stdout.trim(),
     machines: machines.map(({ dir: _dir, ...m }) => m),
     scenarios,
     runtime: runs.length ? runtimeTotals(runs, scenarios) : null,
+    pageErrors: pageRuns.length ? pageErrorTotals(pageRuns, dashboard) : null,
   };
 }
 
@@ -270,5 +291,11 @@ export function markdown(r) {
   if (fps.length)
     lines.push('<details><summary>False positives</summary>', '', ...fps, '', '</details>', '');
   lines.push(...runtimeMarkdown(r.runtime, r.scenarios));
+  lines.push(
+    ...pageErrorMarkdown(
+      r.pageErrors,
+      r.scenarios.filter((s) => s.suite === 'dashboard')
+    )
+  );
   return `${lines.join('\n')}\n`;
 }

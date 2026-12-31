@@ -67,7 +67,7 @@ node tools/gate-noise.mjs compare --from noise --json report.json --summary summ
   flat area and cell count at each line, so the margins are visible.
 - **The runtime gate**, on the same stories: `render` keeps, beside each example run's renders, what
   its check wrote about each story's page (the rows' `runtime` and the summary's runtime counts, in
-  `example/run<n>.runtime.json`; the dashboard's screens have none). Each run first removes the
+  `example/run<n>.runtime.json`). Each run first removes the
   renders, check.json and run manifest it reads, so a check that stops early fails the run rather
   than leaving the last run's rows. `compare` sets B's rows against A's in each scenario of the
   example suite: a story whose pixels pass the whole gate and whose page has an error in B that
@@ -81,6 +81,16 @@ node tools/gate-noise.mjs compare --from noise --json report.json --summary summ
   scenario either of whose runs has no record (renders from before this) has `runtime: null` and
   is left out of the runtime tables and the rate; when no run has one, the report prints "Not
   recorded" in place of the tables.
+- **Page exceptions on the dashboard's screens**: of the runtime gate's signals, `pxsig dashboard
+  check` records per screen only the page's uncaught exceptions (one fails the screen), not the
+  console errors, React warnings or long tasks the runtime gate reads, so this is not the runtime
+  gate. `render` keeps each screen's id (feature, place, theme, width) and page exceptions in
+  `dashboard/run<n>.page-errors.json`. `compare` sets the two runs of each dashboard scenario side
+  by side: a screen with an exception in one run that the other did not have is a false positive
+  of the run that has it; the same exceptions in both are counted apart as consistent. The tables
+  give the rate over those scenarios; per scenario those counts and each run's screens with an
+  exception; per run its screens with an exception; and every message with its runs per platform
+  (flaky as above). A scenario either of whose runs has no record has `pageErrors: null`.
 
 ## Scenarios
 

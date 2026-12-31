@@ -5,7 +5,7 @@
  *   node --test scripts/noise-runtime.test.mjs
  */
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -75,6 +75,25 @@ test('signals counts the messages not listed, and keeps long tasks and unread ap
     unread: true,
   });
   assert.equal(signals(undefined).errorCount, 0);
+});
+
+test("signals and runtimeRecord count a row's errors as the gate does (packages/pxsig/test/fixtures/runtime-counts.json)", () => {
+  /** @type {{ cases: { why: string, row: { id: string, skipped?: boolean, runtime?: RuntimeSignals }, counts: [number, number] }[] }} */
+  const { cases } = JSON.parse(
+    readFileSync(
+      new URL('../packages/pxsig/test/fixtures/runtime-counts.json', import.meta.url),
+      'utf8'
+    )
+  );
+  assert.ok(cases.length >= 6);
+  for (const c of cases) {
+    // A skipped row is not kept, so it counts for nothing.
+    const kept = runtimeRecord({ rows: [c.row] }).rows[0];
+    const s = signals(kept?.runtime);
+    // The gate's warnings: the warnings, every long task, and a page not read.
+    const warnings = s.warningCount + s.longTasks + (s.unread ? 1 : 0);
+    assert.deepEqual([s.errorCount, warnings], c.counts, c.why);
+  }
 });
 
 test('verdict: an error B has that A did not is a false positive', () => {
