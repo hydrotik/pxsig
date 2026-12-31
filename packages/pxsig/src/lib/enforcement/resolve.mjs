@@ -9,6 +9,10 @@ export const GATES = ['visual', 'a11y', 'verify', 'env', 'doctor', 'stale', 'run
 export const CAN_BE_OFF = new Set(['a11y', 'runtime']);
 /** A gate's settings, strictest last (`off` only for the gates in `CAN_BE_OFF`). */
 export const SETTINGS = /** @type {const} */ (['off', 'warn', 'enforce']);
+/** The settings every gate takes, strictest first, as the config errors name them. */
+const ON = SETTINGS.filter((x) => x !== 'off').reverse();
+/** @param {readonly string[]} l */
+const either = (l) => l.map((x) => `"${x}"`).join(' or ');
 export const DAY = 86_400_000;
 /** The layers that count as "configured": reviewed config, or a person's `--warn` for this run. */
 export const CONFIGURED = new Set(['project config', 'workspace defaults', '--warn']);
@@ -40,8 +44,8 @@ export function checkEnforcementConfig(e, where = 'enforcement') {
   for (const k of Object.keys(e))
     if (!['default', 'gates', 'warnUntil', 'noticeDays', 'advisoryExit'].includes(k))
       bad(`unknown key "${k}" (default, gates, warnUntil, noticeDays, advisoryExit)`);
-  if (e.default != null && !(/** @type {unknown[]} */ (['enforce', 'warn']).includes(e.default)))
-    bad(`default must be "enforce" or "warn"`);
+  if (e.default != null && !(/** @type {unknown[]} */ (ON).includes(e.default)))
+    bad(`default must be ${either(ON)}`);
   if (e.gates != null) {
     if (typeof e.gates !== 'object' || Array.isArray(e.gates))
       bad('gates must map a gate to enforce or warn');
@@ -49,9 +53,8 @@ export function checkEnforcementConfig(e, where = 'enforcement') {
     for (const [g, v] of Object.entries(/** @type {Record<string, unknown>} */ (e.gates))) {
       if (!(/** @type {string[]} */ (GATES).includes(g)))
         bad(`unknown gate "${g}" (gates: ${GATES.join(', ')})`);
-      const ok = SETTINGS.filter((x) => x !== 'off' || CAN_BE_OFF.has(g)).reverse();
-      if (!(/** @type {unknown[]} */ (ok).includes(v)))
-        bad(`gates.${g} must be ${ok.map((x) => `"${x}"`).join(' or ')}`);
+      const ok = CAN_BE_OFF.has(g) ? [...ON, 'off'] : ON;
+      if (!(/** @type {unknown[]} */ (ok).includes(v))) bad(`gates.${g} must be ${either(ok)}`);
     }
   }
   if (

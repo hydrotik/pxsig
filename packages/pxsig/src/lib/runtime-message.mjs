@@ -43,9 +43,9 @@ const charPattern = (/** @type {string} */ ch, /** @type {number} */ at) => {
  * (`<workspace>`). Each is matched as written, with either `/` or `\` between its parts (or `%2F`,
  * `%5C`, as `encodeURIComponent` writes them, and the JSON forms `charPattern` lists), with any
  * other character percent-encoded (`%20`, `%27`), with a typographic apostrophe for a straight one,
- * and, on macOS and Windows (`caseless`), in any letter case. It is replaced wherever it occurs, also where it is only the
- * start of a longer name (home `/srv/jan` in `/srv/jane/x.js`): privacy before looks. A folder
- * shorter than 2 characters (`/`) is left to the path pattern.
+ * and, on macOS and Windows (`caseless`), in any letter case. It is replaced wherever it occurs,
+ * also where it is only the start of a longer name (home `/srv/jan` in `/srv/jane/x.js`): privacy
+ * before looks. A folder shorter than 2 characters (`/`) is left to the path pattern.
  * @param {{ home?: string | null, workspace?: string | null, caseless?: boolean }} [where]
  *   default: this user's home, the folder pxsig runs in, caseless on darwin and win32
  * @returns {LocalRoots}
@@ -142,11 +142,6 @@ const BIDI_RE = new RegExp(`[${BIDI_CLASS}]`, 'g');
 /** C0 controls, DEL and C1 controls (tab, vertical tab and form feed become spaces first). */
 // oxlint-disable-next-line no-control-regex -- control characters are what this removes
 const CONTROL_RE = /[\x00-\x1f\x7f-\x9f]/g;
-/**
- * A surrogate without its other half: no code point, and the engine's JSON reader (serde_json)
- * refuses check.json when a string holds one.
- */
-const LONE_SURROGATE_RE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 
 /**
  * `s` cut to at most `n` UTF-16 code units, never between the two halves of a surrogate pair (a
@@ -179,7 +174,7 @@ const cleanLine = (l) =>
  * One message, as the row keeps it: the console's substitutions applied, then the first line that
  * is not empty once cleaned (`cleanLine`), the home and workspace folders
  * replaced (`~`, `<workspace>`, wherever they occur), then URLs, absolute paths and local hosts
- * reduced as above, a lone surrogate as U+FFFD (`LONE_SURROGATE_RE`), at most `MAX_CHARS` UTF-16
+ * reduced as above, a lone surrogate as U+FFFD (`toWellFormed`), at most `MAX_CHARS` UTF-16
  * code units (`cutText`, so a code point is never cut in half).
  * @param {readonly string[]} parts the call's arguments, as the page wrote them
  * @param {LocalRoots} [roots] default: `localRoots()`
@@ -215,6 +210,6 @@ export function messageOf(parts, roots = (defaultRoots ??= localRoots())) {
     .join('~')
     .split(WORKSPACE_MARK)
     .join('<workspace>')
-    .replace(LONE_SURROGATE_RE, '\ufffd');
+    .toWellFormed();
   return clean.length > MAX_CHARS ? `${cutText(clean, MAX_CHARS - 1)}…` : clean;
 }

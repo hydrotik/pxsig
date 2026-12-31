@@ -274,7 +274,8 @@ export async function renderStories(browser, stories, outDir, opts = {}) {
             // Switch stories inside the loaded preview (~40 ms) instead of reloading the
             // Storybook bundle (~600 ms). A new page, new globals or a failed switch reloads.
             const canSwitch = fastSwitch && loadedGlobals === g;
-            // A switch keeps the page: its render counters start again, and its runtime window (switchStory).
+            // A switch keeps the page: its render counters start again, and its runtime window
+            // (switchStory).
             if (canSwitch && counting) await page.evaluate(RESET_RENDERS).catch(() => {});
             // A width entry never reuses the mount of an earlier width: it remounts its story.
             let sw = canSwitch ? await switchStory(page, storyId, e.width != null) : null;
