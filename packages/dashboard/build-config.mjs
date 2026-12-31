@@ -163,6 +163,11 @@ const KEEP =
   /@license|@preserve|copyright|__PURE__|__NO_SIDE_EFFECTS__|__KEY__|webpack|@vite-ignore|(?:v8|c8|istanbul) ignore/i;
 
 /**
+ * @typedef {(file: string, code: string) => { comments: { type: string, value: string, start: number, end: number }[], errors: unknown[] }} Parse
+ *   Vite's `parseSync`; `start` and `end` index the string (UTF-16 units)
+ */
+
+/**
  * `code` with its JSDoc comments (`/** … *\/`) blanked out: each character but line breaks becomes
  * a space, so every position stays where it was (no source map to change) and a comment that
  * ended a line still does. Comments come from the parser (`parse`, Vite 8's `parseSync`), never a
@@ -170,7 +175,7 @@ const KEEP =
  * notes (`KEEP`) stay. Null when there is nothing to blank, or the code does not parse.
  * @param {string} code
  * @param {string} file the module's file name, from which the parser tells JS, TS and JSX apart
- * @param {(file: string, code: string) => { comments: { type: string, value: string, start: number, end: number }[], errors: unknown[] }} parse
+ * @param {Parse} parse
  * @returns {string | null}
  */
 export function blankJsdoc(code, file, parse) {
@@ -195,7 +200,7 @@ export function blankJsdoc(code, file, parse) {
  * in the bundle by default, and those of the packages it bundles are most of its comments; ours and
  * the design system's stay, as part of the readable bundle. The `// <module path>` comment before
  * each module is the bundler's, and stays (scripts/bundle-sbom.mjs reads it).
- * @param {Parameters<typeof blankJsdoc>[2]} parse
+ * @param {Parse} parse
  */
 export function thirdPartyJsdocPlugin(parse) {
   return {
@@ -230,8 +235,8 @@ export function thirdPartyJsdocPlugin(parse) {
  *                                   can audit), true when PXSIG_DASHBOARD_MINIFY=1
  * @param {string} [o.viteVersion]   the `version` the caller's vite exports; from 8 (Rolldown) an IIFE
  *                                   is one chunk already, so `inlineDynamicImports` is left out
- * @param {Parameters<typeof blankJsdoc>[2]} [o.parse] Vite 8's `parseSync`: with it, third-party
- *                                   modules lose their JSDoc comments (`thirdPartyJsdocPlugin`)
+ * @param {Parse} [o.parse]          Vite 8's `parseSync`: with it, third-party modules lose
+ *                                   their JSDoc comments (`thirdPartyJsdocPlugin`)
  * @param {'es' | 'iife'} [o.format] `iife` (default): one classic script, which `pxsig serve` serves
  *                                   and which also runs from file:// (the static report; `CLASSIC`
  *                                   in postbuild.mjs); `es`: ES-module chunks with the parts loaded
