@@ -4,13 +4,15 @@
  * baseline (`pxsig baseline`, in a scratch folder, never a store); the second is checked against it
  * with today's rules (the gate without the color rule), with the color rule alone (every other rule
  * opened wide, so its measurements are on every row) at its own values and at two lower lines, and
- * with the whole gate. Every failure is a false positive.
+ * with the whole gate. Every failure is a false positive. The runtime gate's, on the same stories,
+ * come from what each run's check kept (lib/noise-runtime.mjs).
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readRuntime, runtimeMarkdown, runtimeScenario, runtimeTotals } from './noise-runtime.mjs';
 
 /**
  * @typedef {{ grid: number, minCellPx: number | null, detail: boolean, gate: Record<string, unknown> }} Settings
@@ -38,6 +40,11 @@ export const isRender = (/** @type {string} */ f) =>
   f.endsWith('.png') && !/\.(diff|baseline|current|heat)\.png$/.test(f);
 /** @param {string} dir */
 export const pngs = (dir) => (existsSync(dir) ? readdirSync(dir).filter(isRender) : []);
+/** The runs in a suite's folder, `run1`, `run2`, …, in order. */
+const runDirs = (/** @type {string} */ dir) =>
+  (existsSync(dir) ? readdirSync(dir) : [])
+    .filter((f) => /^run\d+$/.test(f))
+    .sort((x, y) => Number(x.slice(3)) - Number(y.slice(3)));
 /** @template T @param {string} f @returns {T} */
 const readJson = (f) => /** @type {T} */ (JSON.parse(readFileSync(f, 'utf8')));
 const hash = (/** @type {string} */ f) =>
@@ -125,6 +132,9 @@ function scenario(bin, from, suite, kind, A, B) {
       .map((r) => `${r.id}: ${(r.reasons?.length ? r.reasons : [r.error ?? '']).join('; ')}`),
   });
   const t = rows.today;
+  const ra = readRuntime(da);
+  const rb = readRuntime(db);
+  const pixelPass = new Set(rows.gate.filter((r) => r.pass === true).map((r) => r.id));
   return {
     suite,
     kind,
@@ -158,6 +168,8 @@ function scenario(bin, from, suite, kind, A, B) {
         };
       }),
     },
+    // The runtime gate on the same stories; null when either run kept no record.
+    runtime: ra && rb ? runtimeScenario(ra, rb, ids, pixelPass) : null,
   };
 }
 /** @typedef {ReturnType<typeof scenario>} Scenario */
@@ -200,11 +212,22 @@ export function compareAll(bin, from) {
             )
           );
   }
+  const runs = machines.flatMap((m) =>
+    ['example', 'dashboard'].flatMap((suite) =>
+      // Every run's record, as many as `render --runs` made.
+      runDirs(join(from, m.dir, suite)).flatMap((run) => {
+        const record = readRuntime(join(from, m.dir, suite, run));
+        const platform = `${m.platform}-${m.arch}`;
+        return record ? [{ suite, platform, run: `${m.label}/${run}`, record }] : [];
+      })
+    )
+  );
   return {
     generatedAt: new Date().toISOString(),
     engine: spawnSync(bin, ['--version'], { encoding: 'utf8' }).stdout.trim(),
     machines: machines.map(({ dir: _dir, ...m }) => m),
     scenarios,
+    runtime: runs.length ? runtimeTotals(runs, scenarios) : null,
   };
 }
 
@@ -246,5 +269,6 @@ export function markdown(r) {
   );
   if (fps.length)
     lines.push('<details><summary>False positives</summary>', '', ...fps, '', '</details>', '');
+  lines.push(...runtimeMarkdown(r.runtime, r.scenarios));
   return `${lines.join('\n')}\n`;
 }

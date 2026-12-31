@@ -72,8 +72,11 @@ engine: run to run on one machine, and machine to machine on one OS, with today'
 rule alone and the whole gate ([tools/README.md](../tools/README.md#gate-noise)). Every failure
 there is a false positive. The tables are on the run's summary page and the numbers in its
 `gate-noise-report` artifact; a default ships when every scenario has none, and the margins (the
-closest flat area and cell change) are far enough from the rule. It is a measurement, never a
-required check, and it also runs on each push to a pull request that edits the workflow.
+closest flat area and cell change) are far enough from the rule. The same report measures the
+runtime gate on the example's stories: stories whose pixels pass but whose page has an error in
+one run that the run it is compared with did not have, and the messages that come and go between
+runs on one platform. It is a measurement, never a required check, and it also runs on each push
+to a pull request that edits the workflow.
 
 ## The changelog
 
