@@ -368,14 +368,11 @@ export async function enqueue(srv, S, body, compare = null, { person = false } =
   const inManifest = new Set(S.manifest.stories.map((e) => e.id));
   const queued = [...ids].filter((id) => inManifest.has(id));
   // In the batch of what they compare with: the run that takes it compares with that alone.
-  queueBatch(
-    S,
-    queued,
-    compare,
-    body.runtimeGate === undefined
-      ? null
-      : recordedGate(body.runtimeGate, { person, own: serverGate(S) })
-  );
+  // The server's own gate is queued as null, so a check that sends it shares a batch with a
+  // re-check that sends none.
+  const own = body.runtimeGate === undefined ? null : serverGate(S);
+  const gate = own && recordedGate(body.runtimeGate, { person, own });
+  queueBatch(S, queued, compare, gate === own ? null : gate);
   // Measure renders: the run that takes these counts React renders.
   if (body.renders === true && queued.length) S.measure = true;
   void runChecks(srv, S);
