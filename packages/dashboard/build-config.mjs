@@ -156,6 +156,63 @@ export function classIdentifiers(prefixes, root) {
 }
 
 /**
+ * A `/** … *\/` comment that the bundle keeps whatever it is: a licence or copyright notice, or a
+ * note to a bundler or a coverage tool.
+ */
+const KEEP =
+  /@license|@preserve|copyright|__PURE__|__NO_SIDE_EFFECTS__|__KEY__|webpack|@vite-ignore|(?:v8|c8|istanbul) ignore/i;
+
+/**
+ * `code` with its JSDoc comments (`/** … *\/`) blanked out: each character but line breaks becomes
+ * a space, so every position stays where it was (no source map to change) and a comment that
+ * ended a line still does. Comments come from the parser (`parse`, Vite 8's `parseSync`), never a
+ * pattern on the code, which a string, template or regular expression can fool. Notices and
+ * notes (`KEEP`) stay. Null when there is nothing to blank, or the code does not parse.
+ * @param {string} code
+ * @param {string} file the module's file name, from which the parser tells JS, TS and JSX apart
+ * @param {(file: string, code: string) => { comments: { type: string, value: string, start: number, end: number }[], errors: unknown[] }} parse
+ * @returns {string | null}
+ */
+export function blankJsdoc(code, file, parse) {
+  const { comments, errors } = parse(file, code);
+  if (errors.length) return null;
+  const docs = comments.filter(
+    (c) => c.type === 'Block' && c.value.startsWith('*') && !KEEP.test(c.value)
+  );
+  if (!docs.length) return null;
+  let out = '';
+  let at = 0;
+  for (const { start, end } of docs) {
+    out += code.slice(at, start) + code.slice(start, end).replace(/[^\r\n\u2028\u2029]/g, ' ');
+    at = end;
+  }
+  return out + code.slice(at);
+}
+
+/**
+ * A plugin that blanks the JSDoc comments of third-party modules (`blankJsdoc`): the files under a
+ * node_modules folder, except the hydrotik design system's. Rolldown (Vite 8) keeps JSDoc comments
+ * in the bundle by default, and those of the packages it bundles are most of its comments; ours and
+ * the design system's stay, as part of the readable bundle. The `// <module path>` comment before
+ * each module is the bundler's, and stays (scripts/bundle-sbom.mjs reads it).
+ * @param {Parameters<typeof blankJsdoc>[2]} parse
+ */
+export function thirdPartyJsdocPlugin(parse) {
+  return {
+    name: 'pxsig-third-party-jsdoc',
+    /** @param {string} code @param {string} id */
+    transform(code, id) {
+      const file = id.split('?')[0];
+      if (id.startsWith('\0') || !/[\\/]node_modules[\\/]/.test(file)) return null;
+      if (/[\\/]node_modules[\\/]@hydrotik[\\/]/.test(file)) return null;
+      if (!/\.[cm]?[jt]sx?$/.test(file)) return null;
+      const out = blankJsdoc(code, file, parse);
+      return out === null ? null : { code: out, map: null };
+    },
+  };
+}
+
+/**
  * `o.resolveFrom` lists the folders to resolve react, react-dom and the vanilla-extract css package
  * from; `o.react` is the default export of the Vite React plugin (`\@vitejs/plugin-react`), and
  * `o.vanillaExtractPlugin` the vanilla-extract Vite plugin.
@@ -173,6 +230,8 @@ export function classIdentifiers(prefixes, root) {
  *                                   can audit), true when PXSIG_DASHBOARD_MINIFY=1
  * @param {string} [o.viteVersion]   the `version` the caller's vite exports; from 8 (Rolldown) an IIFE
  *                                   is one chunk already, so `inlineDynamicImports` is left out
+ * @param {Parameters<typeof blankJsdoc>[2]} [o.parse] Vite 8's `parseSync`: with it, third-party
+ *                                   modules lose their JSDoc comments (`thirdPartyJsdocPlugin`)
  * @param {'es' | 'iife'} [o.format] `iife` (default): one classic script, which `pxsig serve` serves
  *                                   and which also runs from file:// (the static report; `CLASSIC`
  *                                   in postbuild.mjs); `es`: ES-module chunks with the parts loaded
@@ -189,6 +248,7 @@ export async function dashboardConfig({
   root = here,
   minify = process.env.PXSIG_DASHBOARD_MINIFY === '1',
   viteVersion,
+  parse,
   format = 'iife',
 }) {
   const ui = resolveAdapter({ adapter, cwd });
@@ -233,6 +293,7 @@ export async function dashboardConfig({
       // vanilla-extract compiles .css.ts on a Vite server of its own that keeps our plugins but not
       // our server options: this plugin lets that server, too, read the adapter's sources.
       { name: 'pxsig-allow-design-system', config: () => ({ server: { fs: { allow } } }) },
+      ...(parse ? [thirdPartyJsdocPlugin(parse)] : []),
       ...(compiler ? [compiler] : []),
       react(),
       vanillaExtractPlugin({

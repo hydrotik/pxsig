@@ -96,10 +96,10 @@ export async function projectVite(cwd, packageDir, command) {
       'index.js';
     return import(pathToFileURL(join(dir, entry)).href);
   };
-  // Vite's `build`, @vitejs/plugin-react's default export, the vanilla-extract plugin: passed on
-  // to dashboardConfig and Vite as they are.
+  // Vite's `build` (and from 8 its `parseSync`), @vitejs/plugin-react's default export, the
+  // vanilla-extract plugin: passed on to dashboardConfig and Vite as they are.
   const vite =
-    /** @type {{ build(config: Record<string, unknown>): Promise<unknown>, version?: string }} */ (
+    /** @type {{ build(config: Record<string, unknown>): Promise<unknown>, version?: string, parseSync?: unknown }} */ (
       await imp('vite')
     );
   const react = /** @type {{ default: unknown }} */ (await imp('@vitejs/plugin-react')).default;
