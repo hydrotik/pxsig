@@ -6,19 +6,14 @@
  *   node --test scripts/noise-page-errors.test.mjs
  */
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  pageErrorFile,
   pageErrorMarkdown,
   pageErrorRecord,
   pageErrorScenario,
   pageErrorTotals,
-  readPageErrors,
-  screenId,
 } from '../tools/lib/noise-page-errors.mjs';
+import { shotName } from '../packages/pxsig/src/dashboard-check/compare.mjs';
 
 /** @typedef {import('../tools/lib/noise-page-errors.mjs').PageErrorRecord} PageErrorRecord */
 
@@ -30,23 +25,47 @@ const record = (screens) => ({
   screens: Object.entries(screens).map(([id, errors]) => ({ id, errors })),
 });
 
-test("pageErrorRecord keeps each screen's id and page errors; the id names feature, place, theme and width", () => {
-  const r = pageErrorRecord({
-    screens: [
-      { feature: 'review.list', index: 0, theme: 'dark', errors: [boom] },
-      { feature: 'review.list', index: 0, theme: 'light', errors: [] },
-      { feature: 'shell.top-bar', index: 2, theme: 'dark', width: 390 },
-    ],
-  });
+test("pageErrorRecord keeps each screen's id, its screenshot's name, and page errors", () => {
+  const screens = [
+    { feature: 'review.list', index: 0, theme: 'dark', errors: [boom] },
+    { feature: 'review.list', index: 0, theme: 'light', errors: [] },
+    { feature: 'shell.top-bar', index: 2, theme: 'dark', width: 390 },
+  ];
+  const r = pageErrorRecord({ screens });
   assert.deepEqual(r, {
     screens: [
       { id: 'review.list__1__dark', errors: [boom] },
       { id: 'review.list__1__light', errors: [] },
-      { id: 'shell.top-bar__3__dark__390px', errors: [] },
+      // A screen with its own width has the one name its screenshot has.
+      { id: 'shell.top-bar__3__dark', errors: [] },
     ],
   });
-  assert.equal(screenId({ feature: 'f', index: 4, theme: 'light' }), 'f__5__light');
+  assert.deepEqual(
+    r.screens.map((s) => s.id),
+    screens.map(shotName)
+  );
   assert.deepEqual(pageErrorRecord({}), { screens: [] });
+});
+
+test('pageErrorRecord cleans each message, so one that differs only by port is the same error', () => {
+  const failed = (/** @type {number} */ port) =>
+    pageErrorRecord({
+      screens: [
+        {
+          feature: 'f',
+          index: 0,
+          theme: 'dark',
+          errors: [
+            `TypeError: Failed to fetch dynamically imported module: http://127.0.0.1:${port}/assets/x.js`,
+          ],
+        },
+      ],
+    });
+  const [a, b] = [failed(51001), failed(51002)];
+  assert.deepEqual(a, b);
+  assert.doesNotMatch(a.screens[0].errors[0], /127\.0\.0\.1|5100/);
+  const s = pageErrorScenario(a, b);
+  assert.deepEqual([s.fp.count, s.consistent.count], [0, 1]);
 });
 
 test('pageErrorScenario: page errors in one run and not the other are false positives, either way', () => {
@@ -139,15 +158,4 @@ test('pageErrorMarkdown says what it measures, gives the rate and tables, or why
     md,
     /<summary>Page-exception false positives<\/summary>\n\n- m\/run1 → m\/run2: a: Error: a \\\| b/
   );
-});
-
-test('readPageErrors reads the record beside a run folder, or null without one', (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'pxsig-noise-pe-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const run = join(dir, 'run1');
-  assert.equal(readPageErrors(run), null);
-  const rec = record({ a: [boom] });
-  writeFileSync(pageErrorFile(run), JSON.stringify(rec));
-  assert.equal(pageErrorFile(run), `${run}.page-errors.json`);
-  assert.deepEqual(readPageErrors(run), rec);
 });

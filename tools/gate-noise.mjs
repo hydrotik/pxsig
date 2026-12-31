@@ -12,8 +12,8 @@
  * with <out>/meta.json (the label, OS, architecture, Chromium and GPU class; no host or user name)
  * and <out>/<suite>/settings.json (grid, cell policy, gate); for the example, each run's check rows'
  * `runtime` in <out>/example/run<n>.runtime.json (lib/noise-runtime.mjs); for the dashboard, each
- * screen's page exceptions, of the runtime gate's signals the only one its check records, in
- * <out>/dashboard/run<n>.page-errors.json (lib/noise-page-errors.mjs). Suites:
+ * screen's page exceptions in <out>/dashboard/run<n>.page-errors.json (lib/noise-page-errors.mjs;
+ * what they cover: tools/README.md). Suites:
  *   example    examples/single-package, staged and built as scripts/examples-test.mjs does, rendered
  *              by `pxsig check --full` on an empty store (every entry NEW: renders, no baseline);
  *   dashboard  the dashboard's fixture screens, `pxsig dashboard check`, both themes: the build
@@ -33,8 +33,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { USAGE, noiseArgs } from './lib/gate-noise-flags.mjs';
 import { compareAll, markdown, pngs } from './lib/noise-compare.mjs';
-import { clearRun, runtimeFile, runtimeRecord } from './lib/noise-runtime.mjs';
-import { pageErrorFile, pageErrorRecord } from './lib/noise-page-errors.mjs';
+import { clearRun, recordFile, runtimeRecord } from './lib/noise-runtime.mjs';
+import { pageErrorRecord } from './lib/noise-page-errors.mjs';
 import { DEFAULTS } from '../packages/pxsig/src/lib/workspace/layers.mjs';
 import { rustBinary } from '../packages/pxsig/src/lib/workspace/peers.mjs';
 /** @import { Machine, Settings } from './lib/noise-compare.mjs' */
@@ -94,7 +94,7 @@ async function renderExample(out, runs) {
         JSON.parse(readFileSync(join(store, 'reports', 'check.json'), 'utf8'))
       );
       const rt = runtimeRecord(written);
-      writeFileSync(runtimeFile(join(out, `run${i}`)), JSON.stringify(rt, null, 2));
+      writeFileSync(recordFile(join(out, `run${i}`), 'runtime'), JSON.stringify(rt, null, 2));
       const errs = rt.rows.filter((r) => r.runtime?.errors.length).length;
       log(`example: run ${i}, ${n} renders, ${errs} with a runtime error`);
     }
@@ -154,13 +154,11 @@ function renderDashboard(out, runs, prebuilt) {
     // 1: a screen with a finding, its shot still taken. 2: a setup problem.
     if (r.status !== 0 && r.status !== 1) throw new Error(`dashboard check → ${r.status}`);
     const n = copyPngs(join(shots, 'shots', 'adapter'), join(out, `run${i}`));
-    // Each screen's page exceptions: of the runtime gate's signals, the only one the dashboard
-    // check records.
     const report = /** @type {Parameters<typeof pageErrorRecord>[0]} */ (
       JSON.parse(readFileSync(join(shots, 'report.json'), 'utf8'))
     );
     const pe = pageErrorRecord(report);
-    writeFileSync(pageErrorFile(join(out, `run${i}`)), JSON.stringify(pe, null, 2));
+    writeFileSync(recordFile(join(out, `run${i}`), 'page-errors'), JSON.stringify(pe, null, 2));
     const errs = pe.screens.filter((s) => s.errors.length).length;
     log(`dashboard: run ${i}, ${n} screens, ${errs} with a page exception`);
   }

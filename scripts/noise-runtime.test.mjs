@@ -10,10 +10,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
+  changedErrors,
   clearRun,
-  newErrors,
-  readRuntime,
-  runtimeFile,
+  rateOf,
+  readRecord,
+  recordFile,
   runtimeMarkdown,
   runtimeRecord,
   runtimeScenario,
@@ -96,7 +97,7 @@ test("signals and runtimeRecord count a row's errors as the gate does (packages/
   }
 });
 
-test('verdict: an error B has that A did not is a false positive', () => {
+test('verdict: an error one run has and the other did not is a false positive, either way', () => {
   const none = signals(undefined);
   const e1 = signals({ errors: [boom], warnings: [] });
   const e2 = signals({ errors: [late], warnings: [] });
@@ -105,16 +106,24 @@ test('verdict: an error B has that A did not is a false positive', () => {
   assert.equal(verdict(none, e1), 'fp');
   assert.equal(verdict(e1, e2), 'fp');
   assert.equal(verdict(e1, both), 'fp');
-  assert.deepEqual(newErrors(e1, both), ['console: Failed to load the price list']);
-  // B's errors all A's: no new error, though A had one more.
-  assert.equal(verdict(both, e1), 'consistent');
+  // A's error that B did not have counts the same as B's that A did not.
+  assert.equal(verdict(both, e1), 'fp');
+  assert.equal(verdict(e1, none), 'fp');
+  assert.deepEqual(changedErrors(e1.errors, both.errors), [
+    'console: Failed to load the price list',
+  ]);
+  assert.deepEqual(changedErrors(both.errors, e1.errors), [
+    'console: Failed to load the price list',
+  ]);
+  // B's that A lacks first, then A's that B lacks; each message once.
+  assert.deepEqual(changedErrors(['x', 'y', 'y'], ['z', 'x', 'z']), ['z', 'y']);
+  assert.equal(verdict(e1, signals({ errors: [boom], warnings: [] })), 'consistent');
   // Only the messages are compared: more past the first 10 is no new error.
   assert.equal(
     verdict(e1, signals({ errors: [boom], warnings: [], more: { errors: 1, warnings: 0 } })),
     'consistent'
   );
   assert.equal(verdict(e1, signals({ errors: [boom], warnings: [key] })), 'consistent');
-  assert.equal(verdict(e1, none), 'gone');
   assert.equal(verdict(none, w), 'alerts');
   assert.equal(verdict(signals({ errors: [], warnings: [], unread: true }), none), 'alerts');
   assert.equal(verdict(none, none), null);
@@ -147,14 +156,15 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
   // onlyA has no row in B: not compared.
   assert.equal(s.entries, 7);
   assert.deepEqual(s.fp, {
-    count: 2,
+    count: 3,
     ids: [
       'flaky: console: Failed to load the price list',
       'plus: console: Failed to load the price list',
+      // In A, none in B: a false positive of A.
+      'gone: console: Failed to load the price list',
     ],
   });
   assert.deepEqual(s.consistent, { count: 1, ids: ['same: exception: TypeError: x is undefined'] });
-  assert.equal(s.gone, 1);
   assert.deepEqual(
     { w: s.warnings, l: s.longTasks, ms: s.longestMs, u: s.unread },
     { w: 1, l: 1, ms: 90.4, u: 1 }
@@ -166,7 +176,7 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
       ['pixelFail', 'fp', false],
       ['same', 'consistent', true],
       ['plus', 'fp', true],
-      ['gone', 'gone', true],
+      ['gone', 'fp', true],
       ['slow', 'alerts', true],
     ]
   );
@@ -192,6 +202,19 @@ test('runtimeTotals: each run, every message with its runs, and the rate over th
   );
   assert.deepEqual(t.rate, { fp: 1, compared: 4, scenarios: 2, pct: 25 });
   assert.deepEqual(
+    rateOf([{ n: 1 }, null, { n: 3 }], (x) => ({ fp: x.n, compared: 4 })),
+    { fp: 4, compared: 8, scenarios: 2, pct: 50 }
+  );
+  assert.deepEqual(
+    rateOf([null], () => ({ fp: 0, compared: 0 })),
+    {
+      fp: 0,
+      compared: 0,
+      scenarios: 0,
+      pct: 0,
+    }
+  );
+  assert.deepEqual(
     t.runs.map((x) => [x.run, x.entries, x.errors, x.warnings, x.unread]),
     [
       ['linux-a/run1', 2, 1, 1, 0],
@@ -200,11 +223,11 @@ test('runtimeTotals: each run, every message with its runs, and the rate over th
     ]
   );
   assert.deepEqual(
-    t.messages.map((m) => [m.kind, m.message, m.runs, m.of, m.stories, m.flaky]),
+    t.messages.map((m) => [m.kind, m.source, m.message, m.runs, m.of, m.stories, m.flaky]),
     [
-      ['error', 'console: Failed to load the price list', 1, 3, 1, true],
-      ['error', 'exception: TypeError: x is undefined', 3, 3, 1, false],
-      ['warning', 'react: Each child in a list needs a key', 1, 3, 1, true],
+      ['error', 'console', 'Failed to load the price list', 1, 3, 1, true],
+      ['error', 'exception', 'TypeError: x is undefined', 3, 3, 1, false],
+      ['warning', 'react', 'Each child in a list needs a key', 1, 3, 1, true],
     ]
   );
 });
@@ -301,7 +324,7 @@ test('runtimeMarkdown: the rate, the tables and the false positives; or why ther
   assert.match(md, /\*\*1 of 1\*\* stories compared \(100\.00%, over 1 scenarios\)/);
   assert.match(
     md,
-    /\| example \| same machine \| m\/run1 → m\/run2 \| 1 \| 1 \| 0 \| 0 \| 0 \| 0 \| 0 \| 0 \|/
+    /\| example \| same machine \| m\/run1 → m\/run2 \| 1 \| 1 \| 0 \| 0 \| 0 \| 0 \| 0 \|/
   );
   // A pipe in a message does not break the table.
   assert.match(
@@ -314,15 +337,17 @@ test('runtimeMarkdown: the rate, the tables and the false positives; or why ther
   );
 });
 
-test('readRuntime reads the record beside a run folder, or null without one', (t) => {
+test('readRecord reads the record of a kind beside a run folder, or null without one', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'pxsig-noise-rt-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const run = join(dir, 'run1');
-  assert.equal(readRuntime(run), null);
+  assert.equal(readRecord(run, 'runtime'), null);
   const rec = record({ a: undefined });
-  writeFileSync(runtimeFile(run), JSON.stringify(rec));
-  assert.equal(runtimeFile(run), `${run}.runtime.json`);
-  assert.deepEqual(readRuntime(run), rec);
+  writeFileSync(recordFile(run, 'runtime'), JSON.stringify(rec));
+  assert.equal(recordFile(run, 'runtime'), `${run}.runtime.json`);
+  assert.equal(recordFile(run, 'page-errors'), `${run}.page-errors.json`);
+  assert.deepEqual(readRecord(run, 'runtime'), rec);
+  assert.equal(readRecord(run, 'page-errors'), null);
 });
 
 test('clearRun removes what render reads after a run, and keeps the manifest', (t) => {

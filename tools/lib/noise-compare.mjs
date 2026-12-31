@@ -13,13 +13,14 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readRuntime, runtimeMarkdown, runtimeScenario, runtimeTotals } from './noise-runtime.mjs';
 import {
-  pageErrorMarkdown,
-  pageErrorScenario,
-  pageErrorTotals,
-  readPageErrors,
-} from './noise-page-errors.mjs';
+  fpDetails,
+  readRecord,
+  runtimeMarkdown,
+  runtimeScenario,
+  runtimeTotals,
+} from './noise-runtime.mjs';
+import { pageErrorMarkdown, pageErrorScenario, pageErrorTotals } from './noise-page-errors.mjs';
 
 /**
  * @typedef {{ grid: number, minCellPx: number | null, detail: boolean, gate: Record<string, unknown> }} Settings
@@ -139,10 +140,10 @@ function scenario(bin, from, suite, kind, A, B) {
       .map((r) => `${r.id}: ${(r.reasons?.length ? r.reasons : [r.error ?? '']).join('; ')}`),
   });
   const t = rows.today;
-  const ra = readRuntime(da);
-  const rb = readRuntime(db);
-  const pa = readPageErrors(da);
-  const pb = readPageErrors(db);
+  const ra = readRecord(da, 'runtime');
+  const rb = readRecord(db, 'runtime');
+  const pa = readRecord(da, 'page-errors');
+  const pb = readRecord(db, 'page-errors');
   const pixelPass = new Set(rows.gate.filter((r) => r.pass === true).map((r) => r.id));
   return {
     suite,
@@ -223,24 +224,23 @@ export function compareAll(bin, from) {
             )
           );
   }
-  const runs = machines.flatMap((m) =>
-    ['example', 'dashboard'].flatMap((suite) =>
-      // Every run's record, as many as `render --runs` made.
-      runDirs(join(from, m.dir, suite)).flatMap((run) => {
-        const record = readRuntime(join(from, m.dir, suite, run));
-        const platform = `${m.platform}-${m.arch}`;
-        return record ? [{ suite, platform, run: `${m.label}/${run}`, record }] : [];
-      })
-    )
-  );
-  const pageRuns = machines.flatMap((m) =>
-    runDirs(join(from, m.dir, 'dashboard')).flatMap((run) => {
-      const record = readPageErrors(join(from, m.dir, 'dashboard', run));
-      return record
-        ? [{ platform: `${m.platform}-${m.arch}`, run: `${m.label}/${run}`, record }]
-        : [];
-    })
-  );
+  /**
+   * Every run's record of one kind, as many as `render --runs` made.
+   * @template {'runtime' | 'page-errors'} K
+   * @param {K} kind
+   */
+  const records = (kind) =>
+    machines.flatMap((m) =>
+      ['example', 'dashboard'].flatMap((suite) =>
+        runDirs(join(from, m.dir, suite)).flatMap((run) => {
+          const record = readRecord(join(from, m.dir, suite, run), kind);
+          const platform = `${m.platform}-${m.arch}`;
+          return record ? [{ suite, platform, run: `${m.label}/${run}`, record }] : [];
+        })
+      )
+    );
+  const runs = records('runtime');
+  const pageRuns = records('page-errors');
   const dashboard = scenarios.filter((s) => s.suite === 'dashboard');
   return {
     generatedAt: new Date().toISOString(),
@@ -288,9 +288,7 @@ export function markdown(r) {
       (x) => `- ${s.suite} ${s.a} → ${s.b}: ${x}`
     )
   );
-  if (fps.length)
-    lines.push('<details><summary>False positives</summary>', '', ...fps, '', '</details>', '');
-  lines.push(...runtimeMarkdown(r.runtime, r.scenarios));
+  lines.push(...fpDetails('False positives', fps), ...runtimeMarkdown(r.runtime, r.scenarios));
   lines.push(
     ...pageErrorMarkdown(
       r.pageErrors,

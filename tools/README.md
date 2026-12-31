@@ -69,28 +69,30 @@ node tools/gate-noise.mjs compare --from noise --json report.json --summary summ
   its check wrote about each story's page (the rows' `runtime` and the summary's runtime counts, in
   `example/run<n>.runtime.json`). Each run first removes the
   renders, check.json and run manifest it reads, so a check that stops early fails the run rather
-  than leaving the last run's rows. `compare` sets B's rows against A's in each scenario of the
-  example suite: a story whose pixels pass the whole gate and whose page has an error in B that
-  A's page did not have (by message; the count past the first 10 is not compared) is a false
-  positive of the runtime gate; errors in B that A also had are counted apart as consistent, for a
-  person to judge. The tables give the rate over those scenarios; per scenario the false
-  positives, the consistent errors, the gone ones (in A, none in B), and B's stories with a
-  warning, with a long task (and the longest) and with a page not read, whether or not they also
-  have an error; per run the same counts beside the check's summary; and every message with the
-  runs it appeared in, overall and per platform (flaky: some of one platform's runs, not all). A
-  scenario either of whose runs has no record (renders from before this) has `runtime: null` and
-  is left out of the runtime tables and the rate; when no run has one, the report prints "Not
-  recorded" in place of the tables.
+  than leaving the last run's rows. `compare` sets the two runs of each scenario of the example
+  suite side by side: a story whose pixels pass the whole gate and whose page has an error in one
+  run that the other run's page did not have, in either direction (by message; the count past the
+  first 10 is not compared), is a false positive of the run that has it; the same errors in both
+  runs are counted apart as consistent, for a person to judge. The page-exception tables below use
+  the same rule. The tables give the rate over those scenarios; per scenario the false positives,
+  the consistent errors, and B's stories with a warning, with a long task (and the longest) and
+  with a page not read, whether or not they also have an error; per run the same counts beside the
+  check's summary; and every message with the runs it appeared in, overall and per platform
+  (flaky: some of one platform's runs, not all). A scenario either of whose runs has no record
+  (renders from before this) has `runtime: null` and is left out of the runtime tables and the
+  rate; when no run has one, the report prints "Not recorded" in place of the tables.
 - **Page exceptions on the dashboard's screens**: of the runtime gate's signals, `pxsig dashboard
   check` records per screen only the page's uncaught exceptions (one fails the screen), not the
   console errors, React warnings or long tasks the runtime gate reads, so this is not the runtime
-  gate. `render` keeps each screen's id (feature, place, theme, width) and page exceptions in
-  `dashboard/run<n>.page-errors.json`. `compare` sets the two runs of each dashboard scenario side
-  by side: a screen with an exception in one run that the other did not have is a false positive
-  of the run that has it; the same exceptions in both are counted apart as consistent. The tables
-  give the rate over those scenarios; per scenario those counts and each run's screens with an
-  exception; per run its screens with an exception; and every message with its runs per platform
-  (flaky as above). A scenario either of whose runs has no record has `pageErrors: null`.
+  gate. `render` keeps each screen's id (its screenshot's name, as the pixel tables give it:
+  feature, place, theme) and page exceptions in `dashboard/run<n>.page-errors.json`, each cleaned
+  as the runtime gate cleans a message (no local host, port or folder), so the same exception reads
+  the same in every run. `compare` sets the two runs of each dashboard scenario side by side: a
+  screen with an exception in one run that the other did not have is a false positive of the run
+  that has it; the same exceptions in both are counted apart as consistent. The tables give the
+  rate over those scenarios; per scenario those counts and each run's screens with an exception;
+  per run its screens with an exception; and every message with its runs per platform (flaky as
+  above). A scenario either of whose runs has no record has `pageErrors: null`.
 
 ## Scenarios
 

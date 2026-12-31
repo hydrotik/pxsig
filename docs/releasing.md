@@ -75,11 +75,10 @@ there is a false positive. The tables are on the run's summary page and the numb
 closest flat area and cell change) are far enough from the rule. The same report measures the
 runtime gate on the example's stories: stories whose pixels pass but whose page has an error in
 one run that the run it is compared with did not have, and the messages that come and go between
-runs on one platform. On the dashboard's screens, where of the runtime gate's signals `pxsig
-dashboard check` records only uncaught page exceptions (not console errors, React warnings or long
-tasks), it counts the screens whose page exceptions come and go between runs of the same screen,
-and those with the same ones in both runs of a pair. It is a measurement, never a required check,
-and it also runs on each push to a pull request that edits the workflow.
+runs on one platform. On the dashboard's screens, it counts the screens whose page exceptions come
+and go between runs of the same screen, and those with the same ones in both runs of a pair (what
+it covers: [tools/README.md](../tools/README.md#gate-noise)). It is a measurement, never a
+required check, and it also runs on each push to a pull request that edits the workflow.
 
 ## The changelog
 

@@ -43,7 +43,7 @@ import { readJson } from './lib/files.mjs';
 import { shortPath } from './lib/paths.mjs';
 import { prebuiltDashboardDir } from './report.mjs';
 import { capture, pool } from './dashboard-check/capture.mjs';
-import { compareScreens, readEarlier } from './dashboard-check/compare.mjs';
+import { compareScreens, readEarlier, shotName } from './dashboard-check/compare.mjs';
 import { rustBinary } from './lib/workspace/peers.mjs';
 import { galleryHtml, summaryMarkdown } from './dashboard-check/gallery.mjs';
 import { sampleImages, scenarioServer } from './dashboard-check/server.mjs';
@@ -272,7 +272,7 @@ export async function dashboardCheck(
     `[dashboard] checking ${jobs.length} screens (${features.length} features × ${themes.join(', ')}) on ${shown(cwd, build)}${reference.used ? ', beside the reference' : ''}`
   );
   const name = (/** @type {{ f: ScreenFeature, index: number, theme: string }} */ j) =>
-    `${j.f.id}__${j.index + 1}__${j.theme}.png`;
+    `${shotName({ feature: j.f.id, index: j.index, theme: j.theme })}.png`;
   /** @type {ScreenResult[]} */
   let screens;
   /** @type {DashboardCheckReport['topBar']} */
