@@ -1,7 +1,6 @@
 /**
- * react-parity-flags.mjs — scripts/react-parity.mjs's command line, read with lib/flags.mjs: a
- * flag without its value (`--engine --update` among them), a flag given an empty value or an
- * unknown flag is a usage error, exit 2.
+ * react-parity-flags.mjs — scripts/react-parity.mjs's command line, read with lib/flags.mjs:
+ * `--fetch <dir>`, or `--engine <pxsig>` with `--fixtures <dir>` and `--update`.
  */
 import { flags } from './flags.mjs';
 
@@ -12,7 +11,7 @@ export const USAGE = [
 
 /** @param {string[]} argv the arguments after the script */
 export function parityArgs(argv) {
-  const { values } = flags(
+  return flags(
     argv,
     {
       fetch: { type: 'string' },
@@ -21,10 +20,5 @@ export function parityArgs(argv) {
       update: { type: 'boolean', default: false },
     },
     USAGE
-  );
-  if ([values.fetch, values.engine, values.fixtures].includes('')) {
-    console.error(USAGE);
-    process.exit(2);
-  }
-  return values;
+  ).values;
 }

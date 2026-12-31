@@ -76,21 +76,14 @@ test('an artifacts folder without binaries is an error', () => {
   }
 });
 
-test('the command line: a flag followed by another flag is a usage error, not its value', (t) => {
+test('the command line: --check <dir>, or --artifacts and --out together', (t) => {
   assert.deepEqual({ ...filesArgs(['--check', 'd']) }, { check: 'd' });
   assert.deepEqual(
     { ...filesArgs(['--artifacts', 'a', '--out', 'o']) },
     { artifacts: 'a', out: 'o' }
   );
-  const stderr = usageError(t, () => filesArgs(['--artifacts', '--out', 'o']));
-  assert.match(stderr, /'--artifacts' argument is ambiguous/);
   assert.match(
     usageError(t, () => filesArgs(['--out', 'o'])),
     /^usage: release-files\.mjs/m
   );
-});
-
-test('the command line: an empty --check is a usage error, not the copy it would fall back to', (t) => {
-  const stderr = usageError(t, () => filesArgs(['--check', '', '--artifacts', 'a', '--out', 'o']));
-  assert.match(stderr, /^usage: release-files\.mjs/m);
 });

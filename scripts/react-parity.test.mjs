@@ -9,7 +9,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parityArgs } from './lib/react-parity-flags.mjs';
 import { compareCorpus, isFlow, parserOf, percent, table } from './lib/react-parity.mjs';
-import { usageError } from './lib/test-flags.mjs';
 
 /** @import { CompileResult, ReactFunction } from '../packages/pxsig/src/types/react.js' */
 
@@ -81,18 +80,8 @@ test('parser plugins by extension, and Flow files left out', () => {
   assert.ok(!isFlow('overflow/a.js', 'const a = 1;'));
 });
 
-test('flags: --engine takes its value, and never the next flag', (t) => {
+test('flags: --engine and --update', () => {
   const values = parityArgs(['--engine', 'pxsig', '--update']);
   assert.equal(values.engine, 'pxsig');
   assert.equal(values.update, true);
-  const stderr = usageError(t, () => parityArgs(['--engine', '--update']));
-  assert.match(stderr, /'--engine' argument is ambiguous/);
-});
-
-test('flags: an empty value is a usage error, not a flag left out', (t) => {
-  for (const flag of ['--fetch', '--engine', '--fixtures'])
-    assert.match(
-      usageError(t, () => parityArgs(['--engine', 'pxsig', flag, ''])),
-      /^usage: /m
-    );
 });

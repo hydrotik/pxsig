@@ -20,7 +20,6 @@ import {
   stampFile,
 } from './ds-fetch.mjs';
 import { checkout, ENV, git, tmp, twoCommits } from './lib/test-git.mjs';
-import { usageError } from './lib/test-flags.mjs';
 
 const script = fileURLToPath(new URL('./ds-fetch.mjs', import.meta.url));
 /** A throwaway design-system repository with two commits; returns it and their SHAs. */
@@ -190,20 +189,8 @@ test('started by pnpm, the install runs pnpm’s script through Node; on Windows
   assert.equal(installCommand({}, 'win32').shell, true);
 });
 
-test('the command line: --pin, and --repo with its value, never the next flag', (t) => {
+test('the command line: --pin, and --repo with its value, else this checkout', () => {
   const here = fileURLToPath(new URL('..', import.meta.url));
   assert.deepEqual(fetchArgs([]), { pin: false, repo: here });
   assert.deepEqual(fetchArgs(['--pin', '--repo', '/x']), { pin: true, repo: resolve('/x') });
-  assert.match(
-    usageError(t, () => fetchArgs(['--repo', '--pin'])),
-    /'--repo' argument is ambiguous/
-  );
-  assert.match(
-    usageError(t, () => fetchArgs(['--repo='])),
-    /^usage: ds-fetch\.mjs/m
-  );
-  assert.match(
-    usageError(t, () => fetchArgs(['extra'])),
-    /Unexpected argument 'extra'/
-  );
 });

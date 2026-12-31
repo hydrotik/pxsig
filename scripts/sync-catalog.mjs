@@ -103,8 +103,7 @@ export function syncCatalog(from, to = CATALOG_DIR) {
 const USAGE = 'usage: node scripts/sync-catalog.mjs --from <hydrotik checkout>';
 
 /**
- * The command line (lib/flags.mjs): the checkout `--from` names; without one, or given an empty
- * one, a usage error (exit 2).
+ * The command line (lib/flags.mjs): the checkout `--from` names, required (exit 2 without it).
  * @param {string[]} argv the arguments after the script
  * @returns {string}
  */

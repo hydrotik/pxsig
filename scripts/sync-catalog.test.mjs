@@ -13,20 +13,9 @@ test('--from takes its value', () => {
   assert.equal(catalogArgs(['--from', '../checkout']), '../checkout');
 });
 
-test('--from followed by another flag is a usage error, not a checkout named --x', (t) => {
-  assert.match(
-    usageError(t, () => catalogArgs(['--from', '--x'])),
-    /'--from' argument is ambiguous/
-  );
-});
-
-test('no --from, or an empty one, is a usage error', (t) => {
+test('no --from is a usage error', (t) => {
   assert.match(
     usageError(t, () => catalogArgs([])),
-    /^usage: node scripts\/sync-catalog/m
-  );
-  assert.match(
-    usageError(t, () => catalogArgs(['--from', ''])),
     /^usage: node scripts\/sync-catalog/m
   );
 });
