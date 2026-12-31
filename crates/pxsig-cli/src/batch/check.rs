@@ -29,9 +29,9 @@ use super::{baseline_from, env_id, load_manifest, Entry, EnvPlan, Manifest};
 pub const NO_BASELINE: &str = "no-baseline";
 
 /// Which entries get diff artifacts (baseline / current / heat PNGs + diff page).
-/// `Failed` is the default: passing entries' artifacts are generated on demand
-/// (`pxsig serve` `compare` with `outDir`), which keeps a full check from writing
-/// thousands of PNGs nobody opens.
+/// `Failed` is the default: a passing entry's artifacts are written only when asked for
+/// (`--artifacts all`, or the `compare` command with `--out-dir`), which keeps a full check from
+/// writing thousands of PNGs nobody opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Artifacts {
     All,

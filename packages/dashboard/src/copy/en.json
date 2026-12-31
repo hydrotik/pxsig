@@ -841,7 +841,7 @@
       "renders": "{count} renders",
       "capture": "Baseline capture",
       "inEngine": "{ms} in engine",
-      "perCall": "Per compare, CLI → server",
+      "perCall": "Per compare, CLI process",
       "memory": "Peak memory, batch check",
       "binary": "Binary size",
       "fullCheck": "Last full check",
@@ -866,15 +866,8 @@
       "engineMs": "Engine (ms)",
       "vsOneThread": "vs 1 thread",
       "noThreads": "No batch-check timings.",
-      "perCallTitle": "Single Compare: CLI Process vs Server",
-      "perCallDescription": "Median over {count} entries. The CLI starts a process per compare; {command} keeps one engine running.",
-      "perCallSeries": "ms per compare",
-      "cli": "CLI process",
-      "server": "Server request",
       "renderSummary": "Render time per story by page count: {data}.",
-      "perCallSummary": "Time per compare: {data}.",
-      "renderNoData": "Render time per story by page count: no data.",
-      "perCallNoData": "Time per compare: no data."
+      "renderNoData": "Render time per story by page count: no data."
     },
     "react": {
       "parts": "React part",

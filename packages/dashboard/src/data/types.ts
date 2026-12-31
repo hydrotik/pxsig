@@ -274,8 +274,8 @@ export interface BenchReport {
   /** Batch check by thread count (median of `runs`). */
   check?: { rust?: Record<string, { internalMs: number; wallMs: number }> };
   capture?: { rustWallMs: number; rustInternalMs: number };
-  /** One compare: a CLI process per call vs a request to the stdio daemon. */
-  perCall?: { rustMs: number; serveMs: number; samples: number };
+  /** One compare: a CLI process per call (median over `samples` entries). */
+  perCall?: { rustMs: number; samples: number };
   memory?: { rustPeakRssBytes: number | null };
   footprint?: { rustBinaryBytes: number };
   render?: {

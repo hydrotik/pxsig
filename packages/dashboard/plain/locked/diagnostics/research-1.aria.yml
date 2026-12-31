@@ -29,7 +29,7 @@
 - main:
   - heading "Diagnostics" [level=2]
   - text: Results from the research tools in tools/. Not part of a normal check. 4 entries · 8 CPUs (sample cpu) · Median of 3 runs · 10/24/2026, 10:00:00 AM
-  - region "Engine": Baseline capture 30 ms 25 ms in engine Per compare, CLI → server 1.0 ms → 2.0 ms 0.5× Peak memory, batch check 12 MB Binary size 5 MB Last full check 200 ms 4 entries
+  - region "Engine": Baseline capture 30 ms 25 ms in engine Per compare, CLI process 1.0 ms Peak memory, batch check 12 MB Binary size 5 MB Last full check 200 ms 4 entries
   - heading "Render Time per Story by Page Count" [level=3]
   - paragraph: 4 stories per run.
   - table "Render Time per Story by Page Count":
@@ -77,20 +77,3 @@
   - heading "Batch Check by Thread Count" [level=3]
   - paragraph: "Same renders and verdicts at each thread count. Wall: the whole process. Engine: time reported by the engine."
   - text: No batch-check timings.
-  - 'heading "Single Compare: CLI Process vs Server" [level=3]'
-  - paragraph:
-    - text: Median over 10 entries. The CLI starts a process per compare;
-    - code: pxsig serve
-    - text: keeps one engine running.
-  - 'table "Single Compare: CLI Process vs Server"':
-    - rowgroup:
-      - row "ms per compare":
-        - cell
-        - columnheader "ms per compare"
-    - rowgroup:
-      - row "CLI process 1 ms":
-        - rowheader "CLI process"
-        - cell "1 ms"
-      - row "Server request 2 ms":
-        - rowheader "Server request"
-        - cell "2 ms"

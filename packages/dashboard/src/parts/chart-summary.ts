@@ -1,8 +1,8 @@
 /**
  * A chart's text summary (UI contract 1.9.0), from the same data, series and format as the chart.
  * Lines: each series' lowest and highest value ("3 to 12"), or the value alone when they are the
- * same, named by its series when there are several. Bars: each bar's value, by its category ("CLI
- * process 3 ms, Server request 120 ms"), and by series when there are several. A chart with no
+ * same, named by its series when there are several. Bars: each bar's value, by its category ("1
+ * page 100 ms, 4 pages 40 ms"), and by series when there are several. A chart with no
  * number gets its no-data copy. The words around the data are each chart's own copy.
  */
 import type { SeriesDef } from '@ui';

@@ -6,7 +6,7 @@
  *               threads (metrics only, no artifacts): the engine's own time and process wall
  *               time, median of --runs
  *   capture     batch `baseline` over the same renders, written to a scratch folder
- *   per call    one `compare` per process (CLI) vs one request to the daemon (`pxsig serve`)
+ *   per call    one `compare` per process (CLI), the median over up to 30 entries
  *   memory      peak RSS of the batch check
  *   render      Playwright wall time for the entries at 1, 2, 4, 8 pages
  *   footprint   the binary's size
@@ -23,7 +23,6 @@ import { cpus, platform } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   browserPool,
-  engine,
   freshDir,
   log as logger,
   median,
@@ -129,7 +128,7 @@ log(
   `capture ${N}: ${out.capture.rustWallMs.toFixed(0)} ms process wall · ${out.capture.rustInternalMs.toFixed(0)} ms in the engine (writes .psig files)`
 );
 
-// --- per call: CLI process vs daemon request ------------------------------------------------------
+// --- per call: one CLI process per compare ------------------------------------------------------
 const sample = entries.slice(0, 30);
 /** @type {number[]} */
 const cli = [];
@@ -138,26 +137,8 @@ for (const e of sample)
     rust(P, ['compare', join(pngDir, `${e.id}.png`), resolve(P.workspaceRoot, e.sig), '--json'])
       .wallMs
   );
-const eng = engine(P);
-/** @type {number[]} */
-const serve = [];
-try {
-  await eng.call('ping');
-  for (const e of sample) {
-    const t = performance.now();
-    await eng.call('compare', {
-      png: join(pngDir, `${e.id}.png`),
-      sig: resolve(P.workspaceRoot, e.sig),
-    });
-    serve.push(performance.now() - t);
-  }
-} finally {
-  eng.close();
-}
-out.perCall = { rustMs: median(cli), serveMs: median(serve), samples: sample.length };
-log(
-  `per-call compare: CLI process ${out.perCall.rustMs.toFixed(1)} ms · daemon ${out.perCall.serveMs.toFixed(2)} ms`
-);
+out.perCall = { rustMs: median(cli), samples: sample.length };
+log(`per-call compare: CLI process ${out.perCall.rustMs.toFixed(1)} ms`);
 
 // --- memory ----------------------------------------------------------------------------------------
 /**

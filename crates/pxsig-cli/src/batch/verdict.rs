@@ -1,5 +1,5 @@
-//! A row's verdict: every rule a render is judged by against its baseline, for `check`,
-//! `compare` and `pxsig serve`'s `compare`.
+//! A row's verdict: every rule a render is judged by against its baseline, for `check` and
+//! `compare`.
 
 use std::fs;
 use std::path::Path;
@@ -54,8 +54,8 @@ impl Judged {
 /// The verdict on the render `png` against its baseline `b` under `gate`: the signature and detail
 /// rules (`pxsig_core::compare`), then the color rule (`super::color`) when they pass, then the masks, which fail a row whatever its
 /// pixels. `base_image` is the baseline image the masks read for a baseline that records none.
-/// `check`, `compare` and `pxsig serve`'s `compare` all call it, so nothing they decide from a
-/// verdict (artifacts, the cache, `note`) sees one that a later rule could still change.
+/// `check` and `compare` both call it, so nothing they decide from a verdict (artifacts, the
+/// cache, `note`) sees one that a later rule could still change.
 pub fn judge(
     png: &Path,
     cur: &Render,

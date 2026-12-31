@@ -100,7 +100,7 @@ test("the dashboard's summaries: ranges for lines, each value for bars, the valu
     line: 'Shown, 2: 3 to 12.',
     flat: 'Shown, 1: 3.',
     lines: 'Shown, 2: A: 1 to 2; B: 5.',
-    bars: 'Shown, 2: CLI process 3 ms, Server request 120 ms.',
+    bars: 'Shown, 2: 1 page 100 ms, 4 pages 40 ms.',
     groups: 'Shown, 2: S1: A 1, B 2; S2: A 3, B 4.',
     empty: 'Shown: no data.',
     noNumbers: 'Shown: no data.',
