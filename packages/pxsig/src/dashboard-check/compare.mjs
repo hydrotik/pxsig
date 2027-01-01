@@ -18,6 +18,13 @@ import { join } from 'node:path';
 import { readJson } from '../lib/files.mjs';
 /** @import { DashboardCheckReport, ScreenCompare, ScreenResult } from '../types/t4.js' */
 
+/**
+ * A screen's screenshot name without `.png`, the same in every run: feature, place in the feature
+ * from 1, theme (`review.list__1__dark`).
+ */
+export const shotName = (/** @type {Pick<ScreenResult, 'feature' | 'index' | 'theme'>} */ x) =>
+  `${x.feature}__${x.index + 1}__${x.theme}`;
+
 /** The key a screen is matched by between two runs. */
 export const screenKey = (/** @type {Pick<ScreenResult, 'feature' | 'index' | 'theme'>} */ x) =>
   `${x.feature}#${x.index + 1}@${x.theme}`;
