@@ -10,21 +10,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  changedErrors,
   clearRun,
-  rateOf,
-  readRecord,
-  recordFile,
   runtimeMarkdown,
   runtimeRecord,
   runtimeScenario,
   runtimeTotals,
   signals,
   verdict,
-  cell,
 } from '../tools/lib/noise-runtime.mjs';
+import { cell, changedErrors, rateOf, readRecord, recordFile } from '../tools/lib/noise-shared.mjs';
 
-/** @typedef {import('../tools/lib/noise-runtime.mjs').RuntimeRecord} RuntimeRecord */
+/** @typedef {import('../tools/lib/noise-shared.mjs').RuntimeRecord} RuntimeRecord */
 /** @typedef {import('../packages/pxsig/src/types.js').RuntimeSignals} RuntimeSignals */
 
 const boom = { source: /** @type {const} */ ('exception'), message: 'TypeError: x is undefined' };
@@ -129,6 +125,17 @@ test('verdict: an error one run has and the other did not is a false positive, e
   assert.equal(verdict(none, none), null);
 });
 
+test("verdict: a page not read in one run is no evidence of the other run's errors, either way", () => {
+  const e1 = signals({ errors: [boom], warnings: [] });
+  const unread = signals({ errors: [], warnings: [], unread: true });
+  assert.equal(verdict(e1, unread), 'alerts');
+  assert.equal(verdict(unread, e1), 'alerts');
+  // Read in part: what it did say is no more evidence than what it did not.
+  const part = signals({ errors: [late], warnings: [], unread: true });
+  assert.equal(verdict(e1, part), 'alerts');
+  assert.equal(verdict(part, part), 'alerts');
+});
+
 test('runtimeScenario counts false positives only where the pixels pass', () => {
   const A = record({
     clean: undefined,
@@ -138,6 +145,8 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
     plus: { errors: [boom], warnings: [] },
     gone: { errors: [late], warnings: [] },
     slow: undefined,
+    // Not read in A only: an alert, whatever B said.
+    unreadA: { errors: [], warnings: [], unread: true },
     onlyA: undefined,
   });
   const B = record({
@@ -149,12 +158,13 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
     plus: { errors: [late, boom], warnings: [] },
     gone: undefined,
     slow: { errors: [], warnings: [key], longTasks: { count: 2, longestMs: 90.4 }, unread: true },
+    unreadA: { errors: [boom], warnings: [] },
   });
-  const ids = ['clean', 'flaky', 'pixelFail', 'same', 'plus', 'gone', 'slow', 'onlyA'];
-  const pixelPass = new Set(['clean', 'flaky', 'same', 'plus', 'gone', 'slow', 'onlyA']);
+  const ids = ['clean', 'flaky', 'pixelFail', 'same', 'plus', 'gone', 'slow', 'unreadA', 'onlyA'];
+  const pixelPass = new Set(ids.filter((id) => id !== 'pixelFail'));
   const s = runtimeScenario(A, B, ids, pixelPass);
-  // onlyA has no row in B: not compared.
-  assert.equal(s.entries, 7);
+  // onlyA has no row in B; slow and unreadA were not read in one run: not compared.
+  assert.deepEqual([s.entries, s.compared], [8, 6]);
   assert.deepEqual(s.fp, {
     count: 3,
     ids: [
@@ -167,7 +177,7 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
   assert.deepEqual(s.consistent, { count: 1, ids: ['same: exception: TypeError: x is undefined'] });
   assert.deepEqual(
     { w: s.warnings, l: s.longTasks, ms: s.longestMs, u: s.unread },
-    { w: 1, l: 1, ms: 90.4, u: 1 }
+    { w: 1, l: 1, ms: 90.4, u: 2 }
   );
   assert.deepEqual(
     s.stories.map((x) => [x.id, x.verdict, x.pixels]),
@@ -178,6 +188,7 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
       ['plus', 'fp', true],
       ['gone', 'fp', true],
       ['slow', 'alerts', true],
+      ['unreadA', 'alerts', true],
     ]
   );
 });
@@ -200,19 +211,11 @@ test('runtimeTotals: each run, every message with its runs, and the rate over th
     ],
     scenarios
   );
-  assert.deepEqual(t.rate, { fp: 1, compared: 4, scenarios: 2, pct: 25 });
-  assert.deepEqual(
-    rateOf([{ n: 1 }, null, { n: 3 }], (x) => ({ fp: x.n, compared: 4 })),
-    { fp: 4, compared: 8, scenarios: 2, pct: 50 }
-  );
+  // r1 → r3's b is not read in r3: not compared.
+  assert.deepEqual(t.rate, { fp: 1, compared: 3, scenarios: 2, pct: 100 / 3 });
   assert.deepEqual(
     rateOf([null], () => ({ fp: 0, compared: 0 })),
-    {
-      fp: 0,
-      compared: 0,
-      scenarios: 0,
-      pct: 0,
-    }
+    { fp: 0, compared: 0, scenarios: 0, pct: 0 }
   );
   assert.deepEqual(
     t.runs.map((x) => [x.run, x.entries, x.errors, x.warnings, x.unread]),

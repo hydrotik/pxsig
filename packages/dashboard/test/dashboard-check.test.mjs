@@ -245,7 +245,7 @@ test('--compare: each screen against the earlier check, changed screens with the
   assert.ok(!existsSync(path.join(out, '.compare')), 'the scratch folder is removed');
   assert.match(
     readFileSync(path.join(out, 'summary.md'), 'utf8'),
-    /- changed: `help.reference` #1 \(dark\)/
+    /- changed: `help.reference__1__dark`: /
   );
   assert.match(readFileSync(path.join(out, 'index.html'), 'utf8'), /Changed screens only/);
   // A screen only the earlier run has is listed as gone; one outside --only/--themes is not.
@@ -253,7 +253,7 @@ test('--compare: each screen against the earlier check, changed screens with the
   report.screens.push({ ...report.screens[0], index: 5 }, { ...report.screens[0], feature: 'x.y' });
   writeFileSync(path.join(earlier, 'report.json'), JSON.stringify(report));
   const fewer = await run({ ...flags, out: path.join(tmp, 'out-fewer'), compare: earlier });
-  assert.deepEqual(fewer.report.compare.removed, [`help.reference#6@${report.screens[0].theme}`]);
+  assert.deepEqual(fewer.report.compare.removed, [`help.reference__6__${report.screens[0].theme}`]);
   await assert.rejects(run({ ...flags, compare: path.join(tmp, 'nowhere') }), CheckSetupError);
 });
 

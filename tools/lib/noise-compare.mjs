@@ -13,14 +13,10 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import {
-  fpDetails,
-  readRecord,
-  runtimeMarkdown,
-  runtimeScenario,
-  runtimeTotals,
-} from './noise-runtime.mjs';
+import { runtimeMarkdown, runtimeScenario, runtimeTotals } from './noise-runtime.mjs';
 import { pageErrorMarkdown, pageErrorScenario, pageErrorTotals } from './noise-page-errors.mjs';
+import { fpDetails, readRecord } from './noise-shared.mjs';
+/** @import { Records } from './noise-shared.mjs' */
 
 /**
  * @typedef {{ grid: number, minCellPx: number | null, detail: boolean, gate: Record<string, unknown> }} Settings
@@ -226,7 +222,7 @@ export function compareAll(bin, from) {
   }
   /**
    * Every run's record of one kind, as many as `render --runs` made.
-   * @template {'runtime' | 'page-errors'} K
+   * @template {keyof Records} K
    * @param {K} kind
    */
   const records = (kind) =>

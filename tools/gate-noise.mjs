@@ -33,8 +33,9 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { USAGE, noiseArgs } from './lib/gate-noise-flags.mjs';
 import { compareAll, markdown, pngs } from './lib/noise-compare.mjs';
-import { clearRun, recordFile, runtimeRecord } from './lib/noise-runtime.mjs';
+import { clearRun, runtimeRecord } from './lib/noise-runtime.mjs';
 import { pageErrorRecord } from './lib/noise-page-errors.mjs';
+import { recordFile } from './lib/noise-shared.mjs';
 import { DEFAULTS } from '../packages/pxsig/src/lib/workspace/layers.mjs';
 import { rustBinary } from '../packages/pxsig/src/lib/workspace/peers.mjs';
 /** @import { Machine, Settings } from './lib/noise-compare.mjs' */
