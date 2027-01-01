@@ -19,11 +19,10 @@ test('a message: substitutions, the first line, bounded', () => {
 
 test('a message is well-formed: a cut never splits a surrogate pair, a lone surrogate is U+FFFD', () => {
   const none = localRoots({ home: null, workspace: null });
-  const wellFormed = (/** @type {string} */ m) => m.isWellFormed();
   // The cut, at MAX_CHARS - 1 code units, falls between the emoji's two halves.
   const cut = messageOf(['x'.repeat(MAX_CHARS - 2) + '😀tail'], none);
   assert.equal(cut, `${'x'.repeat(MAX_CHARS - 2)}…`);
-  assert.ok(wellFormed(cut));
+  assert.ok(cut.isWellFormed());
   // One unit earlier the whole emoji fits.
   assert.equal(
     messageOf(['x'.repeat(MAX_CHARS - 3) + '😀tail'], none),
@@ -38,7 +37,7 @@ test('a message is well-formed: a cut never splits a surrogate pair, a lone surr
   ]) {
     const m = messageOf([logged], none);
     assert.equal(m, kept, JSON.stringify(logged));
-    assert.ok(wellFormed(m));
+    assert.ok(m.isWellFormed());
   }
 });
 

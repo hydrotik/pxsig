@@ -20,14 +20,10 @@ import { readJson } from '../lib/files.mjs';
 
 /**
  * A screen's screenshot name without `.png`, the same in every run: feature, place in the feature
- * from 1, theme (`review.list__1__dark`).
+ * from 1, theme (`review.list__1__dark`). Screens are matched between two runs by it.
  */
 export const shotName = (/** @type {Pick<ScreenResult, 'feature' | 'index' | 'theme'>} */ x) =>
   `${x.feature}__${x.index + 1}__${x.theme}`;
-
-/** The key a screen is matched by between two runs. */
-export const screenKey = (/** @type {Pick<ScreenResult, 'feature' | 'index' | 'theme'>} */ x) =>
-  `${x.feature}#${x.index + 1}@${x.theme}`;
 
 /**
  * The earlier check's report.json, or why it cannot be used.
@@ -49,19 +45,19 @@ export function readEarlier(dir) {
  * the screens of the earlier run that this one no longer has (of those `inScope`: the features and
  * themes this run checks).
  * @param {{ screens: ScreenResult[], earlier: DashboardCheckReport, earlierDir: string, outDir: string, bin: string, inScope: (x: ScreenResult) => boolean }} o
- * @returns {string[]} keys of screens only the earlier run has
+ * @returns {string[]} the screenshot names of screens only the earlier run has
  */
 export function compareScreens({ screens, earlier, earlierDir, outDir, bin, inScope }) {
   /** @type {Map<string, ScreenResult>} */
-  const before = new Map(earlier.screens.map((x) => [screenKey(x), x]));
+  const before = new Map(earlier.screens.map((x) => [shotName(x), x]));
   const scratch = join(outDir, '.compare');
   mkdirSync(scratch, { recursive: true });
   /** @param {string[]} args */
   const run = (args) => spawnSync(bin, args, { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
   try {
     for (const x of screens) {
-      const was = before.get(screenKey(x));
-      before.delete(screenKey(x));
+      const was = before.get(shotName(x));
+      before.delete(shotName(x));
       /** @type {ScreenCompare} */
       let c;
       if (!was?.shot || !existsSync(join(earlierDir, was.shot)))

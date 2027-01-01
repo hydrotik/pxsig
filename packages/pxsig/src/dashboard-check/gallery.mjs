@@ -3,6 +3,7 @@
  * (dashboard-check.mjs): summary.md and the index.html gallery.
  */
 import { SETTLE_MS } from './capture.mjs';
+import { shotName } from './compare.mjs';
 /** @import { DashboardCheckReport, ScreenResult } from '../types/t4.js' */
 
 export const esc = (/** @type {string | number | null | undefined} */ s) =>
@@ -111,14 +112,11 @@ export function summaryMarkdown(report) {
         ? [
             '',
             ...changed.map(
-              (x) =>
-                `- changed: \`${x.feature}\` #${x.index + 1} (${x.theme}): ${x.compare?.reasons.join('; ')}`
+              (x) => `- changed: \`${shotName(x)}\`: ${x.compare?.reasons.join('; ')}`
             ),
           ]
         : []),
-      ...(added.length
-        ? ['', ...added.map((x) => `- new: \`${x.feature}\` #${x.index + 1} (${x.theme})`)]
-        : []),
+      ...(added.length ? ['', ...added.map((x) => `- new: \`${shotName(x)}\``)] : []),
       ...(report.compare.removed.length
         ? ['', ...report.compare.removed.map((k) => `- gone: \`${k}\``)]
         : [])
