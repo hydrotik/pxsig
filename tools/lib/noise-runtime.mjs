@@ -6,8 +6,8 @@
  * lib/noise-shared.mjs `changedErrors`) and counts every message over every run (`tally`, which
  * the page-exception tables use too, and `runtimeTotals`). The same errors in both runs are
  * counted apart (`consistent`): the story's own, or a message the gate reads the same way every
- * time, for a person to judge. Warnings, long tasks and pages not read are alerts: counted, never
- * a failure. Pure functions on the rows.
+ * time, for a person to judge. Warnings, long tasks and pages not read in full (but for a false
+ * positive in what they said) are alerts: counted, never a failure. Pure functions on the rows.
  */
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
@@ -86,20 +86,20 @@ export function signals(rt) {
 }
 
 /** @param {Signals} s */
-const quiet = (s) => !s.errorCount && !s.warningCount && !s.longTasks && !s.unread;
+const quiet = (s) => !s.errorCount && !s.warningCount && !s.longTasks;
 /**
  * The runtime verdict on two runs' rows of the same story: `fp` when `changedErrors` is not
- * empty; `consistent` both said errors, the same ones; `alerts` a page not read in either run
- * (whatever the other said), or no error in either and a warning or long task in one; null
- * nothing in either.
+ * empty; else `alerts` a page not read in full in one run or both; `consistent` both said errors,
+ * the same ones; `alerts` no error in either and a warning or long task in one; null nothing in
+ * either.
  * @param {Signals} a
  * @param {Signals} b
  * @returns {Verdict | null}
  */
 export function verdict(a, b) {
+  if (changedErrors(a, b)?.length) return 'fp';
   if (a.unread || b.unread) return 'alerts';
-  if (a.errorCount || b.errorCount)
-    return changedErrors(a.errors, b.errors).length ? 'fp' : 'consistent';
+  if (a.errorCount || b.errorCount) return 'consistent';
   return quiet(a) && quiet(b) ? null : 'alerts';
 }
 
@@ -130,20 +130,20 @@ export function runtimeScenario(A, B, ids, pixelPass) {
     if (v) stories.push({ id, verdict: v, pixels: pixelPass.has(id), a, b });
   }
   const pick = (/** @type {(s: (typeof stories)[number]) => boolean} */ f) =>
-    listed(stories.filter(f).map((s) => ({ id: s.id, a: s.a.errors, b: s.b.errors })));
+    listed(stories.filter(f).map((s) => ({ id: s.id, a: s.a, b: s.b })));
   const bs = both.map((id) => signals(rb.get(id)));
-  const unread = both.filter((id) => signals(ra.get(id)).unread || signals(rb.get(id)).unread);
+  // Every story not read in full in one run or both has a verdict, so is in `stories`.
+  const unread = stories.filter((s) => s.a.unread || s.b.unread);
   return {
     entries: both.length,
-    // The stories not read in full in one run or both are not compared (`verdict`).
-    compared: both.length - unread.length,
+    // Of them, those read in full in neither run are not compared (`changedErrors`).
+    compared: both.length - unread.filter((s) => s.a.unread && s.b.unread).length,
     fp: pick((s) => s.verdict === 'fp' && s.pixels),
     consistent: pick((s) => s.verdict === 'consistent'),
     // B's rows: alerts, which never fail.
     warnings: count(bs, (s) => s.warningCount > 0),
     longTasks: count(bs, (s) => s.longTasks > 0),
     longestMs: bs.reduce((m, s) => Math.max(m, s.longestMs), 0),
-    // The stories not read in full in either run: alerts too.
     unread: unread.length,
     stories,
   };
@@ -271,7 +271,7 @@ export function runtimeMarkdown(t, scenarios) {
   const lines = [
     head,
     '',
-    `**${r.fp} of ${r.compared}** stories compared (${r.pct.toFixed(2)}%, over ${r.scenarios} scenarios) pass on their pixels but have a runtime error in one run that the other run's page did not have, both pages read: a false positive of the run that has it. Consistent: the same errors in both runs, for a person to judge. Warnings and long tasks are B's stories with one, Unread the stories not read in full in one run or both, which are not compared: alerts, never a failure.`,
+    `**${r.fp} of ${r.compared}** stories compared (${r.pct.toFixed(2)}%, over ${r.scenarios} scenarios) pass on their pixels but have a runtime error in one run that the other run's page did not have: a false positive of the run that has it. A page not read in full counts for what it said, not for what it did not; a story read in full in neither run is not compared. Consistent: the same errors in both runs, both read in full, for a person to judge. Warnings and long tasks are B's stories with one, Unread the stories not read in full in one run or both: alerts, never a failure, unless a false positive.`,
     '',
     '| Suite | Scenario | A → B | Stories | FP runtime | Consistent | Warnings | Long tasks | Longest ms | Unread |',
     '|---|---|---|---:|---:|---:|---:|---:|---:|---:|',

@@ -19,6 +19,12 @@ import { readJson } from '../lib/files.mjs';
 /** @import { DashboardCheckReport, ScreenCompare, ScreenResult } from '../types/t4.js' */
 
 /**
+ * How a screen's `reason` starts when a page error failed it (capture.mjs), which tools/gate-noise
+ * reads back beside the screen's name (`shotName`).
+ */
+export const PAGE_ERROR = 'page error: ';
+
+/**
  * A screen's screenshot name without `.png`, the same in every run: feature, place in the feature
  * from 1, theme (`review.list__1__dark`). Screens are matched between two runs by it.
  */

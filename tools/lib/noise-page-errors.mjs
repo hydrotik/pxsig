@@ -11,7 +11,7 @@
  * read here.
  */
 import { messageOf } from '../../packages/pxsig/src/lib/runtime-message.mjs';
-import { shotName } from '../../packages/pxsig/src/dashboard-check/compare.mjs';
+import { PAGE_ERROR, shotName } from '../../packages/pxsig/src/dashboard-check/compare.mjs';
 import { tally } from './noise-runtime.mjs';
 import {
   cell,
@@ -31,7 +31,8 @@ import {
  * message (lib/runtime-message.mjs `messageOf`: no local host, port or folder), so the same error
  * reads the same in every run. A screen that did not render for a reason other than a page error
  * (a landmark missing, a Playwright error: dashboard-check/capture.mjs) stopped before it was
- * checked in full, so its errors may be only the first: it is `unread`.
+ * checked in full, so its errors may be only the first: it is `unread`. A page error's reason
+ * starts with `PAGE_ERROR` (dashboard-check/compare.mjs).
  * @param {{ screens?: (Pick<ScreenResult, 'feature' | 'index' | 'theme'> &
  *   Partial<Pick<ScreenResult, 'errors' | 'rendered' | 'reason'>>)[] }} report
  * @returns {PageErrorRecord}
@@ -41,7 +42,7 @@ export function pageErrorRecord(report) {
     screens: (report.screens ?? []).map((s) => ({
       id: shotName(s),
       errors: (s.errors ?? []).map((e) => messageOf([e])),
-      ...(s.rendered === false && !s.reason?.startsWith('page error: ')
+      ...(s.rendered === false && !s.reason?.startsWith(PAGE_ERROR)
         ? { unread: /** @type {const} */ (true) }
         : {}),
     })),
@@ -50,28 +51,33 @@ export function pageErrorRecord(report) {
 
 /**
  * One scenario: the screens both runs checked. `fp` when `changedErrors` is not empty;
- * `consistent` the same errors in both; `unread` a screen not checked in full in one run or both,
- * which is neither; a screen with none in either is neither. Each list names the first error only
- * one run had, else B's first.
+ * `consistent` the same errors in both, both checked in full; `unread` a screen not checked in full
+ * in one run or both, which is otherwise neither; a screen with none in either is neither.
+ * `compared` leaves out the screens checked in full in neither run. Each list names the first
+ * error only one run had, else B's first.
  * @param {PageErrorRecord} A
  * @param {PageErrorRecord} B
  */
 export function pageErrorScenario(A, B) {
   const ra = new Map(A.screens.map((s) => [s.id, s]));
-  const both = B.screens.flatMap((s) => {
-    const a = ra.get(s.id);
-    return a ? [{ id: s.id, a: a.errors, b: s.errors, unread: !!(a.unread || s.unread) }] : [];
+  const both = B.screens.flatMap((b) => {
+    const a = ra.get(b.id);
+    return a ? [{ id: b.id, a, b, changed: changedErrors(a, b) }] : [];
   });
-  const shown = both.filter((s) => !s.unread && (s.a.length || s.b.length));
-  const fp = shown.filter((s) => changedErrors(s.a, s.b).length);
+  const fp = both.filter((s) => s.changed?.length);
+  const unread = both.filter((s) => s.a.unread || s.b.unread);
+  const shown = both.filter(
+    (s) => !fp.includes(s) && !unread.includes(s) && (s.a.errors.length || s.b.errors.length)
+  );
   return {
     screens: both.length,
+    compared: both.filter((s) => s.changed).length,
     fp: listed(fp),
-    consistent: listed(shown.filter((s) => !fp.includes(s))),
-    unread: both.filter((s) => s.unread).length,
+    consistent: listed(shown),
+    unread: unread.length,
     // Each run's screens with a page error, of the screens both runs have (unread ones too).
-    a: both.filter((s) => s.a.length).length,
-    b: both.filter((s) => s.b.length).length,
+    a: both.filter((s) => s.a.errors.length).length,
+    b: both.filter((s) => s.b.errors.length).length,
   };
 }
 /** @typedef {ReturnType<typeof pageErrorScenario>} PageErrorScenario */
@@ -108,7 +114,7 @@ export function pageErrorTotals(runs, scenarios) {
   return {
     rate: rateOf(
       scenarios.map((s) => s.pageErrors),
-      (x) => ({ fp: x.fp.count, compared: x.screens - x.unread })
+      (x) => ({ fp: x.fp.count, compared: x.compared })
     ),
     runs: t.runs.map((x) => ({
       platform: x.platform,
@@ -149,7 +155,7 @@ export function pageErrorMarkdown(t, scenarios) {
     '',
     scope,
     '',
-    `**${r.fp} of ${r.compared}** screens compared (${r.pct.toFixed(2)}%, over ${r.scenarios} scenarios) have a page exception in one run that the other did not have, both checked in full: a false positive of the run that has it. Consistent: the same exceptions in both runs, for a person to judge. Unread: screens not checked in full in one run or both (the screen failed for a reason other than a page exception), which are neither and are not compared.`,
+    `**${r.fp} of ${r.compared}** screens compared (${r.pct.toFixed(2)}%, over ${r.scenarios} scenarios) have a page exception in one run that the other did not have: a false positive of the run that has it. A screen not checked in full (it failed for a reason other than a page exception) counts for what it said, not for what it did not; a screen checked in full in neither run is not compared. Consistent: the same exceptions in both runs, both checked in full, for a person to judge. Unread: screens not checked in full in one run or both; neither, unless a false positive.`,
     '',
     '| Scenario | A → B | Screens | FP page exceptions | Consistent | Unread | With exceptions in A | in B |',
     '|---|---|---:|---:|---:|---:|---:|---:|',
