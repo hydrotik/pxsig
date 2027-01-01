@@ -54,7 +54,7 @@ test("runtimeRecord keeps each checked row's id and runtime, and the summary's c
   });
 });
 
-test('signals counts the messages not listed, and keeps long tasks and unread apart', () => {
+test('signals counts the messages not listed, and keeps long tasks, unread and cut apart', () => {
   const s = signals({
     errors: [late, boom],
     warnings: [key],
@@ -70,8 +70,10 @@ test('signals counts the messages not listed, and keeps long tasks and unread ap
     longTasks: 3,
     longestMs: 140,
     unread: true,
+    cut: true,
   });
   assert.equal(signals(undefined).errorCount, 0);
+  assert.equal(signals(undefined).cut, false);
 });
 
 test("signals and runtimeRecord count a row's errors as the gate does (packages/pxsig/test/fixtures/runtime-counts.json)", () => {
@@ -139,6 +141,29 @@ test('verdict: a page not read in full counts for what it said, not for what it 
   // Read in full in neither run: not compared.
   assert.equal(changedErrors(part, unread), null);
   assert.equal(verdict(part, unread), 'alerts');
+});
+
+test('verdict: a list cut at 10 counts for what it lists, as a page not read in full does', () => {
+  // One message listed stands for the 10 a cut list keeps.
+  const more = { errors: 1, warnings: 0 };
+  const e1 = signals({ errors: [boom], warnings: [] });
+  // Cut: boom may be past its 10th, so its lacking boom is no evidence; late, which it lists and
+  // e1 lacks, is.
+  const cut = signals({ errors: [late], warnings: [], more });
+  assert.equal(cut.cut, true);
+  assert.deepEqual(changedErrors(e1, cut), ['console: Failed to load the price list']);
+  assert.deepEqual(changedErrors(signals({ errors: [boom, late], warnings: [] }), cut), []);
+  assert.equal(verdict(signals({ errors: [boom, late], warnings: [] }), cut), 'consistent');
+  // Both cut, different lists: not compared, an alert.
+  const cut2 = signals({ errors: [boom], warnings: [], more });
+  assert.equal(changedErrors(cut, cut2), null);
+  assert.equal(verdict(cut, cut2), 'alerts');
+  // Both cut, the same list: compared, consistent (a story's own long run of errors).
+  assert.deepEqual(changedErrors(cut, signals({ errors: [late], warnings: [], more })), []);
+  assert.equal(verdict(cut, signals({ errors: [late], warnings: [], more })), 'consistent');
+  // Cut and not read in full, the same list: not compared.
+  const part = signals({ errors: [late], warnings: [], unread: true });
+  assert.equal(changedErrors(cut, part), null);
 });
 
 test('runtimeScenario counts false positives only where the pixels pass', () => {

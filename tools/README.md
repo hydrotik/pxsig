@@ -71,20 +71,26 @@ node tools/gate-noise.mjs compare --from noise --json report.json --summary summ
   reads, so a check that stops early fails the run rather than leaving the last run's rows.
   `compare` sets the two runs of each scenario of the example suite side by side. The false-positive
   rule, which the page-exception tables below use too: an error message in one run that the other
-  run's page did not have, in either direction (by message; the count past the first 10 is not
-  compared), is a false positive of the run that has it. A run that did not read the page in full
-  counts for the errors it did say, not for those it did not; a pair read in full in neither run is
-  not compared. Otherwise these tables count a page not read in full as an alert, the page-exception
-  tables as unread (neither a false positive nor consistent). The same errors in both runs, both
-  read in full, are counted apart as consistent, for a person to judge. A story counts as a false
-  positive only when its pixels pass the whole gate too. The tables give the rate over those
-  scenarios (of the stories compared); per scenario the false positives, the consistent errors, B's
-  stories with a warning and with a long task (and the longest), whether or not they also have an
-  error, and the stories not read in full in one run or both; per run the same counts beside the
-  check's summary; and every message with the runs it appeared in, overall and per platform (flaky:
-  some of one platform's runs, not all). A scenario either of whose runs has no record (renders from
-  before this) has `runtime: null` and is left out of the runtime tables and the rate; when no run
-  has one, the report prints "Not recorded" in place of the tables.
+  run's page did not have, in either direction (by message), is a false positive of the run that has
+  it. A run that did not read the page in full, or that said more errors than the 10 it lists (the
+  runtime tables only), counts for the errors it lists, not for those it does not; a pair where both
+  runs are such is not compared, unless both lists are cut, both pages read in full, and the same. A
+  pair not compared is left out of the rate; two cut lists that differ, neither page unread, are in
+  none of the FP runtime, Consistent and Unread columns (the JSON's `stories` lists them as an
+  alert), and B's Warnings and Long tasks, the per-run table and the message table count them as any
+  story. Otherwise these tables count a page not read in full as an alert, the page-exception tables
+  as unread (neither a false positive nor consistent). The same listed errors in both runs, neither
+  page unread, are counted apart as consistent, for a person to judge (a cut list counts as
+  consistent when the other run, read in full and not cut, lists every message it lists; two cut
+  lists, both pages read in full, when they list the same). A story counts as a false positive only
+  when its pixels pass the whole gate too. The tables give the rate over those scenarios (of the
+  stories compared); per scenario the false positives, the consistent errors, B's stories with a
+  warning and with a long task (and the longest), whether or not they also have an error, and the
+  stories not read in full in one run or both; per run the same counts beside the check's summary;
+  and every message with the runs it appeared in, overall and per platform (flaky: some of one
+  platform's runs, not all). A scenario either of whose runs has no record (renders from before
+  this) has `runtime: null` and is left out of the runtime tables and the rate; when no run has one,
+  the report prints "Not recorded" in place of the tables.
 - **Page exceptions on the dashboard's screens**: of the runtime gate's signals, `pxsig dashboard
   check` records per screen only the page's uncaught exceptions (one fails the screen), not the
   console errors, React warnings or long tasks the runtime gate reads, so this is not the runtime
