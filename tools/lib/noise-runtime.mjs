@@ -2,35 +2,33 @@
  * noise-runtime.mjs — the runtime gate's false positives on renders of the same stories, beside
  * the pixel gate's (lib/noise-compare.mjs). `render` keeps, per run, what its check wrote about
  * each story's page (check.json's rows' `runtime` and its summary's runtime counts,
- * `runtimeRecord`); `compare` sets two runs side by side (`runtimeScenario`) and counts every
- * message over every run (`runtimeTotals`). The stories are the same in every run, so an error
- * message one run's page said and the other's did not is a false positive of the run that said it,
- * in either direction (`changedErrors`, the rule lib/noise-page-errors.mjs uses too): it comes and
- * goes. The same errors in both runs are counted apart (`consistent`): the story's own, or a message
- * the gate reads the same way every time, for a person to judge. Warnings, long tasks and pages not
- * read are alerts: counted, never a failure. Pure functions on the rows; no file is read here but
- * by `readRecord`.
+ * `runtimeRecord`); `compare` sets two runs side by side (`runtimeScenario`, by the rule in
+ * lib/noise-shared.mjs `changedErrors`) and counts every message over every run (`tally`, which
+ * the page-exception tables use too, and `runtimeTotals`). The same errors in both runs are
+ * counted apart (`consistent`): the story's own, or a message the gate reads the same way every
+ * time, for a person to judge. Warnings, long tasks and pages not read are alerts: counted, never
+ * a failure. Pure functions on the rows.
  */
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { runtimeCounts } from '../../packages/pxsig/src/lib/runtime.mjs';
+import {
+  cell,
+  changedErrors,
+  fpDetails,
+  listed,
+  messageTable,
+  perPlatform,
+  rateOf,
+} from './noise-shared.mjs';
 /** @import { RuntimeSignals } from '../../packages/pxsig/src/types.js' */
-/** @import { PageErrorRecord } from './noise-page-errors.mjs' */
+/** @import { RuntimeRecord, RuntimeRow } from './noise-shared.mjs' */
 
 /**
- * @typedef {{ id: string, runtime?: RuntimeSignals }} RuntimeRow
- * @typedef {{
- *   summary: { runtimeErrors: number, runtimeWarnings: number, runtimeGate: string | null },
- *   rows: RuntimeRow[]
- * }} RuntimeRecord
  * @typedef {{ errors: string[], errorCount: number, warnings: string[], warningCount: number,
  *   longTasks: number, longestMs: number, unread: boolean }} Signals
  * @typedef {'fp' | 'consistent' | 'alerts'} Verdict
- * @typedef {{ runtime: RuntimeRecord, 'page-errors': PageErrorRecord }} Records
  */
-
-/** How many ids a list keeps in the report. */
-const LIST = 8;
 
 /**
  * What `render` keeps of a check.json: each checked row's id and `runtime`, and the summary's
@@ -66,27 +64,6 @@ export function clearRun(store) {
     rmSync(join(store, f), { recursive: true, force: true });
 }
 
-/**
- * A run's record file of one kind, beside its renders: `example/run1.runtime.json`,
- * `dashboard/run1.page-errors.json`.
- * @param {string} runDir
- * @param {keyof Records} kind
- */
-export const recordFile = (runDir, kind) => `${runDir}.${kind}.json`;
-
-/**
- * A run's record of one kind, or null when it has none (a render by an earlier gate-noise, or a
- * suite whose check records none).
- * @template {keyof Records} K
- * @param {string} runDir
- * @param {K} kind
- * @returns {Records[K] | null}
- */
-export function readRecord(runDir, kind) {
-  const f = recordFile(runDir, kind);
-  return existsSync(f) ? /** @type {Records[K]} */ (JSON.parse(readFileSync(f, 'utf8'))) : null;
-}
-
 const text = (/** @type {{ source: string, message: string }} */ m) => `${m.source}: ${m.message}`;
 
 /**
@@ -111,28 +88,16 @@ export function signals(rt) {
 /** @param {Signals} s */
 const quiet = (s) => !s.errorCount && !s.warningCount && !s.longTasks && !s.unread;
 /**
- * The error messages one run said and the other did not, by text, in either direction: B's that
- * A lacks, then A's that B lacks. The false-positive rule of both the runtime and the
- * page-exception tables. Only the messages listed are compared: the count of those past the
- * first 10 (`more`) is no evidence of a new one.
- * @param {readonly string[]} a
- * @param {readonly string[]} b
- */
-export const changedErrors = (a, b) => {
-  const inA = new Set(a);
-  const inB = new Set(b);
-  return [...new Set([...b.filter((m) => !inA.has(m)), ...a.filter((m) => !inB.has(m))])];
-};
-
-/**
- * The runtime verdict on two runs' rows of the same story: `fp` one run's page said an error the
- * other's did not (`changedErrors`); `consistent` both said errors, the same ones; `alerts` no
- * error in either, a warning, long task or page not read in one; null nothing in either.
+ * The runtime verdict on two runs' rows of the same story: `fp` when `changedErrors` is not
+ * empty; `consistent` both said errors, the same ones; `alerts` a page not read in either run
+ * (whatever the other said), or no error in either and a warning or long task in one; null
+ * nothing in either.
  * @param {Signals} a
  * @param {Signals} b
  * @returns {Verdict | null}
  */
 export function verdict(a, b) {
+  if (a.unread || b.unread) return 'alerts';
   if (a.errorCount || b.errorCount)
     return changedErrors(a.errors, b.errors).length ? 'fp' : 'consistent';
   return quiet(a) && quiet(b) ? null : 'alerts';
@@ -143,7 +108,7 @@ const count = (xs, f) => xs.filter(f).length;
 
 /**
  * One scenario's runtime: B's rows against A's for the stories both rendered. A false positive is a
- * story with an error in one run and not the other (`fp`, above) whose pixels pass the whole gate
+ * story whose verdict is `fp` (above) and whose pixels pass the whole gate
  * (`pixelPass`): one that fails on its pixels too is the pixel gate's already. Lists every story
  * with a signal in either run, each run's signals beside its verdict.
  * @param {RuntimeRecord} A
@@ -167,42 +132,23 @@ export function runtimeScenario(A, B, ids, pixelPass) {
   const pick = (/** @type {(s: (typeof stories)[number]) => boolean} */ f) =>
     listed(stories.filter(f).map((s) => ({ id: s.id, a: s.a.errors, b: s.b.errors })));
   const bs = both.map((id) => signals(rb.get(id)));
+  const unread = both.filter((id) => signals(ra.get(id)).unread || signals(rb.get(id)).unread);
   return {
     entries: both.length,
+    // The stories not read in full in one run or both are not compared (`verdict`).
+    compared: both.length - unread.length,
     fp: pick((s) => s.verdict === 'fp' && s.pixels),
     consistent: pick((s) => s.verdict === 'consistent'),
-    // B's rows: the alerts, which never fail.
+    // B's rows: alerts, which never fail.
     warnings: count(bs, (s) => s.warningCount > 0),
     longTasks: count(bs, (s) => s.longTasks > 0),
     longestMs: bs.reduce((m, s) => Math.max(m, s.longestMs), 0),
-    unread: count(bs, (s) => s.unread),
+    // The stories not read in full in either run: alerts too.
+    unread: unread.length,
     stories,
   };
 }
 /** @typedef {ReturnType<typeof runtimeScenario>} RuntimeScenario */
-
-/**
- * A scenario's list: how many, and the first `LIST` as `id: message`, the message the first that
- * only one run said, else B's first.
- * @param {{ id: string, a: string[], b: string[] }[]} xs
- */
-export const listed = (xs) => ({
-  count: xs.length,
-  ids: xs.slice(0, LIST).map((x) => `${x.id}: ${changedErrors(x.a, x.b)[0] ?? x.b[0]}`),
-});
-
-/**
- * The false-positive rate over the scenarios measured: their `fp` of what they compared.
- * @template S
- * @param {(S | null)[]} xs each scenario's measure, null when it has none
- * @param {(s: S) => { fp: number, compared: number }} of
- */
-export function rateOf(xs, of) {
-  const measured = /** @type {S[]} */ (xs.filter((s) => s != null)).map(of);
-  const fp = measured.reduce((n, s) => n + s.fp, 0);
-  const compared = measured.reduce((n, s) => n + s.compared, 0);
-  return { fp, compared, scenarios: measured.length, pct: compared ? (100 * fp) / compared : 0 };
-}
 
 /**
  * Every run's counts, and every message over the runs of its suite: in how many runs, and of how
@@ -299,52 +245,11 @@ export function tally(runs) {
 export const runtimeTotals = (runs, scenarios) => ({
   rate: rateOf(
     scenarios.map((s) => s.runtime),
-    (x) => ({ fp: x.fp.count, compared: x.entries })
+    (x) => ({ fp: x.fp.count, compared: x.compared })
   ),
   ...tally(runs),
 });
 /** @typedef {ReturnType<typeof runtimeTotals>} RuntimeTotals */
-
-/** Markdown cells hold no pipe or line break: backslashes are escaped first, then pipes. */
-export const cell = (/** @type {string} */ s) =>
-  s.replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
-
-/** A message's runs per platform, for a table cell: `linux-x64 1 of 2 · darwin-arm64 2 of 2`. */
-export const perPlatform = (
-  /** @type {{ platforms: { platform: string, runs: number, of: number }[] }} */ m
-) => m.platforms.map((p) => `${p.platform} ${p.runs} of ${p.of}`).join(' · ');
-
-/**
- * A table of every message (the first 40; the rest are in the JSON), after its intro; none when
- * there is no message.
- * @template M
- * @param {string} intro
- * @param {[string, string]} head the header and its alignment row
- * @param {M[]} messages
- * @param {(m: M) => string} row
- * @returns {string[]}
- */
-export function messageTable(intro, head, messages, row) {
-  if (!messages.length) return [];
-  const more = messages.length - 40;
-  return [
-    intro,
-    '',
-    ...head,
-    ...messages.slice(0, 40).map(row),
-    ...(more > 0 ? ['', `… ${more} more in the JSON.`] : []),
-    '',
-  ];
-}
-
-/**
- * A folded list of false positives under its title; none when the list is empty.
- * @param {string} title
- * @param {string[]} items
- * @returns {string[]}
- */
-export const fpDetails = (title, items) =>
-  items.length ? [`<details><summary>${title}</summary>`, '', ...items, '', '</details>', ''] : [];
 
 /**
  * The report's runtime tables, for its Markdown.
@@ -366,7 +271,7 @@ export function runtimeMarkdown(t, scenarios) {
   const lines = [
     head,
     '',
-    `**${r.fp} of ${r.compared}** stories compared (${r.pct.toFixed(2)}%, over ${r.scenarios} scenarios) pass on their pixels but have a runtime error in one run that the other run's page did not have: a false positive of the run that has it. Consistent: the same errors in both runs, for a person to judge. Warnings, long tasks and pages not read are B's rows with one: alerts, never a failure.`,
+    `**${r.fp} of ${r.compared}** stories compared (${r.pct.toFixed(2)}%, over ${r.scenarios} scenarios) pass on their pixels but have a runtime error in one run that the other run's page did not have, both pages read: a false positive of the run that has it. Consistent: the same errors in both runs, for a person to judge. Warnings and long tasks are B's stories with one, Unread the stories not read in full in one run or both, which are not compared: alerts, never a failure.`,
     '',
     '| Suite | Scenario | A → B | Stories | FP runtime | Consistent | Warnings | Long tasks | Longest ms | Unread |',
     '|---|---|---|---:|---:|---:|---:|---:|---:|---:|',

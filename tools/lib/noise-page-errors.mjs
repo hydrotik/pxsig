@@ -5,14 +5,14 @@
  * no console errors, React warnings or long tasks, so this is not the runtime gate the example's
  * stories are measured on (lib/noise-runtime.mjs). `render` keeps each screen's id and page errors
  * (`pageErrorRecord`); `compare` sets two runs of the same screens side by side
- * (`pageErrorScenario`) and counts every message over every run (`pageErrorTotals`). A page error
- * one run has and the other does not is a false positive of whichever run has it, in either
- * direction (lib/noise-runtime.mjs `changedErrors`, the runtime tables' rule too). Screens with
- * the same page errors in both runs are counted apart (`consistent`), for a person to judge. Pure
- * functions on the screens; no file is read here.
+ * (`pageErrorScenario`, by the rule in lib/noise-shared.mjs `changedErrors`) and counts every
+ * message over every run (`pageErrorTotals`). Screens with the same page errors in both runs are
+ * counted apart (`consistent`), for a person to judge. Pure functions on the screens; no file is
+ * read here.
  */
 import { messageOf } from '../../packages/pxsig/src/lib/runtime-message.mjs';
 import { shotName } from '../../packages/pxsig/src/dashboard-check/compare.mjs';
+import { tally } from './noise-runtime.mjs';
 import {
   cell,
   changedErrors,
@@ -21,22 +21,19 @@ import {
   messageTable,
   perPlatform,
   rateOf,
-  tally,
-} from './noise-runtime.mjs';
+} from './noise-shared.mjs';
 /** @import { ScreenResult } from '../../packages/pxsig/src/types/t4.js' */
-
-/**
- * @typedef {{ id: string, errors: string[] }} ScreenErrors
- * @typedef {{ screens: ScreenErrors[] }} PageErrorRecord
- */
+/** @import { PageErrorRecord } from './noise-shared.mjs' */
 
 /**
  * What `render` keeps of a dashboard check's report.json: each screen's id (its screenshot's name,
  * as the pixel tables name it) and its page errors, each cleaned as the runtime gate cleans a
  * message (lib/runtime-message.mjs `messageOf`: no local host, port or folder), so the same error
- * reads the same in every run.
+ * reads the same in every run. A screen that did not render for a reason other than a page error
+ * (a landmark missing, a Playwright error: dashboard-check/capture.mjs) stopped before it was
+ * checked in full, so its errors may be only the first: it is `unread`.
  * @param {{ screens?: (Pick<ScreenResult, 'feature' | 'index' | 'theme'> &
- *   Partial<Pick<ScreenResult, 'errors'>>)[] }} report
+ *   Partial<Pick<ScreenResult, 'errors' | 'rendered' | 'reason'>>)[] }} report
  * @returns {PageErrorRecord}
  */
 export function pageErrorRecord(report) {
@@ -44,30 +41,35 @@ export function pageErrorRecord(report) {
     screens: (report.screens ?? []).map((s) => ({
       id: shotName(s),
       errors: (s.errors ?? []).map((e) => messageOf([e])),
+      ...(s.rendered === false && !s.reason?.startsWith('page error: ')
+        ? { unread: /** @type {const} */ (true) }
+        : {}),
     })),
   };
 }
 
 /**
- * One scenario: the screens both runs checked. `fp` a screen with a page error one run had and the
- * other did not; `consistent` the same errors in both; a screen with none in either is neither.
- * Each list names the first error only one run had, else B's first.
+ * One scenario: the screens both runs checked. `fp` when `changedErrors` is not empty;
+ * `consistent` the same errors in both; `unread` a screen not checked in full in one run or both,
+ * which is neither; a screen with none in either is neither. Each list names the first error only
+ * one run had, else B's first.
  * @param {PageErrorRecord} A
  * @param {PageErrorRecord} B
  */
 export function pageErrorScenario(A, B) {
-  const ra = new Map(A.screens.map((s) => [s.id, s.errors]));
+  const ra = new Map(A.screens.map((s) => [s.id, s]));
   const both = B.screens.flatMap((s) => {
     const a = ra.get(s.id);
-    return a ? [{ id: s.id, a, b: s.errors }] : [];
+    return a ? [{ id: s.id, a: a.errors, b: s.errors, unread: !!(a.unread || s.unread) }] : [];
   });
-  const shown = both.filter((s) => s.a.length || s.b.length);
+  const shown = both.filter((s) => !s.unread && (s.a.length || s.b.length));
   const fp = shown.filter((s) => changedErrors(s.a, s.b).length);
   return {
     screens: both.length,
     fp: listed(fp),
     consistent: listed(shown.filter((s) => !fp.includes(s))),
-    // Each run's screens with a page error, of those compared.
+    unread: both.filter((s) => s.unread).length,
+    // Each run's screens with a page error, of the screens both runs have (unread ones too).
     a: both.filter((s) => s.a.length).length,
     b: both.filter((s) => s.b.length).length,
   };
@@ -106,7 +108,7 @@ export function pageErrorTotals(runs, scenarios) {
   return {
     rate: rateOf(
       scenarios.map((s) => s.pageErrors),
-      (x) => ({ fp: x.fp.count, compared: x.screens })
+      (x) => ({ fp: x.fp.count, compared: x.screens - x.unread })
     ),
     runs: t.runs.map((x) => ({
       platform: x.platform,
@@ -147,15 +149,15 @@ export function pageErrorMarkdown(t, scenarios) {
     '',
     scope,
     '',
-    `**${r.fp} of ${r.compared}** screens compared (${r.pct.toFixed(2)}%, over ${r.scenarios} scenarios) have a page exception in one run that the other did not have: a false positive of the run that has it. Consistent: the same exceptions in both runs, for a person to judge.`,
+    `**${r.fp} of ${r.compared}** screens compared (${r.pct.toFixed(2)}%, over ${r.scenarios} scenarios) have a page exception in one run that the other did not have, both checked in full: a false positive of the run that has it. Consistent: the same exceptions in both runs, for a person to judge. Unread: screens not checked in full in one run or both (the screen failed for a reason other than a page exception), which are neither and are not compared.`,
     '',
-    '| Scenario | A → B | Screens | FP page exceptions | Consistent | With exceptions in A | in B |',
-    '|---|---|---:|---:|---:|---:|---:|',
+    '| Scenario | A → B | Screens | FP page exceptions | Consistent | Unread | With exceptions in A | in B |',
+    '|---|---|---:|---:|---:|---:|---:|---:|',
     ...scenarios.flatMap((s) => {
       const x = s.pageErrors;
       return x
         ? [
-            `| ${s.kind} | ${s.a} → ${s.b} | ${x.screens} | ${x.fp.count} | ${x.consistent.count} | ${x.a} | ${x.b} |`,
+            `| ${s.kind} | ${s.a} → ${s.b} | ${x.screens} | ${x.fp.count} | ${x.consistent.count} | ${x.unread} | ${x.a} | ${x.b} |`,
           ]
         : [];
     }),

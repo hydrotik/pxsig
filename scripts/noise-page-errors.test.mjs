@@ -13,9 +13,8 @@ import {
   pageErrorScenario,
   pageErrorTotals,
 } from '../tools/lib/noise-page-errors.mjs';
-import { shotName } from '../packages/pxsig/src/dashboard-check/compare.mjs';
 
-/** @typedef {import('../tools/lib/noise-page-errors.mjs').PageErrorRecord} PageErrorRecord */
+/** @typedef {import('../tools/lib/noise-shared.mjs').PageErrorRecord} PageErrorRecord */
 
 const boom = 'TypeError: x is undefined';
 const late = 'Error: the chart has no data';
@@ -31,8 +30,7 @@ test("pageErrorRecord keeps each screen's id, its screenshot's name, and page er
     { feature: 'review.list', index: 0, theme: 'light', errors: [] },
     { feature: 'shell.top-bar', index: 2, theme: 'dark', width: 390 },
   ];
-  const r = pageErrorRecord({ screens });
-  assert.deepEqual(r, {
+  assert.deepEqual(pageErrorRecord({ screens }), {
     screens: [
       { id: 'review.list__1__dark', errors: [boom] },
       { id: 'review.list__1__light', errors: [] },
@@ -40,10 +38,6 @@ test("pageErrorRecord keeps each screen's id, its screenshot's name, and page er
       { id: 'shell.top-bar__3__dark', errors: [] },
     ],
   });
-  assert.deepEqual(
-    r.screens.map((s) => s.id),
-    screens.map(shotName)
-  );
   assert.deepEqual(pageErrorRecord({}), { screens: [] });
 });
 
@@ -96,6 +90,43 @@ test('pageErrorScenario: page errors in one run and not the other are false posi
   });
   assert.deepEqual(s.consistent, { count: 2, ids: [`same: ${boom}`, `twice: ${boom}`] });
   assert.deepEqual([s.a, s.b], [4, 4]);
+});
+
+test('pageErrorRecord marks unread a screen that failed for a reason other than a page error', () => {
+  const screen = { feature: 'f', index: 0, theme: 'dark' };
+  const r = pageErrorRecord({
+    screens: [
+      { ...screen, rendered: false, reason: `page error: ${boom}`, errors: [boom] },
+      { ...screen, index: 1, rendered: false, reason: 'landmark missing: main', errors: [boom] },
+      { ...screen, index: 2, rendered: true, reason: null, errors: [] },
+    ],
+  });
+  assert.deepEqual(r.screens, [
+    { id: 'f__1__dark', errors: [boom] },
+    { id: 'f__2__dark', errors: [boom], unread: true },
+    { id: 'f__3__dark', errors: [] },
+  ]);
+});
+
+test('pageErrorScenario: a screen not checked in full in one run is no evidence, either way', () => {
+  /** @type {PageErrorRecord} */
+  const A = {
+    screens: [
+      { id: 'x', errors: [boom] },
+      { id: 'y', errors: [], unread: true },
+    ],
+  };
+  /** @type {PageErrorRecord} */
+  const B = {
+    screens: [
+      { id: 'x', errors: [], unread: true },
+      { id: 'y', errors: [late] },
+    ],
+  };
+  const s = pageErrorScenario(A, B);
+  assert.equal(s.screens, 2);
+  assert.deepEqual([s.fp.count, s.consistent.count, s.unread], [0, 0, 2]);
+  assert.equal(pageErrorTotals([], [{ pageErrors: s }]).rate.compared, 0);
 });
 
 test('pageErrorTotals: each run, every message with its runs per platform, and the rate', () => {
@@ -151,7 +182,7 @@ test('pageErrorMarkdown says what it measures, gives the rate and tables, or why
   const md = pageErrorMarkdown(t, scenarios).join('\n');
   assert.match(md, /^### Page exceptions on the dashboard's screens/);
   assert.match(md, /\*\*1 of 1\*\* screens compared \(100\.00%, over 1 scenarios\)/);
-  assert.match(md, /\| same machine \| m\/run1 → m\/run2 \| 1 \| 1 \| 0 \| 0 \| 1 \|/);
+  assert.match(md, /\| same machine \| m\/run1 → m\/run2 \| 1 \| 1 \| 0 \| 0 \| 0 \| 1 \|/);
   assert.match(md, /\| m\/run2 \| 1 \| 1 \|/);
   assert.match(md, /\| Error: a \\\| b \| 1 of 2 \| linux-x64 1 of 2 \| 1 \| yes \|/);
   assert.match(
