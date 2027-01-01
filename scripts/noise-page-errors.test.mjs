@@ -13,6 +13,7 @@ import {
   pageErrorScenario,
   pageErrorTotals,
 } from '../tools/lib/noise-page-errors.mjs';
+import { PAGE_ERROR } from '../packages/pxsig/src/dashboard-check/compare.mjs';
 
 /** @typedef {import('../tools/lib/noise-shared.mjs').PageErrorRecord} PageErrorRecord */
 
@@ -96,7 +97,7 @@ test('pageErrorRecord marks unread a screen that failed for a reason other than 
   const screen = { feature: 'f', index: 0, theme: 'dark' };
   const r = pageErrorRecord({
     screens: [
-      { ...screen, rendered: false, reason: `page error: ${boom}`, errors: [boom] },
+      { ...screen, rendered: false, reason: `${PAGE_ERROR}${boom}`, errors: [boom] },
       { ...screen, index: 1, rendered: false, reason: 'landmark missing: main', errors: [boom] },
       { ...screen, index: 2, rendered: true, reason: null, errors: [] },
     ],
@@ -108,12 +109,14 @@ test('pageErrorRecord marks unread a screen that failed for a reason other than 
   ]);
 });
 
-test('pageErrorScenario: a screen not checked in full in one run is no evidence, either way', () => {
+test('pageErrorScenario: a screen not checked in full counts for what it said, not what it did not', () => {
   /** @type {PageErrorRecord} */
   const A = {
     screens: [
       { id: 'x', errors: [boom] },
       { id: 'y', errors: [], unread: true },
+      { id: 'z', errors: [] },
+      { id: 'w', errors: [boom], unread: true },
     ],
   };
   /** @type {PageErrorRecord} */
@@ -121,12 +124,18 @@ test('pageErrorScenario: a screen not checked in full in one run is no evidence,
     screens: [
       { id: 'x', errors: [], unread: true },
       { id: 'y', errors: [late] },
+      // Not checked in full (it failed for another reason), it said an error A, checked in full,
+      // did not have.
+      { id: 'z', errors: [boom], unread: true },
+      { id: 'w', errors: [], unread: true },
     ],
   };
   const s = pageErrorScenario(A, B);
-  assert.equal(s.screens, 2);
-  assert.deepEqual([s.fp.count, s.consistent.count, s.unread], [0, 0, 2]);
-  assert.equal(pageErrorTotals([], [{ pageErrors: s }]).rate.compared, 0);
+  assert.equal(s.screens, 4);
+  assert.deepEqual(s.fp, { count: 1, ids: [`z: ${boom}`] });
+  assert.deepEqual([s.consistent.count, s.unread], [0, 4]);
+  // w was checked in full in neither run: not compared.
+  assert.equal(pageErrorTotals([], [{ pageErrors: s }]).rate.compared, 3);
 });
 
 test('pageErrorTotals: each run, every message with its runs per platform, and the rate', () => {

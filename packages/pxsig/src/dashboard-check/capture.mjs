@@ -8,6 +8,7 @@ import { injectAxe } from '../lib/capture.mjs';
 import { boxesFile, writeBoxes } from '../lib/capture/boxes.mjs';
 import { navErrorCode, retryOnce } from '../lib/retry.mjs';
 import { measureAlignment } from './alignment.mjs';
+import { PAGE_ERROR } from './compare.mjs';
 import { failedWith, saidFailed, watchRequests } from '../lib/capture/requests.mjs';
 import { inspectFidelity } from './fidelity.mjs';
 import { inspectLayout, MAX_PER_RULE, NARROW_WIDTH, pageOverflow } from './layout.mjs';
@@ -300,7 +301,7 @@ export async function snap(
   if (errors.length)
     return {
       rendered: false,
-      reason: `page error: ${errors[0]}`,
+      reason: `${PAGE_ERROR}${errors[0]}`,
       errors,
       axe: violations,
       layout: [],

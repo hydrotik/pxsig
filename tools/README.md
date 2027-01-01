@@ -67,23 +67,24 @@ node tools/gate-noise.mjs compare --from noise --json report.json --summary summ
   flat area and cell count at each line, so the margins are visible.
 - **The runtime gate**, on the same stories: `render` keeps, beside each example run's renders, what
   its check wrote about each story's page (the rows' `runtime` and the summary's runtime counts, in
-  `example/run<n>.runtime.json`). Each run first removes the
-  renders, check.json and run manifest it reads, so a check that stops early fails the run rather
-  than leaving the last run's rows. `compare` sets the two runs of each scenario of the example
-  suite side by side. The false-positive rule, which the page-exception tables below use too: an
-  error message in one run that the other run's page did not have, in either direction (by message;
-  the count past the first 10 is not compared), is a false positive of the run that has it, unless
-  either run did not read the page in full: then the pair is not compared, and these tables count
-  it as an alert, the page-exception tables as unread (neither a false positive nor consistent).
-  The same errors in both runs are counted apart as consistent, for a person to judge. A story
-  counts as a false positive only when its pixels pass the whole gate too. The tables give the rate
-  over those scenarios (of the stories compared); per scenario the false positives, the consistent
-  errors, B's stories with a warning and with a long task (and the longest), whether or not they
-  also have an error, and the stories not read in full in one run or both; per run the same counts
-  beside the check's summary; and every message with the runs it appeared in, overall and per
-  platform (flaky: some of one platform's runs, not all). A scenario either of whose runs has no
-  record (renders from before this) has `runtime: null` and is left out of the runtime tables and
-  the rate; when no run has one, the report prints "Not recorded" in place of the tables.
+  `example/run<n>.runtime.json`). Each run first removes the renders, check.json and run manifest it
+  reads, so a check that stops early fails the run rather than leaving the last run's rows.
+  `compare` sets the two runs of each scenario of the example suite side by side. The false-positive
+  rule, which the page-exception tables below use too: an error message in one run that the other
+  run's page did not have, in either direction (by message; the count past the first 10 is not
+  compared), is a false positive of the run that has it. A run that did not read the page in full
+  counts for the errors it did say, not for those it did not; a pair read in full in neither run is
+  not compared. Otherwise these tables count a page not read in full as an alert, the page-exception
+  tables as unread (neither a false positive nor consistent). The same errors in both runs, both
+  read in full, are counted apart as consistent, for a person to judge. A story counts as a false
+  positive only when its pixels pass the whole gate too. The tables give the rate over those
+  scenarios (of the stories compared); per scenario the false positives, the consistent errors, B's
+  stories with a warning and with a long task (and the longest), whether or not they also have an
+  error, and the stories not read in full in one run or both; per run the same counts beside the
+  check's summary; and every message with the runs it appeared in, overall and per platform (flaky:
+  some of one platform's runs, not all). A scenario either of whose runs has no record (renders from
+  before this) has `runtime: null` and is left out of the runtime tables and the rate; when no run
+  has one, the report prints "Not recorded" in place of the tables.
 - **Page exceptions on the dashboard's screens**: of the runtime gate's signals, `pxsig dashboard
   check` records per screen only the page's uncaught exceptions (one fails the screen), not the
   console errors, React warnings or long tasks the runtime gate reads, so this is not the runtime

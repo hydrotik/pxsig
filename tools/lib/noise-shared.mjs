@@ -45,31 +45,47 @@ export function readRecord(runDir, kind) {
 }
 
 /**
+ * One run's page: its error messages, and `unread` when it was not read in full.
+ * @typedef {{ errors: readonly string[], unread?: boolean }} Page
+ */
+
+/** The messages of `of` that `other` lacks, by text. */
+const lacking = (/** @type {readonly string[]} */ of, /** @type {readonly string[]} */ other) => {
+  const has = new Set(other);
+  return of.filter((m) => !has.has(m));
+};
+
+/**
  * The false-positive rule of the runtime and the page-exception tables. The content is the same in
  * every run, so an error message one run's page said and the other's did not comes and goes: a
  * false positive of the run that said it, in either direction. This returns those messages, by
  * text: B's that A lacks, then A's that B lacks. Only the messages listed are compared: the count
  * of those past the first 10 (`more`) is no evidence of a new one. A page one run did not read in
- * full (`unread`) is no evidence either: its messages are not compared, and the pair is not counted
- * as compared. The runtime tables count it as an alert, the page-exception tables as unread,
- * neither a false positive nor consistent (the callers check this before they call).
- * @param {readonly string[]} a
- * @param {readonly string[]} b
+ * full (`unread`) still said what it said, but what it did not say may be in the part not read:
+ * of its messages, those the other run's page lacks count; none of the other run's count against
+ * it. Null when neither page was read in full: the pair is not compared.
+ * @param {Page} a
+ * @param {Page} b
+ * @returns {string[] | null}
  */
-export const changedErrors = (a, b) => {
-  const inA = new Set(a);
-  const inB = new Set(b);
-  return [...new Set([...b.filter((m) => !inA.has(m)), ...a.filter((m) => !inB.has(m))])];
-};
+export function changedErrors(a, b) {
+  if (a.unread && b.unread) return null;
+  return [
+    ...new Set([
+      ...(a.unread ? [] : lacking(b.errors, a.errors)),
+      ...(b.unread ? [] : lacking(a.errors, b.errors)),
+    ]),
+  ];
+}
 
 /**
  * A scenario's list: how many, and the first `LIST` as `id: message`, the message the first that
- * only one run said, else B's first.
- * @param {{ id: string, a: string[], b: string[] }[]} xs
+ * only one run said (`changedErrors`), else B's first.
+ * @param {{ id: string, a: Page, b: Page }[]} xs
  */
 export const listed = (xs) => ({
   count: xs.length,
-  ids: xs.slice(0, LIST).map((x) => `${x.id}: ${changedErrors(x.a, x.b)[0] ?? x.b[0]}`),
+  ids: xs.slice(0, LIST).map((x) => `${x.id}: ${changedErrors(x.a, x.b)?.[0] ?? x.b.errors[0]}`),
 });
 
 /**

@@ -105,14 +105,13 @@ test('verdict: an error one run has and the other did not is a false positive, e
   // A's error that B did not have counts the same as B's that A did not.
   assert.equal(verdict(both, e1), 'fp');
   assert.equal(verdict(e1, none), 'fp');
-  assert.deepEqual(changedErrors(e1.errors, both.errors), [
-    'console: Failed to load the price list',
-  ]);
-  assert.deepEqual(changedErrors(both.errors, e1.errors), [
-    'console: Failed to load the price list',
-  ]);
+  assert.deepEqual(changedErrors(e1, both), ['console: Failed to load the price list']);
+  assert.deepEqual(changedErrors(both, e1), ['console: Failed to load the price list']);
   // B's that A lacks first, then A's that B lacks; each message once.
-  assert.deepEqual(changedErrors(['x', 'y', 'y'], ['z', 'x', 'z']), ['z', 'y']);
+  assert.deepEqual(changedErrors({ errors: ['x', 'y', 'y'] }, { errors: ['z', 'x', 'z'] }), [
+    'z',
+    'y',
+  ]);
   assert.equal(verdict(e1, signals({ errors: [boom], warnings: [] })), 'consistent');
   // Only the messages are compared: more past the first 10 is no new error.
   assert.equal(
@@ -125,15 +124,21 @@ test('verdict: an error one run has and the other did not is a false positive, e
   assert.equal(verdict(none, none), null);
 });
 
-test("verdict: a page not read in one run is no evidence of the other run's errors, either way", () => {
+test('verdict: a page not read in full counts for what it said, not for what it did not', () => {
   const e1 = signals({ errors: [boom], warnings: [] });
   const unread = signals({ errors: [], warnings: [], unread: true });
   assert.equal(verdict(e1, unread), 'alerts');
   assert.equal(verdict(unread, e1), 'alerts');
-  // Read in part: what it did say is no more evidence than what it did not.
+  // Read in part, it said an error the page read in full did not have: either way.
   const part = signals({ errors: [late], warnings: [], unread: true });
-  assert.equal(verdict(e1, part), 'alerts');
-  assert.equal(verdict(part, part), 'alerts');
+  assert.equal(verdict(e1, part), 'fp');
+  assert.equal(verdict(part, e1), 'fp');
+  assert.deepEqual(changedErrors(e1, part), ['console: Failed to load the price list']);
+  // What it said, the other said too: no evidence of the rest.
+  assert.equal(verdict(signals({ errors: [boom, late], warnings: [] }), part), 'alerts');
+  // Read in full in neither run: not compared.
+  assert.equal(changedErrors(part, unread), null);
+  assert.equal(verdict(part, unread), 'alerts');
 });
 
 test('runtimeScenario counts false positives only where the pixels pass', () => {
@@ -145,8 +150,10 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
     plus: { errors: [boom], warnings: [] },
     gone: { errors: [late], warnings: [] },
     slow: undefined,
-    // Not read in A only: an alert, whatever B said.
+    // Not read in A only, and A said nothing: an alert, whatever B said.
     unreadA: { errors: [], warnings: [], unread: true },
+    partB: undefined,
+    neither: { errors: [late], warnings: [], unread: true },
     onlyA: undefined,
   });
   const B = record({
@@ -159,25 +166,41 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
     gone: undefined,
     slow: { errors: [], warnings: [key], longTasks: { count: 2, longestMs: 90.4 }, unread: true },
     unreadA: { errors: [boom], warnings: [] },
+    // Not read in B only, and B said an error A did not have: a false positive of B.
+    partB: { errors: [boom], warnings: [], unread: true },
+    neither: { errors: [boom], warnings: [], unread: true },
   });
-  const ids = ['clean', 'flaky', 'pixelFail', 'same', 'plus', 'gone', 'slow', 'unreadA', 'onlyA'];
+  const ids = [
+    'clean',
+    'flaky',
+    'pixelFail',
+    'same',
+    'plus',
+    'gone',
+    'slow',
+    'unreadA',
+    'partB',
+    'neither',
+    'onlyA',
+  ];
   const pixelPass = new Set(ids.filter((id) => id !== 'pixelFail'));
   const s = runtimeScenario(A, B, ids, pixelPass);
-  // onlyA has no row in B; slow and unreadA were not read in one run: not compared.
-  assert.deepEqual([s.entries, s.compared], [8, 6]);
+  // onlyA has no row in B; `neither` was read in full in no run: not compared.
+  assert.deepEqual([s.entries, s.compared], [10, 9]);
   assert.deepEqual(s.fp, {
-    count: 3,
+    count: 4,
     ids: [
       'flaky: console: Failed to load the price list',
       'plus: console: Failed to load the price list',
       // In A, none in B: a false positive of A.
       'gone: console: Failed to load the price list',
+      'partB: exception: TypeError: x is undefined',
     ],
   });
   assert.deepEqual(s.consistent, { count: 1, ids: ['same: exception: TypeError: x is undefined'] });
   assert.deepEqual(
     { w: s.warnings, l: s.longTasks, ms: s.longestMs, u: s.unread },
-    { w: 1, l: 1, ms: 90.4, u: 2 }
+    { w: 1, l: 1, ms: 90.4, u: 4 }
   );
   assert.deepEqual(
     s.stories.map((x) => [x.id, x.verdict, x.pixels]),
@@ -189,6 +212,8 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
       ['gone', 'fp', true],
       ['slow', 'alerts', true],
       ['unreadA', 'alerts', true],
+      ['partB', 'fp', true],
+      ['neither', 'alerts', true],
     ]
   );
 });
@@ -211,8 +236,8 @@ test('runtimeTotals: each run, every message with its runs, and the rate over th
     ],
     scenarios
   );
-  // r1 → r3's b is not read in r3: not compared.
-  assert.deepEqual(t.rate, { fp: 1, compared: 3, scenarios: 2, pct: 100 / 3 });
+  // r1 → r3: r3's b, not read in full, said only what r1's b said: compared, no false positive.
+  assert.deepEqual(t.rate, { fp: 1, compared: 4, scenarios: 2, pct: 25 });
   assert.deepEqual(
     rateOf([null], () => ({ fp: 0, compared: 0 })),
     { fp: 0, compared: 0, scenarios: 0, pct: 0 }
