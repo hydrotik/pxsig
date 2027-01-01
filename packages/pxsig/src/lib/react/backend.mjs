@@ -11,6 +11,7 @@
  * `auto` keeps meaning Babel until the built-in compiler agrees with the newest released Babel
  * plugin (the parity gate). Outputs name each compiler by package and version only, never a path.
  */
+import { jsonText } from '../files.mjs';
 import { execFile, spawnSync } from '../spawn.mjs';
 import { BABEL, COMPILER, reactPeers } from './peers.mjs';
 
@@ -143,6 +144,6 @@ export function compileOxc(rustBin, cwd, files, options, signal) {
       }
     );
     child.stdin?.on('error', () => {});
-    child.stdin?.end(JSON.stringify({ options, files }));
+    child.stdin?.end(jsonText({ options, files }));
   });
 }

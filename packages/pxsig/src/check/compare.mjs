@@ -6,7 +6,7 @@
  */
 import { rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readA11yBaseline } from '../lib/files.mjs';
+import { jsonText, readA11yBaseline } from '../lib/files.mjs';
 import { historyExtra } from './react.mjs';
 import { runtimeCounts } from '../lib/runtime.mjs';
 import { compared } from './steps.mjs';
@@ -36,7 +36,7 @@ export async function compare(S, sel, run, react = null, current = {}) {
   // --- 3. check (Rust) ------------------------------------------------------------------------
   // Each render's environment: the engine compares text records only within one (the retry too).
   const envFile = join(reports, '.check-env.json');
-  writeFileSync(envFile, JSON.stringify(envPlan(entries, current)));
+  writeFileSync(envFile, jsonText(envPlan(entries, current)));
   const checkArgs = (
     /** @type {string} */ dir,
     /** @type {string} */ out,
@@ -74,14 +74,14 @@ export async function compare(S, sel, run, react = null, current = {}) {
       enf.gates.runtime === 'off'
         ? 0
         : results.filter((r) => runtimeCounts(r.runtime).errors > 0).length;
-    writeFileSync(enfFile, JSON.stringify({ gates: enf.gates, a11yNew, runtimeErrors }));
+    writeFileSync(enfFile, jsonText({ gates: enf.gates, a11yNew, runtimeErrors }));
     historyEnf.push('--enforcement', `@${enfFile}`);
   }
   // React: the alerts, newly skipped functions and entries still rendering, on the history line.
   const extraFile = join(reports, '.history-extra.json');
   const extra = historyExtra(react, results);
   if (extra) {
-    writeFileSync(extraFile, JSON.stringify(extra));
+    writeFileSync(extraFile, jsonText(extra));
     historyEnf.push('--history-extra', `@${extraFile}`);
   }
   let rc = entries.length

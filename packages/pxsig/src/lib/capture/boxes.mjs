@@ -13,6 +13,7 @@
  * or `text.ignore`.
  */
 import { rmSync, writeFileSync } from 'node:fs';
+import { jsonText } from '../files.mjs';
 /** @import { Page } from 'playwright' */
 /** @import { TextCapture, TextRecord } from '../../types/text.js' */
 
@@ -362,7 +363,7 @@ export async function writeBoxes(page, file, { root = null, ignore = [] } = {}) 
   try {
     const rec = await page.evaluate(collectBoxes, { root, ignore, max: MAX_RECORDED });
     if ('error' in rec) throw new Error(rec.error);
-    const json = JSON.stringify(rec);
+    const json = jsonText(rec);
     writeFileSync(file, json);
     return {
       runs: rec.runs.length,

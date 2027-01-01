@@ -102,15 +102,24 @@ const wellFormed = (/** @type {string} */ _k, /** @type {unknown} */ v) =>
   typeof v === 'string' ? v.toWellFormed() : v;
 
 /**
- * A JSON record, written whole. A lone surrogate in a string value is written as U+FFFD, not as
- * a `\ud83d` escape: the engine's JSON reader refuses such an escape, and with it the whole file.
- * Object keys are written as they are.
+ * A value as JSON text for the engine to read. A lone surrogate in a string value is written as
+ * U+FFFD, not as a `\ud83d` escape: the engine's JSON reader refuses such an escape, and with it
+ * the whole file. Object keys are written as they are.
+ * @param {unknown} value
+ * @param {boolean} [pretty] indented by two spaces
+ * @returns {string}
+ */
+export const jsonText = (value, pretty = false) =>
+  JSON.stringify(value, wellFormed, pretty ? 2 : 0);
+
+/**
+ * A JSON record, written whole (`jsonText`, and a newline).
  * @param {string} path
  * @param {unknown} value
  * @param {{ pretty?: boolean }} [opts]
  */
 export const writeJson = (path, value, { pretty = false } = {}) =>
-  writeAtomic(path, `${JSON.stringify(value, wellFormed, pretty ? 2 : 0)}\n`);
+  writeAtomic(path, `${jsonText(value, pretty)}\n`);
 
 /**
  * The UTF-16 byte order a JSON file was saved in, or null. A BOM says so; without one, a JSON
@@ -296,7 +305,7 @@ function endsTorn(fd) {
  */
 export function appendLine(path, line) {
   mkdirSync(dirname(path), { recursive: true });
-  const text = `${typeof line === 'string' ? line.replace(/\n+$/, '') : JSON.stringify(line)}\n`;
+  const text = `${typeof line === 'string' ? line.replace(/\n+$/, '') : jsonText(line)}\n`;
   const fd = openSync(path, 'a+');
   try {
     const lead = endsTorn(fd) ? '\n' : '';

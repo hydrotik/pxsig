@@ -9,6 +9,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { jsonText } from '../files.mjs';
 import { pairsOf } from '../pairs.mjs';
 import { SetupError } from '../workspace.mjs';
 /** @import { MigratePack, MigratePlan } from '../../types/t6.js' */
@@ -35,7 +36,7 @@ export function dropMismatchedImages(rustBin, pack) {
     const plan = join(dir, 'pairs.json');
     writeFileSync(
       plan,
-      JSON.stringify(withImage.map((x) => ({ id: x.entry.id, sig: x.sig, image: x.image })))
+      jsonText(withImage.map((x) => ({ id: x.entry.id, sig: x.sig, image: x.image })))
     );
     const got = pairsOf(rustBin, '', dir, { plan });
     if (!got.rows)

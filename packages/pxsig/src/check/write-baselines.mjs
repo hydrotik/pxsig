@@ -10,6 +10,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { newBatch, record, snapshot } from '../lib/approvals.mjs';
 import { reportsState } from '../lib/decisions.mjs';
+import { jsonText } from '../lib/files.mjs';
 import { byId } from '../lib/env.mjs';
 /** @import { ManifestEntry, Project } from '../types.js' */
 /** @import { EnvRecord } from '../types/env.js' */
@@ -55,12 +56,12 @@ export async function writeBaselines({
     // `ids` are entries' ids (the callers select them from `entries`).
     /** @type {ManifestEntry} */ (entries.find((e) => e.id === id));
   const before = new Map(ids.map((id) => [id, snapshot(P, entryOf(id), batch).before]));
-  writeFileSync(onlyFile, JSON.stringify(ids));
+  writeFileSync(onlyFile, jsonText(ids));
   // Each baseline keeps the environment of its own render (its browser's), never of anything else.
   const envFile = join(P.store.reports, '.env-plan.json');
   writeFileSync(
     envFile,
-    JSON.stringify({
+    jsonText({
       envs: byId(current),
       byId: Object.fromEntries(
         ids

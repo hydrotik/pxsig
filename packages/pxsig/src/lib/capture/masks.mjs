@@ -16,6 +16,7 @@
  * names selectors, sources, reasons, pixel counts and short element names: never a path.
  */
 import { rmSync, writeFileSync } from 'node:fs';
+import { jsonText } from '../files.mjs';
 /** @import { RenderEntry } from '../../types/t4.js' */
 
 /** The attribute a component sets on an element whose content varies from run to run. */
@@ -191,6 +192,6 @@ export function writeMasks(png, { applied, problems }) {
   if (applied.length || problems.length)
     writeFileSync(
       file,
-      JSON.stringify({ v: 1, masks: applied, ...(problems.length ? { problems } : {}) })
+      jsonText({ v: 1, masks: applied, ...(problems.length ? { problems } : {}) })
     );
 }

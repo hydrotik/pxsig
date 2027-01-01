@@ -3,7 +3,7 @@ import { spawnSync } from '../spawn.mjs';
 import { copyFileSync, existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { writeRunManifest } from '../workspace.mjs';
-import { sha256File, writeJson } from '../files.mjs';
+import { jsonText, sha256File, writeJson } from '../files.mjs';
 import { manifestOf } from '../integrity/context.mjs';
 import { guardWrite, logRepair } from './core.mjs';
 /** @import { IntegrityContext } from '../integrity.mjs' */
@@ -24,7 +24,7 @@ export function gateLatest(ctx, ids) {
   rmSync(scratch, { recursive: true, force: true });
   mkdirSync(scratch, { recursive: true });
   const only = join(scratch, 'only.json');
-  writeFileSync(only, JSON.stringify(ids));
+  writeFileSync(only, jsonText(ids));
   const run = writeRunManifest(ctx.project, ctx.manifestPath).path;
   const r = spawnSync(
     ctx.rustBin,
@@ -220,7 +220,7 @@ export function convertLegacy(ctx, ledger, ids, { via }) {
         continue;
       }
       const latest = join(ctx.dirs.latest, `${id}.png`);
-      const entry = JSON.stringify({
+      const entry = jsonText({
         id,
         story: x.story ?? null,
         mode: x.mode ?? null,
