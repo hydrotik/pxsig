@@ -69,7 +69,11 @@ function inPage(els, { attr, root, inline }) {
     }
     return true;
   };
-  /** @param {Element} el */
+  /**
+   * At most 120 code units, never cut between the two halves of a surrogate pair (cutText's rule:
+   * this runs in the page, so it cannot import it).
+   * @param {Element} el
+   */
   const name = (el) => {
     const id = el.id ? `#${el.id}` : '';
     const cls = [...el.classList]
@@ -78,7 +82,9 @@ function inPage(els, { attr, root, inline }) {
       .join('');
     const v = el.getAttribute(attr);
     const a = v == null ? '' : `[${attr}${v ? `="${v}"` : ''}]`;
-    return `${el.localName}${id}${cls}${a}`.slice(0, 120);
+    const full = `${el.localName}${id}${cls}${a}`;
+    const c = full.charCodeAt(119);
+    return full.slice(0, c >= 0xd800 && c <= 0xdbff ? 119 : 120);
   };
   return els.map((el) => {
     const r = el.getBoundingClientRect();

@@ -14,7 +14,7 @@ import { decisionRef, migrateBatch, sha256File, stamp } from '../approvals.mjs';
 import { forgetIgnored, keepReason, reportsIgnored } from '../decisions.mjs';
 import { SetupError, runManifest } from '../workspace.mjs';
 import { shortPath, toPosix } from '../paths.mjs';
-import { appendLine, writeJson } from '../files.mjs';
+import { appendLine, jsonText, writeJson } from '../files.mjs';
 import { entryPathProblem, fsPathIo, quoted } from '../manifest-read.mjs';
 /** @import { ManifestEntry, Project } from '../../types.js' */
 /** @import { EngineVerdict, LegacyManifest, MigrateManifest, MigrateVerify } from '../../types/t6.js' */
@@ -192,7 +192,7 @@ export function migrateLegacy(P, { from, apply = false, verify = true, log = () 
     );
   mkdirSync(P.store.reports, { recursive: true });
   const planFile = join(P.store.reports, 'migrate-plan.json');
-  writeFileSync(planFile, JSON.stringify(plan.pack));
+  writeFileSync(planFile, jsonText(plan.pack));
   log(`packing ${plan.pack.length} baselines`);
   const r = spawnSync(P.rustBin, ['pack', '--plan', planFile, '--json'], {
     encoding: 'utf8',
@@ -293,8 +293,8 @@ export function verifyMigration(P, plan, from, log = () => {}) {
       ...m.manifest,
       stories: /** @type {Required<LegacyManifest>} */ (readJson(m.from)).stories,
     };
-    writeFileSync(oldRun, JSON.stringify(runManifest(P, oldManifest)));
-    writeFileSync(newRun, JSON.stringify(runManifest(P, m.manifest)));
+    writeFileSync(oldRun, jsonText(runManifest(P, oldManifest)));
+    writeFileSync(newRun, jsonText(runManifest(P, m.manifest)));
     /**
      * @param {string} manifest
      * @param {string} _dir

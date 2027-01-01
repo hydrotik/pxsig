@@ -14,7 +14,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile } from '../spawn.mjs';
-import { writeAtomic } from '../files.mjs';
+import { jsonText, writeAtomic } from '../files.mjs';
 import { describeLock, readLock } from '../lock.mjs';
 import { relPath } from '../paths.mjs';
 import { SetupError, writeRunManifest } from '../workspace.mjs';
@@ -138,7 +138,7 @@ export async function analyse(
       options,
     };
     const optionsFile = join(runDir, 'react-options.json');
-    writeAtomic(optionsFile, JSON.stringify({ key, exclude: cfg.exclude }));
+    writeAtomic(optionsFile, jsonText({ key, exclude: cfg.exclude }));
     const planFile = join(runDir, 'react-plan.json');
     const cache = join(P.store.cache, 'react');
     const select = all
@@ -223,7 +223,7 @@ export async function analyse(
       // Its warnings (an `environment` key it has no field for) are the run's notes.
       if (out.warnings.length) {
         plan.notes = [...(plan.notes ?? []), ...out.warnings];
-        writeAtomic(planFile, JSON.stringify(plan));
+        writeAtomic(planFile, jsonText(plan));
       }
     } else if (misses.size && peers.babel && peers.compiler) {
       pool = createPool({
@@ -253,7 +253,7 @@ export async function analyse(
     const resultsFile = join(runDir, 'react-results.json');
     writeAtomic(
       resultsFile,
-      JSON.stringify({
+      jsonText({
         backend: { ...backend, options },
         project: P.name,
         ms: Date.now() - t0,

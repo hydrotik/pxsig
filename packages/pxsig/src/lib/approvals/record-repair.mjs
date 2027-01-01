@@ -27,7 +27,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { appendLine, readJson } from '../files.mjs';
+import { appendLine, jsonText, readJson } from '../files.mjs';
 import { mismatched, pairsOf } from '../pairs.mjs';
 import { reviewLines } from '../integrity/unreviewed.mjs';
 import { spawnSync } from '../spawn.mjs';
@@ -94,7 +94,7 @@ function runFile(dir, P, manifest, ids, colourOff = false) {
       }
     : run;
   const file = join(dir, colourOff ? 'gate.json' : 'run.json');
-  writeFileSync(file, JSON.stringify(body));
+  writeFileSync(file, jsonText(body));
   return file;
 }
 
@@ -254,7 +254,7 @@ export function applyRecordRepair(P, manifest, items, { via, check = () => {} })
   const r = withTemp((dir) => {
     const plan = join(dir, 'items.json');
     const run = runFile(dir, P, manifest, new Set(items.map((x) => x.id)));
-    writeFileSync(plan, JSON.stringify(items.map((x) => ({ id: x.id, expect: x.file }))));
+    writeFileSync(plan, jsonText(items.map((x) => ({ id: x.id, expect: x.file }))));
     check();
     return spawnSync(
       P.rustBin,

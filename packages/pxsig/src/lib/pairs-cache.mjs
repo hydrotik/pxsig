@@ -29,7 +29,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { writeAtomic } from './files.mjs';
+import { jsonText, writeAtomic } from './files.mjs';
 import { pairsOf } from './pairs.mjs';
 import { PXSIG_VERSION } from './workspace/versions.mjs';
 /** @import { PairRow } from './pairs.mjs' */
@@ -212,7 +212,7 @@ export function cachedPairsOf(
     const plan = join(cacheDir, `pairs-plan.${process.pid}.json`);
     let got;
     try {
-      writeAtomic(plan, JSON.stringify(misses.map(({ id, sig }) => ({ id, sig }))));
+      writeAtomic(plan, jsonText(misses.map(({ id, sig }) => ({ id, sig }))));
       got = pairs(rustBin, manifest, root, { plan });
     } catch {
       // A cache folder that cannot be written: read every baseline, as without a cache.

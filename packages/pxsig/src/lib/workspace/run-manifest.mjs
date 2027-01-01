@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { shortPath, toPosix } from '../paths.mjs';
-import { writeAtomic } from '../files.mjs';
+import { jsonText, writeAtomic } from '../files.mjs';
 import { readLock } from '../lock.mjs';
 import { SetupError } from './core.mjs';
 import { textTolerances } from '../text/config.mjs';
@@ -144,7 +144,7 @@ export function writeRunManifest(P, manifestPath = P.manifestPath(), { dir: runD
   const dir = runDir ?? join(P.store.reports, '.run');
   mkdirSync(dir, { recursive: true });
   const out = join(dir, basename(manifestPath));
-  writeAtomic(out, JSON.stringify(run));
+  writeAtomic(out, jsonText(run));
   return { path: out, manifest: run };
 }
 

@@ -5,7 +5,7 @@ import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { shortPath, toPosix } from '../paths.mjs';
-import { readJson, writeJson } from '../files.mjs';
+import { jsonText, readJson, writeJson } from '../files.mjs';
 import { manifestSource } from '../source.mjs';
 import { readManifest } from '../manifest-read.mjs';
 /** @import { Project } from '../../types.js' */
@@ -248,7 +248,7 @@ export function rustAffected(ctx) {
           pending.set(id, { resolve: (r) => ok(r.traced ?? r.ids ?? []), reject: fail });
           // stdio[0] is 'pipe': stdin is a stream.
           /** @type {import('node:stream').Writable} */ (proc.stdin).write(
-            `${JSON.stringify({ id, method: 'affected', params: { manifest: ctx.manifestPath, root: ctx.repoRoot, files: [file] } })}\n`
+            `${jsonText({ id, method: 'affected', params: { manifest: ctx.manifestPath, root: ctx.repoRoot, files: [file] } })}\n`
           );
         })
       );

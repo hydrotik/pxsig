@@ -5,6 +5,7 @@
  */
 import { createInterface } from 'node:readline';
 import { handled, onEngineGone } from '../lib/engine-run.mjs';
+import { jsonText } from '../lib/files.mjs';
 import { spawn } from '../lib/spawn.mjs';
 /** @import { Readable, Writable } from 'node:stream' */
 /**
@@ -75,7 +76,7 @@ export function startEngine(root, bin) {
               pending.set(id, { resolve: ok, reject: fail });
               // A pipe (`stdio` above), so not null.
               /** @type {Writable} */ (proc.stdin).write(
-                `${JSON.stringify({ id, method: m, params: prm })}\n`
+                `${jsonText({ id, method: m, params: prm })}\n`
               );
             })
           );

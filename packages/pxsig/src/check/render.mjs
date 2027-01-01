@@ -5,6 +5,7 @@
 import { join } from 'node:path';
 import { rmSync, writeFileSync } from 'node:fs';
 import { renderStories, STORYBOOK_ERROR } from '../lib/capture.mjs';
+import { jsonText } from '../lib/files.mjs';
 import { noBaseline, storybookBroken } from '../lib/rows.mjs';
 import { entryDetail, rendered, retried } from './steps.mjs';
 import { mergeRuntime } from '../lib/runtime.mjs';
@@ -62,7 +63,7 @@ export async function renderSelection(S, sel, prep) {
   }
   const render = new Map(results.map((r) => [r.id, r]));
   const onlyFile = join(reports, '.selected.json');
-  writeFileSync(onlyFile, JSON.stringify([...selected]));
+  writeFileSync(onlyFile, jsonText([...selected]));
   // Crop renders to their content (Rust, in parallel, each file replaced): the grid lands on the
   // component.
   const trimArgs = manifest.trim
@@ -75,12 +76,12 @@ export async function renderSelection(S, sel, prep) {
     : null;
   const trimDir = async (/** @type {string} */ dir, /** @type {(string | undefined)[]} */ ids) => {
     if (!trimArgs || !ids.length) return null;
-    writeFileSync(onlyFile, JSON.stringify(ids));
+    writeFileSync(onlyFile, jsonText(ids));
     // `pxsig trim --json`.
     const r = /** @type {TrimResult} */ (
       JSON.parse((await rust(['trim', dir, '--only', `@${onlyFile}`, '--json', ...trimArgs])).out)
     );
-    writeFileSync(onlyFile, JSON.stringify([...selected]));
+    writeFileSync(onlyFile, jsonText([...selected]));
     return r;
   };
   const trimmed = await trimDir(
@@ -136,7 +137,7 @@ export async function retry(S, sel, prep, run, cmp) {
       dir,
       again.results.filter((r) => r.png).map((r) => r.id)
     );
-    writeFileSync(onlyFile, JSON.stringify(failing));
+    writeFileSync(onlyFile, jsonText(failing));
     // `pxsig check --json`, for the failing ids only.
     const res = /** @type {EngineCheckOutput} */ (
       JSON.parse((await rust(checkArgs(dir, join(P.store.diffs, 'retry')), {})).out)
@@ -155,6 +156,6 @@ export async function retry(S, sel, prep, run, cmp) {
     );
   }
   await pool.close();
-  writeFileSync(onlyFile, JSON.stringify([...selected]));
+  writeFileSync(onlyFile, jsonText([...selected]));
   return retryMs;
 }

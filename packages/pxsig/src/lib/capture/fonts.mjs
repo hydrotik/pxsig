@@ -15,6 +15,7 @@
  */
 import { rmSync, writeFileSync } from 'node:fs';
 import { sha } from '../env/id.mjs';
+import { jsonText } from '../files.mjs';
 /** @import { Page } from 'playwright' */
 /** @import { UsedFace, UsedFonts } from '../../types/fonts.js' */
 
@@ -122,7 +123,7 @@ export async function writeFonts(page, png, { root, browser }) {
         families,
         n
       );
-      writeFileSync(file, `${JSON.stringify(rec)}\n`);
+      writeFileSync(file, `${jsonText(rec)}\n`);
       return rec;
     } finally {
       await cdp.detach().catch(() => {});
