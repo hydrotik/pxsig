@@ -45,9 +45,13 @@ export function readRecord(runDir, kind) {
 }
 
 /**
- * One run's page: its error messages, and `unread` when it was not read in full.
- * @typedef {{ errors: readonly string[], unread?: boolean }} Page
+ * One run's page: its error messages; `unread` when it was not read in full, `cut` when it said
+ * more errors than it lists (the runtime gate keeps the first 10, lib/runtime.mjs `KEEP`).
+ * @typedef {{ errors: readonly string[], unread?: boolean, cut?: boolean }} Page
  */
+
+/** A page whose list may leave out a message it said: not read in full, or cut. */
+const partial = (/** @type {Page} */ p) => !!(p.unread || p.cut);
 
 /** The messages of `of` that `other` lacks, by text. */
 const lacking = (/** @type {readonly string[]} */ of, /** @type {readonly string[]} */ other) => {
@@ -59,21 +63,27 @@ const lacking = (/** @type {readonly string[]} */ of, /** @type {readonly string
  * The false-positive rule of the runtime and the page-exception tables. The content is the same in
  * every run, so an error message one run's page said and the other's did not comes and goes: a
  * false positive of the run that said it, in either direction. This returns those messages, by
- * text: B's that A lacks, then A's that B lacks. Only the messages listed are compared: the count
- * of those past the first 10 (`more`) is no evidence of a new one. A page one run did not read in
- * full (`unread`) still said what it said, but what it did not say may be in the part not read:
- * of its messages, those the other run's page lacks count; none of the other run's count against
- * it. Null when neither page was read in full: the pair is not compared.
+ * text: B's that A lacks, then A's that B lacks. Only the messages listed are compared. A page one
+ * run did not read in full (`unread`), or whose list was cut (`cut`), still said what it lists,
+ * but what it does not list may be in the part not read or past the cut: of its messages, those
+ * the other run's page lacks count; none of the other run's count against it. Null when both pages
+ * are such, the pair not compared; but two cut lists, both read in full, that list the same
+ * messages are compared and unchanged (a story's own long run of errors, `consistent`).
  * @param {Page} a
  * @param {Page} b
  * @returns {string[] | null}
  */
 export function changedErrors(a, b) {
-  if (a.unread && b.unread) return null;
+  if (partial(a) && partial(b)) {
+    const same = a.cut && b.cut && !a.unread && !b.unread;
+    return same && !lacking(a.errors, b.errors).length && !lacking(b.errors, a.errors).length
+      ? []
+      : null;
+  }
   return [
     ...new Set([
-      ...(a.unread ? [] : lacking(b.errors, a.errors)),
-      ...(b.unread ? [] : lacking(a.errors, b.errors)),
+      ...(partial(a) ? [] : lacking(b.errors, a.errors)),
+      ...(partial(b) ? [] : lacking(a.errors, b.errors)),
     ]),
   ];
 }

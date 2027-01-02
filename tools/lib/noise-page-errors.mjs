@@ -65,16 +65,14 @@ export function pageErrorScenario(A, B) {
     return a ? [{ id: b.id, a, b, changed: changedErrors(a, b) }] : [];
   });
   const fp = both.filter((s) => s.changed?.length);
-  const unread = both.filter((s) => s.a.unread || s.b.unread);
-  const shown = both.filter(
-    (s) => !fp.includes(s) && !unread.includes(s) && (s.a.errors.length || s.b.errors.length)
-  );
+  const read = both.filter((s) => !s.a.unread && !s.b.unread);
   return {
     screens: both.length,
     compared: both.filter((s) => s.changed).length,
     fp: listed(fp),
-    consistent: listed(shown),
-    unread: unread.length,
+    // Both read in full and none changed: the same messages in both, so A's say whether any.
+    consistent: listed(read.filter((s) => !s.changed?.length && s.a.errors.length)),
+    unread: both.length - read.length,
     // Each run's screens with a page error, of the screens both runs have (unread ones too).
     a: both.filter((s) => s.a.errors.length).length,
     b: both.filter((s) => s.b.errors.length).length,
