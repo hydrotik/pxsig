@@ -179,6 +179,9 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
     unreadA: { errors: [], warnings: [], unread: true },
     partB: undefined,
     neither: { errors: [late], warnings: [], unread: true },
+    // Cut at 10 in both runs: the same listed messages are compared; different ones are not.
+    cutSame: { errors: [boom], warnings: [], more: { errors: 1, warnings: 0 } },
+    cutDiff: { errors: [boom], warnings: [], more: { errors: 1, warnings: 0 } },
     onlyA: undefined,
   });
   const B = record({
@@ -194,6 +197,8 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
     // Not read in B only, and B said an error A did not have: a false positive of B.
     partB: { errors: [boom], warnings: [], unread: true },
     neither: { errors: [boom], warnings: [], unread: true },
+    cutSame: { errors: [boom], warnings: [], more: { errors: 1, warnings: 0 } },
+    cutDiff: { errors: [late], warnings: [], more: { errors: 1, warnings: 0 } },
   });
   const ids = [
     'clean',
@@ -206,12 +211,15 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
     'unreadA',
     'partB',
     'neither',
+    'cutSame',
+    'cutDiff',
     'onlyA',
   ];
   const pixelPass = new Set(ids.filter((id) => id !== 'pixelFail'));
   const s = runtimeScenario(A, B, ids, pixelPass);
-  // onlyA has no row in B; `neither` was read in full in no run: not compared.
-  assert.deepEqual([s.entries, s.compared], [10, 9]);
+  // onlyA has no row in B. `neither` was read in full in no run, and cutDiff's two cut lists
+  // differ: these two are not compared.
+  assert.deepEqual([s.entries, s.compared], [12, 10]);
   assert.deepEqual(s.fp, {
     count: 4,
     ids: [
@@ -222,7 +230,13 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
       'partB: exception: TypeError: x is undefined',
     ],
   });
-  assert.deepEqual(s.consistent, { count: 1, ids: ['same: exception: TypeError: x is undefined'] });
+  assert.deepEqual(s.consistent, {
+    count: 2,
+    ids: [
+      'same: exception: TypeError: x is undefined',
+      'cutSame: exception: TypeError: x is undefined',
+    ],
+  });
   assert.deepEqual(
     { w: s.warnings, l: s.longTasks, ms: s.longestMs, u: s.unread },
     { w: 1, l: 1, ms: 90.4, u: 4 }
@@ -239,6 +253,8 @@ test('runtimeScenario counts false positives only where the pixels pass', () => 
       ['unreadA', 'alerts', true],
       ['partB', 'fp', true],
       ['neither', 'alerts', true],
+      ['cutSame', 'consistent', true],
+      ['cutDiff', 'alerts', true],
     ]
   );
 });
