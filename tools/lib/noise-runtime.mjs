@@ -91,16 +91,17 @@ export function signals(rt) {
 const quiet = (s) => !s.errorCount && !s.warningCount && !s.longTasks;
 /**
  * The runtime verdict on two runs' rows of the same story: `fp` when `changedErrors` is not
- * empty; else `alerts` a page not read in full in one run or both, or a pair not compared (null);
+ * empty; else `alerts` a page not read in full in one run or both, or a pair not compared
+ * (`changedErrors` null);
  * `consistent` both said errors and none counts as changed (`changedErrors` empty: a cut list's
  * missing messages do not count); `alerts` no error in either and a warning or long task in one;
  * null nothing in either.
  * @param {Signals} a
  * @param {Signals} b
- * @param {string[] | null} [changed] `changedErrors(a, b)`, when the caller has it
  * @returns {Verdict | null}
  */
-export function verdict(a, b, changed = changedErrors(a, b)) {
+export function verdict(a, b) {
+  const changed = changedErrors(a, b);
   if (changed?.length) return 'fp';
   if (!changed || a.unread || b.unread) return 'alerts';
   if (a.errorCount || b.errorCount) return 'consistent';
@@ -134,7 +135,7 @@ export function runtimeScenario(A, B, ids, pixelPass) {
     const a = signals(ra.get(id));
     const b = signals(rb.get(id));
     const changed = changedErrors(a, b);
-    const v = verdict(a, b, changed);
+    const v = verdict(a, b);
     if (v) stories.push({ id, verdict: v, pixels: pixelPass.has(id), a, b, changed });
   }
   const pick = (/** @type {(s: (typeof stories)[number]) => boolean} */ f) =>

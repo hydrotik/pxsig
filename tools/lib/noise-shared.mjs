@@ -90,12 +90,12 @@ export function changedErrors(a, b) {
 
 /**
  * A scenario's list: how many, and the first `LIST` as `id: message`, the message the first that
- * only one run said (`changedErrors`), else B's first.
- * @param {{ id: string, a: Page, b: Page }[]} xs
+ * only one run said (`changed`, the pair's `changedErrors`), else B's first.
+ * @param {{ id: string, b: Page, changed: string[] | null }[]} xs
  */
 export const listed = (xs) => ({
   count: xs.length,
-  ids: xs.slice(0, LIST).map((x) => `${x.id}: ${changedErrors(x.a, x.b)?.[0] ?? x.b.errors[0]}`),
+  ids: xs.slice(0, LIST).map((x) => `${x.id}: ${x.changed?.[0] ?? x.b.errors[0]}`),
 });
 
 /**
